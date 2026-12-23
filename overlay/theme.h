@@ -29,6 +29,8 @@ static inline void PushTheme()
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, DimColor);
+    ImGui::PushStyleColor(ImGuiCol_Separator, LineColor);
     ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(62, 66, 76, 255));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(78, 83, 96, 255));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(50, 53, 62, 255));
@@ -46,7 +48,7 @@ static inline void PushTheme()
 
 static inline void PopTheme()
 {
-    ImGui::PopStyleColor(12);
+    ImGui::PopStyleColor(14);
     ImGui::PopStyleVar(9);
 }
 

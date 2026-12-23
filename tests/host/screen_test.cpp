@@ -4,6 +4,7 @@
 #include "overlay.h"
 #include "../check.h"
 #include <map>
+#include <math.h>
 #include <set>
 #include <string.h>
 #include <string>
@@ -145,7 +146,7 @@ static void TestBlocks()
     ScreenBuffer buffer;
     (void)Screen_GetBuffer(&buffer);
     for (int i = 0; i < width * height; i++)
-        buffer.Pixels[i] = i + 1;
+        buffer.Pixels[i] = 0xFF000000 | (i + 1);
     Screen_Copy(0, 0, width, height);
     Check(is_same(0, buffer.Pixels, 0, 0, width, height), "every pixel is where the display reads it");
     Check(is_same(1, buffer.Pixels, 0, 0, 0, 0), "the other buffer stays as it is");
@@ -157,15 +158,48 @@ static void TestBlocks()
     (void)Screen_Open();
     (void)Screen_GetBuffer(&buffer);
     for (int i = 0; i < width * height; i++)
-        buffer.Pixels[i] = i + 1;
+        buffer.Pixels[i] = 0xFF000000 | (i + 1);
     Screen_Copy(16, 120, 48, 264);
     Check(is_same(0, buffer.Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
+    Screen_Close();
+}
+
+static void TestColors()
+{
+    // what the display shows of a pixel
+    const auto show = [](u32 pixel, int channel, float behind)
+    {
+        const float alpha = (pixel >> 24) / 255.0f, color = (pixel >> channel * 8 & 0xFF) / 255.0f;
+        return 255 * powf(powf(color, 2.2f) + powf(behind, 2.2f) * (1 - alpha), 1 / 2.2f);
+    };
+    (void)Screen_Open();
+    ScreenBuffer buffer;
+    (void)Screen_GetBuffer(&buffer);
+    bool same = true, solid = true;
+    // the fps display's background, its boxes, its small text, and the edge of a window, and one that can't be seen
+    for (const u32 pixel : { 0xB2140E0Cu, 0x1EFFFFFFu, 0x96FFFFFFu, 0x80262626u, 0xBB393433u, 0x00FFFFFFu })
+    {
+        buffer.Pixels[0] = pixel;
+        buffer.Pixels[1] = pixel | 0xFF000000;
+        Screen_Copy(0, 0, 16, 8);
+        u32 shown[2];
+        memcpy(shown, &g_Vi2.Visible[0], sizeof(shown));
+        const float alpha = (pixel >> 24) / 255.0f;
+        for (int i = 0; i < 3; i++)
+            for (const float behind : { 0.15f, 1.0f })
+                same &= fabsf(show(shown[0], i, behind) - ((pixel >> i * 8 & 0xFF) * alpha + 255 * behind * (1 - alpha))) < 6;
+        solid &= shown[1] == buffer.Pixels[1];
+    }
+    Check(same, "translucent pixels look like they do in other programs");
+    Check(solid, "solid ones stay as they are");
     Screen_Close();
 }
 
 int main()
 {
     TestBlocks();
+    g_Vi2 = {};
+    TestColors();
     g_Vi2 = {};
 
     Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Things.size() == 7, "it opens a layer");

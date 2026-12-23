@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <malloc.h>
+#include <math.h>
 #include <string.h>
 #include <switch2/services/vi2.h>
 
@@ -269,11 +270,49 @@ bool Screen_GetBuffer(ScreenBuffer* out)
     return R_FAILED(tipcDispatchInOut(&g_Session, 212, LayerId, free_slots)) || (free_slots >> g_Index & 1) != 0;
 }
 
+// the display adds the color as it is to what alpha leaves of the game, and it does that with linear light. everyone
+// else mixes the values themselves. this looks the same as that on a dark and on a white game
+static u32 ToDisplay(u32 pixel)
+{
+    static constexpr float Gamma = 2.2f, Dark = 38;
+    static u32 last, last_out; // most pixels are the same as the one before
+    const u32 alpha = pixel >> 24;
+    if (alpha == 0)
+        return 0; // any color would still be added
+    if (alpha == 255)
+        return pixel;
+    if (pixel == last)
+        return last_out;
+    const auto to_light = [](float v) { return powf(v / 255, Gamma); };
+    const float solid = alpha / 255.0f, dark = to_light(Dark);
+    float on_dark[3];
+    for (int i = 0; i < 3; i++)
+        on_dark[i] = (pixel >> i * 8 & 0xFF) * solid + Dark * (1 - solid);
+    const float average = (on_dark[0] + on_dark[1] + on_dark[2]) / 3, on_white = average + (255 - Dark) * (1 - solid);
+    const u32 out_alpha = (u32)ceilf((1 - (to_light(on_white) - to_light(average)) / (1 - dark)) * 255);
+    const float behind = dark * (1 - out_alpha / 255.0f);
+    u32 out = out_alpha << 24;
+    for (int i = 0; i < 3; i++)
+    {
+        const float light = std::max(to_light(on_dark[i]) - behind, 0.0f);
+        out |= (u32)(powf(light, 1 / Gamma) * 255 + 0.5f) << i * 8;
+    }
+    last = pixel;
+    last_out = out;
+    return out;
+}
+
 static void CopyGob(u8* gob, const u32* pixels)
 {
     // 4 pixels at a time, in groups of 4 rows
     for (int i = 0; i < GobSize / 16; i++)
-        memcpy(gob + i * 16, pixels + ((i >> 3 & 1) * 4 + (i & 3)) * ScreenWidth + ((i >> 4) * 2 + (i >> 2 & 1)) * 4, 16);
+    {
+        u32 group[4];
+        memcpy(group, pixels + ((i >> 3 & 1) * 4 + (i & 3)) * ScreenWidth + ((i >> 4) * 2 + (i >> 2 & 1)) * 4, 16);
+        for (u32& pixel : group)
+            pixel = ToDisplay(pixel);
+        memcpy(gob + i * 16, group, 16);
+    }
 }
 
 void Screen_Copy(int x0, int y0, int x1, int y1)

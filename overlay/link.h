@@ -4,7 +4,7 @@
 #include "overlay.h"
 
 static constexpr char   LinkPluginName[] = "nx2-imgui"; // its folder in /kaihen/plugins
-static constexpr u32    LinkVersion = 1;                // change it with anything here or in picture.h
+static constexpr u32    LinkVersion = 2;                // change it with anything here or in picture.h
 static constexpr size_t LinkMemorySize = 0x200000;
 static constexpr Result LinkResult_WrongVersion = MAKERESULT(Module_Libnx, LibnxError_IncompatSysVer);
 
@@ -21,6 +21,7 @@ struct InputState
     bool                Touching;
     float               TouchX, TouchY; // 1280x720
     bool                Home, Power, Capture;
+    bool                Chat; // c, once it was down for 225 ms
 };
 
 struct LinkConnect

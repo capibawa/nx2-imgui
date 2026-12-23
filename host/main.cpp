@@ -22,6 +22,7 @@ extern "C"
 }
 
 static constexpr u64 MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
+static constexpr u64 ChatHoldMs = 275;    // and the 225 ms before in.Chat. a tap opens gamechat
 static constexpr u64 FrameNs = 16666667;
 static constexpr u64 IdleNs = 33333333;
 static constexpr u64 BufferPollNs = 2000000;
@@ -102,6 +103,7 @@ struct Host
     OverlayStatus Status;
     GameWatch     Game;
     MenuControl   Menu;
+    u64           ChatHeldAt; // if it stays down
     Plugin*       MenuPlugin; // the one whose menu is open, null for the list
     u64           MenuAt;     // when it was chosen
     PluginPicture OwnPicture; // the list, or that it waits for the plugin
@@ -169,6 +171,10 @@ static Result Open(Host& h)
         return rc;
     }
     h.OpenError = 0;
+    static bool logged_problems;
+    if (!logged_problems)
+        Input_LogProblems();
+    logged_problems = true;
     h.GamePid = status.GamePid = h.Game.Programs.Game;
     h.Status = status;
     memset(h.Buffers, 0, sizeof(h.Buffers));
@@ -342,7 +348,9 @@ static bool IsHudOn()
 
 static View FindView(Host& h, const InputState& in, u64 now)
 {
-    h.Menu.Update({ (in.Buttons & MenuCombo) == MenuCombo, in.Buttons != 0 || in.Touching, in.Home || in.Power });
+    if (!in.Chat)
+        h.ChatHeldAt = now + ChatHoldMs;
+    h.Menu.Update({ (in.Buttons & MenuCombo) == MenuCombo || now >= h.ChatHeldAt, in.Buttons != 0 || in.Touching, in.Home || in.Power });
     // the plugin was stopped
     if (h.MenuPlugin != nullptr && !h.MenuPlugin->IsConnected())
     {

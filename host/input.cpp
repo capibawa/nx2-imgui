@@ -8,6 +8,8 @@ static constexpr int MaxPrograms = 32;
 static u64 g_Blocked[MaxPrograms];
 static int g_BlockedCount;
 
+static Result g_ChatResult;
+
 static Result InitPads()
 {
     // kaihen and its plugins share these, so don't ask for less than kaihen does. see libkaihen's PLUGINS.md
@@ -34,6 +36,42 @@ static Result InitSystemButtons()
     return rc;
 }
 
+// where the switch 2 keeps the c button. not in libounce, but it looks like the home button
+static const HidHomeButtonLifo& GetChat()
+{
+    static constexpr size_t offset = 0x3E000;
+    static_assert(offset >= offsetof(HidSharedMemory, unk_x3C220) && offset + sizeof(HidHomeButtonLifo) <= sizeof(HidSharedMemory));
+    return *(const HidHomeButtonLifo*)((const u8*)hidGetSharedmemAddr() + offset);
+}
+
+static Result ActivateChatButton()
+{
+    const u64 aruid = appletGetAppletResourceUserId();
+    return serviceDispatchIn(hidsysGetServiceSession(), 181, aruid, .in_send_pid = true);
+}
+
+static bool HasChat()
+{
+    return __atomic_load_n(&GetChat().header.buffer_count, __ATOMIC_ACQUIRE) == sizeof(GetChat().storage) / sizeof(GetChat().storage[0]);
+}
+
+void Input_LogProblems()
+{
+    if (R_FAILED(g_ChatResult) || !HasChat())
+        Overlay_Log("holding c may not work. 0x%x, %s", g_ChatResult, HasChat() ? "found" : "this firmware keeps it somewhere else");
+}
+
+static bool IsChatDown()
+{
+    if (!HasChat())
+        return false;
+    // the header doesn't say which sample is the newest, so all have to agree
+    for (const auto& sample : GetChat().storage)
+        if ((__atomic_load_n(&sample.state.buttons, __ATOMIC_ACQUIRE) & 1) == 0)
+            return false;
+    return true;
+}
+
 Result Input_Init()
 {
     Result rc = hidInitialize();
@@ -44,11 +82,14 @@ Result Input_Init()
         rc = InitPads();
     if (R_SUCCEEDED(rc))
         rc = InitSystemButtons();
-    if (R_SUCCEEDED(rc))
-        hidInitializeTouchScreen();
-    else
+    if (R_FAILED(rc))
+    {
         Input_Exit();
-    return rc;
+        return rc;
+    }
+    hidInitializeTouchScreen();
+    g_ChatResult = ActivateChatButton();
+    return 0;
 }
 
 void Input_Exit()
@@ -90,6 +131,7 @@ InputState Input_Read()
     in.Home = hidGetHomeButtonStates(&home, 1) == 1 && home.buttons != 0;
     in.Power = hidGetSleepButtonStates(&power, 1) == 1 && power.buttons != 0;
     in.Capture = hidGetCaptureButtonStates(&capture, 1) == 1 && capture.buttons != 0;
+    in.Chat = IsChatDown();
     return in;
 }
 

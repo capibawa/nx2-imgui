@@ -282,6 +282,7 @@ Result tmemUnmap(TransferMemory* t)
     return 0;
 }
 
+void Input_LogProblems() {}
 InputState Input_Read()
 {
     if (g_Console.Script && !g_Console.Script(g_Console.Ns / 1000000))
@@ -591,6 +592,23 @@ static void TestHud()
     Check(menu && run.Shown && !g_Console.Blocked && g_Console.Inits == 1, "the menu opens from the hud and goes back to it");
 }
 
+static void TestChatButton()
+{
+    bool opened = false, once = true, closed = false;
+    RunPlugin([&](u64 ms)
+    {
+        // a tap, then held twice
+        g_Console.In.Chat = (ms > 500 && ms < 700) || (ms > 1000 && ms < 3000) || (ms > 4000 && ms < 4500);
+        if (ms < 1200)
+            once &= !g_Console.Blocked;
+        if (ms > 1500 && ms < 4000)
+            once &= opened = g_Console.Blocked && g_Console.Route;
+        closed = !g_Console.Blocked && !g_Console.Route;
+        return ms < 5000;
+    });
+    Check(opened && once && closed, "holding c opens and closes the menu, a tap doesn't");
+}
+
 static void TestIdle()
 {
     int passes = 0;
@@ -887,6 +905,7 @@ int main()
     TestOpenAndClose();
     TestSystem();
     TestHud();
+    TestChatButton();
     TestIdle();
     TestSeveralPlugins();
     TestBrokenPlugins();

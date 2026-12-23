@@ -4,7 +4,7 @@
 
 struct MenuInput
 {
-    bool Combo;  // all buttons of the open combo are down
+    bool Combo;  // the buttons that open it are down
     bool Any;    // any button or touch is down
     bool System; // home or power is down
 };

@@ -1,6 +1,7 @@
 #include "search.h"
 #include "matches.h"
 #include <string.h>
+#include <type_traits>
 
 // small, because the game crashes if it gives back the chunk that is searched right now
 static constexpr u64 ChunkSize = 0x4000;
@@ -111,7 +112,7 @@ static void SearchChunk(u64 address, u64 size, Test test, MatchWriter& out, u32*
     {
         const u64 n = count - i < BlockSize ? count - i : BlockSize;
         // most blocks have nothing, and this part is fast
-        u32 found = 0;
+        std::conditional_t<sizeof(T) == 1, u8, u32> found = 0; // single bytes are much slower with a larger one
         for (u64 j = 0; j < n; j++)
             found |= test(values[i + j]);
         for (u64 j = 0; found && j < n; j++)

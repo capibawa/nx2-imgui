@@ -2,7 +2,7 @@
 
 [Dear ImGui](https://github.com/ocornut/imgui) for Switch 2 homebrew. Use it in your own app, or show it on top of games with a [kaiHEN](https://github.com/ouncebrew/kaihen) plugin.
 
-![The Dear ImGui demo window](docs/screenshot.png)
+![Dear ImGui on a Switch 2](docs/screenshot.webp)
 
 ![The FPS overlay on top of a game](docs/fps-overlay.webp)
 

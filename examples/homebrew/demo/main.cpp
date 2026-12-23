@@ -39,7 +39,7 @@ int main(int, char**)
     ounce_info.EnableSoftwareKeyboard = true;
     Result rc = ImGui_ImplOunce_Init(&ounce_info);
     if (R_SUCCEEDED(rc))
-        rc = ImGui_ImplOunce_AddSharedFonts(20.0f);
+        rc = ImGui_ImplOunce_AddSharedFonts(18.0f);
     if (R_FAILED(rc))
         diagAbortWithResult(rc);
 

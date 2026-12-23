@@ -117,6 +117,7 @@ build/check/tests/cheats/cheats_test:     $(call objects,check,examples/overlay/
 build/check/tests/cheats/install_test:    $(call objects,check,examples/overlay/cheats/install.cpp overlay/log.cpp)
 build/check/tests/cheats/menu_test:       $(call objects,check,examples/overlay/cheats/cheats.cpp examples/overlay/cheats/helper/search.cpp overlay/ui.cpp $(IMGUI))
 build/check/tests/fps/game_stats_test:    $(call objects,check,examples/overlay/fps/game_stats.cpp overlay/game.cpp)
+build/check/tests/fps/sampler_test:       $(call objects,check,examples/overlay/fps/frame_times.cpp examples/overlay/fps/sampler.cpp)
 build/check/tests/fps/settings_test:      $(call objects,check,examples/overlay/fps/settings.cpp)
 build/check/tests/host/host_test:         $(call objects,check,host/plugins.cpp overlay/ui.cpp $(PICTURE))
 build/check/tests/host/picture_test:      $(call objects,check,$(PICTURE))

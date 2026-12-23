@@ -2,7 +2,6 @@
 
 #include "game_stats.h"
 #include "../check.h"
-#include "overlay.h"
 #include <iterator>
 #include <kaihen.h>
 #include <map>
@@ -20,7 +19,6 @@ static struct
     std::map<u64, std::vector<u64>> Memory; // of the game
 } g_Console;
 
-void Overlay_Log(const char*, ...) {}
 u64 armGetSystemTick() { return g_Console.Ns += 1000; }
 u64 armGetSystemTickFreq() { return 1000000000; }
 u64 armTicksToNs(u64 tick) { return tick; }
@@ -99,6 +97,7 @@ static std::vector<u64> AttachData(u32 fps = 60)
     set(0x128, now);
     for (int i = 0; i < 10; i++)
         set(0x130 + i * 4, (u32)16600000);
+    set(0x158, (u32)3);
     return words;
 }
 
@@ -122,6 +121,11 @@ int main()
     GameStats stats = GameStats_Read(300);
     Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && fabsf(stats.FrameMs - 16.6f) < 0.01f, "it finds the counters and reads the frame rate");
     Check(stats.CoreCount == 2 && stats.CoreLoad[0] == 75 && stats.CoreLoad[1] == 10, "it reads the load of the cores that were measured");
+    u32* ticks = (u32*)((u8*)g_Console.Memory[0x300000].data() + 0x130);
+    ticks[2] = 50000000;
+    ticks[3] = 0;
+    stats = GameStats_Read(300);
+    Check(stats.FrameCount == 1000 && stats.FrameTimeCount == 9 && stats.FrameTimes[8] == 50.0f && stats.FrameTimes[7] == 16.6f, "the frame times are in order, with the newest last");
     g_Console.ChangesDuringRead = true;
     Check(GameStats_Read(300).Fps == 60 && !g_Console.ChangesDuringRead, "it reads again if the game changed them at the same time");
     Check(g_Console.OpenHandles == 0, "it doesn't hold on to the game");

@@ -1,6 +1,5 @@
 #include "game_stats.h"
 #include "game.h"
-#include "overlay.h"
 #include <stddef.h>
 
 // see attach/source/fps.h in kaihen
@@ -21,7 +20,8 @@ struct AttachData
     u32 Fps;
     u64 FrameCount;
     u64 LastFrameAt;
-    u32 FrameTicks[10];
+    u32 FrameTicks[10]; // a ring
+    u32 NextFrameTick;  // in it
 };
 static_assert(offsetof(AttachData, FpsMagic) == 0x100 && offsetof(AttachData, FrameTicks) == 0x130);
 
@@ -48,11 +48,16 @@ static GameStats Decode(const AttachData& data)
     {
         u64 sum = 0;
         int count = 0;
-        for (u32 ticks : data.FrameTicks)
+        for (int i = 0; i < 10; i++)
         {
+            const u32 ticks = data.FrameTicks[(data.NextFrameTick % 10 + i) % 10];
+            if (ticks == 0)
+                continue;
             sum += ticks;
-            count += ticks != 0;
+            stats.FrameTimes[count++] = armTicksToNs(ticks) / 1e6f;
         }
+        stats.FrameTimeCount = count;
+        stats.FrameCount = data.FrameCount;
         stats.Fps = data.Fps;
         stats.FrameMs = count != 0 ? armTicksToNs(sum) / 1e6f / count : 0.0f;
     }
@@ -86,17 +91,13 @@ static GameStats ReadStats(Game& game, u64 pid)
 
 GameStats GameStats_Read(u64 pid)
 {
-    static Result last_error;
     GameStats stats = { .State = GameStatsState_NoAccess };
     Game game;
-    const Result rc = game.Open(pid);
-    if (R_SUCCEEDED(rc))
+    stats.Error = game.Open(pid);
+    if (R_SUCCEEDED(stats.Error))
     {
         stats = ReadStats(game, pid);
         game.Close();
     }
-    if (R_FAILED(rc) && rc != last_error)
-        Overlay_Log("can't read the game: 0x%x", rc);
-    last_error = rc;
     return stats;
 }

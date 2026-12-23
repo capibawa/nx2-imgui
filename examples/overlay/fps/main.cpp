@@ -1,7 +1,7 @@
 // shows the frame rate and cpu load of the game
 
-#include "game_stats.h"
 #include "overlay.h"
+#include "sampler.h"
 #include "settings.h"
 #include "theme.h"
 #include <algorithm>
@@ -9,7 +9,7 @@
 #include <string.h>
 
 static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
-static constexpr int   HistoryCount = 60; // 30 seconds
+static constexpr float SlowFrameMs = 4; // more than the average around it, then it gets another color
 static constexpr float Margin = 8.0f, MenuWidth = 480, ControlWidth = 200;
 static constexpr float TextSizes[] = { 16.0f, 20.0f, 26.0f };
 // times the text size
@@ -19,11 +19,10 @@ static constexpr ImU32 EmptyColor = IM_COL32(255, 255, 255, 30);
 static constexpr ImU32 GraphColor = IM_COL32(90, 200, 250, 255);
 static constexpr ImU32 GraphFillColor = IM_COL32(90, 200, 250, 80);
 
-static Settings  g_Settings, g_Saved;
-static bool      g_CanSave;
-static GameStats g_Stats;
-static u32       g_History[HistoryCount]; // oldest first
-static int       g_HistoryCount;
+static Settings   g_Settings, g_Saved;
+static bool       g_CanSave;
+static GameStats  g_Stats;
+static FrameTimes g_Times;
 
 static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
@@ -59,23 +58,21 @@ static void SaveSettings()
 static void UpdateStats()
 {
     static u64 known_pid, read_at;
+    static Result last_error;
     const u64 pid = Overlay_GetStatus().GamePid;
     const u64 now = NowMs();
     // while the menu is open, the hud is drawn at 60 hz
     if (pid == known_pid && now < read_at)
         return;
-    // a new game, or the hud was off
-    if (pid != known_pid || now > read_at + 4 * IntervalMs)
-        g_HistoryCount = 0;
     known_pid = pid;
     read_at = now + IntervalMs * 9 / 10;
 
-    g_Stats = GameStats_Read(pid);
-    if (g_Stats.State != GameStatsState_Ok)
-        return;
-    if (g_HistoryCount == HistoryCount)
-        memmove(g_History, g_History + 1, --g_HistoryCount * sizeof(g_History[0]));
-    g_History[g_HistoryCount++] = g_Stats.Fps;
+    const Sample sample = Sampler_Get(pid);
+    g_Stats = sample.Stats;
+    g_Times = sample.Times;
+    if (R_FAILED(g_Stats.Error) && g_Stats.Error != last_error)
+        Overlay_Log("can't read the game: 0x%x", g_Stats.Error);
+    last_error = g_Stats.Error;
 }
 
 static void TextRight(float right, float y, const char* text)
@@ -120,40 +117,56 @@ static void DrawFps(float size, float width)
     ImGui::Dummy(ImVec2(width, 0.0f));
 }
 
-static void DrawGraph(float size, float width)
+// a name on the left and its value on the right
+static void DrawSmallRow(float size, float width, const char* left, const char* right)
 {
-    u32 low = ~0u, high = 0, sum = 0;
-    for (int i = 0; i < g_HistoryCount; i++)
-    {
-        low = std::min(low, g_History[i]);
-        high = std::max(high, g_History[i]);
-        sum += g_History[i];
-    }
+    ImGui::PushFont(nullptr, size * 0.8f);
+    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+    const ImVec2 start = ImGui::GetCursorPos();
+    ImGui::TextUnformatted(left);
+    TextRight(start.x + width, start.y, right);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
 
-    // the frame rate can be a bit over 60
-    const float top = high > 65 ? 120.0f : 60.0f, height = size * 2.0f, step = width / HistoryCount;
+static void DrawSlowest(float size, float width, const FrameSummary& summary)
+{
+    char text[16] = "-";
+    if (summary.SlowestMs > 0)
+        snprintf(text, sizeof(text), "%.1f ms", summary.SlowestMs);
+    DrawSmallRow(size, width, "Slowest", text);
+}
+
+// frame times, so slow frames stick out at the top
+static void DrawGraph(float size, float width, const FrameSummary& summary)
+{
+    // a steady game fills a bit less than half of it
+    const float fps = summary.AverageFps, top = fps > 100 ? 20 : fps > 50 ? 40 : fps > 25 ? 80 : 160;
+    const float height = size * 2.0f, step = width / FrameColumnCount;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float bottom = pos.y + height;
+    const auto get_y = [&](float ms) { return bottom - std::min(ms / top, 1.0f) * (height - 2.0f); };
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddRectFilled(pos, ImVec2(pos.x + width, bottom), EmptyColor);
-    for (int i = 0; i < g_HistoryCount; i++)
+    for (int i = 0; i < FrameColumnCount; i++)
     {
-        const float x = pos.x + width - (g_HistoryCount - i) * step;
-        const float y = bottom - std::min(g_History[i] / top, 1.0f) * (height - 2.0f);
+        const FrameColumn& column = g_Times.Get(i);
+        if (column.Count == 0)
+            continue;
+        const float x = pos.x + i * step, average = column.SumMs / column.Count, y = get_y(average);
         list->AddRectFilled(ImVec2(x, y), ImVec2(x + step, bottom), GraphFillColor);
+        if (column.SlowestMs > average + SlowFrameMs)
+            list->AddRectFilled(ImVec2(x, get_y(column.SlowestMs) - 2.0f), ImVec2(x + step, y), BusyColor);
         list->AddRectFilled(ImVec2(x, y - 2.0f), ImVec2(x + step, y), GraphColor);
     }
     ImGui::Dummy(ImVec2(width, height));
 
-    ImGui::PushFont(nullptr, size * 0.8f);
-    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-    const ImVec2 start = ImGui::GetCursorPos();
-    char text[16];
-    ImGui::Text("Low %u", low);
-    snprintf(text, sizeof(text), "Avg %u", (sum + g_HistoryCount / 2) / g_HistoryCount);
-    TextRight(start.x + width, start.y, text);
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
+    char low[16] = "Low -", average[16] = "Avg -";
+    if (summary.LowFps > 0)
+        snprintf(low, sizeof(low), "Low %.0f", summary.LowFps);
+    if (summary.AverageFps > 0)
+        snprintf(average, sizeof(average), "Avg %.0f", summary.AverageFps);
+    DrawSmallRow(size, width, low, average);
 }
 
 // a box for each core that fills up
@@ -206,6 +219,7 @@ static void DrawHud()
         if (cpu)
             width = std::max(width, size * (CpuLabelWidth + CpuBoxWidth * g_Stats.CoreCount));
     }
+    const FrameSummary summary = g_Times.Summarize();
     // imgui would only resize it in the next frame, half a second later
     ImGui::SetNextWindowContentSize(ImVec2(width, 0.0f));
     ImGui::Begin("fps", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
@@ -215,8 +229,10 @@ static void DrawHud()
     {
     case GameStatsState_Ok:
         DrawFps(size, width);
+        if (g_Settings.FrameTime)
+            DrawSlowest(size, width, summary);
         if (g_Settings.Graph)
-            DrawGraph(size, width);
+            DrawGraph(size, width, summary);
         if (cpu)
             DrawCpuLoad(size, width);
         break;
@@ -302,5 +318,6 @@ int main()
     info.DrawMenu = DrawMenu;
     info.DrawHud = DrawHud;
     info.HudIntervalMs = IntervalMs;
+    (void)Sampler_Start();
     return Overlay_Run(info);
 }

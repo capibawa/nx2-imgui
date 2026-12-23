@@ -27,6 +27,7 @@ static ImDrawList* g_List; // null while the size is measured
 static float       g_Scale;
 static HudSize     g_Size;
 // in pixels
+static int         g_LowestLetter; // where the lowest letter so far ends
 static int         g_Unit, g_Letter, g_Pad, g_Gap, g_RowHeight, g_Column;
 
 static int ToPixels(float units) { return (int)lroundf(units * g_Scale); }
@@ -70,6 +71,8 @@ static int DrawText(int x, int y, int size, ImU32 color, const char* text)
 {
     ImFontBaked* font = ImGui::GetFont()->GetFontBaked(size);
     const float top = y / g_Scale - GetCapital(size)->Y1;
+    if (strpbrk(text, "gpqy") != nullptr)
+        g_LowestLetter = std::max(g_LowestLetter, y + ToPixels(font->FindGlyph('p')->Y1 - GetCapital(size)->Y1));
     for (const char* end = text + strlen(text); text < end; x += GetLetterWidth(size))
     {
         unsigned int letter;
@@ -244,6 +247,9 @@ struct Point
     int X, Y;
 };
 
+// y is the end of the last row. a p or y goes below it, and needs the same space as the rest
+static int EndLayout(int y) { return std::max(y, g_LowestLetter) + g_Pad; }
+
 static Point DrawPanel(int left, int top, const Settings& settings, const HudData& data)
 {
     const GameStats& stats = data.Game.Stats;
@@ -309,7 +315,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
     }
     // alone, the frame rate doesn't need all of the width
     const bool is_alone = settings.Lows == Lows_Off && y == top + g_Pad + GetTextHeight(g_Size.Big);
-    return { (is_alone ? end : right) + g_Pad, y + g_Pad };
+    return { (is_alone ? end : right) + g_Pad, EndLayout(y) };
 }
 
 static Point DrawBar(int left, int top, const Settings& settings, const HudData& data)
@@ -439,17 +445,18 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
             DrawBatteryIcon(x, y, system);
         DrawTextRight(right, y, g_Size.Text, system.Charging ? GoodColor : system.BatteryCharge <= 20 ? ErrorColor : TextColor, Text("%d%%", system.BatteryCharge).Data);
     }
-    return { right + g_Pad, y + g_Pad };
+    return { right + g_Pad, EndLayout(y) };
 }
 
 static Point DrawMessage(int left, int top, const char* message)
 {
     const int y = top + g_Pad + GetTextHeight(g_Size.Text);
-    return { DrawText(left + g_Pad, y, g_Size.Text, TextColor, message) + g_Pad, y + g_Pad };
+    return { DrawText(left + g_Pad, y, g_Size.Text, TextColor, message) + g_Pad, EndLayout(y) };
 }
 
 static Point Draw(int x, int y, const Settings& settings, const HudData& data)
 {
+    g_LowestLetter = 0;
     switch (data.Game.Stats.State)
     {
     case GameStatsState_Ok:       break;

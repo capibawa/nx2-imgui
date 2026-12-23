@@ -93,9 +93,9 @@ static void Inspect(const Picture& picture, const Settings& settings, Problems* 
     }
     static constexpr float smallest = 3;
     out->Outside += space[0] < smallest || space[1] < smallest || space[2] < smallest || space[3] < smallest;
-    // round letters are a pixel higher than others, and a p or y at the bottom is lower. in the bar, the
-    // frame rate is larger than the rest and stands on the same line
-    out->Uneven += space[3] > space[2] + (settings.Layout == Layout_Bar ? 4.01f : 1.01f) || space[3] < space[2] - 7.01f;
+    // round letters are a pixel higher than others. in the bar, the frame rate is larger than the rest and
+    // stands on the same line
+    out->Uneven += space[3] > space[2] + (settings.Layout == Layout_Bar ? 4.01f : 1.01f) || space[3] < space[2] - 1.01f;
     // some letters stand a bit further from the side. without the lows, there can be nothing on the right
     out->Uneven += settings.Lows != Lows_Off && fabsf(space[0] - space[1]) > 3.01f;
 

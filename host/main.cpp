@@ -115,7 +115,6 @@ struct Host
     u64           BlockAt;
 
     // since the layer was opened
-    u64           GamePid;
     RasterContent Pixels, Buffers[ScreenBufferCount];
     RasterContent OnScreen;
     bool          HasPicture, NeedsDraw;
@@ -183,7 +182,7 @@ static Result Open(Host& h)
     if (!logged_problems)
         Input_LogProblems();
     logged_problems = true;
-    h.GamePid = status.GamePid = h.Game.Programs.Game;
+    status.GamePid = h.Game.Programs.Game;
     h.Status = status;
     memset(&h.Pixels, 0, sizeof(h.Pixels));
     memset(h.Buffers, 0, sizeof(h.Buffers));
@@ -195,8 +194,8 @@ static Result Open(Host& h)
     h.ModeCheckAt = NowMs() + ModeCheckMs;
     h.Session = h.Second = {};
     h.SecondStart = NowMs();
-    Overlay_Log("open: %s, game %lu%s, took %.1f ms", status.Handheld ? "handheld" : "docked", h.GamePid,
-        h.GamePid != 0 && !h.Game.Focus.Game ? " behind the home menu" : "", (NowNs() - start) / 1e6);
+    Overlay_Log("open: %s, game %lu%s, took %.1f ms", status.Handheld ? "handheld" : "docked", status.GamePid,
+        status.GamePid != 0 && !h.Game.Focus.Game ? " behind the home menu" : "", (NowNs() - start) / 1e6);
     return 0;
 }
 
@@ -336,7 +335,7 @@ static const char* ShowLayer(Host& h, u64 now)
 // returns why the overlay has to close, or null
 static const char* CheckSystem(Host& h, u64 now)
 {
-    if (h.Game.Programs.Game != h.GamePid)
+    if (h.Game.Programs.Game != h.Status.GamePid)
         return "a game started or ended";
     if (now < h.ModeCheckAt)
         return nullptr;

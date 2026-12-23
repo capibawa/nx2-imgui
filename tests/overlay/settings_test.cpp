@@ -2,9 +2,11 @@
 
 #include "../check.h"
 #include "log.h"
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static bool g_HasSdCard = false;
@@ -18,6 +20,8 @@ Result fsdevMountSdmc() { return g_HasSdCard ? 0 : 1; }
 Result fsdevGetLastResult() { return 0; }
 Result fsdevCommitDevice(const char*) { g_Commits++; return 0; }
 Result fsdevUnmountAll() { return 0; }
+
+extern "C" [[noreturn]] void __assert_func(const char* file, int line, const char* function, const char* expression);
 
 static bool Loads(const char* expected)
 {
@@ -47,6 +51,18 @@ int main()
     char line[128] = {};
     FILE* log = fopen("sdmc:/logs/test.log", "r");
     Check(log != nullptr && fgets(line, sizeof(line), log) != nullptr && strstr(line, "can't write sdmc:/config/test/config.ini") != nullptr, "the log says what went wrong, and has a folder of its own");
+    if (log != nullptr)
+        fclose(log);
+
+    // it ends the program
+    const pid_t child = fork();
+    if (child == 0)
+        __assert_func("/opt/imgui/imgui.cpp", 12, "NewFrame", "g.Initialized");
+    int status = 0;
+    waitpid(child, &status, 0);
+    log = fopen("sdmc:/logs/test.log", "r");
+    while (log != nullptr && fgets(line, sizeof(line), log) != nullptr) {}
+    Check(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT && strstr(line, "imgui.cpp:12: g.Initialized") != nullptr, "a failed assert is the last thing in the log");
     if (log != nullptr)
         fclose(log);
 

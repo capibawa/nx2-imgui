@@ -2,6 +2,8 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -58,6 +60,16 @@ void Overlay_Log(const char* fmt, ...)
     va_end(args);
     fputc('\n', f);
     fclose(f);
+}
+
+// assert calls this, also in imgui. otherwise a plugin that stops because of one would leave no trace
+extern "C" [[noreturn]] void __assert_func(const char* file, int line, const char*, const char* expression)
+{
+    const char* name = strrchr(file, '/');
+    Overlay_Log("stopped by an error in %s:%d: %s", name != nullptr ? name + 1 : file, line, expression);
+    if (g_SdReady)
+        fsdevCommitDevice("sdmc");
+    abort();
 }
 
 void Log_Exit()

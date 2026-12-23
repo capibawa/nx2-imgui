@@ -72,12 +72,13 @@ static GameStats ReadStats(Game& game, u64 pid)
         search_at = now + SearchIntervalNs;
     }
 
-    AttachData data = {};
+    AttachData data = {}, after;
     for (int attempt = 0; attempt < 4 && address != 0; attempt++)
     {
-        if (!game.Read(address, &data, sizeof(data)) || data.CpuMagic != CpuMagic)
+        if (!game.Read(address, &data, sizeof(data)) || data.CpuMagic != CpuMagic || !game.Read(address, &after, sizeof(after)))
             address = 0;
-        else if (((data.CpuSequence | data.FpsSequence) & 1) == 0)
+        // or it changed while it was read
+        else if (((data.CpuSequence | data.FpsSequence) & 1) == 0 && data.CpuSequence == after.CpuSequence && data.FpsSequence == after.FpsSequence)
             break;
     }
     return address != 0 ? Decode(data) : GameStats{ .State = GameStatsState_NoData };

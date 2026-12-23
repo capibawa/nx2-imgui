@@ -16,6 +16,7 @@ static struct
     u64  GamePid;
     bool Attached;
     int  OpenHandles;
+    bool ChangesDuringRead;
     std::map<u64, std::vector<u64>> Memory; // of the game
 } g_Console;
 
@@ -62,7 +63,16 @@ Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, siz
     kaihenQueryApplicationMemory(nullptr, 0, address, &info);
     if (info.type != MemType_CodeMutable || address + size > info.addr + info.size)
         return 1;
-    memcpy(out, (const u8*)g_Console.Memory[info.addr].data() + (address - info.addr), size);
+    u8* memory = (u8*)g_Console.Memory[info.addr].data() + (address - info.addr);
+    memcpy(out, memory, size);
+    if (g_Console.ChangesDuringRead && size > 0x120)
+    {
+        // the frame rate is already the new one, but the sequence before it was still the old one
+        const u32 half_written = 999;
+        memcpy((u8*)out + 0x11C, &half_written, sizeof(half_written));
+        *(u32*)(memory + 0x110) += 2;
+        g_Console.ChangesDuringRead = false;
+    }
     return 0;
 }
 
@@ -112,6 +122,8 @@ int main()
     GameStats stats = GameStats_Read(300);
     Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && fabsf(stats.FrameMs - 16.6f) < 0.01f, "it finds the counters and reads the frame rate");
     Check(stats.CoreCount == 2 && stats.CoreLoad[0] == 75 && stats.CoreLoad[1] == 10, "it reads the load of the cores that were measured");
+    g_Console.ChangesDuringRead = true;
+    Check(GameStats_Read(300).Fps == 60 && !g_Console.ChangesDuringRead, "it reads again if the game changed them at the same time");
     Check(g_Console.OpenHandles == 0, "it doesn't hold on to the game");
 
     g_Console.Ns += 5000000000;

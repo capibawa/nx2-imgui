@@ -247,8 +247,9 @@ struct Point
     int X, Y;
 };
 
-// y is the end of the last row. a p or y goes below it, and needs the same space as the rest
-static int EndLayout(int y) { return std::max(y, g_LowestLetter) + g_Pad; }
+// y is the end of the last row. a p or y goes below it. with all of that as extra space the bottom looks too large,
+// with none too small
+static int EndLayout(int y) { return y + std::max(g_LowestLetter - y, 0) / 2 + g_Pad; }
 
 static Point DrawPanel(int left, int top, const Settings& settings, const HudData& data)
 {
@@ -451,7 +452,8 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
 static Point DrawMessage(int left, int top, const char* message)
 {
     const int y = top + g_Pad + GetTextHeight(g_Size.Text);
-    return { DrawText(left + g_Pad, y, g_Size.Text, TextColor, message) + g_Pad, EndLayout(y) };
+    // like in the bar, a single line is in the middle without its low letters
+    return { DrawText(left + g_Pad, y, g_Size.Text, TextColor, message) + g_Pad, y + g_Pad };
 }
 
 static Point Draw(int x, int y, const Settings& settings, const HudData& data)

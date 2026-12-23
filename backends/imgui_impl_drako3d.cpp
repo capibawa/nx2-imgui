@@ -140,20 +140,27 @@ static void ReleaseRetired(Data* bd, Frame* frame)
     frame->RetiredSlots.resize(0);
 }
 
+static void DestroyTexture(Data* bd, Frame* frame, ImTextureData* tex)
+{
+    if (Texture* backend_tex = (Texture*)tex->BackendUserData)
+    {
+        RetireSlot(bd, backend_tex->Slot);
+        frame->RetiredMem.push_back(backend_tex->Mem);
+        IM_DELETE(backend_tex);
+    }
+    tex->BackendUserData = nullptr;
+    tex->SetTexID(ImTextureID_Invalid);
+    tex->SetStatus(ImTextureStatus_Destroyed);
+}
+
 // returns true if it recorded an upload
 static bool UpdateTexture(Data* bd, Frame* frame, dk::CmdBuf cmdbuf, ImTextureData* tex)
 {
     if (tex->Status == ImTextureStatus_WantDestroy)
     {
-        if (Texture* backend_tex = (Texture*)tex->BackendUserData)
-        {
-            RetireSlot(bd, backend_tex->Slot);
-            frame->RetiredMem.push_back(backend_tex->Mem);
-            IM_DELETE(backend_tex);
-        }
-        tex->BackendUserData = nullptr;
-        tex->SetTexID(ImTextureID_Invalid);
-        tex->SetStatus(ImTextureStatus_Destroyed);
+        // this frame can still draw it
+        if (tex->UnusedFrames > 0)
+            DestroyTexture(bd, frame, tex);
         return false;
     }
     if (tex->Status != ImTextureStatus_WantCreate && tex->Status != ImTextureStatus_WantUpdates)
@@ -392,10 +399,7 @@ void ImGui_ImplDrako3d_Shutdown()
     dkQueueWaitIdle(bd->Info.Queue);
     for (ImTextureData* tex : platform_io.Textures)
         if (tex->RefCount == 1 && tex->BackendUserData != nullptr)
-        {
-            tex->SetStatus(ImTextureStatus_WantDestroy);
-            UpdateTexture(bd, &bd->Frames[bd->FrameIndex], nullptr, tex);
-        }
+            DestroyTexture(bd, &bd->Frames[bd->FrameIndex], tex);
     for (uint32_t i = 0; i < bd->Info.FramesInFlight; i++)
         ReleaseRetired(bd, &bd->Frames[i]);
     delete[] bd->Frames;

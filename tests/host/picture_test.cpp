@@ -62,14 +62,23 @@ static void TestTextures()
     other.Clear();
 
     // glyphs in many sizes make the texture grow, and the old ones have to go
-    bool ok = true;
+    bool ok = true, same = true;
     for (int i = 0; i < 60; i++)
     {
         ImGui::GetStyle().FontScaleMain = 1.0f + i * 0.03f;
         const std::vector<char> frame = DrawFrame(i % 2 == 0);
         ok &= !frame.empty() && picture.Read(frame.data(), frame.size()) == nullptr;
+        for (int n = 0; n < picture.GetScene().Count; n++)
+        {
+            const RasterTexture* copy = picture.GetScene().Batches[n].Tex;
+            bool found = false;
+            for (const ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+                found |= tex->Pixels != nullptr && copy->Width == tex->Width && copy->Height == tex->Height && memcmp(copy->Pixels, tex->Pixels, tex->Width * tex->Height) == 0;
+            same &= found;
+        }
     }
     Check(ok, "textures can grow");
+    Check(same, "no glyphs get lost when they grow");
     picture.Clear();
 
     const size_t small = Picture_Write(g_Memory.data(), 100);

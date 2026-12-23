@@ -11,7 +11,9 @@ static bool GetTextureChange(const ImTextureData* tex, PictureTexture* out)
     }
     if (tex->Status != ImTextureStatus_WantCreate && tex->Status != ImTextureStatus_WantUpdates)
         return false;
-    const ImTextureRect& rect = tex->Status == ImTextureStatus_WantCreate ? tex->UsedRect : tex->UpdateRect;
+    // UsedRect misses the glyphs that were copied from a smaller texture
+    const ImTextureRect all = { 0, 0, (unsigned short)tex->Width, (unsigned short)tex->Height };
+    const ImTextureRect& rect = tex->Status == ImTextureStatus_WantCreate ? all : tex->UpdateRect;
     out->X = rect.x;
     out->Y = rect.y;
     out->W = rect.w;

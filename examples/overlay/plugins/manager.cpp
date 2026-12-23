@@ -2,6 +2,7 @@
 #include "link.h"
 #include "overlay.h"
 #include <algorithm>
+#include <atomic>
 #include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
@@ -15,10 +16,40 @@
 static constexpr u64 RefreshMs = 1000, BusyRefreshMs = 200;
 static constexpr u64 ReopenedMs = 1000; // without a call, the menu was closed
 
+static constexpr int    Priority = 0x2C; // the same as the menu
+static constexpr size_t StackSize = 0x8000;
+
 static Manager g_Manager;
 static u64     g_CalledAt, g_RefreshAt;
-// open while hen is busy. opening another one then can take until the plugin has started, and longer if it never does
-static Service g_Hen;
+static bool    g_ActionWaits; // for the work before it
+
+enum WorkType
+{
+    Work_ReadStates,
+    Work_StartAction,
+    Work_CheckAction,
+};
+
+// hen can take half a second to answer, so it's asked in a thread. only that uses this until it's done
+static struct
+{
+    Thread            Handle;
+    bool              IsStarted;
+    std::atomic<bool> IsDone;
+    // open while hen is busy. opening another one then can take until the plugin has started, and longer if it never does
+    Service           Hen;
+
+    WorkType          Type;
+    HenAction         Action;
+    HenPluginName     Names[MaxListed];
+    int               Count;
+
+    Result            Error; // from Type
+    HenActionStatus   Status;
+    HenProcess        Processes[MaxListed];
+    int               ReadCount;
+    Result            ReadError;
+} g_Work;
 
 static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
@@ -107,62 +138,150 @@ static void ReadFolder()
         for (int k = 0; k < old.Count; k++)
             if (strcmp(m.Plugins[i].Name.name, old.Plugins[k].Name.name) == 0)
             {
+                m.Plugins[i].IsKnown = old.Plugins[k].IsKnown;
                 m.Plugins[i].State = old.Plugins[k].State;
                 m.Plugins[i].WasRunning = old.Plugins[k].WasRunning;
             }
 }
 
+// ---- in the thread
+
 static void ReadStates()
 {
-    Manager& m = g_Manager;
-    u64 own_id = 0;
-    (void)svcGetProcessId(&own_id, CUR_PROCESS_HANDLE);
-    m.Error = 0;
-    for (int i = 0; i < m.Count && R_SUCCEEDED(m.Error); i++)
+    auto& w = g_Work;
+    w.ReadError = 0;
+    for (w.ReadCount = 0; w.ReadCount < w.Count; w.ReadCount++)
     {
-        ListedPlugin& plugin = m.Plugins[i];
-        const bool is_last = strcmp(plugin.Name.name, m.ActionName.name) == 0;
-        // it would look stopped for a moment while it restarts
-        if (is_last && m.IsBusy)
-            continue;
-        HenProcess process = {};
-        m.Error = serviceDispatchInOut(&g_Hen, HenCommand_GetProcess, plugin.Name, process);
-        if (process.State != plugin.State && is_last)
-            m.ActionError = 0;
-        plugin.State = process.State;
-        plugin.IsSelf = process.Id != 0 && process.Id == own_id;
-        plugin.WasRunning |= process.State != HenState_Stopped;
+        w.ReadError = serviceDispatchInOut(&w.Hen, HenCommand_GetProcess, w.Names[w.ReadCount], w.Processes[w.ReadCount]);
+        if (R_FAILED(w.ReadError))
+            return;
     }
 }
 
-static void Refresh()
+static void RunWork(void*)
+{
+    auto& w = g_Work;
+    w.Error = w.Type == Work_CheckAction ? 0 : Link_OpenHen(&w.Hen);
+    if (R_SUCCEEDED(w.Error))
+    {
+        bool keep = false;
+        switch (w.Type)
+        {
+        case Work_StartAction:
+            w.Error = serviceDispatchIn(&w.Hen, HenCommand_RunAction, w.Action);
+            keep = R_SUCCEEDED(w.Error);
+            break;
+        case Work_CheckAction:
+            w.Error = serviceDispatchOut(&w.Hen, HenCommand_GetActionStatus, w.Status);
+            keep = R_SUCCEEDED(w.Error) && w.Status.Phase != HenActionPhase_Finished;
+            ReadStates();
+            break;
+        case Work_ReadStates:
+            ReadStates();
+            break;
+        }
+        if (!keep)
+            serviceClose(&w.Hen);
+    }
+    w.IsDone = true;
+}
+
+// ---- in the menu
+
+static void UseStates()
 {
     Manager& m = g_Manager;
-    if (!m.IsBusy)
+    const auto& w = g_Work;
+    u64 own_id = 0;
+    (void)svcGetProcessId(&own_id, CUR_PROCESS_HANDLE);
+    m.Error = w.ReadError;
+    for (int i = 0; i < w.ReadCount; i++)
     {
-        m.Error = Link_OpenHen(&g_Hen);
-        if (R_FAILED(m.Error))
-            return;
-        ReadStates();
-        serviceClose(&g_Hen);
+        // the folder can have changed since
+        ListedPlugin* plugin = std::find_if(m.Plugins, m.Plugins + m.Count, [&](const ListedPlugin& p) { return strcmp(p.Name.name, w.Names[i].name) == 0; });
+        const bool is_last = strcmp(w.Names[i].name, m.ActionName.name) == 0;
+        // it would look stopped for a moment while it restarts
+        if (plugin == m.Plugins + m.Count || (is_last && m.IsBusy))
+            continue;
+        const HenProcess& process = w.Processes[i];
+        if (process.State != plugin->State && is_last)
+            m.ActionError = 0;
+        plugin->IsKnown = true;
+        plugin->State = process.State;
+        plugin->IsSelf = process.Id != 0 && process.Id == own_id;
+        plugin->WasRunning |= process.State != HenState_Stopped;
+    }
+}
+
+static void UseWork()
+{
+    Manager& m = g_Manager;
+    const auto& w = g_Work;
+    switch (w.Type)
+    {
+    case Work_ReadStates:
+        if (R_SUCCEEDED(w.Error))
+            UseStates();
+        else
+            m.Error = w.Error;
+        break;
+    case Work_StartAction:
+        m.IsBusy = R_SUCCEEDED(w.Error);
+        m.ActionError = w.Error;
+        if (!m.IsBusy)
+            Overlay_Log("can't ask for action %u for %s: 0x%x", m.Action, m.ActionName.name, m.ActionError);
+        break;
+    case Work_CheckAction:
+        m.IsBusy = R_SUCCEEDED(w.Error) && w.Status.Phase != HenActionPhase_Finished;
+        UseStates();
+        if (m.IsBusy)
+            break;
+        // after the states, or their change would clear it
+        m.ActionError = R_FAILED(w.Error) ? w.Error : w.Status.Error;
+        if (R_FAILED(m.ActionError))
+            Overlay_Log("action %u failed for %s: 0x%x, stage %u", m.Action, m.ActionName.name, m.ActionError, w.Status.Stage);
+        break;
+    }
+    g_RefreshAt = NowMs() + (m.IsBusy ? BusyRefreshMs : RefreshMs);
+}
+
+static void StartWork()
+{
+    Manager& m = g_Manager;
+    auto& w = g_Work;
+    w.Type = g_ActionWaits ? Work_StartAction : m.IsBusy ? Work_CheckAction : Work_ReadStates;
+    g_ActionWaits = false;
+    w.Action = { m.ActionName, m.Action, 0 };
+    w.Count = m.Count;
+    for (int i = 0; i < m.Count; i++)
+        w.Names[i] = m.Plugins[i].Name;
+    w.IsDone = false;
+    w.Status = {};
+    w.ReadCount = 0;
+    Result rc = threadCreate(&w.Handle, RunWork, nullptr, nullptr, StackSize, Priority, -2);
+    if (R_SUCCEEDED(rc))
+    {
+        rc = threadStart(&w.Handle);
+        if (R_FAILED(rc))
+            threadClose(&w.Handle);
+    }
+    w.IsStarted = R_SUCCEEDED(rc);
+    if (w.IsStarted)
+        return;
+    // the action goes on without us, so ask again later
+    if (w.Type == Work_CheckAction)
+    {
+        g_RefreshAt = NowMs() + RefreshMs;
         return;
     }
-    HenActionStatus status = {};
-    Result rc = serviceDispatchOut(&g_Hen, HenCommand_GetActionStatus, status);
-    m.IsBusy = R_SUCCEEDED(rc) && status.Phase != HenActionPhase_Finished;
-    ReadStates();
-    if (m.IsBusy)
-        return;
-    serviceClose(&g_Hen);
-    // after the states, or their change would clear it
-    m.ActionError = R_FAILED(rc) ? rc : status.Error;
-    if (R_FAILED(m.ActionError))
-        Overlay_Log("action %u failed for %s: 0x%x, stage %u", m.Action, m.ActionName.name, m.ActionError, status.Stage);
+    w.Error = rc;
+    UseWork();
 }
 
 Manager& Manager_Update()
 {
     Manager& m = g_Manager;
+    auto& w = g_Work;
     const u64 now = NowMs();
     if (g_CalledAt == 0 || now > g_CalledAt + ReopenedMs)
     {
@@ -171,12 +290,16 @@ Manager& Manager_Update()
         m.CantSave = false;
         g_RefreshAt = now;
     }
-    if (now >= g_RefreshAt)
+    if (w.IsStarted && w.IsDone)
     {
-        Refresh();
-        g_RefreshAt = NowMs() + (m.IsBusy ? BusyRefreshMs : RefreshMs);
+        threadWaitForExit(&w.Handle);
+        threadClose(&w.Handle);
+        w.IsStarted = false;
+        UseWork();
     }
-    // hen can take a moment to answer
+    if (!w.IsStarted && (g_ActionWaits || now >= g_RefreshAt))
+        StartWork();
+    // the sd card can take a moment
     g_CalledAt = NowMs();
     return m;
 }
@@ -186,18 +309,8 @@ void Manager_Run(const HenPluginName& name, HenActionType action)
     Manager& m = g_Manager;
     m.ActionName = name;
     m.Action = action;
-    m.ActionError = Link_OpenHen(&g_Hen);
-    if (R_SUCCEEDED(m.ActionError))
-    {
-        const HenAction in = { name, action, 0 };
-        m.ActionError = serviceDispatchIn(&g_Hen, HenCommand_RunAction, in);
-        if (R_FAILED(m.ActionError))
-            serviceClose(&g_Hen);
-    }
-    m.IsBusy = R_SUCCEEDED(m.ActionError);
-    if (!m.IsBusy)
-        Overlay_Log("can't ask for action %u for %s: 0x%x", action, name.name, m.ActionError);
-    g_RefreshAt = g_CalledAt = NowMs();
+    m.ActionError = 0;
+    m.IsBusy = g_ActionWaits = true;
 }
 
 void Manager_SetStartsAtBoot(ListedPlugin& plugin, bool starts)

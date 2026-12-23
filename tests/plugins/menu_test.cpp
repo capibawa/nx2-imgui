@@ -12,6 +12,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 #define FOLDER "sdmc:/kaihen/plugins"
 
@@ -23,7 +24,9 @@ static struct
     HenActionStatus Status;
     Result          Error, RunError, CommitError;
     int             OpenSessions, OpenedSessions;
+    bool            IsSlow; // then it only answers when Answer() is called
 } g_Hen;
+static ThreadFunc g_Thread;
 static constexpr u64 OwnId = 5;
 static u64 g_Ns = 1000000000;
 
@@ -65,6 +68,21 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
     const HenProcess process = { state != g_Hen.States.end() ? process_id : 0, state != g_Hen.States.end() ? state->second : HenState_Stopped, 0 };
     memcpy(out, &process, sizeof(process));
     return g_Hen.Error;
+}
+
+Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int) { g_Thread = entry; return 0; }
+Result threadWaitForExit(Thread*) { return 0; }
+Result threadClose(Thread*) { return 0; }
+static void Answer()
+{
+    if (const ThreadFunc run = std::exchange(g_Thread, nullptr))
+        run(nullptr);
+}
+Result threadStart(Thread*)
+{
+    if (!g_Hen.IsSlow)
+        Answer();
+    return 0;
 }
 
 static void Finish(Result rc, HenState state)
@@ -209,6 +227,26 @@ int main()
     Check(!g_Hen.Asked.empty() && m.IsBusy, "it works with a controller");
     Finish(0, HenState_Stopped);
     Frames(10);
+
+    g_Hen.IsSlow = true;
+    mkdir(FOLDER "/later", 0700);
+    Reopen();
+    Press("later", "###run");
+    Check(!Find("later")->IsKnown && !m.IsBusy, "a plugin can't be started before hen said if it runs");
+    const bool at_boot = Find("new")->StartsAtBoot;
+    Press("new", "##boot");
+    const bool changed = Find("new")->StartsAtBoot != at_boot;
+    Press("new", "##boot");
+    Press("new", "###run");
+    Check(changed && m.IsBusy && g_Hen.Asked.empty(), "the menu works while hen takes long to answer");
+    Answer();
+    Frames(1);
+    Answer();
+    Check(g_Hen.Asked == "new" && g_Hen.Action == HenActionType_Start && Find("later")->IsKnown, "then hen gets what was chosen");
+    g_Hen.IsSlow = false;
+    Finish(0, HenState_Stopped);
+    Frames(10);
+    Check(!m.IsBusy, "and is asked until it's done");
 
     Press("nx2-imgui", "###run");
     Check(g_Hen.Asked.empty(), "the overlay can't be stopped");

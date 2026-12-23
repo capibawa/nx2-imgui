@@ -10,6 +10,7 @@ struct ListedPlugin
     bool          StartsAtBoot;
     bool          IsSelf;
     bool          WasRunning;     // since this plugin first saw it
+    bool          IsKnown;        // hen said the state
     HenState      State;
     Result        BootError;      // why it didn't start with the console
 };
@@ -30,7 +31,7 @@ struct Manager
     Result        ActionError; // until something else happens to the plugin
 };
 
-// call it for each picture. it only looks for changes from time to time
+// call it for each picture. it only looks for changes from time to time, and never waits for hen
 Manager& Manager_Update();
 void     Manager_Run(const HenPluginName& name, HenActionType action);
 void     Manager_SetStartsAtBoot(ListedPlugin& plugin, bool starts);

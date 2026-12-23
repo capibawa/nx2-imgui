@@ -50,6 +50,8 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
         strcpy(state.Text, doing[m.Action]);
     else if (is_last && R_FAILED(m.ActionError))
         return GetErrorText(cant[m.Action], m.ActionError);
+    else if (!plugin.IsKnown)
+        state = { DimColor, "..." };
     else if (plugin.State == HenState_Running)
         state = { GoodColor, "Running" };
     else if (plugin.State == HenState_Closing)
@@ -65,6 +67,8 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
 
 static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos)
 {
+    if (!plugin.IsKnown)
+        return;
     static constexpr ImVec2 size(ButtonWidth, ControlHeight);
     ImGui::BeginDisabled(m.IsBusy || plugin.State == HenState_Unknown);
     if (plugin.State == HenState_Running)
@@ -126,7 +130,7 @@ static void DrawFreeMemory()
 static void DrawList(Manager& m)
 {
     // without these two there is no menu to start them again
-    const auto shows_menu = [](const ListedPlugin& plugin) { return plugin.IsSelf || strcasecmp(plugin.Name.name, LinkPluginName) == 0; };
+    const auto shows_menu = [](const ListedPlugin& plugin) { return plugin.IsSelf || strcasecmp(plugin.Name.name, OwnName) == 0 || strcasecmp(plugin.Name.name, LinkPluginName) == 0; };
     const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, shows_menu);
     if (rows == 0)
     {

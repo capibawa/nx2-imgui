@@ -141,15 +141,19 @@ int main()
         empty += sample.Times.Get(i).Count == 0;
     Check(empty >= 17 && empty <= 20 && sample.Times.Get(FrameColumnCount - 2).Count > 0, "it's a gap in the graph");
 
-    g_HudShown = false;
-    g_EndMs = g_Ms + 5000;
-    try { g_Thread(nullptr); }
-    catch (const Stop&) {}
+    const auto hide = [](u64 ms)
+    {
+        g_HudShown = false;
+        g_EndMs = g_Ms + ms;
+        try { g_Thread(nullptr); }
+        catch (const Stop&) {}
+    };
+    hide(1000);
     const int reads = g_Reads;
-    g_EndMs = g_Ms + 5000;
-    try { g_Thread(nullptr); }
-    catch (const Stop&) {}
-    Check(g_Reads == reads, "it leaves the game alone while the hud is off");
+    hide(700);
+    Check(g_Reads == reads, "it leaves the game alone soon after the hud is hidden");
+    Check(CountFrames(Get(1).Times) > 0, "and keeps the graph for a moment");
+    hide(5000);
     Check(CountFrames(Get(1).Times) == 0, "and starts from the beginning after that");
     Check(CountFrames(Run(2000, [](u64) { return 1000 / 60.0f; }).Times) > 0 && CountFrames(Get(2).Times) == 0, "and in another game");
     return CheckResult();

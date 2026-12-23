@@ -3,7 +3,8 @@
 
 // the game keeps the last ten frame times. at 120 fps they are gone after 83 ms
 static constexpr u64 MinIntervalMs = 40, MaxIntervalMs = 150; // less than a column of the graph
-static constexpr u64 IdleMs = 2000;     // without a call, the hud is off
+static constexpr u64 HiddenMs = 700;    // without a call, the hud is off. it asks twice a second
+static constexpr u64 ForgetMs = 2000;   // then the old frames are of no use anymore
 static constexpr u64 LateMs = 400;      // then the thread doesn't run
 static constexpr size_t StackSize = 0x8000;
 static constexpr int    Priority = 0x2C;
@@ -30,7 +31,7 @@ static void Read()
     g_Sample.Times.Add(g_ReadAt, stats.FrameTimes + stats.FrameTimeCount - count, count);
 }
 
-static bool IsIdle() { return g_CalledAt == 0 || NowMs() > g_CalledAt + IdleMs; }
+static bool IsCalledWithin(u64 ms) { return g_CalledAt != 0 && NowMs() <= g_CalledAt + ms; }
 
 static void RunThread(void*)
 {
@@ -38,7 +39,8 @@ static void RunThread(void*)
     {
         u64 wait = MaxIntervalMs;
         mutexLock(&g_Lock);
-        if (!IsIdle() && g_Pid != 0)
+        // closing the game while it's read can freeze the console, and it's often closed right after home hid the hud
+        if (IsCalledWithin(HiddenMs) && g_Pid != 0)
         {
             Read();
             // twice in the time that ten frames take
@@ -65,7 +67,7 @@ Result Sampler_Start()
 void Sampler_Get(u64 pid, Sample* out)
 {
     mutexLock(&g_Lock);
-    if (pid != g_Pid || IsIdle())
+    if (pid != g_Pid || !IsCalledWithin(ForgetMs))
     {
         g_Sample.Stats = {};
         g_Sample.Times.Clear();

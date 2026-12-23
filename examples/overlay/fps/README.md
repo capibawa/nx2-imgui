@@ -2,6 +2,8 @@
 
 Shows the frame rate and CPU load of a Switch 2 game while you play.
 
+![The FPS overlay on top of a game](../../../docs/fps-overlay.webp)
+
 - **FPS:** the frame rate, and how long each frame takes
 - **Graph:** the last 30 seconds, with the lowest and the average frame rate
 - **CPU:** how busy each core is, in percent

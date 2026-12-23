@@ -2,6 +2,8 @@
 
 Finds a number in a Switch 2 game, like your money or health, and changes it.
 
+![Finding a number in a game and changing it](../../../docs/cheats.webp)
+
 To install it and open the menu, see [Running a plugin](../../../README.md#running-a-plugin).
 
 ## First time in a game

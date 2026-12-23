@@ -1,15 +1,6 @@
 // controllers, touch and the system buttons
 #pragma once
-#include <switch.h>
-
-struct InputState
-{
-    u64                 Buttons;
-    HidAnalogStickState StickL, StickR;
-    bool                Touching;
-    float               TouchX, TouchY; // 1280x720
-    bool                Home, Power, Capture;
-};
+#include "link.h"
 
 Result     Input_Init();
 void       Input_Exit();

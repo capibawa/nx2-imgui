@@ -1,9 +1,6 @@
-// what the overlay needs to know about the console
+// what is running on the console
 #pragma once
 #include <switch.h>
-
-void Log_SetName(const char* name);
-void Log_Exit();
 
 Result System_IsHandheld(bool* out);
 

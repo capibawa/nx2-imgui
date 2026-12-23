@@ -40,6 +40,13 @@ struct MenuControl
 
     void Close() { Open = PassInput = false; }
 
+    // until all buttons are released, for when something else gets the input
+    void HoldInput()
+    {
+        WaitRelease = true;
+        PassInput = false;
+    }
+
 private:
     bool WasCombo = false;
     bool WaitRelease = false;

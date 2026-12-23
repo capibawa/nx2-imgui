@@ -2,7 +2,7 @@
 // libounce's vi2.c has some of the commands
 
 #include "screen.h"
-#include "overlay.h"
+#include "log.h"
 #include <initializer_list>
 #include <malloc.h>
 #include <string.h>

@@ -1,6 +1,6 @@
 #include "input.h"
 #include "system.h"
-#include "overlay.h"
+#include "log.h"
 #include <initializer_list>
 
 static constexpr int MaxPrograms = 32;

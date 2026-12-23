@@ -1,4 +1,4 @@
-// draws imgui with the cpu
+// draws imgui's triangles with the cpu. the ui is always 1280x720
 #pragma once
 #include "imgui.h"
 #include <stdint.h>
@@ -27,10 +27,31 @@ struct RasterChanges
     int X0[RasterMaxHeight / RasterTileSize], X1[RasterMaxHeight / RasterTileSize];
 };
 
-// call after ImGui::Render(). io.Fonts->TexDesiredFormat has to be ImTextureFormat_Alpha8
-void Raster_UpdateTextures();
+struct RasterTexture
+{
+    uint64_t       Id; // never used twice
+    int            Width, Height;
+    unsigned char* Pixels; // only alpha
+};
 
-void Raster_GetContent(const RasterTarget& target, const ImDrawData* draw_data, RasterContent* out);
+// triangles that share a texture and a clip rect
+struct RasterBatch
+{
+    ImVec4               ClipRect;
+    const RasterTexture* Tex;
+    const ImDrawVert*    Vtx;
+    const ImDrawIdx*     Idx;
+    int                  IdxCount;
+};
+
+// from back to front
+struct RasterScene
+{
+    const RasterBatch* Batches;
+    int                Count;
+};
+
+void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, RasterContent* out);
 
 // only draws the tiles that are different
-RasterChanges Raster_Draw(const RasterTarget& target, const ImDrawData* draw_data, const RasterContent& old_content, const RasterContent& new_content);
+RasterChanges Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterContent& old_content, const RasterContent& new_content);

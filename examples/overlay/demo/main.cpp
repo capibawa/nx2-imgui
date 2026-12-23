@@ -27,7 +27,6 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-demo";
-    info.MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
     info.DrawMenu = DrawMenu;
     return Overlay_Run(info);
 }

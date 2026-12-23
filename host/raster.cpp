@@ -20,7 +20,7 @@ struct Primitive
 {
     bool                 IsRect; // upright and in one color, like boxes and glyphs. P[0] and P[2] are opposite corners
     Point                P[4];   // a triangle has 3
-    const ImTextureData* Tex;
+    const RasterTexture* Tex;
     IntRect              Clip;
     IntRect              Bounds; // the pixels it can touch
 };
@@ -47,47 +47,42 @@ static bool IsUprightRect(const ImDrawVert& a, const ImDrawVert& b, const ImDraw
 
 // from back to front
 template <typename F>
-static void ForEachPrimitive(const RasterTarget& target, const ImDrawData* draw_data, F&& draw)
+static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, F&& draw)
 {
-    const ImVec2 screen = draw_data->DisplaySize;
+    const ImVec2 screen(1280, 720);
     const ImVec2 size((float)target.Width, (float)target.Height);
     const ImVec2 scale = target.Rotated ? ImVec2(size.x / screen.y, size.y / screen.x) : size / screen;
     const auto to_target = [&](ImVec2 p) { return target.Rotated ? ImVec2(p.y, screen.x - p.x) * scale : p * scale; };
 
-    for (const ImDrawList* list : draw_data->CmdLists)
+    for (const RasterBatch* batch = scene.Batches; batch < scene.Batches + scene.Count; batch++)
     {
-        for (const ImDrawCmd& cmd : list->CmdBuffer)
+        Primitive prim;
+        prim.Clip = Intersect(PixelsBetween(to_target(ImVec2(batch->ClipRect.x, batch->ClipRect.y)), to_target(ImVec2(batch->ClipRect.z, batch->ClipRect.w))),
+                              { 0, 0, target.Width, target.Height });
+        if (prim.Clip.IsEmpty())
+            continue;
+        prim.Tex = batch->Tex;
+        const ImVec2 tex_size((float)prim.Tex->Width, (float)prim.Tex->Height);
+        const ImDrawIdx* idx = batch->Idx;
+        const ImDrawIdx* end = idx + batch->IdxCount;
+        const ImDrawVert* vtx = batch->Vtx;
+        while (idx < end)
         {
-            if (cmd.UserCallback != nullptr)
-                continue;
-            Primitive prim;
-            prim.Clip = Intersect(PixelsBetween(to_target(ImVec2(cmd.ClipRect.x, cmd.ClipRect.y)), to_target(ImVec2(cmd.ClipRect.z, cmd.ClipRect.w))),
-                                  { 0, 0, target.Width, target.Height });
-            if (prim.Clip.IsEmpty())
-                continue;
-            prim.Tex = (const ImTextureData*)(intptr_t)cmd.GetTexID();
-            const ImVec2 tex_size((float)prim.Tex->Width, (float)prim.Tex->Height);
-            const ImDrawIdx* idx = list->IdxBuffer.Data + cmd.IdxOffset;
-            const ImDrawIdx* end = idx + cmd.ElemCount;
-            const ImDrawVert* vtx = list->VtxBuffer.Data + cmd.VtxOffset;
-            while (idx < end)
+            const bool is_quad = end - idx >= 6 && idx[3] == idx[0] && idx[4] == idx[2];
+            const ImDrawVert* v[4] = { &vtx[idx[0]], &vtx[idx[1]], &vtx[idx[2]], is_quad ? &vtx[idx[5]] : nullptr };
+            prim.IsRect = is_quad && IsUprightRect(*v[0], *v[1], *v[2], *v[3]);
+            const int count = prim.IsRect ? 4 : 3;
+            idx += prim.IsRect ? 6 : 3;
+            ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
+            for (int i = 0; i < count; i++)
             {
-                const bool is_quad = end - idx >= 6 && idx[3] == idx[0] && idx[4] == idx[2];
-                const ImDrawVert* v[4] = { &vtx[idx[0]], &vtx[idx[1]], &vtx[idx[2]], is_quad ? &vtx[idx[5]] : nullptr };
-                prim.IsRect = is_quad && IsUprightRect(*v[0], *v[1], *v[2], *v[3]);
-                const int count = prim.IsRect ? 4 : 3;
-                idx += prim.IsRect ? 6 : 3;
-                ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
-                for (int i = 0; i < count; i++)
-                {
-                    prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
-                    min = ImMin(min, prim.P[i].Pos);
-                    max = ImMax(max, prim.P[i].Pos);
-                }
-                prim.Bounds = Intersect(prim.Clip, PixelsBetween(min, max));
-                if (!prim.Bounds.IsEmpty())
-                    draw(prim);
+                prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
+                min = ImMin(min, prim.P[i].Pos);
+                max = ImMax(max, prim.P[i].Pos);
             }
+            prim.Bounds = Intersect(prim.Clip, PixelsBetween(min, max));
+            if (!prim.Bounds.IsEmpty())
+                draw(prim);
         }
     }
 }
@@ -102,7 +97,7 @@ static uint64_t Mix(uint64_t hash, uint64_t value)
 
 static uint64_t HashOf(const Primitive& prim)
 {
-    uint64_t hash = Mix(prim.Tex->UniqueID, prim.IsRect);
+    uint64_t hash = Mix(prim.Tex->Id, prim.IsRect);
     hash = Mix(hash, (uint64_t)prim.Clip.X0 << 48 | (uint64_t)prim.Clip.Y0 << 32 | (uint64_t)prim.Clip.X1 << 16 | (uint64_t)prim.Clip.Y1);
     for (int i = 0; i < (prim.IsRect ? 4 : 3); i++)
     {
@@ -114,10 +109,10 @@ static uint64_t HashOf(const Primitive& prim)
     return hash;
 }
 
-void Raster_GetContent(const RasterTarget& target, const ImDrawData* draw_data, RasterContent* out)
+void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, RasterContent* out)
 {
     memset(out, 0, sizeof(*out));
-    ForEachPrimitive(target, draw_data, [&](const Primitive& prim)
+    ForEachPrimitive(target, scene, [&](const Primitive& prim)
     {
         const uint64_t hash = HashOf(prim);
         for (int y = prim.Bounds.Y0 / RasterTileSize; y <= (prim.Bounds.Y1 - 1) / RasterTileSize; y++)
@@ -202,7 +197,7 @@ struct TexPos
 };
 
 // bilinear. the pixels to the right and below have to exist
-static uint32_t Sample(const ImTextureData* tex, TexPos pos)
+static uint32_t Sample(const RasterTexture* tex, TexPos pos)
 {
     const uint32_t wx = pos.X >> 8 & 0xFF, wy = pos.Y >> 8 & 0xFF;
     const unsigned char* p = tex->Pixels + (pos.Y >> 16) * tex->Width + (pos.X >> 16);
@@ -211,12 +206,12 @@ static uint32_t Sample(const ImTextureData* tex, TexPos pos)
     return (top * (256 - wy) + bottom * wy + 0x8000) >> 16;
 }
 
-static TexPos ClampToTexture(const ImTextureData* tex, TexPos pos)
+static TexPos ClampToTexture(const RasterTexture* tex, TexPos pos)
 {
     return { ImClamp(pos.X, 0, ((tex->Width - 1) << 16) - 1), ImClamp(pos.Y, 0, ((tex->Height - 1) << 16) - 1) };
 }
 
-static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const ImTextureData* tex, TexPos pos, TexPos step)
+static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, TexPos step)
 {
     const uint32_t alpha = col >> 24;
     const auto is_inside = [&](TexPos p) { return p == ClampToTexture(tex, p); };
@@ -352,7 +347,7 @@ struct Painter
     }
 };
 
-RasterChanges Raster_Draw(const RasterTarget& target, const ImDrawData* draw_data, const RasterContent& old_content, const RasterContent& new_content)
+RasterChanges Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterContent& old_content, const RasterContent& new_content)
 {
     const RasterChanges changes = FindChanges(target, old_content, new_content);
     const Painter painter = { target, changes };
@@ -360,7 +355,7 @@ RasterChanges Raster_Draw(const RasterTarget& target, const ImDrawData* draw_dat
     {
         memset(painter.Row(y, x0), 0, (x1 - x0) * sizeof(uint32_t));
     });
-    ForEachPrimitive(target, draw_data, [&](const Primitive& prim)
+    ForEachPrimitive(target, scene, [&](const Primitive& prim)
     {
         if (prim.IsRect)
             painter.Rect(prim);
@@ -368,22 +363,4 @@ RasterChanges Raster_Draw(const RasterTarget& target, const ImDrawData* draw_dat
             painter.Triangle(prim);
     });
     return changes;
-}
-
-void Raster_UpdateTextures()
-{
-    for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
-    {
-        if (tex->Status == ImTextureStatus_WantCreate || tex->Status == ImTextureStatus_WantUpdates)
-        {
-            // drawn straight from imgui's own pixels
-            tex->SetTexID((ImTextureID)(intptr_t)tex);
-            tex->SetStatus(ImTextureStatus_OK);
-        }
-        else if (tex->Status == ImTextureStatus_WantDestroy && tex->UnusedFrames > 0)
-        {
-            tex->SetTexID(ImTextureID_Invalid);
-            tex->SetStatus(ImTextureStatus_Destroyed);
-        }
-    }
 }

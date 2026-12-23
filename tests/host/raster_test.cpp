@@ -1,7 +1,7 @@
 // runs the renderer on a pc
 
 #define IMGUI_DEFINE_MATH_OPERATORS
-#include "raster.h"
+#include "plugin_picture.h"
 #include "../check.h"
 #include "imgui_internal.h"
 #include <algorithm>
@@ -18,23 +18,35 @@ struct Picture
     u32 At(int x, int y) const { return Pixels[y * Width + x]; }
 };
 
-static Picture Draw(bool rotated, std::function<void(ImDrawList*)> draw)
+// the way it gets from a plugin to the screen
+static RasterScene ReadScene(PluginPicture* picture)
+{
+    static std::vector<char> memory(0x200000);
+    const char* error = picture->Read(memory.data(), Picture_Write(memory.data(), memory.size()));
+    if (error != nullptr)
+        Check(false, error);
+    return picture->GetScene();
+}
+
+static Picture Draw(bool rotated, std::function<void(ImDrawList*)> draw, int width = 1280, int height = 720)
 {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
-    io.DisplaySize = ImVec2(320, 200);
+    io.DisplaySize = ImVec2(1280, 720);
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
     ImGui::NewFrame();
     draw(ImGui::GetForegroundDrawList());
     ImGui::Render();
-    Raster_UpdateTextures();
-    Picture picture = { rotated ? 200 : 320, rotated ? 320 : 200, std::vector<u32>(320 * 200) };
+    PluginPicture drawn = {};
+    const RasterScene scene = ReadScene(&drawn);
+    Picture picture = { rotated ? height : width, rotated ? width : height, std::vector<u32>(width * height) };
     RasterContent before = {}, after;
     const RasterTarget target = { picture.Pixels.data(), picture.Width, picture.Height, picture.Width, rotated };
-    Raster_GetContent(target, ImGui::GetDrawData(), &after);
-    Raster_Draw(target, ImGui::GetDrawData(), before, after);
+    Raster_GetContent(target, scene, &after);
+    Raster_Draw(target, scene, before, after);
+    drawn.Clear();
     ImGui::DestroyContext();
     return picture;
 }
@@ -90,11 +102,11 @@ static void TestRaster()
         l->AddTriangleFilled(ImVec2(200, 20), ImVec2(300, 60), ImVec2(230, 150), red);
         l->AddLine(ImVec2(180, 180), ImVec2(310, 120), IM_COL32_WHITE, 3.0f);
     };
-    const Picture upright = Draw(false, scene), rotated = Draw(true, scene);
+    const Picture upright = Draw(false, scene, 1024, 576), rotated = Draw(true, scene, 1024, 576);
     int different = 0;
-    for (int y = 0; y < 200; y++)
-        for (int x = 0; x < 320; x++)
-            different += !Near(upright.At(x, y), rotated.At(y, 319 - x), 12);
+    for (int y = 0; y < 576; y++)
+        for (int x = 0; x < 1024; x++)
+            different += !Near(upright.At(x, y), rotated.At(y, 1023 - x), 12);
     Check(different < 40, "handheld shows the same picture, turned");
 }
 
@@ -113,6 +125,7 @@ static void TestUpdates()
         std::vector<u32> updated(width * height), fresh(width * height);
         static RasterContent content, next, nothing;
         content = {};
+        PluginPicture picture = {};
         bool same = true, flushed = true, partly = false;
         for (int frame = 0; frame < 40; frame++)
         {
@@ -129,14 +142,13 @@ static void TestUpdates()
             ImGui::ColorPicker4("color", color);
             ImGui::End();
             ImGui::Render();
-            Raster_UpdateTextures();
-            const ImDrawData* draw_data = ImGui::GetDrawData();
+            const RasterScene scene = ReadScene(&picture);
             const std::vector<u32> before = updated;
-            Raster_GetContent({ updated.data(), width, height, width, rotated }, draw_data, &next);
-            const RasterChanges changes = Raster_Draw({ updated.data(), width, height, width, rotated }, draw_data, content, next);
+            Raster_GetContent({ updated.data(), width, height, width, rotated }, scene, &next);
+            const RasterChanges changes = Raster_Draw({ updated.data(), width, height, width, rotated }, scene, content, next);
             content = next;
             std::fill(fresh.begin(), fresh.end(), 0);
-            Raster_Draw({ fresh.data(), width, height, width, rotated }, draw_data, nothing, next);
+            Raster_Draw({ fresh.data(), width, height, width, rotated }, scene, nothing, next);
             same &= updated == fresh;
             size_t changed = 0;
             for (int y = 0; y < height; y++)
@@ -150,6 +162,7 @@ static void TestUpdates()
         }
         Check(same, rotated ? "handheld, drawing only what changed looks the same" : "docked, drawing only what changed looks the same");
         Check(flushed && partly, "it reports the part that changed, and leaves the rest alone");
+        picture.Clear();
         ImGui::DestroyContext();
     }
 }

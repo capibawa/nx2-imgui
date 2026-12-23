@@ -16,7 +16,7 @@ Apps get:
 - A software keyboard for text fields
 - The system fonts, with Japanese, Chinese, Korean and the button symbols
 
-Plugins get touch and controllers, and can keep windows on screen while you play.
+Plugins get touch and controllers, and can keep windows on screen while you play. Several can run at the same time.
 
 ## Building
 
@@ -27,11 +27,12 @@ docker build -t nx2-imgui .
 docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 ```
 
-This builds three examples:
+This builds the overlay and three examples:
 
 | File | What it is |
 |---|---|
 | `nx2-imgui-demo-debug.nro` | App with the ImGui demo |
+| `nx2-imgui.nso` | The overlay, which all plugins need |
 | `nx2-imgui-demo.nso` | Plugin with the ImGui demo |
 | `nx2-imgui-fps.nso` | Plugin that shows the frame rate and CPU load |
 
@@ -45,14 +46,14 @@ Copy the `.nro` to `/switch` on your SD card and start it from hbmenu. Press + t
 
 ## Running a plugin
 
-1. Remove other overlays from `/kaihen/plugins`, including Ultrahand (`nx-ovlloader` or `ovll`). Only one can run at a time.
-2. Copy one of the `.nso` files to `/kaihen/plugins`.
+1. Remove other overlays from `/kaihen/plugins`, like Ultrahand (`nx-ovlloader` or `ovll`), and plugins built with nx2-imgui 0.1.0.
+2. Copy `nx2-imgui.nso` and the plugins you want to `/kaihen/plugins`.
 3. Restart the console and start a game.
-4. Press **ZL + ZR + -** to open or close the menu. Use the D-pad and A, or touch.
+4. Press **ZL + ZR + -** to open or close the menu. With several plugins, pick one from the list. Use the D-pad and A, or touch.
 
 The frame rate shows up a few seconds after a Switch 2 game starts. It needs kaiHEN from December 19, 2026 or later, with the attach module on (the default).
 
-If something doesn't work, look at `/kaihen/nx2-imgui-demo.log` or `/kaihen/nx2-imgui-fps.log`.
+If something doesn't work, look at `/kaihen/nx2-imgui.log` and the log of the plugin, like `/kaihen/nx2-imgui-fps.log`.
 
 ## Using it in your app
 
@@ -96,17 +97,19 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "my-plugin";
-    info.MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
     info.DrawMenu = DrawMenu;
     return Overlay_Run(info);
 }
 ```
+
+Users need `nx2-imgui.nso` too. It draws the windows of all plugins.
 
 Set `DrawHud` too for windows that stay on screen while you play, like in [examples/overlay/fps/main.cpp](examples/overlay/fps/main.cpp).
 
 Things to know:
 
 - The screen is always 1280x720 units.
+- All plugins share the screen, so let users move or turn off what stays on it.
 - The game gets no input while the menu is open, but it keeps running.
 - The menu closes when you press HOME or the power button, or dock or undock.
 - The CPU draws everything, but only what changed. Large moving things are slow.

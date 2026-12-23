@@ -1,6 +1,6 @@
 # make             all examples. each folder in examples/homebrew and examples/overlay is one
 # make homebrew    only the homebrew apps. RELEASE=1 leaves out drako3d's debug checks
-# make overlay     only the overlays, which are kaihen plugins
+# make overlay     only the kaihen plugins: the host, nx2-imgui.nso, and the examples that need it
 # make check       tests, run on the pc
 # make shaders     rebuild the embedded shaders
 
@@ -35,6 +35,8 @@ HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined
 
 HOMEBREW    := $(patsubst examples/homebrew/%/main.cpp,%,$(wildcard examples/homebrew/*/main.cpp))
 OVERLAYS    := $(patsubst examples/overlay/%/main.cpp,%,$(wildcard examples/overlay/*/main.cpp))
+# parts of overlay/ that the host uses too
+SHARED      := overlay/log.cpp overlay/picture.cpp overlay/ui.cpp
 IMGUI       := imgui.cpp imgui_demo.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp
 vpath imgui%.cpp $(IMGUI_DIR)
 objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
@@ -45,7 +47,7 @@ objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
 all: homebrew overlay
 homebrew: $(HOMEBREW:%=nx2-imgui-%$(DEBUG).nro)
-overlay: $(OVERLAYS:%=nx2-imgui-%.nso)
+overlay: nx2-imgui.nso $(OVERLAYS:%=nx2-imgui-%.nso)
 
 # ---- homebrew
 
@@ -65,31 +67,43 @@ build/homebrew$(DEBUG)/%.o: %.cpp Makefile
 
 # ---- overlays
 
+nx2-imgui.nso: build/overlay/host.elf
+	elf2nso $< $@
+
 nx2-imgui-%.nso: build/overlay/%.elf
 	elf2nso $< $@
 
 # ounce_core is libounce without mimalloc, which doesn't fit a plugin's heap
+LINK_PLUGIN  = $(CXX) $(LDFLAGS) $^ -lkaihen_plugin -lounce_core -o $@
+
+build/overlay/host.elf: $(call objects,overlay,$(wildcard host/*.cpp) $(SHARED) $(IMGUI))
+	$(LINK_PLUGIN)
+
 $(OVERLAYS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/overlay/$$*/*.cpp overlay/*.cpp) $(IMGUI))
-	$(CXX) $(LDFLAGS) $^ -lkaihen_plugin -lounce_core -o $@
+	$(LINK_PLUGIN)
 
 build/overlay/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) -Ioverlay $(CXXFLAGS) -std=gnu++20 -c $< -o $@
 
 # for vector instructions
-build/overlay/overlay/raster.o: CXXFLAGS += -O3
+build/overlay/host/raster.o: CXXFLAGS += -O3
 
 # ---- tests
 
 TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp))
 
-# what each one tests. overlay_test includes overlay.cpp
+# what each one tests. host_test includes main.cpp
+PICTURE     := host/plugin_picture.cpp host/raster.cpp overlay/picture.cpp $(IMGUI)
 build/check/tests/backends/ounce_test:  $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
 build/check/tests/fps/game_stats_test:  $(call objects,check,examples/overlay/fps/game_stats.cpp)
-build/check/tests/overlay/overlay_test: $(call objects,check,overlay/raster.cpp $(IMGUI))
-build/check/tests/overlay/raster_test:  $(call objects,check,overlay/raster.cpp $(IMGUI))
-build/check/tests/overlay/screen_test:  $(call objects,check,overlay/screen.cpp)
-build/check/tests/overlay/system_test:  $(call objects,check,overlay/system.cpp)
+build/check/tests/host/host_test:       $(call objects,check,host/plugins.cpp overlay/ui.cpp $(PICTURE))
+build/check/tests/host/picture_test:    $(call objects,check,$(PICTURE))
+build/check/tests/host/raster_test:     $(call objects,check,$(PICTURE))
+build/check/tests/host/screen_test:     $(call objects,check,host/screen.cpp)
+build/check/tests/host/system_test:     $(call objects,check,host/system.cpp)
+build/check/tests/session/session_test: $(call objects,check,host/session.cpp)
+build/check/tests/overlay/overlay_test: $(call objects,check,overlay/overlay.cpp overlay/ui.cpp $(PICTURE))
 
 check: $(TESTS)
 	@set -e; for test in $^; do echo "$$test"; $$test; done
@@ -97,9 +111,10 @@ check: $(TESTS)
 $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
-# the backends and the overlay have a fake console each
-FAKES        = -std=gnu++20 -Itests/overlay -Ioverlay -Iexamples/overlay/fps
+# the backends have a fake console of their own, and the session test uses the real libounce headers
+FAKES        = -std=gnu++20 -Itests/console -Ihost -Ioverlay -Iexamples/overlay/fps
 build/check/backends/%.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
+build/check/host/session.o build/check/tests/session/%.o: FAKES = -std=gnu++20 -Itests/session -Ihost -I$(LIBNX)/include
 
 build/check/%.o: %.cpp Makefile
 	@mkdir -p $(@D)

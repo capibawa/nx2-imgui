@@ -1,14 +1,14 @@
-// shows imgui on top of games, for kaihen plugins. see examples/overlay
+// shows imgui on top of games, for kaihen plugins. nx2-imgui.nso has to be installed too, it
+// draws the windows of all plugins. see examples/overlay
 //
-//   int main() { return Overlay_Run({ .Name = "my-plugin", .MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus, .DrawMenu = DrawMenu }); }
+//   int main() { return Overlay_Run({ .Name = "my-plugin", .DrawMenu = DrawMenu }); }
 #pragma once
 #include <switch.h>
 
 struct OverlayInfo
 {
-    const char* Name;          // of the log, /kaihen/<name>.log
-    u64         MenuCombo;     // buttons that open and close the menu. 0 for no menu
-    void      (*DrawMenu)();   // the game gets no input while it's open
+    const char* Name;          // in the list of plugins, and of the log, /kaihen/<name>.log
+    void      (*DrawMenu)();   // the game gets no input while it's open. can be null
     void      (*DrawHud)();    // stays on screen during the game. can be null
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
 };
@@ -19,13 +19,14 @@ struct OverlayStatus
     int   Width, Height;             // of the layer. imgui always has 1280x720
     u64   GamePid;                   // 0 when no game is running
     float Redraws;                   // in the last second. nothing is drawn while nothing changes
-    float UiMs, DrawMs, PresentMs;   // average of the last second
+    float UiMs, DrawMs, PresentMs;   // of all plugins together, average of the last second
 };
 
-// call it from main. runs until Overlay_Stop()
+// call it from main. runs until Overlay_Stop(), and waits if nx2-imgui isn't running
 Result Overlay_Run(const OverlayInfo& info);
-void   Overlay_Stop();
 
+// from other threads too, but it can take a second
+void   Overlay_Stop();
 void   Overlay_SetHudShown(bool shown);
 bool   Overlay_IsHudShown();
 

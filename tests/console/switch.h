@@ -1,4 +1,4 @@
-// the parts of libounce that the overlay uses, faked in the tests
+// the parts of libounce that the host and the plugins use, faked in the tests
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -16,11 +16,13 @@ typedef u32      Handle;
 #define R_FAILED(rc)       ((rc) != 0)
 #define R_SUCCEEDED(rc)    ((rc) == 0)
 #define MAKERESULT(m, d)   ((m) | (d) << 9)
+#define KERNELRESULT(d)    MAKERESULT(1, KernelError_##d)
 #define INVALID_HANDLE     0
 #define CUR_PROCESS_HANDLE 0xFFFF8001
 #define JOYSTICK_MAX       0x7FFF
 
-enum { Module_Libnx = 345, LibnxError_OutOfMemory = 2 };
+enum { Module_Libnx = 345, LibnxError_OutOfMemory = 2, LibnxError_BadInput = 11, LibnxError_IncompatSysVer = 37 };
+enum { KernelError_TimedOut = 117, KernelError_Cancelled = 118, KernelError_ConnectionClosed = 123 };
 enum { AppletType_None = -2 };
 enum : u64
 {
@@ -31,7 +33,7 @@ enum : u64
     HidNpadButton_Minus = 1 << 11,
     HidNpadButton_Down  = 1 << 15,
 };
-enum { MemType_CodeMutable = 4, MemType_Heap = 5, Perm_R = 1 };
+enum { MemType_CodeMutable = 4, MemType_Heap = 5, Perm_R = 1, Perm_Rw = 3 };
 enum
 {
     InfoType_AliasRegionAddress = 2,
@@ -42,6 +44,9 @@ enum
     InfoType_StackRegionSize    = 15,
 };
 struct HidAnalogStickState { s32 x, y; };
+struct Mutex {};
+struct Thread { Handle handle; };
+typedef void (*ThreadFunc)(void*);
 struct MemoryInfo { u64 addr, size; u32 type, attr, perm; };
 struct Service {};
 enum { ApmPerformanceMode_Normal = 0, AppletId_application = 1, AppletId_systemAppletMenu = 3 };
@@ -62,13 +67,32 @@ u64    armGetSystemTickFreq();
 u64    armTicksToNs(u64 tick);
 void   armDCacheFlush(void* addr, size_t size);
 void   svcSleepThread(s64 ns);
+Result svcCancelSynchronization(Handle thread);
+Result threadCreate(Thread* t, ThreadFunc entry, void* arg, void* stack, size_t stack_size, int priority, int core);
+Result threadStart(Thread* t);
+Result threadWaitForExit(Thread* t);
+Result threadClose(Thread* t);
+inline void mutexInit(Mutex*) {}
+inline void mutexLock(Mutex*) {}
+inline void mutexUnlock(Mutex*) {}
 Result svcSignalEvent(Handle handle);
 Result svcCloseHandle(Handle handle);
+Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u64 name);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
 void   serviceClose(Service* s);
 Result smGetService(Service* out, const char* name);
 #define serviceDispatchOut(s, id, out) fakeServiceDispatchOut(s, id, &(out))
 Result fakeServiceDispatchOut(Service* s, u32 id, u32* out);
+struct ServiceDispatchParams { u32 in_num_handles; Handle in_handles[8]; };
+Result serviceDispatchImpl(Service* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, ServiceDispatchParams params);
+#define serviceDispatchIn(s, id, in, ...)         serviceDispatchImpl(s, id, &(in), sizeof(in), nullptr, 0, ServiceDispatchParams{ __VA_ARGS__ })
+#define serviceDispatchInOut(s, id, in, out, ...) serviceDispatchImpl(s, id, &(in), sizeof(in), &(out), sizeof(out), ServiceDispatchParams{ __VA_ARGS__ })
+struct TransferMemory { Handle handle; size_t size; u32 perm; void* src_addr; void* map_addr; };
+Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 perm);
+void   tmemLoadRemote(TransferMemory* t, Handle handle, size_t size, u32 perm);
+Result tmemMap(TransferMemory* t);
+Result tmemUnmap(TransferMemory* t);
+Result tmemClose(TransferMemory* t);
 Result fsInitialize();
 void   fsExit();
 Result fsdevMountSdmc();

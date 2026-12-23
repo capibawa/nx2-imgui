@@ -73,7 +73,6 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-fps";
-    info.MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
     info.DrawMenu = DrawMenu;
     info.DrawHud = DrawHud;
     info.HudIntervalMs = IntervalMs;

@@ -423,6 +423,7 @@ Result ImGui_ImplOunce_AddSharedFonts(float size_pixels)
     }
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;
+    ImFormatString(config.Name, IM_ARRAYSIZE(config.Name), "Nintendo shared font");
     for (const PlFontData& font : fonts)
     {
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(font.address, (int)font.size, size_pixels, &config);

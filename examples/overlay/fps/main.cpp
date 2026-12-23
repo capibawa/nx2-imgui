@@ -11,6 +11,7 @@ static constexpr float MenuWidth = 480, ControlWidth = 216; // moves the slider 
 static Settings g_Settings, g_Saved;
 static bool     g_CanSave;
 static HudData  g_Data;
+static Result   g_SamplerError;
 
 static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
@@ -65,7 +66,8 @@ static void UpdateData()
     g_Data.Summary = g_Data.Game.Times.Summarize();
     g_Data.System = System_Get(g_Settings.GpuLoad, g_Settings.Temperature != Temperature_Off || g_Settings.Battery);
 
-    static Result game_error, gpu_error, temp_error, battery_error;
+    static Result sampler_error, game_error, gpu_error, temp_error, battery_error;
+    LogError("every frame", g_SamplerError, &sampler_error);
     LogError("the game", g_Data.Game.Stats.Error, &game_error);
     LogError("the load of the gpu", g_Data.System.GpuError, &gpu_error);
     LogError("the temperatures", g_Data.System.TempError, &temp_error);
@@ -168,7 +170,7 @@ int main()
     info.DrawMenu = DrawMenu;
     info.DrawHud = DrawHud;
     info.HudIntervalMs = IntervalMs;
-    (void)Sampler_Start();
+    g_SamplerError = Sampler_Start(); // the log can't be used yet
     System_Start();
     return Overlay_Run(info);
 }

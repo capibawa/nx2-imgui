@@ -5,6 +5,7 @@
 #include "../../examples/overlay/fps/main.cpp"
 #undef main
 #include "ui.h"
+#include <stdarg.h>
 #include <string>
 
 static u64           g_Ns = 1000000000;
@@ -16,13 +17,26 @@ static bool          g_AskedGpu, g_AskedSensors;
 
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
-void Overlay_Log(const char*, ...) {}
+static std::string   g_Log;
+static bool          g_IsRunning;
+void Overlay_Log(const char* fmt, ...)
+{
+    if (!g_IsRunning)
+        return; // it doesn't have a file yet
+    char line[256];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    g_Log += line;
+    g_Log += '\n';
+}
 bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_File.c_str()); return true; }
 bool Overlay_SaveSettings(const char* text) { if (g_CanWrite) g_File = text; return g_CanWrite; }
 void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
-Result Overlay_Run(const OverlayInfo&) { return 0; }
-Result Sampler_Start() { return 0; }
+Result Overlay_Run(const OverlayInfo&) { g_IsRunning = true; return 0; }
+Result Sampler_Start() { return 0x123; }
 void Sampler_Get(u64, Sample* out) { *out = g_Sample; }
 void System_Start() {}
 SystemStats System_Get(bool gpu, bool sensors)
@@ -82,6 +96,7 @@ static bool ChooseNext(int row)
 
 int main()
 {
+    RunPlugin();
     Ui_Init();
     Frames(5);
     Check(g_HudShown && g_Settings == Settings(), "it starts with the defaults");
@@ -138,6 +153,7 @@ int main()
     g_Sample.Stats = { .Fps = 60, .FrameMs = 16.7f, .CoreCount = 3, .CoreLoad = { 10, 50, 90 } };
     Frames(12);
     Check(g_AskedGpu && g_AskedSensors, "the console is asked for what is shown");
+    Check(g_Log == "can't read every frame: 0x123\n", "it logs once that the thread doesn't run");
     g_Settings.GpuLoad = g_Settings.Temperature = 0;
     Frames(12);
     Check(!g_AskedGpu && g_AskedSensors, "the battery needs the sensors too");

@@ -31,6 +31,7 @@ docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 | `nx2-imgui.nso` | The overlay, which all plugins need |
 | `nx2-imgui-demo.nso` | Plugin with the ImGui demo |
 | `nx2-imgui-fps.nso` | Plugin that shows the frame rate and CPU load |
+| `nx2-imgui-cheats.nso` | Plugin that finds, changes and freezes values in games |
 
 `make homebrew RELEASE=1` builds the app without debug checks. `make check` runs the tests.
 
@@ -45,7 +46,9 @@ Copy the `.nro` to `/switch` and start it from hbmenu. Press + to exit.
 3. Restart the console.
 4. Hold **C** for half a second, or press **ZL + ZR + -**, to open or close the menu.
 
-The FPS plugin only works in Switch 2 games, and needs kaiHEN from December 19, 2026 or later.
+All nx2-imgui plugins need kaiHEN from December 19, 2026 or later. The FPS and cheat plugins only work in Switch 2 games.
+
+The cheat plugin puts a small helper in each game. Press "Add to this game" in its menu, then restart the game. Before you delete the plugin, close the game and press "Remove from all games", or the helper stays there.
 
 If something doesn't work, look at the logs in `/logs` on the SD card, like `nx2-imgui.log`.
 

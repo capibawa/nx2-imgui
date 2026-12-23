@@ -1,19 +1,42 @@
 #include "log.h"
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static const char* g_LogName;
 static bool        g_FsReady, g_SdReady;
 
 void Log_SetName(const char* name) { g_LogName = name; }
 
-bool Log_GetPath(char* out, size_t size, const char* format)
+bool Overlay_OpenSdCard()
 {
     g_FsReady = g_FsReady || R_SUCCEEDED(fsInitialize());
     g_SdReady = g_SdReady || (g_FsReady && R_SUCCEEDED(fsdevMountSdmc()));
-    snprintf(out, size, format, g_LogName);
     return g_SdReady;
+}
+
+bool Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size)
+{
+    FILE* f = fopen(temporary, "wb");
+    bool ok = f != nullptr && fwrite(data, 1, size, f) == size && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    if (f != nullptr)
+        ok = fclose(f) == 0 && ok;
+    // kaihen does this after each change too
+    Result commit = 0;
+    ok = ok && R_SUCCEEDED(commit = fsdevCommitDevice("sdmc"));
+    // renaming can't replace a file on the sd card
+    ok = ok && (remove(path) == 0 || errno == ENOENT) && rename(temporary, path) == 0 && R_SUCCEEDED(commit = fsdevCommitDevice("sdmc"));
+    if (!ok)
+        Overlay_Log("can't write %s: 0x%x", path, R_FAILED(commit) ? commit : fsdevGetLastResult());
+    return ok;
+}
+
+bool Log_GetPath(char* out, size_t size, const char* format)
+{
+    snprintf(out, size, format, g_LogName);
+    return Overlay_OpenSdCard();
 }
 
 void Overlay_Log(const char* fmt, ...)

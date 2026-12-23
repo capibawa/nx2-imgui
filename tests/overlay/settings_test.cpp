@@ -8,12 +8,15 @@
 #include <unistd.h>
 
 static bool g_HasSdCard = false;
+static int  g_Commits;
 
 u64 armGetSystemTick() { return 0; }
 u64 armTicksToNs(u64 tick) { return tick; }
 Result fsInitialize() { return 0; }
 void fsExit() {}
 Result fsdevMountSdmc() { return g_HasSdCard ? 0 : 1; }
+Result fsdevGetLastResult() { return 0; }
+Result fsdevCommitDevice(const char*) { g_Commits++; return 0; }
 Result fsdevUnmountAll() { return 0; }
 
 static bool Loads(const char* expected)
@@ -34,7 +37,7 @@ int main()
 
     g_HasSdCard = true;
     Check(Loads(""), "no settings yet is not an error");
-    Check(Overlay_SaveSettings("first") && Loads("first"), "it creates the folder, and loads what was saved");
+    Check(Overlay_SaveSettings("first") && Loads("first") && g_Commits > 0, "it creates the folder, and loads what was saved");
     Check(Overlay_SaveSettings("second") && Loads("second") && access(temporary, F_OK) != 0, "saving again replaces it");
     Check(rename(path, temporary) == 0 && Loads("second"), "nothing is lost when saving is cut off");
     Check(remove(temporary) == 0 && mkdir(temporary, 0700) == 0 && !Overlay_SaveSettings("third") && rmdir(temporary) == 0, "a file that can't be written is an error");

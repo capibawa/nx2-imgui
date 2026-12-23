@@ -33,7 +33,7 @@ enum : u64
     HidNpadButton_Minus = 1 << 11,
     HidNpadButton_Down  = 1 << 15,
 };
-enum { MemType_CodeMutable = 4, MemType_Heap = 5, Perm_R = 1, Perm_Rw = 3 };
+enum { MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_R = 1, Perm_Rw = 3 };
 enum
 {
     InfoType_AliasRegionAddress = 2,
@@ -42,6 +42,7 @@ enum
     InfoType_HeapRegionSize     = 5,
     InfoType_StackRegionAddress = 14,
     InfoType_StackRegionSize    = 15,
+    InfoType_ProgramId          = 18,
 };
 struct HidAnalogStickState { s32 x, y; };
 struct Mutex {};
@@ -78,6 +79,7 @@ inline void mutexUnlock(Mutex*) {}
 Result svcSignalEvent(Handle handle);
 Result svcCloseHandle(Handle handle);
 Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u64 name);
+Result svcQueryMemory(MemoryInfo* out, u32* page, u64 address);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
 void   serviceClose(Service* s);
 Result smGetService(Service* out, const char* name);
@@ -96,6 +98,8 @@ Result tmemClose(TransferMemory* t);
 Result fsInitialize();
 void   fsExit();
 Result fsdevMountSdmc();
+Result fsdevGetLastResult();
+Result fsdevCommitDevice(const char* name);
 Result fsdevUnmountAll();
 Result pmdmntInitialize();
 void   pmdmntExit();

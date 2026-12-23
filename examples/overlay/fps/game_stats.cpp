@@ -1,6 +1,6 @@
 #include "game_stats.h"
+#include "game.h"
 #include "overlay.h"
-#include <kaihen.h>
 #include <stddef.h>
 
 // see attach/source/fps.h in kaihen
@@ -28,55 +28,6 @@ static_assert(offsetof(AttachData, FpsMagic) == 0x100 && offsetof(AttachData, Fr
 static constexpr u64 CpuMagic = 0x31444C5550434B48; // HKCPULD1
 static constexpr u64 FpsMagic = 0x3130305350464B48; // HKFPS001
 static constexpr u64 SearchIntervalNs = 3000000000;
-
-struct Game
-{
-    Service Memory;
-    Handle  Process;
-
-    bool Read(u64 address, void* out, size_t size)
-    {
-        return R_SUCCEEDED(kaihenReadApplicationMemory(&Memory, Process, address, out, size));
-    }
-};
-
-// the module isn't in these, and they can have thousands of entries
-static u64 SkipRegion(Handle process, u64 address)
-{
-    static constexpr u32 regions[][2] =
-    {
-        { InfoType_HeapRegionAddress,  InfoType_HeapRegionSize },
-        { InfoType_AliasRegionAddress, InfoType_AliasRegionSize },
-        { InfoType_StackRegionAddress, InfoType_StackRegionSize },
-    };
-    for (const auto& [address_id, size_id] : regions)
-    {
-        u64 start, size;
-        if (R_SUCCEEDED(svcGetInfo(&start, address_id, process, 0)) && R_SUCCEEDED(svcGetInfo(&size, size_id, process, 0)))
-            if (address - start < size)
-                return start + size;
-    }
-    return address;
-}
-
-static u64 FindAttachData(Game& game)
-{
-    MemoryInfo region = {};
-    for (u64 address = 0;; address = region.addr + region.size)
-    {
-        const u64 skipped = SkipRegion(game.Process, address);
-        if (R_FAILED(kaihenQueryApplicationMemory(&game.Memory, game.Process, skipped, &region)) || region.addr + region.size <= address)
-            return 0;
-        if (region.type != MemType_CodeMutable || (region.perm & Perm_R) == 0)
-            continue;
-        // homebrew has it a bit after the start
-        u64 words[0x400 / sizeof(u64)];
-        if (game.Read(region.addr, words, sizeof(words)))
-            for (size_t i = 0; i < sizeof(words) / sizeof(u64); i++)
-                if (words[i] == CpuMagic)
-                    return region.addr + i * sizeof(u64);
-    }
-}
 
 static GameStats Decode(const AttachData& data)
 {
@@ -117,7 +68,7 @@ static GameStats ReadStats(Game& game, u64 pid)
     known_pid = pid;
     if (address == 0 && now >= search_at)
     {
-        address = FindAttachData(game);
+        address = game.Find(CpuMagic);
         search_at = now + SearchIntervalNs;
     }
 
@@ -137,17 +88,11 @@ GameStats GameStats_Read(u64 pid)
     static Result last_error;
     GameStats stats = { .State = GameStatsState_NoAccess };
     Game game;
-    Result rc = kaihenOpenProcessMemoryService(&game.Memory);
+    const Result rc = game.Open(pid);
     if (R_SUCCEEDED(rc))
     {
-        rc = kaihenGetApplicationProcess(&game.Memory, pid, &game.Process);
-        if (R_SUCCEEDED(rc))
-        {
-            stats = ReadStats(game, pid);
-            // never keep it, closing the game while it's open can freeze the console
-            svcCloseHandle(game.Process);
-        }
-        serviceClose(&game.Memory);
+        stats = ReadStats(game, pid);
+        game.Close();
     }
     if (R_FAILED(rc) && rc != last_error)
         Overlay_Log("can't read the game: 0x%x", rc);

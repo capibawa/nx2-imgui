@@ -86,6 +86,23 @@ build/overlay/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) -Ioverlay $(CXXFLAGS) -std=gnu++20 -c $< -o $@
 
+# the cheat plugin contains this, and puts it into games. the id is how it finds it again
+HELPER      := examples/overlay/cheats/helper
+HELPER_ID   := 0x6e78322d696d6775692d636865617473
+HELPER_ARCH := $(SWITCH2_CPU) -mtp=soft -fPIC -ffixed-x18
+
+build/overlay/cheats_helper.nso: build/overlay/cheats_helper.elf
+	elf2nso $< $@
+
+build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) examples/overlay/cheats/cheat_link.h Makefile
+	@mkdir -p $(@D)
+	$(CXX) $(HELPER_ARCH) -I$(LIBNX)/include -std=gnu++20 -O3 -Wall -fvisibility=hidden -fno-rtti -fno-exceptions -fno-asynchronous-unwind-tables \
+		-nostdlib -shared -Wl,-T,$(HELPER)/helper.ld -Wl,-init=HelperInit -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv \
+		-Wl,--exclude-libs=ALL -Wl,--build-id=$(HELPER_ID) $(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
+
+build/overlay/examples/overlay/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
+build/overlay/examples/overlay/cheats/helper_file.o: build/overlay/cheats_helper.nso
+
 # for vector instructions
 build/overlay/host/raster.o: CXXFLAGS += -O3
 
@@ -96,7 +113,10 @@ TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp))
 # what each one tests. host_test includes main.cpp
 PICTURE     := host/plugin_picture.cpp host/raster.cpp overlay/picture.cpp $(IMGUI)
 build/check/tests/backends/ounce_test:    $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
-build/check/tests/fps/game_stats_test:    $(call objects,check,examples/overlay/fps/game_stats.cpp)
+build/check/tests/cheats/cheats_test:     $(call objects,check,examples/overlay/cheats/cheats.cpp examples/overlay/cheats/helper/search.cpp)
+build/check/tests/cheats/install_test:    $(call objects,check,examples/overlay/cheats/install.cpp overlay/log.cpp)
+build/check/tests/cheats/menu_test:       $(call objects,check,examples/overlay/cheats/cheats.cpp examples/overlay/cheats/helper/search.cpp overlay/ui.cpp $(IMGUI))
+build/check/tests/fps/game_stats_test:    $(call objects,check,examples/overlay/fps/game_stats.cpp overlay/game.cpp)
 build/check/tests/fps/settings_test:      $(call objects,check,examples/overlay/fps/settings.cpp)
 build/check/tests/host/host_test:         $(call objects,check,host/plugins.cpp overlay/ui.cpp $(PICTURE))
 build/check/tests/host/picture_test:      $(call objects,check,$(PICTURE))
@@ -114,7 +134,7 @@ $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
 # the backends have a fake console of their own, and the session test uses the real libounce headers
-FAKES        = -std=gnu++20 -Itests/console -Ihost -Ioverlay -Iexamples/overlay/fps
+FAKES        = -std=gnu++20 -Itests/console -Ihost -Ioverlay -Iexamples/overlay/fps -Iexamples/overlay/cheats
 build/check/backends/%.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 build/check/host/session.o build/check/tests/session/%.o: FAKES = -std=gnu++20 -Itests/session -Ihost -I$(LIBNX)/include
 

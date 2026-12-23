@@ -35,6 +35,10 @@ const OverlayStatus& Overlay_GetStatus();
 
 // these use the sd card, so not before the menu or the hud was drawn. the console is still starting
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);
+// for files of your own, in sdmc:/
+bool   Overlay_OpenSdCard();
+// there is never half a file at the path. the temporary one has to be on the sd card too
+bool   Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size);
 // any text, in /config/<name>/config.ini. empty if there is none yet, false if it can't be read
 bool   Overlay_LoadSettings(char* out, size_t size);
 bool   Overlay_SaveSettings(const char* text);

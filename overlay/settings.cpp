@@ -2,8 +2,8 @@
 #include "overlay.h"
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 static bool GetPaths(char (&path)[128], char (&temporary)[128])
 {
@@ -45,13 +45,5 @@ bool Overlay_SaveSettings(const char* text)
     // if this fails, opening the file does too
     mkdir("sdmc:/config", 0777);
     mkdir(folder, 0777);
-    FILE* f = fopen(temporary, "w");
-    bool ok = f != nullptr && fputs(text, f) >= 0 && fflush(f) == 0 && fsync(fileno(f)) == 0;
-    if (f != nullptr)
-        ok = fclose(f) == 0 && ok;
-    // renaming can't replace a file on the sd card
-    ok = ok && (remove(path) == 0 || errno == ENOENT) && rename(temporary, path) == 0;
-    if (!ok)
-        Overlay_Log("can't write %s", path);
-    return ok;
+    return Overlay_ReplaceFile(path, temporary, text, strlen(text));
 }

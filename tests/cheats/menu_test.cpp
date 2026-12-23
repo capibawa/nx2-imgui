@@ -1,0 +1,183 @@
+// presses the buttons of the cheat menu, with the real helper and a fake game
+
+#include "../check.h"
+#define main RunPlugin
+#include "../../examples/overlay/cheats/main.cpp"
+#undef main
+#include "game.h"
+#include "helper/search.h"
+#include "imgui_internal.h"
+#include "ui.h"
+
+alignas(0x1000) static u8 g_Heap[0x10000];
+static CheatLink     g_Link;
+static OverlayStatus g_Status;
+static u64           g_Ns = 1000000000;
+static bool          g_HelperPaused;
+static int           g_PadResizes;
+
+const HelperFile CheatHelper = {};
+bool Install_IsInstalled(u64, const HelperFile&) { return false; }
+bool Install_Add(u64, const HelperFile&) { return false; }
+int Install_RemoveAll(const HelperFile&) { return 0; }
+void Overlay_Log(const char*, ...) {}
+const OverlayStatus& Overlay_GetStatus() { return g_Status; }
+Result Overlay_Run(const OverlayInfo&) { return 0; }
+u64 armGetSystemTick() { return g_Ns; }
+u64 armTicksToNs(u64 tick) { return tick; }
+Result svcGetInfo(u64* out, u32, Handle, u64) { *out = 0x0400000000001000; return 0; }
+
+Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
+{
+    const u64 heap = (u64)g_Heap;
+    if (address >= heap + sizeof(g_Heap))
+        return 1;
+    *out = address < heap ? MemoryInfo{ address, heap - address, 0, 0, 0 } : MemoryInfo{ heap, sizeof(g_Heap), MemType_Heap, 0, Perm_Rw };
+    return 0;
+}
+
+Result Game::Open(u64 pid) { return pid == g_Status.GamePid ? 0 : 1; }
+void Game::Close() {}
+u64 Game::Find(u64) { return (u64)&g_Link; }
+bool Game::Read(u64 address, void* out, size_t size) { memcpy(out, (const void*)address, size); return true; }
+bool Game::Write(u64 address, const void* data, size_t size) { memcpy((void*)address, data, size); return true; }
+
+static bool IsPadOpen() { return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup); }
+
+static void Frames(int count)
+{
+    static ImVec2 pad_size;
+    while (count-- > 0)
+    {
+        g_Ns += 50000000;
+        Ui_NewFrame({}, g_Status);
+        DrawMenu();
+        ImGui::Render();
+        for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
+            texture->SetStatus(ImTextureStatus_OK);
+        if (!g_HelperPaused)
+            Search_Update(&g_Link);
+        if (!IsPadOpen())
+            continue;
+        const ImVec2 size = ImGui::GetCurrentContext()->OpenPopupStack[0].Window->Size;
+        g_PadResizes += size.x != pad_size.x || size.y != pad_size.y;
+        pad_size = size;
+    }
+}
+
+static void StartGame(u64 pid)
+{
+    memset(g_Heap, 0, sizeof(g_Heap));
+    g_Link = { .Magic = CheatMagic, .Version = CheatVersion };
+    Search_Update(&g_Link);
+    g_Status.GamePid = pid;
+}
+
+static void Press(ImGuiID id)
+{
+    ImGui::ActivateItemByID(id);
+    Frames(10);
+}
+
+static ImGuiID GetMenuId() { return ImGui::GetIDWithSeed((int)g_Status.GamePid, ImGui::FindWindowByName("Cheats")->ID); }
+static ImGuiID InMenu(const char* label) { return ImHashStr(label, 0, GetMenuId()); }
+static ImGuiID InFirstCheat(const char* label) { return ImHashStr(label, 0, ImGui::GetIDWithSeed(0, GetMenuId())); }
+
+static void PressPad(const char* label)
+{
+    if (IsPadOpen())
+        Press(ImHashStr(label, 0, ImGui::GetCurrentContext()->OpenPopupStack[0].Window->ID));
+}
+
+static void Type(const char* number)
+{
+    for (; *number != 0; number++)
+    {
+        const char key[] = { *number, 0 };
+        PressPad(key);
+    }
+}
+
+static void PressFirstMatch()
+{
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        if (strstr(window->Name, "/matches_") != nullptr && window->Active)
+            return Press(ImHashStr("###0", 0, window->ID));
+}
+
+template<typename T> static T& At(size_t offset) { return *(T*)(g_Heap + offset); }
+
+static void Find(int type, const char* number)
+{
+    Press(InMenu("Start over"));
+    g_Menu.Type = type;
+    Press(InMenu("Enter the number"));
+    Type(number);
+    PressPad("Search");
+}
+
+int main()
+{
+    Ui_Init();
+    g_Status.Height = 720;
+    StartGame(5);
+    Frames(5);
+
+    Press(InMenu("Enter the number"));
+    g_PadResizes = 0;
+    Type("120");
+    for (int i = 0; i < 3; i++)
+        PressPad("Delete");
+    Check(IsPadOpen() && g_PadResizes == 0, "the pad doesn't flicker while typing");
+    Type("120");
+    PressPad("Search");
+
+    At<u32>(0x100) = At<u32>(0x200) = 5;
+    Find(0, "5");
+    At<u32>(0x100) = 6;
+    Press(InMenu("Went up"));
+    PressFirstMatch();
+    Type("9");
+    PressPad("Change");
+    Check(!IsPadOpen() && At<u32>(0x100) == 9 && At<u32>(0x200) == 5, "it finds a number and changes it");
+
+    g_HelperPaused = true;
+    Find(0, "5");
+    Find(0, "9");
+    g_HelperPaused = false;
+    Frames(10);
+    Check(!Cheats_IsSearching() && g_Link.Status.MatchCount == 1 && g_Link.Status.Shown[0].Address == (u64)&At<u32>(0x100), "a search that doesn't end can be started over");
+
+    g_HelperPaused = true;
+    Press(InFirstCheat("###value"));
+    Type("12");
+    PressPad("Change");
+    Press(InFirstCheat("Freeze"));
+    g_HelperPaused = false;
+    Frames(10);
+    At<u32>(0x100) = 1;
+    Frames(10);
+    Check(At<u32>(0x100) == 12, "freezing keeps the new number, also when the helper was slow");
+    Press(InFirstCheat("Remove"));
+    At<u32>(0x100) = 1;
+    Frames(10);
+    Check(At<u32>(0x100) == 1 && g_Link.Command.Edits[0].Address == 0, "a removed cheat does nothing");
+
+    At<float>(0x300) = 100000.0625f;
+    Find(1, "100000");
+    PressFirstMatch();
+    PressPad("Freeze");
+    PressPad("Change");
+    Check(g_Link.Command.Edits[0].Frozen && At<float>(0x300) == 100000.0625f, "only freezing a number doesn't round it");
+
+    PressFirstMatch();
+    const bool was_open = IsPadOpen();
+    // the host closes the menu when a game ends
+    StartGame(6);
+    Ui_Reopen();
+    Frames(10);
+    Type("7");
+    PressPad("Change");
+    Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
+    return CheckResult();
+}

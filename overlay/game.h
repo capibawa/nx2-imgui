@@ -1,0 +1,17 @@
+// the code and data of the running game. kaihen can't reach its heap
+#pragma once
+#include <switch.h>
+
+struct Game
+{
+    Service Memory;
+    Handle  Process;
+
+    // close it right away again. closing the game while it's open can freeze the console
+    Result Open(u64 pid);
+    void   Close();
+    bool   Read(u64 address, void* out, size_t size);
+    bool   Write(u64 address, const void* data, size_t size);
+    // looks at the start of the data of each module. 0 if it's not there
+    u64    Find(u64 magic);
+};

@@ -55,6 +55,7 @@ Result kaihenQueryApplicationMemory(Service*, Handle, u64 address, MemoryInfo* o
     *out = { address, (next == g_Console.Memory.end() ? 0 : next->first) - address, 0, 0, 0 };
     return 0;
 }
+Result kaihenWriteApplicationMemory(Service*, Handle, u64, const void*, size_t) { return 1; }
 Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, size_t size)
 {
     MemoryInfo info;

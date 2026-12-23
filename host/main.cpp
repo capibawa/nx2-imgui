@@ -145,16 +145,14 @@ static void SetWanted(Host& h)
 {
     for (Plugin& plugin : g_Plugins)
     {
-        const bool menu = h.Shown == View_Menu && h.MenuPlugin == &plugin;
-        const bool hud = h.Shown != View_None && FitsHud(h, plugin);
-        if (menu == plugin.WantMenu && hud == plugin.WantHud)
+        const PluginContent wanted = { h.Shown == View_Menu && h.MenuPlugin == &plugin, h.Shown != View_None && FitsHud(h, plugin) };
+        if (wanted == plugin.Wanted)
             continue;
         // the picture it has shows something else
         h.NeedsDraw |= plugin.IsShown();
         plugin.HasPicture = false;
-        plugin.Opened |= (menu && !plugin.WantMenu) || (hud && !plugin.WantHud && !plugin.WantMenu);
-        plugin.WantMenu = menu;
-        plugin.WantHud = hud;
+        plugin.Opened |= (wanted.Menu && !plugin.Wanted.Menu) || (wanted.Hud && plugin.Wanted.IsEmpty());
+        plugin.Wanted = wanted;
         plugin.DrawAt = 0;
     }
 }
@@ -249,9 +247,9 @@ static RasterScene GetScene(const Host& h)
             batches.push_back(scene.Batches[i]);
     };
     for (const Plugin& plugin : g_Plugins)
-        if (plugin.IsShown() && !plugin.WantMenu)
+        if (plugin.IsShown() && !plugin.Wanted.Menu)
             add(plugin.Picture);
-    if (h.MenuPlugin != nullptr && h.MenuPlugin->WantMenu && h.MenuPlugin->IsShown())
+    if (h.MenuPlugin != nullptr && h.MenuPlugin->Wanted.Menu && h.MenuPlugin->IsShown())
         add(h.MenuPlugin->Picture);
     else if (h.IsOwnShown)
         add(h.OwnPicture);
@@ -495,14 +493,14 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
     SetWanted(h);
     for (Plugin& plugin : g_Plugins)
     {
-        if (!plugin.Waiting || (!plugin.WantMenu && now < plugin.DrawAt))
+        if (plugin.State != PluginState_Waiting || (!plugin.Wanted.Menu && now < plugin.DrawAt))
             continue;
-        plugin.DrawAt = now + (plugin.WantMenu || plugin.WantHud ? plugin.Info.HudIntervalMs : IdleCheckMs);
+        plugin.DrawAt = now + (plugin.Wanted.IsEmpty() ? IdleCheckMs : plugin.Info.HudIntervalMs);
         LinkRequest request = {};
-        request.Input = plugin.WantMenu && h.Menu.PassInput ? in : InputState{};
+        request.Input = plugin.Wanted.Menu && h.Menu.PassInput ? in : InputState{};
         request.Status = h.Status;
-        request.Menu = plugin.WantMenu;
-        request.Hud = plugin.WantHud;
+        request.Menu = plugin.Wanted.Menu;
+        request.Hud = plugin.Wanted.Hud;
         request.Opened = plugin.Opened;
         plugin.Opened = false;
         Plugins_Ask(plugin, request);

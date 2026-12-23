@@ -169,20 +169,20 @@ static Result Connect(Plugin& plugin, Message& message)
 static const char* HandleDone(Plugin& plugin, const Message& message)
 {
     LinkDone done;
-    if (message.Size < sizeof(done) || !plugin.IsConnected() || plugin.Waiting)
+    if (message.Size < sizeof(done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
         return "it sent a wrong message";
     memcpy(&done, message.Data, sizeof(done));
-    plugin.Waiting = true;
+    const bool has_drawn = plugin.State == PluginState_Drawing;
+    plugin.State = PluginState_Waiting;
     plugin.HudShown = done.HudShown;
-    if (!plugin.Asked)
+    if (!has_drawn)
         return nullptr;
-    plugin.Asked = false;
     static constexpr PictureHeader nothing = {};
     if (done.PictureSize > LinkMemorySize)
         return "its picture is too large";
     const char* error = done.PictureSize != 0 ? plugin.Picture.Read(plugin.Shared.map_addr, done.PictureSize) : plugin.Picture.Read(&nothing, sizeof(nothing));
     // it can be too late for what it was asked. its textures still count, they are only sent once
-    plugin.HasPicture = error == nullptr && plugin.AskedMenu == plugin.WantMenu && plugin.AskedHud == plugin.WantHud;
+    plugin.HasPicture = error == nullptr && plugin.Asked == plugin.Wanted;
     g_Changed = true;
     return error;
 }
@@ -259,10 +259,8 @@ void Plugins_Wait(u64 timeout_ns)
 
 void Plugins_Ask(Plugin& plugin, const LinkRequest& request)
 {
-    plugin.Waiting = false;
-    plugin.Asked = true;
-    plugin.AskedMenu = request.Menu;
-    plugin.AskedHud = request.Hud;
+    plugin.State = PluginState_Drawing;
+    plugin.Asked = { request.Menu, request.Hud };
     if (R_FAILED(Session_Reply(plugin.Session, 0, &request, sizeof(request), INVALID_HANDLE)))
         Remove(plugin);
 }
@@ -270,7 +268,7 @@ void Plugins_Ask(Plugin& plugin, const LinkRequest& request)
 bool Plugins_AreDrawing()
 {
     for (const Plugin& plugin : g_Plugins)
-        if (plugin.Asked && (plugin.WantMenu || plugin.WantHud))
+        if (plugin.State == PluginState_Drawing && !plugin.Wanted.IsEmpty())
             return true;
     return false;
 }

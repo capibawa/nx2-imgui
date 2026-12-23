@@ -3,24 +3,37 @@
 #include "link.h"
 #include "plugin_picture.h"
 
+enum PluginState
+{
+    PluginState_New,     // it didn't ask for a request yet
+    PluginState_Waiting, // for a request
+    PluginState_Drawing, // what it was asked
+};
+
+struct PluginContent
+{
+    bool Menu, Hud;
+    bool operator==(const PluginContent&) const = default;
+    bool IsEmpty() const { return !Menu && !Hud; }
+};
+
 struct Plugin
 {
     Handle         Session; // INVALID_HANDLE for an empty slot
     LinkConnect    Info;    // no version until it's connected
     TransferMemory Shared;
-    bool           Waiting; // for a request
+    PluginState    State;
     bool           HudShown;
 
-    // what should be on screen, and if it was asked to draw it
-    bool           WantMenu, WantHud;
-    bool           Asked, AskedMenu, AskedHud;
+    PluginContent  Wanted; // what should be on screen
+    PluginContent  Asked;  // what it was asked to draw the last time
     bool           Opened; // since it was asked the last time
     u64            DrawAt;
     bool           HasPicture;
     PluginPicture  Picture;
 
     bool IsConnected() const { return Session != INVALID_HANDLE && Info.Version != 0; }
-    bool IsShown() const { return (WantMenu || WantHud) && HasPicture; }
+    bool IsShown() const { return !Wanted.IsEmpty() && HasPicture; }
 };
 
 static constexpr int MaxPlugins = 16;

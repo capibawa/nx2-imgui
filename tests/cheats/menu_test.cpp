@@ -44,13 +44,13 @@ bool Game::Write(u64 address, const void* data, size_t size) { memcpy((void*)add
 
 static bool IsPadOpen() { return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup); }
 
-static void Frames(int count)
+static void Frames(int count, const InputState& in = {})
 {
     static ImVec2 pad_size;
     while (count-- > 0)
     {
         g_Ns += 50000000;
-        Ui_NewFrame({}, g_Status);
+        Ui_NewFrame(in, g_Status);
         DrawMenu();
         ImGui::Render();
         for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
@@ -81,7 +81,6 @@ static void Press(ImGuiID id)
 
 static ImGuiID GetMenuId() { return ImGui::GetIDWithSeed((int)g_Status.GamePid, ImGui::FindWindowByName("Cheats")->ID); }
 static ImGuiID InMenu(const char* label) { return ImHashStr(label, 0, GetMenuId()); }
-static ImGuiID InFirstCheat(const char* label) { return ImHashStr(label, 0, ImGui::GetIDWithSeed(0, GetMenuId())); }
 
 static void PressPad(const char* label)
 {
@@ -98,11 +97,27 @@ static void Type(const char* number)
     }
 }
 
-static void PressFirstMatch()
+static ImGuiWindow* GetList(const char* name)
 {
-    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
-        if (strstr(window->Name, "/matches_") != nullptr && window->Active)
-            return Press(ImHashStr("###0", 0, window->ID));
+    for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        if (strstr(window->Name, name) != nullptr && window->Active)
+            return window;
+    return nullptr;
+}
+
+static void PressMatch(int index)
+{
+    char label[16];
+    snprintf(label, sizeof(label), "###%d", index);
+    if (const ImGuiWindow* list = GetList("/matches_"))
+        Press(ImHashStr(label, 0, list->ID));
+}
+static void PressFirstMatch() { PressMatch(0); }
+
+static void PressCheat(const char* label)
+{
+    if (const ImGuiWindow* list = GetList("/cheats_"))
+        Press(ImHashStr(label, 0, ImGui::GetIDWithSeed(0, list->ID)));
 }
 
 template<typename T> static T& At(size_t offset) { return *(T*)(g_Heap + offset); }
@@ -149,16 +164,16 @@ int main()
     Check(!Cheats_IsSearching() && g_Link.Status.MatchCount == 1 && g_Link.Status.Shown[0].Address == (u64)&At<u32>(0x100), "a search that doesn't end can be started over");
 
     g_HelperPaused = true;
-    Press(InFirstCheat("###value"));
+    PressCheat("Change");
     Type("12");
     PressPad("Change");
-    Press(InFirstCheat("Freeze"));
+    PressCheat("##freeze");
     g_HelperPaused = false;
     Frames(10);
     At<u32>(0x100) = 1;
     Frames(10);
     Check(At<u32>(0x100) == 12, "freezing keeps the new number, also when the helper was slow");
-    Press(InFirstCheat("Remove"));
+    PressCheat("Remove");
     At<u32>(0x100) = 1;
     Frames(10);
     Check(At<u32>(0x100) == 1 && g_Link.Command.Edits[0].Address == 0, "a removed cheat does nothing");
@@ -169,6 +184,28 @@ int main()
     PressPad("Freeze");
     PressPad("Change");
     Check(g_Link.Command.Edits[0].Frozen && At<float>(0x300) == 100000.0625f, "only freezing a number doesn't round it");
+
+    for (int i = 0; i < 9; i++)
+        At<u32>(0x400 + i * 0x40) = 1234;
+    Find(0, "1234");
+    const ImGuiWindow* list = GetList("/matches_");
+    const float x = list->Pos.x + 50, y = list->Pos.y + 150;
+    for (int i = 0; i <= 10; i++)
+        Frames(1, { .Touching = true, .TouchX = x, .TouchY = y - i * 10 });
+    Frames(5);
+    Check(list->Scroll.y >= 80 && !IsPadOpen(), "the list can be dragged without choosing one");
+    Frames(1, { .Buttons = HidNpadButton_Down });
+    Frames(2);
+    Frames(1, { .Buttons = HidNpadButton_A });
+    Frames(5);
+    Check(IsPadOpen(), "after that, a controller can still choose one");
+    Frames(1, { .Buttons = HidNpadButton_B });
+    Frames(5);
+    Frames(2, { .Touching = true, .TouchX = x, .TouchY = y });
+    Frames(5);
+    Check(IsPadOpen(), "and so can a tap");
+    PressPad("Change");
+    Find(1, "100000");
 
     PressFirstMatch();
     const bool was_open = IsPadOpen();

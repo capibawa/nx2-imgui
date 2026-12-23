@@ -1,0 +1,93 @@
+// how our plugins look, and what fingers need
+#pragma once
+#include "imgui.h"
+#include "imgui_internal.h"
+#include <algorithm>
+
+static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 10, SmallText = 16;
+
+static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
+static constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
+static constexpr ImU32 GoodColor = IM_COL32(110, 210, 130, 255);
+static constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
+static constexpr ImU32 DimColor = IM_COL32(255, 255, 255, 150);
+static constexpr ImU32 LineColor = IM_COL32(255, 255, 255, 25);
+
+static inline void PushTheme()
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 16));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
+    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(62, 66, 76, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(78, 83, 96, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(50, 53, 62, 255));
+}
+
+static inline void PopTheme()
+{
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(7);
+}
+
+// letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
+static inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
+
+// for what one most likely wants to do
+static inline bool MainButton(const char* label, ImVec2 size)
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, MainColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(55, 120, 205, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(30, 85, 155, 255));
+    const bool pressed = ImGui::Button(label, size);
+    ImGui::PopStyleColor(3);
+    return pressed;
+}
+
+static inline void SmallHint(const char* text)
+{
+    ImGui::PushFont(nullptr, SmallText);
+    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
+
+// a name and a smaller text below it, from start to end of a row
+static inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
+{
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const ImVec2 name_pos(pos.x + start, pos.y + 9), name_end(pos.x + end, pos.y + RowHeight);
+    list->AddLine(pos, ImVec2(pos.x + width, pos.y), LineColor);
+    ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, nullptr, nullptr);
+    list->AddText(nullptr, SmallText, ImVec2(name_pos.x, pos.y + 33), color, text);
+}
+
+// call it after an item, then the list can be dragged by it. imgui itself only has the scrollbar
+static inline void DragList()
+{
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
+}
+
+// the finger that let go of an item just now dragged the list, and didn't tap
+static inline bool WasDragged()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    return ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold * io.MouseDragThreshold;
+}
+
+// what a list needs in addition to its rows
+static inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Gap + ImGui::GetStyle().ScrollbarSize : 0; }
+
+// for rows of RowHeight
+static inline void BeginList(const char* name, float width, int rows, float shown_rows)
+{
+    // ends at the buttons of the last row, the window has its own space below them
+    const float height = rows * RowHeight - (RowHeight - ControlHeight) / 2;
+    ImGui::SetNextWindowContentSize(ImVec2(0, height));
+    ImGui::BeginChild(name, ImVec2(width, std::min(height, shown_rows * RowHeight)), ImGuiChildFlags_NavFlattened);
+}

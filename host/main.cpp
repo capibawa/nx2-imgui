@@ -470,7 +470,6 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
         DrawList(h, now);
     else
         ImGui::Text("Waiting for %s", h.MenuPlugin->Info.Name);
-    ImGui::Text("Close: ZL + ZR + -");
     ImGui::End();
     ImGui::Render();
     alignas(4) static u8 memory[LinkMemorySize];

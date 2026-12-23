@@ -91,7 +91,7 @@ static GameStats Decode(const AttachData& data)
 
     if (data.FpsMagic != FpsMagic || data.FpsVersion != 2)
         stats.State = GameStatsState_NoData;
-    else if (data.FrameCount == 0)
+    else if (data.Fps == 0) // until a second has passed
         stats.State = GameStatsState_NoFrames;
     else if (is_recent(data.LastFrameAt, second)) // the old numbers stay there when a game stops drawing
     {

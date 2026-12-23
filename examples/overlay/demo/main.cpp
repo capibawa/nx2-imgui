@@ -12,7 +12,6 @@ static void DrawMenu()
         ImGui::Text("%s, %dx%d", status.Handheld ? "Handheld" : "Docked", status.Width, status.Height);
         ImGui::Text("Redraws per second: %.0f", status.Redraws);
         ImGui::Text("UI %.2f ms, draw %.2f ms, present %.2f ms", status.UiMs, status.DrawMs, status.PresentMs);
-        ImGui::Text("Close: ZL + ZR + -");
         if (ImGui::Button("Stop the plugin"))
             Overlay_Stop();
     }

@@ -66,7 +66,7 @@ Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, siz
 }
 
 // what kaihen's attach module keeps in the game, with 60 fps and two cores
-static std::vector<u64> AttachData()
+static std::vector<u64> AttachData(u32 fps = 60)
 {
     std::vector<u64> words(0x1000 / 8);
     u8* data = (u8*)words.data();
@@ -83,7 +83,7 @@ static std::vector<u64> AttachData()
     }
     memcpy(data + 0x100, "HKFPS001", 8);
     set(0x108, (u32)2);
-    set(0x11C, (u32)60);
+    set(0x11C, fps);
     set(0x120, (u64)1000);
     set(0x128, now);
     for (int i = 0; i < 10; i++)
@@ -105,6 +105,8 @@ int main()
     g_Console.Memory[0x300000] = AttachData();
     Check(GameStats_Read(300).State == GameStatsState_NoData, "it doesn't search all the time");
     g_Console.Ns += 4000000000;
+    g_Console.Memory[0x300000] = AttachData(0);
+    Check(GameStats_Read(300).State == GameStatsState_NoFrames, "the first second isn't shown as 0 fps");
     g_Console.Memory[0x300000] = AttachData();
     GameStats stats = GameStats_Read(300);
     Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && fabsf(stats.FrameMs - 16.6f) < 0.01f, "it finds the counters and reads the frame rate");

@@ -57,7 +57,6 @@ struct HudInput
     uint64_t Now; // ms
     bool     Home, Power, B, Touching;
     float    TouchX;      // 0 to 1280
-    bool     GameInFront; // can be a few seconds late
     bool     MenuOpen;    // our own
 };
 
@@ -65,7 +64,7 @@ struct HudInput
 // so this follows the buttons that open and close them
 struct HudGate
 {
-    static constexpr uint64_t SettleMs = 3000;  // until GameInFront is right again
+    static constexpr uint64_t SettleMs = 3000;  // until it's known what is in front
     static constexpr uint64_t HoldMs = 500;     // opens quick settings or the power menu
     static constexpr uint64_t CloseMs = 500;    // for them to disappear
     static constexpr float    PanelLeft = 797;  // of quick settings
@@ -109,7 +108,7 @@ struct HudGate
         WasB = in.B;
         WasTouching = in.Touching;
         TouchOutside = TouchOutside && in.Touching;
-        Visible = in.GameInFront && !SystemMenuOpen && in.Now >= HiddenUntil;
+        Visible = !SystemMenuOpen && in.Now >= HiddenUntil;
     }
 
 private:

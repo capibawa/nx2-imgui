@@ -155,11 +155,12 @@ int main()
     info.Name = "a name that is longer than what fits into the message";
     info.DrawMenu = DrawMenu;
     info.DrawHud = DrawHud;
+    info.HudOutsideGames = true;
     const Result rc = Overlay_Run(info);
 
     Check(g_Host.Attempts == 15 && g_Host.Log.find("is it installed?") != std::string::npos && g_Host.Log.find("is it installed?") == g_Host.Log.rfind("is it installed?"), "it waits for the host, and logs that once");
     Check(g_Host.Log.find("built for another version") != std::string::npos, "it says when it's for another version");
-    Check(g_Host.Info.HasMenu && g_Host.Info.HasHud && g_Host.Info.HudIntervalMs == 500 && strlen(g_Host.Info.Name) == 31, "it tells the host what it has");
+    Check(g_Host.Info.HasMenu && g_Host.Info.HasHud && g_Host.Info.HudOutsideGames && g_Host.Info.HudIntervalMs == 500 && strlen(g_Host.Info.Name) == 31, "it tells the host what it has");
     Check(nothing_early, "it draws nothing before it's asked");
     Check(drew, "it draws the hud");
     Check(check, "it draws nothing when it's only asked for changes");

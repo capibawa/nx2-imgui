@@ -28,7 +28,7 @@ struct LinkConnect
 {
     u32  Version;
     u32  HudIntervalMs;
-    bool HasMenu, HasHud;
+    bool HasMenu, HasHud, HudOutsideGames;
     char Name[32];
 };
 

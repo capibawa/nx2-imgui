@@ -11,5 +11,10 @@ struct RunningPrograms
 };
 RunningPrograms System_FindPrograms();
 
+struct SystemFocus
+{
+    bool Game;     // it's in front, if one is running
+    bool Unlocked; // the lock screen is gone. after this program started, only known once something comes to the front
+};
 // a second or two late
-bool System_IsGameInFront();
+SystemFocus System_FindFocus();

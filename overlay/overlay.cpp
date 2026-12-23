@@ -70,6 +70,7 @@ static Result Connect()
         in.HudIntervalMs = o.Info.HudIntervalMs != 0 ? o.Info.HudIntervalMs : DefaultHudIntervalMs;
         in.HasMenu = o.Info.DrawMenu != nullptr;
         in.HasHud = o.Info.DrawHud != nullptr;
+        in.HudOutsideGames = o.Info.HudOutsideGames;
         strncpy(in.Name, o.Info.Name, sizeof(in.Name) - 1);
         rc = serviceDispatchIn(&o.Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { o.Shared.handle });
         if (R_FAILED(rc))

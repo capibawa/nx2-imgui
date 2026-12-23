@@ -29,17 +29,24 @@ RunningPrograms System_FindPrograms()
     return found;
 }
 
-bool System_IsGameInFront()
+SystemFocus System_FindFocus()
 {
     // the play log has an entry for each change of focus, and for sleep and wake
     static s32 next = 0;
-    static bool in_front = true, locked = false;
+    static bool in_front = true, asleep = false, seen_focus = false;
+    const auto get = [] { return SystemFocus{ in_front && !asleep, seen_focus && !asleep }; };
     if (R_FAILED(pdmqryInitialize()))
-        return in_front && !locked;
+        return get();
 
     s32 total = 0, first = 0, last = -1;
-    if (R_FAILED(pdmqryGetAvailablePlayEventRange(&total, &first, &last)) || total == 0)
+    if (R_FAILED(pdmqryGetAvailablePlayEventRange(&total, &first, &last)))
+    {
+        pdmqryExit();
+        return get();
+    }
+    if (total == 0)
         last = -1;
+    static const s32 last_old = last; // what the console did before this started
     if (next < last - 63)
         next = last - 63;
     if (next < first)
@@ -57,18 +64,21 @@ bool System_IsGameInFront()
             if (event.play_event_type == PdmPlayEventType_PowerStateChange)
             {
                 const u8 state = event.event_data.power_state_change.value;
-                locked |= state == 2 || state == 3; // going to sleep, waking up
+                asleep |= state == 2 || state == 3; // going to sleep, waking up
             }
             if (event.play_event_type != PdmPlayEventType_Applet)
                 continue;
             const auto& applet = event.event_data.applet;
             // nothing gets the focus before the console is unlocked
             if (applet.event_type == PdmAppletEventType_InFocus)
-                locked = false;
+            {
+                asleep = false;
+                seen_focus |= next - count + i > last_old;
+            }
             if (applet.applet_id == AppletId_application && applet.event_type != PdmAppletEventType_Launch)
                 in_front = applet.event_type == PdmAppletEventType_InFocus;
         }
     }
     pdmqryExit();
-    return in_front && !locked;
+    return get();
 }

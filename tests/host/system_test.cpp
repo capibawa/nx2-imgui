@@ -46,31 +46,37 @@ static void Power(u8 state) { g_Events.push_back({ { {}, { state } }, PdmPlayEve
 
 int main()
 {
-    Check(System_IsGameInFront(), "without entries, the game counts as in front");
+    // from before a restart
+    HomeMenu(PdmAppletEventType_InFocus);
+    Game(PdmAppletEventType_InFocus);
+    Check(System_FindFocus().Game, "the game was in front before");
+    Check(!System_FindFocus().Unlocked, "the console could still show the lock screen");
     // more than it can read at once, and the first ones are gone
     for (int i = 0; i < 200; i++)
         HomeMenu(PdmAppletEventType_InFocus);
     g_First = 50;
     Game(PdmAppletEventType_Launch);
     Game(PdmAppletEventType_InFocus);
-    Check(System_IsGameInFront(), "a game that was started is in front");
-    Check(System_IsGameInFront(), "and stays there");
+    Check(System_FindFocus().Game, "a game that was started is in front");
+    Check(System_FindFocus().Game, "and stays there");
     Game(PdmAppletEventType_OutOfFocus);
     HomeMenu(PdmAppletEventType_InFocus);
-    Check(!System_IsGameInFront(), "the home menu is in front of it");
+    Check(!System_FindFocus().Game, "the home menu is in front of it");
     Power(2);
     Power(3);
     HomeMenu(PdmAppletEventType_InFocus);
-    Check(!System_IsGameInFront(), "it still is after the console slept");
+    Check(!System_FindFocus().Game, "it still is after the console slept");
+    Check(System_FindFocus().Unlocked, "and it was unlocked");
     Game(PdmAppletEventType_InFocus);
-    Check(System_IsGameInFront(), "back in the game");
+    Check(System_FindFocus().Game, "back in the game");
     Power(2);
-    Check(!System_IsGameInFront(), "the console went to sleep");
+    Check(!System_FindFocus().Game, "the console went to sleep");
     Power(3);
-    Check(!System_IsGameInFront(), "the lock screen is in front");
+    Check(!System_FindFocus().Game, "the lock screen is in front");
+    Check(!System_FindFocus().Unlocked, "windows outside games know that too");
     Game(PdmAppletEventType_InFocus);
-    Check(System_IsGameInFront(), "unlocked");
+    Check(System_FindFocus().Game, "unlocked");
     Game(PdmAppletEventType_Exit);
-    Check(!System_IsGameInFront(), "the game ended");
+    Check(!System_FindFocus().Game, "the game ended");
     return CheckResult();
 }

@@ -10,6 +10,7 @@ struct OverlayInfo
     const char* Name;          // in the list of plugins, and of the log, /kaihen/<name>.log
     void      (*DrawMenu)();   // the game gets no input while it's open. can be null
     void      (*DrawHud)();    // stays on screen during the game. can be null
+    bool        HudOutsideGames; // over the home menu too, or only in games
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
 };
 

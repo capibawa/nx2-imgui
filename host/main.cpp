@@ -10,6 +10,7 @@
 #include "screen.h"
 #include "system.h"
 #include "ui.h"
+#include <algorithm>
 #include <kaihen/plugin.h>
 #include <string.h>
 
@@ -73,7 +74,7 @@ struct TimingSum
 struct GameWatch
 {
     RunningPrograms Programs;
-    bool            InFront;
+    SystemFocus     Focus;
     u64             SeenAt, CheckAt, FocusCheckAt;
 
     void Update(u64 now)
@@ -91,10 +92,10 @@ struct GameWatch
         if (now >= FocusCheckAt)
         {
             FocusCheckAt = now + FocusCheckMs;
-            InFront = System_IsGameInFront();
+            Focus = System_FindFocus();
         }
     }
-    bool IsPlaying() const { return Programs.Game != 0 && InFront; }
+    bool IsPlaying() const { return Programs.Game != 0 && Focus.Game; }
     u64 InFrontPid() const { return IsPlaying() ? Programs.Game : Programs.Home; }
 };
 
@@ -132,13 +133,21 @@ static Host g_Host;
 static u64 NowNs() { return armTicksToNs(armGetSystemTick()); }
 static u64 NowMs() { return NowNs() / 1000000; }
 
+static bool IsHudOn(const Plugin& plugin) { return plugin.IsConnected() && plugin.Info.HasHud && plugin.HudShown; }
+
+// it belongs on top of what is in front now
+static bool FitsHud(const Host& h, const Plugin& plugin)
+{
+    return IsHudOn(plugin) && (h.Game.IsPlaying() || (plugin.Info.HudOutsideGames && h.Game.Focus.Unlocked));
+}
+
 // tells each plugin's slot what should be on screen
 static void SetWanted(Host& h)
 {
     for (Plugin& plugin : g_Plugins)
     {
         const bool menu = h.Shown == View_Menu && h.MenuPlugin == &plugin;
-        const bool hud = h.Shown != View_None && h.GamePid != 0 && plugin.Info.HasHud && plugin.HudShown;
+        const bool hud = h.Shown != View_None && FitsHud(h, plugin);
         if (menu == plugin.WantMenu && hud == plugin.WantHud)
             continue;
         // the picture it has shows something else
@@ -187,7 +196,7 @@ static Result Open(Host& h)
     h.Session = h.Second = {};
     h.SecondStart = NowMs();
     Overlay_Log("open: %s, game %lu%s, took %.1f ms", status.Handheld ? "handheld" : "docked", h.GamePid,
-        h.GamePid != 0 && !h.Game.InFront ? " behind the home menu" : "", (NowNs() - start) / 1e6);
+        h.GamePid != 0 && !h.Game.Focus.Game ? " behind the home menu" : "", (NowNs() - start) / 1e6);
     return 0;
 }
 
@@ -338,14 +347,6 @@ static const char* CheckSystem(Host& h, u64 now)
     return "docked or undocked";
 }
 
-static bool IsHudOn()
-{
-    for (const Plugin& plugin : g_Plugins)
-        if (plugin.IsConnected() && plugin.Info.HasHud && plugin.HudShown)
-            return true;
-    return false;
-}
-
 static View FindView(Host& h, const InputState& in, u64 now)
 {
     if (!in.Chat)
@@ -357,7 +358,7 @@ static View FindView(Host& h, const InputState& in, u64 now)
         h.MenuPlugin = nullptr;
         h.Menu.Close();
     }
-    if (IsHudOn() || h.Menu.Open || h.Shown != View_None)
+    if (std::any_of(g_Plugins, g_Plugins + MaxPlugins, IsHudOn) || h.Menu.Open || h.Shown != View_None)
     {
         const u64 last_game = h.Game.Programs.Game;
         h.Game.Update(now);
@@ -365,10 +366,11 @@ static View FindView(Host& h, const InputState& in, u64 now)
         if (h.Game.Programs.Game != last_game)
             h.Hud.Hide(now);
     }
-    h.Hud.Update({ now, in.Home, in.Power, (in.Buttons & HidNpadButton_B) != 0, in.Touching, in.TouchX, h.Game.IsPlaying(), h.Menu.Open });
+    h.Hud.Update({ now, in.Home, in.Power, (in.Buttons & HidNpadButton_B) != 0, in.Touching, in.TouchX, h.Menu.Open });
     if (h.Menu.Open)
         return View_Menu;
-    return IsHudOn() && h.Hud.Visible ? View_Hud : View_None;
+    const bool has_hud = std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return FitsHud(h, plugin); });
+    return has_hud && h.Hud.Visible ? View_Hud : View_None;
 }
 
 static bool TryOpen(Host& h, View view, u64 now)

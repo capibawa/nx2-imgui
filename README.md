@@ -48,8 +48,8 @@ Copy the `.nro` to `/switch` on your SD card and start it from hbmenu. Press + t
 
 1. Remove other overlays from `/kaihen/plugins`, like Ultrahand (`nx-ovlloader` or `ovll`), and plugins built with nx2-imgui 0.1.0.
 2. Copy `nx2-imgui.nso` and the plugins you want to `/kaihen/plugins`.
-3. Restart the console and start a game.
-4. Hold **C** for half a second, or press **ZL + ZR + -**, to open or close the menu. With several plugins, pick one from the list. Use the D-pad and A, or touch.
+3. Restart the console.
+4. Hold **C** for half a second, or press **ZL + ZR + -**, to open or close the menu, in a game or on the HOME menu. With several plugins, pick one from the list. Use the D-pad and A, or touch.
 
 The frame rate shows up a few seconds after a Switch 2 game starts. It needs kaiHEN from December 19, 2026 or later, with the attach module on (the default).
 
@@ -104,7 +104,7 @@ int main()
 
 Users need `nx2-imgui.nso` too. It draws the windows of all plugins.
 
-Set `DrawHud` too for windows that stay on screen while you play, like in [examples/overlay/fps/main.cpp](examples/overlay/fps/main.cpp).
+Set `DrawHud` too for windows that stay on screen while you play, like in [examples/overlay/fps/main.cpp](examples/overlay/fps/main.cpp). They only show in games, unless you set `HudOutsideGames`.
 
 Things to know:
 

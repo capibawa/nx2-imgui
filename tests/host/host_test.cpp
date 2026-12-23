@@ -28,7 +28,7 @@ struct FakePlugin
     void                (*DrawMenu)() = nullptr;
     void                (*DrawHud)() = nullptr;
     u32                   Version = LinkVersion;
-    bool                  HudShown = true;
+    bool                  HudShown = true, HudOutsideGames = false;
     bool                  Hangs = false, Stops = false;
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
@@ -63,7 +63,7 @@ static struct
 {
     u64        Ns;
     InputState In;
-    bool       Handheld, GameInFront;
+    bool       Handheld, GameInFront, Locked;
     u64        GamePid;
     bool       Blocked;
     Result     InitResult, PresentResult;
@@ -132,7 +132,7 @@ void Log_SetName(const char*) {}
 void Log_Exit() {}
 RunningPrograms System_FindPrograms() { return { g_Console.GamePid, HomePid }; }
 Result System_IsHandheld(bool* out) { *out = g_Console.Handheld; return 0; }
-bool System_IsGameInFront() { return g_Console.GameInFront; }
+SystemFocus System_FindFocus() { return { g_Console.GameInFront && !g_Console.Locked, !g_Console.Locked }; }
 Result Input_Init() { return 0; }
 void Input_Exit() {}
 void Input_Block(bool block) { g_Console.Blocked = block; }
@@ -248,7 +248,7 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         if (plugin == nullptr)
             return 0;
         plugin->Session = attached - 1;
-        LinkConnect info = { plugin->Version, 500, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, {} };
+        LinkConnect info = { plugin->Version, 500, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, plugin->HudOutsideGames, {} };
         strncpy(info.Name, plugin->Name.c_str(), sizeof(info.Name) - 1);
         Send(*plugin, LinkCommand_Connect, info, NewHandle());
         return 0;
@@ -887,6 +887,30 @@ static void TestKaihen()
         return ms < 6000;
     });
     Check(shown, "a plugin can come later");
+
+    FakePlugin everywhere = Second();
+    everywhere.HudOutsideGames = true;
+    bool in_game = false, quick_settings = true, home_menu = false, no_game = false, lock_screen = true;
+    Run({ First(), everywhere }, [&](u64 ms)
+    {
+        g_Console.GameInFront = ms < 5000;
+        g_Console.GamePid = ms < 10000 ? 100 : 0;
+        g_Console.Locked = ms > 15000 && ms < 17000;
+        g_Console.In.Home = (ms > 5000 && ms < 5100) || (ms > 20000 && ms < 20800);
+        const bool first = IsHudShown(100), second = IsHudShown(200);
+        if (ms > 4000 && ms < 5000)
+            in_game = first && second;
+        if (ms > 9500 && ms < 10000)
+            home_menu = !first && second && g_Console.PreferHome && !g_Console.Blocked;
+        if (ms > 14500 && ms < 15000)
+            no_game = !first && second && g_Console.PreferHome;
+        if (ms > 16500 && ms < 17000)
+            lock_screen = g_Console.Route;
+        quick_settings = g_Console.Route;
+        return ms < 25000;
+    });
+    Check(in_game && home_menu && no_game, "a hud can show outside games");
+    Check(!lock_screen && !quick_settings, "but not on the lock screen or over quick settings");
 
     bool off = false, on = false;
     Run({ First() }, [&](u64 ms)

@@ -1,4 +1,4 @@
-// how our plugins look, and what fingers need
+// how the host and our plugins look, and what fingers need
 #pragma once
 #include "imgui.h"
 #include "imgui_internal.h"

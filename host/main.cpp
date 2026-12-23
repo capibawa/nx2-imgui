@@ -9,6 +9,7 @@
 #include "raster.h"
 #include "screen.h"
 #include "system.h"
+#include "theme.h"
 #include "ui.h"
 #include <algorithm>
 #include <kaihen/plugin.h>
@@ -39,6 +40,7 @@ static constexpr u64 BufferWaitMs = 100;
 static constexpr u64 MenuWaitMs = 500;     // then it says that it waits for the plugin
 static constexpr u64 IdleCheckMs = 1000;   // for changes in plugins that aren't on screen
 static constexpr int MaxFailedPresents = 5;
+static constexpr float ListWidth = 420, ListButtonHeight = 44, ShownButtons = 10.5f; // half of one shows that there are more
 
 enum View
 {
@@ -392,12 +394,14 @@ static void CloseAll(Host& h, const char* reason, u64 now)
     h.Hud.Hide(now);
 }
 
+static bool HasMenu(const Plugin& plugin) { return plugin.IsConnected() && plugin.Info.HasMenu; }
+
 // if there is only one, it opens without the list
 static Plugin* FindOnlyMenu()
 {
     Plugin* found = nullptr;
     for (Plugin& plugin : g_Plugins)
-        if (plugin.IsConnected() && plugin.Info.HasMenu)
+        if (HasMenu(plugin))
         {
             if (found != nullptr)
                 return nullptr;
@@ -433,30 +437,50 @@ static void UpdateView(Host& h, View view, u64 now)
     h.Shown = view;
 }
 
+static bool DrawListButton(const Plugin& plugin, float width)
+{
+    ImGui::PushID(&plugin);
+    const bool chosen = ImGui::Button(plugin.Info.Name, ImVec2(width, ListButtonHeight)) && !WasDragged();
+    ImGui::PopID();
+    DragList();
+    const float size = ImGui::GetFontSize();
+    const ImVec2 end = ImGui::GetItemRectMax();
+    ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(end.x - Gap - size, end.y - (ListButtonHeight + size) / 2), DimColor, ImGuiDir_Right);
+    return chosen;
+}
+
 static void DrawList(Host& h, u64 now)
 {
     // or a does nothing before the d-pad was used
     if (ImGui::IsWindowAppearing())
         ImGui::SetNavCursorVisible(true);
-    bool found = false;
+    const int count = (int)std::count_if(g_Plugins, g_Plugins + MaxPlugins, HasMenu);
+    if (count == 0)
+    {
+        ImGui::Text("No plugin with a menu is running");
+        return;
+    }
+    ImGui::Text("Open a menu");
+    const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    ImGui::BeginChild("list", ImVec2(ListWidth, std::min((float)count, ShownButtons) * (ListButtonHeight + spacing) - spacing), ImGuiChildFlags_NavFlattened);
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
+    bool is_first = true;
     for (Plugin& plugin : g_Plugins)
     {
-        if (!plugin.IsConnected() || !plugin.Info.HasMenu)
+        if (!HasMenu(plugin))
             continue;
-        ImGui::PushID(&plugin);
-        if (ImGui::Button(plugin.Info.Name, ImVec2(300, 0)))
+        if (DrawListButton(plugin, ListWidth - GetScrollbarSpace(count, ShownButtons)))
         {
             h.MenuPlugin = &plugin;
             h.MenuAt = now;
             h.Menu.HoldInput();
         }
-        if (!found)
+        if (is_first)
             ImGui::SetItemDefaultFocus();
-        ImGui::PopID();
-        found = true;
+        is_first = false;
     }
-    if (!found)
-        ImGui::Text("No plugin with a menu is running");
+    ImGui::PopStyleVar();
+    ImGui::EndChild();
 }
 
 static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
@@ -464,13 +488,17 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
     Ui_NewFrame(in, h.Status);
-    ImGui::SetNextWindowPos(ImVec2(20, 100));
-    ImGui::Begin("nx2-imgui", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
+    PushTheme();
+    ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowContentSize(ImVec2(ListWidth, 0));
+    ImGui::Begin("nx2-imgui", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+    AlignFirstText();
     if (h.MenuPlugin == nullptr)
         DrawList(h, now);
     else
         ImGui::Text("Waiting for %s", h.MenuPlugin->Info.Name);
     ImGui::End();
+    PopTheme();
     ImGui::Render();
     alignas(4) static u8 memory[LinkMemorySize];
     if (const char* error = h.OwnPicture.Read(memory, Picture_Write(memory, sizeof(memory))))

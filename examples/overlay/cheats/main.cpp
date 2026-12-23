@@ -1,9 +1,9 @@
 // finds values in the memory of the game, changes and freezes them
 
-#include "../theme.h"
 #include "cheats.h"
 #include "install.h"
 #include "overlay.h"
+#include "theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>

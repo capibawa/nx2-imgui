@@ -1,9 +1,9 @@
 // starts and stops kaihen plugins
 
-#include "../theme.h"
 #include "link.h"
 #include "manager.h"
 #include "overlay.h"
+#include "theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>

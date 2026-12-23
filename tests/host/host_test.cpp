@@ -653,6 +653,8 @@ static u32 PixelAt(int x, int y) { return g_Console.Shown[(y * ScreenHeight / 72
 static bool IsShown(int x, int y) { return g_Console.Route && PixelAt(x + 5, y) == IM_COL32(x, 0, 0, 255); }
 static bool IsHudShown(int x) { return IsShown(x, 15); }
 static bool IsMenuShown(int x) { return IsShown(x, 205); }
+// it's in the middle
+static bool IsOwnMenuShown() { return PixelAt(640, 360) != 0; }
 
 static FakePlugin First() { return { "first", DrawBoxMenu<100>, DrawBoxHud<100> }; }
 static FakePlugin Second() { return { "second", DrawBoxMenu<200>, DrawBoxHud<200> }; }
@@ -671,7 +673,7 @@ static void TestSeveralPlugins()
             huds = IsHudShown(50) && IsHudShown(100) && IsHudShown(200) && !g_Console.Blocked;
         if (ms > 5500 && ms < 5900)
         {
-            list = g_Console.Route && g_Console.Blocked && !IsMenuShown(100) && !IsMenuShown(200) && PixelAt(40, 110) != 0;
+            list = g_Console.Route && g_Console.Blocked && !IsMenuShown(100) && !IsMenuShown(200) && IsOwnMenuShown();
             quiet = !first.Last.Menu && !second.Last.Menu && first.Last.Input.Buttons == 0;
         }
         if (ms > 7000 && ms < 7100)
@@ -697,7 +699,7 @@ static void TestSeveralPlugins()
         for (auto& plugin : g_Console.Plugins)
             plugin->Hangs = ms > 5500;
         if (ms > 6100)
-            closed = PixelAt(40, 110) == 0;
+            closed = !IsOwnMenuShown();
         return ms < 6150;
     });
     Check(closed, "the list disappears right away");
@@ -706,10 +708,43 @@ static void TestSeveralPlugins()
     Run({ HudOnly() }, [&](u64 ms)
     {
         g_Console.In.Buttons = Press(ms, 5000, OpenCombo);
-        empty = g_Console.Route && g_Console.Blocked && PixelAt(40, 110) != 0;
+        empty = g_Console.Route && g_Console.Blocked && IsOwnMenuShown();
         return ms < 5500;
     });
     Check(empty, "without any menu, the list says so");
+}
+
+static void TestTouchingList()
+{
+    static constexpr int Count = 14;
+    // which plugin opens after a finger was at from, moved to y, and then tapped there
+    const auto find_opened = [](int count, float from, float y)
+    {
+        bool early = false;
+        int opened = -1;
+        std::vector<FakePlugin> plugins;
+        for (int i = 0; i < count; i++)
+            plugins.push_back({ "plugin " + std::to_string(i), DrawBoxMenu<100> });
+        Run(plugins, [&](u64 ms)
+        {
+            g_Console.In.Buttons = Press(ms, 5000, OpenCombo);
+            const bool drags = from != y && ms >= 6000 && ms < 6500, taps = ms >= 7000 && ms < 7100;
+            g_Console.In.Touching = drags || taps;
+            g_Console.In.TouchX = 640;
+            g_Console.In.TouchY = drags ? from + (y - from) * ImMin((ms - 6000) / 400.0f, 1.0f) : y;
+            for (int i = 0; i < count; i++)
+                if (g_Console.Plugins[i]->Last.Menu)
+                {
+                    early |= ms < 7000;
+                    opened = i;
+                }
+            return ms < 7500;
+        });
+        return early ? -1 : opened;
+    };
+    Check(find_opened(2, 350, 350) == 0 && find_opened(2, 400, 400) == 1, "a tap opens the menu of that plugin");
+    const int before = find_opened(Count, 200, 200), after = find_opened(Count, 300, 200);
+    Check(before >= 0 && after > before, "a long list can be dragged without opening one");
 }
 
 static void TestBrokenPlugins()
@@ -798,7 +833,7 @@ static void TestBrokenPlugins()
     {
         g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 7000, OpenCombo);
         Plugin0().Hangs = ms > 4900;
-        const bool message = g_Console.Route && PixelAt(40, 110) != 0;
+        const bool message = g_Console.Route && IsOwnMenuShown();
         early |= ms < 5300 && message;
         if (ms > 6000 && ms < 7000)
             waiting = message && g_Console.Blocked;
@@ -939,6 +974,7 @@ int main()
     TestChatButton();
     TestIdle();
     TestSeveralPlugins();
+    TestTouchingList();
     TestBrokenPlugins();
     TestTiming();
     TestKaihen();

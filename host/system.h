@@ -2,6 +2,7 @@
 #pragma once
 #include <switch.h>
 
+// leaves out alone if it fails
 Result System_IsHandheld(bool* out);
 
 struct RunningPrograms

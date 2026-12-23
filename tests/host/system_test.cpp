@@ -7,12 +7,19 @@
 
 static std::vector<PdmPlayEvent> g_Events;
 static s32 g_First; // older ones are gone
+static Result g_ApmResult;
+static u32 g_PerformanceMode;
 
 u64 armGetSystemTick() { return 0; }
 u64 armTicksToNs(u64 tick) { return tick; }
 void serviceClose(Service*) {}
-Result smGetService(Service*, const char*) { return 1; }
-Result fakeServiceDispatchOut(Service*, u32, u32*) { return 1; }
+Result smGetService(Service*, const char*) { return 0; }
+Result fakeServiceDispatchOut(Service*, u32, u32* out)
+{
+    if (g_ApmResult == 0)
+        *out = g_PerformanceMode;
+    return g_ApmResult;
+}
 Result fsInitialize() { return 1; }
 void fsExit() {}
 Result fsdevMountSdmc() { return 1; }
@@ -44,8 +51,19 @@ static void Game(u8 type) { Applet(AppletId_application, type); }
 static void HomeMenu(u8 type) { Applet(AppletId_systemAppletMenu, type); }
 static void Power(u8 state) { g_Events.push_back({ { {}, { state } }, PdmPlayEventType_PowerStateChange }); }
 
+static void TestHandheld()
+{
+    bool handheld = false;
+    Check(System_IsHandheld(&handheld) == 0 && handheld, "handheld");
+    g_PerformanceMode = 1;
+    Check(System_IsHandheld(&handheld) == 0 && !handheld, "docked");
+    g_ApmResult = 1;
+    Check(System_IsHandheld(&handheld) != 0 && !handheld, "it stays docked when that can't be read");
+}
+
 int main()
 {
+    TestHandheld();
     // from before a restart
     HomeMenu(PdmAppletEventType_InFocus);
     Game(PdmAppletEventType_InFocus);

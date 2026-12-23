@@ -11,7 +11,8 @@ Result System_IsHandheld(bool* out)
     u32 mode = 0;
     rc = serviceDispatchOut(&apm, 1, mode);
     serviceClose(&apm);
-    *out = mode == ApmPerformanceMode_Normal;
+    if (R_SUCCEEDED(rc))
+        *out = mode == ApmPerformanceMode_Normal;
     return rc;
 }
 

@@ -197,7 +197,7 @@ static void Answer(FakePlugin& plugin, const LinkRequest& request)
         plugin.DrawHud();
     if (request.Menu)
         plugin.DrawMenu();
-    ImGui::Render();
+    Ui_Render();
     LinkDone done = { (u32)Picture_Write(plugin.Memory.data(), plugin.Memory.size()), plugin.HudShown };
     ImGui::SetCurrentContext(before);
     if (plugin.Damage)
@@ -714,6 +714,39 @@ static void TestSeveralPlugins()
     Check(empty, "without any menu, the list says so");
 }
 
+template <int Y>
+static void DrawWindowAt()
+{
+    ImGui::SetNextWindowPos(ImVec2(100, Y));
+    ImGui::SetNextWindowSize(ImVec2(200, 100));
+    ImGui::Begin("menu");
+    ImGui::End();
+}
+
+static void TestWindowPosition()
+{
+    // rows that are neither empty nor solid
+    const auto count_translucent = [](void (*draw)())
+    {
+        int count = -1;
+        Run({ { "menu", draw } }, [&](u64 ms)
+        {
+            g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_A);
+            if (ms < 6900)
+                return true;
+            count = PixelAt(200, 150) >> 24 == 255 ? 0 : -1000;
+            for (int row = 0; row < ScreenHeight; row++)
+            {
+                const u32 alpha = g_Console.Shown[row * ScreenWidth + 300] >> 24;
+                count += alpha != 0 && alpha != 255;
+            }
+            return false;
+        });
+        return count;
+    };
+    Check(count_translucent(DrawWindowAt<100>) == 0 && count_translucent(DrawWindowAt<101>) == 0, "the game doesn't show through a window, wherever it is");
+}
+
 static void TestTouchingList()
 {
     static constexpr int Count = 14;
@@ -974,6 +1007,7 @@ int main()
     TestChatButton();
     TestIdle();
     TestSeveralPlugins();
+    TestWindowPosition();
     TestTouchingList();
     TestBrokenPlugins();
     TestTiming();

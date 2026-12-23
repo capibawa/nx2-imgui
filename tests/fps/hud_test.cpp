@@ -35,7 +35,7 @@ static Picture Draw(const Settings& settings, const HudData& data)
     g_Ns += 500000000;
     Ui_NewFrame({}, status);
     Picture picture = { Hud_Draw(settings, data) };
-    ImGui::Render();
+    Ui_Render();
     for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
         texture->SetStatus(ImTextureStatus_OK);
     const ImU32 background = IM_COL32(12, 14, 20, settings.Background * 255 / 100);

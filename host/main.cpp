@@ -499,7 +499,7 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
         ImGui::Text("Waiting for %s", h.MenuPlugin->Info.Name);
     ImGui::End();
     PopTheme();
-    ImGui::Render();
+    Ui_Render();
     alignas(4) static u8 memory[LinkMemorySize];
     if (const char* error = h.OwnPicture.Read(memory, Picture_Write(memory, sizeof(memory))))
     {

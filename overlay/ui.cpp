@@ -1,3 +1,4 @@
+#define IMGUI_DEFINE_MATH_OPERATORS
 #include "ui.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -88,6 +89,25 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     g_LastTick = tick;
     SendInput(in);
     ImGui::NewFrame();
+}
+
+// at 1080p a window can start half a pixel off. its title bar and the part below would then both only cover half of the
+// pixels between them, and the game shows through
+static void MoveToPixels(ImGuiWindow* window, ImVec2 scale)
+{
+    const ImVec2 pos = window->RootWindow->Pos, move = ImFloor(pos * scale) / scale - pos;
+    for (ImDrawVert& vtx : window->DrawList->VtxBuffer)
+        vtx.pos += move;
+    for (ImDrawCmd& cmd : window->DrawList->CmdBuffer)
+        cmd.ClipRect += ImVec4(move.x, move.y, move.x, move.y);
+}
+
+void Ui_Render()
+{
+    ImGui::Render();
+    for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        if (window->Active)
+            MoveToPixels(window, ImGui::GetIO().DisplayFramebufferScale);
 }
 
 void Ui_Reopen()

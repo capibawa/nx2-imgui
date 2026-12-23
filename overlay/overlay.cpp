@@ -107,7 +107,7 @@ static LinkDone Draw(const LinkRequest& request)
         o.Info.DrawHud();
     if (request.Menu)
         o.Info.DrawMenu();
-    ImGui::Render();
+    Ui_Render();
     const size_t size = Picture_Write(o.Memory, LinkMemorySize);
     if (size == 0 && !too_large)
         Overlay_Log("can't show the windows, there is too much in them");

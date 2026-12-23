@@ -41,7 +41,7 @@ static void Frames(int count, const InputState& in = {})
         if (g_Status.GamePid != 0)
             DrawHud();
         DrawMenu();
-        ImGui::Render();
+        Ui_Render();
         for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
             texture->SetStatus(ImTextureStatus_OK);
     }

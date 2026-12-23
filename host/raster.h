@@ -10,7 +10,6 @@ struct RasterTarget
 {
     uint32_t* Pixels; // rgba8, alpha not premultiplied
     int       Width, Height;
-    int       Stride; // in pixels
 };
 
 // a hash of what is in each tile, 0 for nothing

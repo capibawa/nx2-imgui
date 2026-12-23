@@ -226,10 +226,7 @@ static void FillRow(uint32_t* dst, int count, ImU32 col)
 struct TexPos
 {
     int X, Y;
-    TexPos operator+(TexPos b) const { return { X + b.X, Y + b.Y }; }
-    TexPos operator*(int n) const { return { X * n, Y * n }; }
     bool operator==(const TexPos&) const = default;
-    bool IsWhole() const { return ((X | Y) & 0xFFFF) == 0; }
 };
 
 // bilinear. the pixels to the right and below have to exist
@@ -247,22 +244,22 @@ static TexPos ClampToTexture(const RasterTexture* tex, TexPos pos)
     return { ImClamp(pos.X, 0, ((tex->Width - 1) << 16) - 1), ImClamp(pos.Y, 0, ((tex->Height - 1) << 16) - 1) };
 }
 
-static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, TexPos step)
+// step is from one pixel to the next, only to the right
+static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, int step)
 {
     const uint32_t alpha = col >> 24;
     const auto is_inside = [&](TexPos p) { return p == ClampToTexture(tex, p); };
-    const bool inside = is_inside(pos) && is_inside(pos + step * (count - 1));
+    const bool inside = is_inside(pos) && is_inside({ pos.X + step * (count - 1), pos.Y });
     // glyphs line up with the texture
-    if (inside && pos.IsWhole() && step.IsWhole())
+    if (inside && ((pos.X | pos.Y | step) & 0xFFFF) == 0)
     {
         const unsigned char* src = tex->Pixels + (pos.Y >> 16) * tex->Width + (pos.X >> 16);
-        const int src_step = (step.Y >> 16) * tex->Width + (step.X >> 16);
-        for (int i = 0; i < count; i++, src += src_step)
+        for (int i = 0; i < count; i++, src += step >> 16)
             if (*src != 0)
                 Blend(dst[i], col, Div255(*src * alpha));
         return;
     }
-    for (int i = 0; i < count; i++, pos = pos + step)
+    for (int i = 0; i < count; i++, pos.X += step)
         if (const uint32_t coverage = Sample(tex, inside ? pos : ClampToTexture(tex, pos)))
             Blend(dst[i], col, Div255(coverage * alpha));
 }
@@ -274,7 +271,7 @@ struct Painter
     const RasterTarget&  Target;
     const RasterChanges& Changes;
 
-    uint32_t* Row(int y, int x) const { return Target.Pixels + (size_t)y * Target.Stride + x; }
+    uint32_t* Row(int y, int x) const { return Target.Pixels + (size_t)y * Target.Width + x; }
 
     void Rect(const Primitive& prim) const
     {
@@ -293,10 +290,11 @@ struct Painter
         const auto fixed_start = [&](float v) { return (fixed(v - 0.5f) + 0x80) & ~0xFF; }; // so that rounding doesn't make it blurry
         const float du = uv_size.x / size.x, dv = uv_size.y / size.y;
         const TexPos start = { fixed_start(uv.x + first.x * du), fixed_start(uv.y + first.y * dv) };
-        const TexPos step_x = { fixed_step(du), 0 }, step_y = { 0, fixed_step(dv) };
+        const int step_x = fixed_step(du), step_y = fixed_step(dv);
         ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
         {
-            DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, start + step_x * (x0 - prim.Bounds.X0) + step_y * (y - prim.Bounds.Y0), step_x);
+            const TexPos row = { start.X + step_x * (x0 - prim.Bounds.X0), start.Y + step_y * (y - prim.Bounds.Y0) };
+            DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x);
         });
     }
 

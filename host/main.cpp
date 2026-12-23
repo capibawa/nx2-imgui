@@ -278,7 +278,7 @@ static bool Draw(Host& h)
     h.BufferWaitSince = 0;
     h.NeedsDraw = false;
 
-    const RasterTarget target = { buffer.Pixels, buffer.Width, buffer.Height, buffer.Width };
+    const RasterTarget target = { buffer.Pixels, buffer.Width, buffer.Height };
     const RasterScene scene = GetScene(h);
     static RasterContent content; // too large for the stack
     Raster_GetContent(target, scene, &content);

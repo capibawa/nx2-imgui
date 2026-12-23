@@ -45,7 +45,7 @@ static Picture Draw(std::function<void(ImDrawList*)> draw, int width = 1280, int
     const RasterScene scene = ReadScene(&drawn);
     Picture picture = { width, height, std::vector<u32>(width * height) };
     RasterContent before = {}, after;
-    const RasterTarget target = { picture.Pixels.data(), picture.Width, picture.Height, picture.Width };
+    const RasterTarget target = { picture.Pixels.data(), picture.Width, picture.Height };
     Raster_GetContent(target, scene, &after);
     Raster_Draw(target, scene, before, after);
     drawn.Clear();
@@ -137,11 +137,11 @@ static void TestUpdates()
         ImGui::Render();
         const RasterScene scene = ReadScene(&picture);
         const std::vector<u32> before = updated;
-        Raster_GetContent({ updated.data(), width, height, width }, scene, &next);
-        const RasterChanges changes = Raster_Draw({ updated.data(), width, height, width }, scene, content, next);
+        Raster_GetContent({ updated.data(), width, height }, scene, &next);
+        const RasterChanges changes = Raster_Draw({ updated.data(), width, height }, scene, content, next);
         content = next;
         std::fill(fresh.begin(), fresh.end(), 0);
-        Raster_Draw({ fresh.data(), width, height, width }, scene, nothing, next);
+        Raster_Draw({ fresh.data(), width, height }, scene, nothing, next);
         same &= updated == fresh;
         size_t changed = 0;
         for (int y = 0; y < height; y++)

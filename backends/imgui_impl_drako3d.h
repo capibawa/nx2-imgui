@@ -18,12 +18,11 @@ IMGUI_IMPL_API bool         ImGui_ImplDrako3d_Init(const ImGui_ImplDrako3d_InitI
 IMGUI_IMPL_API void         ImGui_ImplDrako3d_Shutdown();
 IMGUI_IMPL_API void         ImGui_ImplDrako3d_NewFrame();
 
-// needs a bound render target. submit the commands and flush or present before calling it again.
-// overwrites 3d state. if you bind your own descriptor sets afterwards, add a DkInvalidateFlags_Descriptors barrier
+// bind a render target first. submit the commands and flush or present before calling it again.
+// changes 3d state. if you bind your own descriptor sets afterwards, add a DkInvalidateFlags_Descriptors barrier
 IMGUI_IMPL_API void         ImGui_ImplDrako3d_RenderDrawData(ImDrawData* draw_data, DkCmdBuf cmdbuf);
 
-// remove a texture after submitting the last frame that uses it, and keep its memory until the gpu is done.
-// a removed texture counts towards MaxTextures for FramesInFlight more frames
+// remove a texture after submitting the last frame that uses it, and keep its memory until the gpu is done
 IMGUI_IMPL_API ImTextureID  ImGui_ImplDrako3d_AddTexture(const DkImageView* view);
 IMGUI_IMPL_API void         ImGui_ImplDrako3d_RemoveTexture(ImTextureID tex_id);
 

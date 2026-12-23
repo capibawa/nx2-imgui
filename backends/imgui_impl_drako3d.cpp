@@ -32,7 +32,7 @@ struct PendingDescriptor
     dk::ImageDescriptor Descriptor;
 };
 
-// kept until the gpu is done with the frame
+// freed when the gpu is done with it
 struct Frame
 {
     dk::Fence               Fence; // must not move, command lists point to it
@@ -268,7 +268,7 @@ void ImGui_ImplDrako3d_RenderDrawData(ImDrawData* draw_data, DkCmdBuf dk_cmdbuf)
     Data* bd = GetBackendData();
     dk::CmdBuf cmdbuf{dk_cmdbuf};
 
-    // acquireImage doesn't block the cpu on switch 2, so wait here before reusing the frame's memory
+    // acquireImage doesn't wait for the gpu on switch 2
     bd->FrameIndex = (bd->FrameIndex + 1) % bd->Info.FramesInFlight;
     Frame* frame = &bd->Frames[bd->FrameIndex];
     frame->Fence.wait();
@@ -324,7 +324,7 @@ void ImGui_ImplDrako3d_RenderDrawData(ImDrawData* draw_data, DkCmdBuf dk_cmdbuf)
                 continue;
             }
 
-            // scissors are unsigned, so clamp first
+            // scissors are unsigned
             const float x0 = ImMax((cmd.ClipRect.x - clip_off.x) * clip_scale.x, 0.0f);
             const float y0 = ImMax((cmd.ClipRect.y - clip_off.y) * clip_scale.y, 0.0f);
             const float x1 = ImMin((cmd.ClipRect.z - clip_off.x) * clip_scale.x, fb_width);

@@ -1,0 +1,103 @@
+// the parts of libounce that the overlay uses, faked in the tests
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+typedef uint8_t  u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef uint64_t u64;
+typedef int32_t  s32;
+typedef int64_t  s64;
+typedef u32      Result;
+typedef u32      Handle;
+
+#define NX_PACKED          __attribute__((packed))
+#define R_FAILED(rc)       ((rc) != 0)
+#define R_SUCCEEDED(rc)    ((rc) == 0)
+#define MAKERESULT(m, d)   ((m) | (d) << 9)
+#define INVALID_HANDLE     0
+#define CUR_PROCESS_HANDLE 0xFFFF8001
+#define JOYSTICK_MAX       0x7FFF
+
+enum { Module_Libnx = 345, LibnxError_OutOfMemory = 2 };
+enum { AppletType_None = -2 };
+enum : u64
+{
+    HidNpadButton_A     = 1 << 0,
+    HidNpadButton_B     = 1 << 1,
+    HidNpadButton_ZL    = 1 << 8,
+    HidNpadButton_ZR    = 1 << 9,
+    HidNpadButton_Minus = 1 << 11,
+    HidNpadButton_Down  = 1 << 15,
+};
+enum { MemType_CodeMutable = 4, MemType_Heap = 5, Perm_R = 1 };
+enum
+{
+    InfoType_AliasRegionAddress = 2,
+    InfoType_AliasRegionSize    = 3,
+    InfoType_HeapRegionAddress  = 4,
+    InfoType_HeapRegionSize     = 5,
+    InfoType_StackRegionAddress = 14,
+    InfoType_StackRegionSize    = 15,
+};
+struct HidAnalogStickState { s32 x, y; };
+struct MemoryInfo { u64 addr, size; u32 type, attr, perm; };
+struct Service {};
+enum { ApmPerformanceMode_Normal = 0, AppletId_application = 1, AppletId_systemAppletMenu = 3 };
+enum { PdmPlayEventType_Applet = 0, PdmPlayEventType_PowerStateChange = 2 };
+enum { PdmAppletEventType_Launch = 0, PdmAppletEventType_Exit = 1, PdmAppletEventType_InFocus = 2, PdmAppletEventType_OutOfFocus = 3 };
+struct PdmPlayEvent
+{
+    struct
+    {
+        struct { u8 applet_id, event_type; } applet;
+        struct { u8 value; } power_state_change;
+    } event_data;
+    u8 play_event_type;
+};
+
+u64    armGetSystemTick();
+u64    armGetSystemTickFreq();
+u64    armTicksToNs(u64 tick);
+void   armDCacheFlush(void* addr, size_t size);
+void   svcSleepThread(s64 ns);
+Result svcSignalEvent(Handle handle);
+Result svcCloseHandle(Handle handle);
+Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
+void   serviceClose(Service* s);
+Result smGetService(Service* out, const char* name);
+#define serviceDispatchOut(s, id, out) fakeServiceDispatchOut(s, id, &(out))
+Result fakeServiceDispatchOut(Service* s, u32 id, u32* out);
+Result fsInitialize();
+void   fsExit();
+Result fsdevMountSdmc();
+Result fsdevUnmountAll();
+Result pmdmntInitialize();
+void   pmdmntExit();
+Result pmdmntGetApplicationProcessId(u64* out);
+Result pmdmntGetProcessId(u64* out, u64 program_id);
+Result pdmqryInitialize();
+void   pdmqryExit();
+Result pdmqryGetAvailablePlayEventRange(s32* total, s32* first, s32* last);
+Result pdmqryQueryPlayEvent(s32 start, PdmPlayEvent* events, s32 count, s32* out_count);
+
+struct TipcService { Handle session; };
+enum SfOutHandleAttr { SfOutHandleAttr_HipcCopy = 1, SfOutHandleAttr_HipcMove = 2 };
+struct TipcDispatchParams
+{
+    u32             in_num_handles;
+    Handle          in_handles[8];
+    u32             out_num_objects;
+    TipcService*    out_objects;
+    SfOutHandleAttr out_handle_attrs[8];
+    Handle*         out_handles;
+};
+Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, TipcDispatchParams params);
+#define tipcDispatchIn(s, id, in, ...)         tipcDispatchImpl(s, id, &(in), sizeof(in), nullptr, 0, TipcDispatchParams{ __VA_ARGS__ })
+#define tipcDispatchOut(s, id, out, ...)       tipcDispatchImpl(s, id, nullptr, 0, &(out), sizeof(out), TipcDispatchParams{ __VA_ARGS__ })
+#define tipcDispatchInOut(s, id, in, out, ...) tipcDispatchImpl(s, id, &(in), sizeof(in), &(out), sizeof(out), TipcDispatchParams{ __VA_ARGS__ })
+void   tipcCreate(TipcService* s, Handle handle);
+void   tipcClose(TipcService* s);
+u64    smEncodeName(const char* name);
+Result smGetServiceOriginal(Handle* out, u64 name);

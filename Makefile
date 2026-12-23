@@ -1,7 +1,8 @@
-# make              example, debug build
-# make RELEASE=1    example, release build
-# make check        tests, run on the pc
-# make shaders      rebuild the embedded shaders
+# make             all examples. each folder in examples/homebrew and examples/overlay is one
+# make homebrew    only the homebrew apps. RELEASE=1 leaves out drako3d's debug checks
+# make overlay     only the overlays, which are kaihen plugins
+# make check       tests, run on the pc
+# make shaders     rebuild the embedded shaders
 
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "DEVKITPRO is not set")
@@ -12,78 +13,118 @@ endif
 
 include $(DEVKITPRO)/libounce/switch2_rules
 
-TARGET        := nx2-imgui
-APP_TITLE     := Dear ImGui Demo
-APP_AUTHOR    := capibawa
-APP_VERSION   := 0.1.0
+APP_TITLE   := Dear ImGui Demo
+APP_AUTHOR  := capibawa
+APP_VERSION := 0.2.0
 
 ifeq ($(strip $(RELEASE)),)
-TARGET        := $(TARGET)-debug
-LIBS          := -ldrako3dd -lnx
+DEBUG       := -debug
+DRAKO3D     := -ldrako3dd
 else
-LIBS          := -ldrako3d -lnx
-CPPFLAGS      += -DNDEBUG
+DRAKO3D     := -ldrako3d
+NDEBUG      := -DNDEBUG
 endif
 
-BUILD         := build/$(TARGET)
-IMGUI         := $(addprefix $(IMGUI_DIR)/,imgui.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp)
-SOURCES       := example/main.cpp backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI) $(IMGUI_DIR)/imgui_demo.cpp
-OFILES        := $(addprefix $(BUILD)/,$(notdir $(SOURCES:.cpp=.o)))
-
 # imgui opens links with fork and execvp, which don't exist here
-CPPFLAGS      += -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -Ibackends -Iexample -I$(IMGUI_DIR) -I$(LIBNX)/include
-ARCH          := $(SWITCH2_CPU) -mtp=soft -fPIE
-CXXFLAGS      += -g -O2 -Wall -ffunction-sections -fdata-sections -std=gnu++17 -fno-rtti -fno-exceptions $(ARCH)
-LDFLAGS       := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -L$(LIBNX)/lib
+CPPFLAGS    += -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -I$(IMGUI_DIR) -I$(LIBNX)/include
+ARCH        := $(SWITCH2_CPU) -mtp=soft -fPIE
+CXXFLAGS    += -g -O2 -Wall -ffunction-sections -fdata-sections -fno-rtti -fno-exceptions $(ARCH)
+LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -L$(PORTLIBS_SWITCH2)/lib -L$(LIBNX)/lib
+HOSTCXX     ?= g++
+HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined
 
-CHECK_BUILD   := build/check
-CHECK_SOURCES := tests/ounce_test.cpp backends/imgui_impl_ounce.cpp $(IMGUI)
-CHECK_OFILES  := $(addprefix $(CHECK_BUILD)/,$(notdir $(CHECK_SOURCES:.cpp=.o)))
-CHECK_FLAGS   := -g -O1 -Wall -std=gnu++17 -fsanitize=address,undefined
-HOSTCXX       ?= g++
+HOMEBREW    := $(patsubst examples/homebrew/%/main.cpp,%,$(wildcard examples/homebrew/*/main.cpp))
+OVERLAYS    := $(patsubst examples/overlay/%/main.cpp,%,$(wildcard examples/overlay/*/main.cpp))
+IMGUI       := imgui.cpp imgui_demo.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp
+vpath imgui%.cpp $(IMGUI_DIR)
+objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
-VPATH         := $(sort $(dir $(SOURCES) $(CHECK_SOURCES)))
+.PHONY: all homebrew overlay check shaders clean
+.SECONDARY:
+.SECONDEXPANSION:
 
-.PHONY: all check clean shaders
-all: $(TARGET).nro
+all: homebrew overlay
+homebrew: $(HOMEBREW:%=nx2-imgui-%$(DEBUG).nro)
+overlay: $(OVERLAYS:%=nx2-imgui-%.nso)
 
-$(TARGET).nro: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).nacp
-	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=$(BUILD)/$(TARGET).nacp
+# ---- homebrew
 
-$(BUILD)/$(TARGET).nacp: Makefile | $(BUILD)
+nx2-imgui-%$(DEBUG).nro: build/homebrew$(DEBUG)/%.elf build/homebrew.nacp
+	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/homebrew.nacp
+
+build/homebrew.nacp: Makefile
+	@mkdir -p $(@D)
 	nacptool --create "$(APP_TITLE)" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
-$(BUILD)/$(TARGET).elf: $(OFILES)
-	$(CXX) $(LDFLAGS) $^ $(LIBS) -o $@
+$(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(call objects,homebrew$(DEBUG),$$(wildcard examples/homebrew/$$*/*.cpp backends/*.cpp) $(IMGUI))
+	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@
 
-$(BUILD)/%.o: %.cpp Makefile | $(BUILD)
-	$(CXX) -MMD -MP $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+build/homebrew$(DEBUG)/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CXX) -MMD -MP $(CPPFLAGS) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
-check: $(CHECK_BUILD)/ounce_test
-	$<
+# ---- overlays
 
-$(CHECK_BUILD)/ounce_test: $(CHECK_OFILES)
-	$(HOSTCXX) $(CHECK_FLAGS) $^ -o $@
+nx2-imgui-%.nso: build/overlay/%.elf
+	elf2nso $< $@
 
-$(CHECK_BUILD)/%.o: %.cpp Makefile | $(CHECK_BUILD)
-	$(HOSTCXX) -MMD -MP -Itests -Ibackends -I$(IMGUI_DIR) $(CHECK_FLAGS) -c $< -o $@
+# ounce_core is libounce without mimalloc, which doesn't fit a plugin's heap
+$(OVERLAYS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/overlay/$$*/*.cpp overlay/*.cpp) $(IMGUI))
+	$(CXX) $(LDFLAGS) $^ -lkaihen_plugin -lounce_core -o $@
 
-# needs uam2. shaders built with uam (switch 1) load without an error but don't work
-shaders: | $(BUILD)
-	uam2 -s vert -o $(BUILD)/imgui_vsh.dksh shaders/imgui_vsh.glsl
-	uam2 -s frag -o $(BUILD)/imgui_fsh.dksh shaders/imgui_fsh.glsl
+build/overlay/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CXX) -MMD -MP $(CPPFLAGS) -Ioverlay $(CXXFLAGS) -std=gnu++20 -c $< -o $@
+
+# for vector instructions
+build/overlay/overlay/raster.o: CXXFLAGS += -O3
+
+# ---- tests
+
+TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp))
+
+# what each one tests. overlay_test includes overlay.cpp
+build/check/tests/backends/ounce_test:  $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
+build/check/tests/fps/game_stats_test:  $(call objects,check,examples/overlay/fps/game_stats.cpp)
+build/check/tests/overlay/overlay_test: $(call objects,check,overlay/raster.cpp $(IMGUI))
+build/check/tests/overlay/raster_test:  $(call objects,check,overlay/raster.cpp $(IMGUI))
+build/check/tests/overlay/screen_test:  $(call objects,check,overlay/screen.cpp)
+build/check/tests/overlay/system_test:  $(call objects,check,overlay/system.cpp)
+
+check: $(TESTS)
+	@set -e; for test in $^; do echo "$$test"; $$test; done
+
+$(TESTS): %: %.o
+	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
+
+# the backends and the overlay have a fake console each
+FAKES        = -std=gnu++20 -Itests/overlay -Ioverlay -Iexamples/overlay/fps
+build/check/backends/%.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
+
+build/check/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(HOSTCXX) -MMD -MP $(FAKES) -I$(IMGUI_DIR) $(HOSTFLAGS) -c $< -o $@
+
+# ---- shaders. needs uam2, those built with uam (switch 1) load without an error but don't work
+
+shaders: build/imgui_vsh.dksh build/imgui_fsh.dksh
 	{ echo '// generated by "make shaders", do not edit'; echo '#pragma once'; \
-	for s in imgui_vsh imgui_fsh; do \
-		echo "static const unsigned char $${s}_dksh[] = {"; \
-		od -An -v -tu1 -w24 $(BUILD)/$$s.dksh | sed 's/  */,/g;s/^,//;s/$$/,/'; \
+	for shader in $^; do \
+		echo "static const unsigned char $$(basename $$shader .dksh)_dksh[] = {"; \
+		od -An -v -tu1 -w24 $$shader | sed 's/  */,/g;s/^,//;s/$$/,/'; \
 		echo '};'; \
-	done; } > $(BUILD)/shaders.h
-	mv $(BUILD)/shaders.h backends/imgui_impl_drako3d_shaders.h
+	done; } > build/shaders.h
+	mv build/shaders.h backends/imgui_impl_drako3d_shaders.h
 
-$(BUILD) $(CHECK_BUILD):
-	mkdir -p $@
+build/%_vsh.dksh: shaders/%_vsh.glsl
+	@mkdir -p $(@D)
+	uam2 -s vert -o $@ $<
+
+build/%_fsh.dksh: shaders/%_fsh.glsl
+	@mkdir -p $(@D)
+	uam2 -s frag -o $@ $<
 
 clean:
-	rm -rf build nx2-imgui*.nro
+	rm -rf build nx2-imgui*.nro nx2-imgui*.nso
 
--include $(OFILES:.o=.d) $(CHECK_OFILES:.o=.d)
+-include $(shell find build -name '*.d' 2>/dev/null)

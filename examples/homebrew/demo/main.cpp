@@ -11,7 +11,7 @@ static constexpr uint32_t CmdSliceSize = 256 * 1024;
 int main(int, char**)
 {
     NWindow* window = nwindowGetDefault();
-    nwindowSetModeDimensions(window, 0, 0, 0, 0); // default resolutions
+    nwindowSetModeDimensions(window, 0, 0, 0, 0); // defaults
     nwindowSetFrameRates(window, 0, 0, true);     // up to 120 hz
 
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);

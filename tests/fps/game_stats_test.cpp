@@ -1,0 +1,123 @@
+// reads the counters of a fake game
+
+#include "game_stats.h"
+#include "../check.h"
+#include "overlay.h"
+#include <iterator>
+#include <kaihen.h>
+#include <map>
+#include <math.h>
+#include <string.h>
+#include <vector>
+
+static struct
+{
+    u64  Ns;
+    u64  GamePid;
+    bool Attached;
+    int  OpenHandles;
+    std::map<u64, std::vector<u64>> Memory; // of the game
+} g_Console;
+
+void Overlay_Log(const char*, ...) {}
+u64 armGetSystemTick() { return g_Console.Ns += 1000; }
+u64 armGetSystemTickFreq() { return 1000000000; }
+u64 armTicksToNs(u64 tick) { return tick; }
+Result svcCloseHandle(Handle) { g_Console.OpenHandles--; return 0; }
+Result svcGetInfo(u64* out, u32 id, Handle, u64)
+{
+    // the heap is at 0x100000
+    *out = id == InfoType_HeapRegionAddress ? 0x100000 : id == InfoType_HeapRegionSize ? 0x100000 : 0;
+    return 0;
+}
+void serviceClose(Service*) { g_Console.OpenHandles--; }
+Result kaihenOpenProcessMemoryService(Service*) { g_Console.OpenHandles++; return 0; }
+Result kaihenGetApplicationProcess(Service*, u64 pid, Handle* out)
+{
+    if (!g_Console.Attached || pid != g_Console.GamePid)
+        return 1;
+    g_Console.OpenHandles++;
+    *out = 1;
+    return 0;
+}
+Result kaihenQueryApplicationMemory(Service*, Handle, u64 address, MemoryInfo* out)
+{
+    const auto next = g_Console.Memory.upper_bound(address);
+    if (next != g_Console.Memory.begin())
+    {
+        const auto& [start, words] = *std::prev(next);
+        if (address < start + words.size() * 8)
+        {
+            *out = { start, words.size() * 8, start < 0x100000 || start >= 0x200000 ? (u32)MemType_CodeMutable : (u32)MemType_Heap, 0, Perm_R };
+            return 0;
+        }
+    }
+    *out = { address, (next == g_Console.Memory.end() ? 0 : next->first) - address, 0, 0, 0 };
+    return 0;
+}
+Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, size_t size)
+{
+    MemoryInfo info;
+    kaihenQueryApplicationMemory(nullptr, 0, address, &info);
+    if (info.type != MemType_CodeMutable || address + size > info.addr + info.size)
+        return 1;
+    memcpy(out, (const u8*)g_Console.Memory[info.addr].data() + (address - info.addr), size);
+    return 0;
+}
+
+// what kaihen's attach module keeps in the game, with 60 fps and two cores
+static std::vector<u64> AttachData()
+{
+    std::vector<u64> words(0x1000 / 8);
+    u8* data = (u8*)words.data();
+    const auto set = [&](size_t offset, auto value) { memcpy(data + offset, &value, sizeof(value)); };
+    const u64 now = armGetSystemTick();
+    memcpy(data, "HKCPULD1", 8);
+    set(0x08, (u32)1);
+    set(0x0C, (u32)0b111);
+    for (int core = 0; core < 2; core++)
+    {
+        set(0x18 + core * 8, (u64)(core == 0 ? 25 : 90));
+        set(0x58 + core * 8, (u64)100);
+        set(0x98 + core * 8, now);
+    }
+    memcpy(data + 0x100, "HKFPS001", 8);
+    set(0x108, (u32)2);
+    set(0x11C, (u32)60);
+    set(0x120, (u64)1000);
+    set(0x128, now);
+    for (int i = 0; i < 10; i++)
+        set(0x130 + i * 4, (u32)16600000);
+    return words;
+}
+
+int main()
+{
+    g_Console.Ns = 10000000000;
+    g_Console.GamePid = 300;
+    Check(GameStats_Read(300).State == GameStatsState_NoAccess, "a game without the attach module is reported, not shown as 0 fps");
+
+    g_Console.Attached = true;
+    g_Console.Memory[0x1000] = std::vector<u64>(0x1000 / 8);
+    g_Console.Memory[0x100000] = AttachData(); // a copy in the heap isn't the real one
+    Check(GameStats_Read(300).State == GameStatsState_NoData, "a game without counters is reported");
+
+    g_Console.Memory[0x300000] = AttachData();
+    Check(GameStats_Read(300).State == GameStatsState_NoData, "it doesn't search all the time");
+    g_Console.Ns += 4000000000;
+    g_Console.Memory[0x300000] = AttachData();
+    GameStats stats = GameStats_Read(300);
+    Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && fabsf(stats.FrameMs - 16.6f) < 0.01f, "it finds the counters and reads the frame rate");
+    Check(stats.CoreCount == 2 && stats.CoreLoad[0] == 75 && stats.CoreLoad[1] == 10, "it reads the load of the cores that were measured");
+    Check(g_Console.OpenHandles == 0, "it doesn't hold on to the game");
+
+    g_Console.Ns += 5000000000;
+    stats = GameStats_Read(300);
+    Check(stats.State == GameStatsState_Ok && stats.Fps == 0 && stats.CoreCount == 0, "a game that stopped has no old numbers");
+
+    g_Console.GamePid = 301;
+    g_Console.Memory.clear();
+    g_Console.Memory[0x500100] = AttachData();
+    Check(GameStats_Read(301).Fps == 60, "a new game is searched again");
+    return CheckResult();
+}

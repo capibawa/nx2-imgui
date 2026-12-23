@@ -1,97 +1,50 @@
 # nx2-imgui
 
-[Dear ImGui](https://github.com/ocornut/imgui) backends for Switch 2 homebrew:
-
-- `imgui_impl_drako3d` draws with [drako3d](https://github.com/ouncebrew/drako3d)
-- `imgui_impl_ounce` handles input, text entry, screen size and fonts with [libounce](https://github.com/ouncebrew/libounce)
+[Dear ImGui](https://github.com/ocornut/imgui) for Switch 2 homebrew. Use it in your own app, or show it on top of games with a [kaiHEN](https://github.com/ouncebrew/kaihen) plugin.
 
 ![The Dear ImGui demo window](docs/screenshot.png)
 
-## Features
-
-- Touch, controllers and Joy-Con 2 mouse
-- Software keyboard for text fields
-- System fonts, including Japanese, Chinese, Korean and the button symbols
-- Handheld and docked, up to 4K and 120 Hz
-- Your own textures, and your own drako3d drawing before and after ImGui
-
-It works in homebrew apps (NROs). kaiHEN plugins and overlays inside games are not supported.
-
 ## Building
 
-You need Docker. The first command takes a while because it builds the shader compiler.
+You need Docker.
 
 ```sh
 docker build -t nx2-imgui .
 docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 ```
 
-Copy `nx2-imgui-debug.nro` to `/switch` on your SD card and start it from hbmenu. Press + to exit.
+This builds three examples:
 
-| Command | What it does |
+| File | What it is |
 |---|---|
-| `make` | Builds the example with drako3d's debug checks |
-| `make RELEASE=1` | Builds the example without them |
-| `make check` | Runs the tests on your PC |
-| `make shaders` | Rebuilds the embedded shaders after you change `shaders/` |
+| `nx2-imgui-demo-debug.nro` | App with the ImGui demo |
+| `nx2-imgui-demo.nso` | Plugin with the ImGui demo |
+| `nx2-imgui-fps.nso` | Plugin that shows the frame rate and CPU load |
 
-The [Dockerfile](Dockerfile) lists everything you need to build without Docker.
+Add `RELEASE=1` to build the app without debug checks, as `nx2-imgui-demo.nro`. `make check` runs the tests.
+
+To add an example, make a folder with a `main.cpp` in `examples/homebrew/` or `examples/overlay/`.
+
+## Running the app
+
+Copy the `.nro` to `/switch` on your SD card and start it from hbmenu. Press + to exit.
+
+## Running a plugin
+
+1. Remove other overlays from `/kaihen/plugins`, including Ultrahand (`nx-ovlloader` or `ovll`). Only one can run at a time.
+2. Copy one of the `.nso` files to `/kaihen/plugins`.
+3. Restart the console and start a game.
+4. Press **ZL + ZR + -** to open or close the menu. Use the D-pad and A, or touch.
+
+The frame rate shows up a few seconds after a Switch 2 game starts. It needs kaiHEN from December 19, 2026 or later, with the attach module on (the default).
+
+If something doesn't work, look at `/kaihen/nx2-imgui-demo.log` or `/kaihen/nx2-imgui-fps.log`.
 
 ## Using it in your app
 
-You need Dear ImGui 1.93.1 or later. Add these to your project:
+Add `backends/` and Dear ImGui 1.93.1 or later to your project. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-ldrako3d -lnx`.
 
-- the files in `backends/`
-- `imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp` and `imgui_widgets.cpp` from Dear ImGui, plus `imgui_demo.cpp` for
-  the demo window
-
-Compile as C++17 with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS`, and link `-ldrako3d -lnx`. Use `-ldrako3dd` instead of
-`-ldrako3d` for debug builds.
-
-Setup:
-
-```cpp
-ImGui::CreateContext();
-
-ImGui_ImplOunce_InitInfo ounce_info = {};
-ounce_info.Window = window;
-ounce_info.Pad = &pad;
-ounce_info.EnableJoyConMouse = true;
-ounce_info.EnableSoftwareKeyboard = true;
-Result rc = ImGui_ImplOunce_Init(&ounce_info);
-if (R_SUCCEEDED(rc))
-    rc = ImGui_ImplOunce_AddSharedFonts(20.0f);
-if (R_FAILED(rc))
-    diagAbortWithResult(rc);
-
-ImGui_ImplDrako3d_InitInfo dk_info = {};
-dk_info.Device = device;
-dk_info.Queue = queue;
-dk_info.FramesInFlight = 2;
-ImGui_ImplDrako3d_Init(&dk_info);
-```
-
-Every frame:
-
-```cpp
-padUpdate(&pad);
-rc = ImGui_ImplOunce_NewFrame();
-if (R_FAILED(rc))
-    diagAbortWithResult(rc);
-// recreate the swapchain here if the window size changed
-
-ImGui_ImplDrako3d_NewFrame();
-ImGui::NewFrame();
-ImGui::ShowDemoWindow();
-ImGui::Render();
-
-// acquire an image, bind it as the render target and clear it
-ImGui_ImplDrako3d_RenderDrawData(ImGui::GetDrawData(), cmdbuf);
-queue.submitCommands(cmdbuf.finishList());
-queue.presentImage(swapchain, slot);
-```
-
-See [example/main.cpp](example/main.cpp) for a complete app.
+[examples/homebrew/demo/main.cpp](examples/homebrew/demo/main.cpp) is a complete app. It has touch, controllers, the Joy-Con 2 mouse, a software keyboard and the system fonts.
 
 To draw your own texture:
 
@@ -101,16 +54,50 @@ ImTextureID id = ImGui_ImplDrako3d_AddTexture(&view);
 ImGui::Image(id, ImVec2(256, 256));
 ```
 
-### Things to know
+Things to know:
 
-- Layout is always 1280x720 units, whatever the resolution.
-- Use one command buffer slice and fence per frame, like the example. Acquiring an image doesn't wait for the GPU.
-- Submit and present before you call `RenderDrawData` again, or it waits forever.
-- Render to a `_Unorm` format. sRGB and HDR are not supported.
-- `RenderDrawData` changes the 3D state. Bind your own again if you draw after it.
-- The app aborts if you use more than `MaxTextures` textures (64 by default).
+- The screen is always 1280x720 units, whatever the resolution.
+- Submit and present before you call `ImGui_ImplDrako3d_RenderDrawData` again, or it waits forever.
+- Render to a `_Unorm` format. sRGB and HDR don't work.
+- Raise `MaxTextures` if you use more than 64 textures, or the app aborts.
 - The software keyboard doesn't open for text over 500 characters.
-- USB keyboards and mice are not supported.
+- USB keyboards and mice don't work.
+
+## Using it in your plugin
+
+Add `overlay/` and Dear ImGui 1.93.1 or later to your project. Compile as C++20 with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-lkaihen_plugin -lounce_core`.
+
+```cpp
+#include "imgui.h"
+#include "overlay.h"
+
+static void DrawMenu()
+{
+    ImGui::Begin("My plugin");
+    ImGui::Text("Hello");
+    ImGui::End();
+}
+
+int main()
+{
+    OverlayInfo info = {};
+    info.Name = "my-plugin";
+    info.MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
+    info.DrawMenu = DrawMenu;
+    return Overlay_Run(info);
+}
+```
+
+Set `DrawHud` too for windows that stay on screen while you play, like in [examples/overlay/fps/main.cpp](examples/overlay/fps/main.cpp).
+
+Things to know:
+
+- The screen is always 1280x720 units.
+- The game gets no input while the menu is open, but it keeps running.
+- The menu closes when you press HOME or the power button, or dock or undock.
+- The CPU draws everything, but only what changed. Large moving things are slow.
+- Text fields and your own textures don't work.
+- Screenshots don't include the overlay.
 
 ## License
 

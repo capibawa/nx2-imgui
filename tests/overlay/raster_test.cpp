@@ -1,0 +1,162 @@
+// runs the renderer on a pc
+
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "raster.h"
+#include "../check.h"
+#include "imgui_internal.h"
+#include <algorithm>
+#include <functional>
+#include <stdlib.h>
+#include <vector>
+
+typedef uint32_t u32;
+
+struct Picture
+{
+    int Width, Height;
+    std::vector<u32> Pixels;
+    u32 At(int x, int y) const { return Pixels[y * Width + x]; }
+};
+
+static Picture Draw(bool rotated, std::function<void(ImDrawList*)> draw)
+{
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(320, 200);
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
+    ImGui::NewFrame();
+    draw(ImGui::GetForegroundDrawList());
+    ImGui::Render();
+    Raster_UpdateTextures();
+    Picture picture = { rotated ? 200 : 320, rotated ? 320 : 200, std::vector<u32>(320 * 200) };
+    RasterContent before = {}, after;
+    const RasterTarget target = { picture.Pixels.data(), picture.Width, picture.Height, picture.Width, rotated };
+    Raster_GetContent(target, ImGui::GetDrawData(), &after);
+    Raster_Draw(target, ImGui::GetDrawData(), before, after);
+    ImGui::DestroyContext();
+    return picture;
+}
+
+static bool Near(u32 a, u32 b, int tolerance)
+{
+    for (int i = 0; i < 32; i += 8)
+        if (abs((int)(a >> i & 0xFF) - (int)(b >> i & 0xFF)) > tolerance)
+            return false;
+    return true;
+}
+
+static void TestRaster()
+{
+    const ImU32 red = IM_COL32(255, 0, 0, 128);
+    Picture p = Draw(false, [&](ImDrawList* l) { l->AddRectFilled(ImVec2(10, 10), ImVec2(20, 20), red); });
+    Check(p.At(10, 10) == red && p.At(19, 19) == red && p.At(9, 10) == 0 && p.At(20, 19) == 0, "colors keep their value on a transparent screen");
+
+    const auto on = [&](ImU32 background) { return Draw(false, [&](ImDrawList* l) { l->AddRectFilled(ImVec2(0, 0), ImVec2(320, 200), background); l->AddRectFilled(ImVec2(10, 10), ImVec2(20, 20), red); }); };
+    p = on(IM_COL32(0, 0, 255, 255));
+    Check(Near(p.At(15, 15), IM_COL32(128, 0, 127, 255), 1), "blending on an opaque background");
+    p = on(IM_COL32(0, 0, 255, 128));
+    Check(Near(p.At(15, 15), IM_COL32(170, 0, 85, 192), 1), "blending on a translucent background");
+
+    // a hole or a pixel drawn twice would have a different color
+    p = Draw(false, [&](ImDrawList* l) { l->Flags = 0; l->AddCircleFilled(ImVec2(100.3f, 90.7f), 60.0f, red, 37); });
+    bool even = true;
+    int covered = 0;
+    for (u32 pixel : p.Pixels)
+    {
+        even &= pixel == 0 || pixel == red;
+        covered += pixel != 0;
+    }
+    Check(even && abs(covered - 11250) < 60, "triangles that share an edge have no gaps and don't overlap");
+
+    p = Draw(false, [&](ImDrawList* l)
+    {
+        l->PushClipRect(ImVec2(50, 50), ImVec2(60, 60));
+        l->AddCircleFilled(ImVec2(55, 55), 40.0f, red);
+        l->AddText(nullptr, 40.0f, ImVec2(40, 40), red, "clip");
+        l->PopClipRect();
+    });
+    bool inside = true;
+    for (int y = 0; y < p.Height; y++)
+        for (int x = 0; x < p.Width; x++)
+            inside &= p.At(x, y) == 0 || (x >= 50 && x < 60 && y >= 50 && y < 60);
+    Check(inside && p.At(55, 51) != 0, "clipping");
+
+    const auto scene = [&](ImDrawList* l)
+    {
+        l->AddRectFilledMultiColor(ImVec2(10, 10), ImVec2(150, 90), IM_COL32(255, 0, 0, 255), IM_COL32(0, 255, 0, 255), IM_COL32(0, 0, 255, 255), IM_COL32(255, 255, 255, 255));
+        l->AddText(nullptr, 30.0f, ImVec2(20, 100), IM_COL32_WHITE, "Rotated 123");
+        l->AddTriangleFilled(ImVec2(200, 20), ImVec2(300, 60), ImVec2(230, 150), red);
+        l->AddLine(ImVec2(180, 180), ImVec2(310, 120), IM_COL32_WHITE, 3.0f);
+    };
+    const Picture upright = Draw(false, scene), rotated = Draw(true, scene);
+    int different = 0;
+    for (int y = 0; y < 200; y++)
+        for (int x = 0; x < 320; x++)
+            different += !Near(upright.At(x, y), rotated.At(y, 319 - x), 12);
+    Check(different < 40, "handheld shows the same picture, turned");
+}
+
+// a buffer that is only updated has to look the same as one that is drawn from nothing
+static void TestUpdates()
+{
+    for (const bool rotated : { false, true })
+    {
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(1280, 720);
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
+        const int width = rotated ? 1080 : 1280, height = rotated ? 1080 : 720;
+        std::vector<u32> updated(width * height), fresh(width * height);
+        static RasterContent content, next, nothing;
+        content = {};
+        bool same = true, flushed = true, partly = false;
+        for (int frame = 0; frame < 40; frame++)
+        {
+            io.DeltaTime = 0.1f;
+            io.AddMousePosEvent(100.0f + frame * 20, 60.0f + frame * 12);
+            io.AddMouseWheelEvent(0.0f, frame % 7 == 0 ? -1.0f : 0.0f);
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos(ImVec2(500.0f - frame / 10 * 30.3f, 20));
+            ImGui::ShowDemoWindow();
+            ImGui::SetNextWindowBgAlpha(0.4f);
+            ImGui::Begin("small");
+            ImGui::Text("frame %d", frame);
+            float color[4] = { 0.2f, 0.5f, frame / 40.0f, 0.7f };
+            ImGui::ColorPicker4("color", color);
+            ImGui::End();
+            ImGui::Render();
+            Raster_UpdateTextures();
+            const ImDrawData* draw_data = ImGui::GetDrawData();
+            const std::vector<u32> before = updated;
+            Raster_GetContent({ updated.data(), width, height, width, rotated }, draw_data, &next);
+            const RasterChanges changes = Raster_Draw({ updated.data(), width, height, width, rotated }, draw_data, content, next);
+            content = next;
+            std::fill(fresh.begin(), fresh.end(), 0);
+            Raster_Draw({ fresh.data(), width, height, width, rotated }, draw_data, nothing, next);
+            same &= updated == fresh;
+            size_t changed = 0;
+            for (int y = 0; y < height; y++)
+            {
+                const int x0 = changes.X0[y / RasterTileSize], x1 = changes.X1[y / RasterTileSize];
+                changed += ImMax(0, x1 - x0);
+                for (int x = 0; x < width; x++)
+                    flushed &= (x >= x0 && x < x1) || before[y * width + x] == updated[y * width + x];
+            }
+            partly |= frame > 5 && changed < updated.size() / 4;
+        }
+        Check(same, rotated ? "handheld, drawing only what changed looks the same" : "docked, drawing only what changed looks the same");
+        Check(flushed && partly, "it reports the part that changed, and leaves the rest alone");
+        ImGui::DestroyContext();
+    }
+}
+
+int main()
+{
+    TestRaster();
+    TestUpdates();
+    return CheckResult();
+}

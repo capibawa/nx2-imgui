@@ -1,0 +1,147 @@
+// runs the screen layer on a pc with a fake display service
+
+#include "overlay.h"
+#include "screen.h"
+#include "../check.h"
+#include <map>
+#include <set>
+#include <string.h>
+#include <string>
+#include <switch2/services/vi2.h>
+#include <vector>
+
+static struct
+{
+    std::map<Handle, std::string> Handles; // open ones, and what they are
+    std::set<std::string> Things;          // that have to be undone
+    std::vector<std::string> Sent;
+    Handle LastHandle;
+    int    Requests, FailAt;
+    u64    FreeSlots, Behind;
+    u32    PresentedSlot, PresentedImage;
+} g_Vi2;
+
+static Handle OpenHandle(const std::string& name)
+{
+    g_Vi2.Handles[++g_Vi2.LastHandle] = name;
+    return g_Vi2.LastHandle;
+}
+
+static bool FailsNow() { return ++g_Vi2.Requests == g_Vi2.FailAt; }
+
+void Overlay_Log(const char*, ...) {}
+u64 armGetSystemTick() { return 0; }
+void armDCacheFlush(void*, size_t) {}
+void vi2MakeBasicPresentOptions(Vi2PresentOptions* out, u32, u32, u64) { *out = {}; }
+Result svcCloseHandle(Handle handle) { return g_Vi2.Handles.erase(handle) == 1 ? 0 : 1; }
+void tipcCreate(TipcService* s, Handle handle) { s->session = handle; }
+void tipcClose(TipcService* s)
+{
+    if (R_FAILED(svcCloseHandle(s->session)))
+        g_Vi2.Things.insert("a handle closed twice");
+    s->session = 0;
+}
+u64 smEncodeName(const char* name) { u64 out = 0; memcpy(&out, name, strlen(name)); return out; }
+Result smGetServiceOriginal(Handle* out, u64 name)
+{
+    if (FailsNow())
+        return 1;
+    *out = OpenHandle(std::string((const char*)&name, strnlen((const char*)&name, 8)));
+    return 0;
+}
+
+Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, TipcDispatchParams params)
+{
+    const std::string service = g_Vi2.Handles.contains(s->session) ? g_Vi2.Handles[s->session] : "closed";
+    const std::string command = service + " " + std::to_string(id);
+    g_Vi2.Sent.push_back(command);
+    if (FailsNow())
+        return 1;
+    if (out_size != 0)
+        memset(out, 0, out_size);
+
+    static const std::map<std::string, std::string> opens =
+    {
+        { "manager 321", "process" }, { "manager 101", "session" }, { "manager 323", "memory" }, { "session 101", "display" },
+        { "session 201", "layer" }, { "session 251", "attached" }, { "session 111", "selected" },
+    };
+    static const std::map<std::string, std::string> closes =
+    {
+        { "manager 322", "process" }, { "manager 102", "session" }, { "manager 324", "memory" }, { "session 102", "display" },
+        { "session 202", "layer" }, { "session 252", "attached" }, { "session 112", "selected" },
+    };
+    if (opens.contains(command))
+        g_Vi2.Things.insert(opens.at(command));
+    if (closes.contains(command))
+        g_Vi2.Things.erase(closes.at(command));
+
+    if (command == "vi2:v 1" || command == "vi2:m2 1" || command == "manager 101")
+        params.out_objects->session = OpenHandle(command == "vi2:v 1" ? "manager" : command == "vi2:m2 1" ? "router" : "session");
+    if (command == "session 11")
+        *params.out_handles = OpenHandle("event");
+    if (command == "session 212")
+        *(u64*)out = g_Vi2.FreeSlots;
+    if (command == "session 229")
+        memcpy(&g_Vi2.PresentedSlot, (const u8*)in + 8, 8);
+    if (command == "router 526")
+    {
+        if (*(const u32*)in == 2)
+            g_Vi2.Things.insert("shown");
+        else
+            g_Vi2.Things.erase("shown");
+    }
+    if (command == "router 521" && memcmp(in, "screen0", 8) == 0)
+        memcpy(&g_Vi2.Behind, (const u8*)in + 16, 8);
+    return 0;
+}
+
+int main()
+{
+    Check(R_SUCCEEDED(Screen_Open(1280, 720)) && g_Vi2.Things.size() == 7, "it opens a layer");
+    Check(!g_Vi2.Things.contains("shown"), "nothing is shown yet");
+
+    ScreenBuffer first, second;
+    g_Vi2.FreeSlots = 0b01;
+    Check(Screen_GetBuffer(&first) && first.Index == 0 && first.Width == 1280 && first.Height == 720 && first.Stride >= 1280, "the first buffer can be drawn to");
+    bool empty = true;
+    for (int i = 0; i < first.Stride * first.Height; i++)
+        empty &= first.Pixels[i] == 0;
+    Check(empty, "buffers start out transparent");
+    Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 0 && g_Vi2.PresentedImage == 1, "it presents the first buffer");
+    Check(!Screen_GetBuffer(&second) && second.Index == 1, "the second one isn't free yet");
+    Check(second.Pixels - first.Pixels >= first.Stride * first.Height, "the buffers don't overlap");
+    g_Vi2.FreeSlots = 0b10;
+    Check(Screen_GetBuffer(&second), "until the display is done with it");
+    Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 1 && g_Vi2.PresentedImage == 2 && !Screen_GetBuffer(&first) && first.Index == 0, "the buffers take turns");
+
+    Check(R_SUCCEEDED(Screen_Show(50)) && g_Vi2.Things.contains("shown") && g_Vi2.Behind == 50, "it shows the layer above a program");
+    size_t sent = g_Vi2.Sent.size();
+    Check(R_SUCCEEDED(Screen_Show(50)) && g_Vi2.Sent.size() == sent, "nothing is sent while that stays the same");
+    Check(R_SUCCEEDED(Screen_Show(60)) && g_Vi2.Behind == 60, "another program can come to the front");
+    g_Vi2.FailAt = g_Vi2.Requests + 1;
+    Check(R_SUCCEEDED(Screen_Show(70)) && g_Vi2.Behind == 60 && R_SUCCEEDED(Screen_Show(70)) && g_Vi2.Behind == 70, "it tries again if the program wasn't ready");
+    Screen_Hide();
+    Check(!g_Vi2.Things.contains("shown"), "it hides the layer");
+    (void)Screen_Show(70);
+    Screen_Close();
+    Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
+
+    const int requests = [] { g_Vi2.Requests = 0; g_Vi2.FailAt = 0; (void)Screen_Open(1080, 1080); const int count = g_Vi2.Requests; Screen_Close(); return count; }();
+    bool clean = true;
+    int opened = 0;
+    for (int i = 1; i <= requests; i++)
+    {
+        g_Vi2.Requests = 0;
+        g_Vi2.FailAt = i;
+        const bool ok = R_SUCCEEDED(Screen_Open(1080, 1080));
+        opened += ok;
+        clean &= ok || (g_Vi2.Things.empty() && g_Vi2.Handles.empty());
+        g_Vi2.FailAt = 0;
+        Screen_Close();
+        clean &= g_Vi2.Things.empty() && g_Vi2.Handles.empty();
+    }
+    // the clean up of an earlier crash, and the two screens a game may not have
+    Check(clean && opened == 3, "it cleans up wherever opening fails");
+
+    return CheckResult();
+}

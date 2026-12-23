@@ -15,9 +15,9 @@ static constexpr float  LogicalHeight = 720.0f;
 static constexpr s32    TouchWidth = 1280, TouchHeight = 720;
 static constexpr s32    PointerWidth = 1920, PointerHeight = 1080;
 static constexpr u64    PointerIdleNs = 2'000'000'000ULL;
-static constexpr float  PointerWheelUnitsPerNotch = 120.0f; // found by testing, not documented
+static constexpr float  PointerWheelUnitsPerNotch = 120.0f; // found by testing
 static constexpr float  StickDeadZone = 0.25f;
-// in utf-16 units. the keyboard never takes more than 500, but swkbdShow can write up to 1002
+// in utf-16 units. the keyboard takes up to 500, but swkbdShow can write 1002
 static constexpr int    KeyboardTextUnits = 500, KeyboardResultUnits = 1002;
 static constexpr u32    KeyboardTextOffset = 0x14; // same as swkbdConfigSetInitialText
 static constexpr Result KeyboardCanceled = MAKERESULT(Module_Libnx, LibnxError_LibAppletBadExit);
@@ -98,7 +98,7 @@ static void UpdatePointer(ImGui_ImplOunce_Data* bd, bool touching)
     if (pointing)
     {
         io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
-        // imgui handles moving and scrolling in separate frames, so take turns or its event queue fills up
+        // imgui handles these in separate frames, so take turns or its event queue fills up
         bd->PointerWheel += pointer->wheel_delta_y;
         bd->PointerScrolled = was_pointing && bd->PointerWheel != 0 && !bd->PointerScrolled && pointer->buttons_cur == pointer->buttons_old;
         if (bd->PointerScrolled)
@@ -181,13 +181,13 @@ static void AddKeyPress(ImGuiKey key)
     io.AddKeyEvent(key, false);
 }
 
-// the keyboard turns tabs into spaces, so swap them for an arrow. returns the arrow, or 0 if there are no tabs
+// the keyboard turns tabs into spaces, so swap them for an arrow. returns 0 if there are none
 static u16 HideTabs(u16* text, ssize_t units)
 {
     const auto contains = [=](u16 c) { for (ssize_t i = 0; i < units; i++) if (text[i] == c) return true; return false; };
     if (!contains('\t'))
         return 0;
-    u16 mark = 0x2192; // right arrow, or the next character that isn't in the text
+    u16 mark = 0x2192; // or the next character that isn't in the text
     while (contains(mark))
         mark++;
     for (ssize_t i = 0; i < units; i++)
@@ -208,6 +208,30 @@ static void RestoreTabs(char* text, u16 mark)
         src += is_mark ? mark_len : 1;
     }
     *dst = 0;
+}
+
+static void ReplaceText(ImGuiInputTextState* state, char* text)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    state->SelectAll();
+    if (text[0] == 0)
+        AddKeyPress(ImGuiKey_Delete);
+    // InputText only takes tabs as key presses, and handles those before text. F24 pushes the tab to the next frame
+    for (char* run = text; run != nullptr;)
+    {
+        char* tab = strchr(run, '\t');
+        if (tab != nullptr)
+            *tab = 0;
+        io.AddInputCharactersUTF8(run);
+        if (tab != nullptr && (state->Flags & ImGuiInputTextFlags_AllowTabInput))
+        {
+            AddKeyPress(ImGuiKey_F24);
+            AddKeyPress(ImGuiKey_Tab);
+        }
+        else if (tab != nullptr)
+            io.AddInputCharacter(' ');
+        run = tab != nullptr ? tab + 1 : nullptr;
+    }
 }
 
 static Result UpdateSoftwareKeyboard(ImGui_ImplOunce_Data* bd)
@@ -275,27 +299,7 @@ static Result UpdateSoftwareKeyboard(ImGui_ImplOunce_Data* bd)
     if (fixed_size && (int)strlen(text.Data) >= state->BufCapacity)
         text[(int)(ImTextFindPreviousUtf8Codepoint(text.Data, text.Data + state->BufCapacity) - text.Data)] = 0;
     if (strcmp(text.Data, state->TextA.Data) != 0)
-    {
-        state->SelectAll();
-        if (text[0] == 0)
-            AddKeyPress(ImGuiKey_Delete);
-        // InputText only takes tabs as key presses, and handles those before text. F24 pushes the tab to the next frame
-        for (char* run = text.Data; run != nullptr;)
-        {
-            char* tab = strchr(run, '\t');
-            if (tab != nullptr)
-                *tab = 0;
-            io.AddInputCharactersUTF8(run);
-            if (tab != nullptr && (state->Flags & ImGuiInputTextFlags_AllowTabInput))
-            {
-                AddKeyPress(ImGuiKey_F24);
-                AddKeyPress(ImGuiKey_Tab);
-            }
-            else if (tab != nullptr)
-                io.AddInputCharacter(' ');
-            run = tab != nullptr ? tab + 1 : nullptr;
-        }
-    }
+        ReplaceText(state, text.Data);
     const bool ctrl_enter = multiline && !(state->Flags & ImGuiInputTextFlags_CtrlEnterForNewLine);
     io.AddKeyEvent(ImGuiMod_Ctrl, ctrl_enter);
     AddKeyPress(ImGuiKey_Enter);

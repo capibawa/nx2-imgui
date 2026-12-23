@@ -1,0 +1,389 @@
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "raster.h"
+#include "imgui_internal.h"
+#include <string.h>
+
+struct IntRect
+{
+    int X0, Y0, X1, Y1;
+    bool IsEmpty() const { return X0 >= X1 || Y0 >= Y1; }
+};
+
+struct Point
+{
+    ImVec2 Pos; // in pixels of the target
+    ImVec2 Uv;  // in pixels of the texture
+    ImU32  Col;
+};
+
+struct Primitive
+{
+    bool                 IsRect; // upright and in one color, like boxes and glyphs. P[0] and P[2] are opposite corners
+    Point                P[4];   // a triangle has 3
+    const ImTextureData* Tex;
+    IntRect              Clip;
+    IntRect              Bounds; // the pixels it can touch
+};
+
+// pixels are drawn if their center is inside
+static int FirstPixel(float edge) { return (int)ImCeil(edge - 0.5f); }
+
+static IntRect PixelsBetween(ImVec2 a, ImVec2 b)
+{
+    return { FirstPixel(ImMin(a.x, b.x)), FirstPixel(ImMin(a.y, b.y)), FirstPixel(ImMax(a.x, b.x)), FirstPixel(ImMax(a.y, b.y)) };
+}
+
+static IntRect Intersect(const IntRect& a, const IntRect& b)
+{
+    return { ImMax(a.X0, b.X0), ImMax(a.Y0, b.Y0), ImMin(a.X1, b.X1), ImMin(a.Y1, b.Y1) };
+}
+
+static bool IsUprightRect(const ImDrawVert& a, const ImDrawVert& b, const ImDrawVert& c, const ImDrawVert& d)
+{
+    return a.pos.y == b.pos.y && b.pos.x == c.pos.x && c.pos.y == d.pos.y && d.pos.x == a.pos.x &&
+           a.uv.y == b.uv.y && b.uv.x == c.uv.x && c.uv.y == d.uv.y && d.uv.x == a.uv.x &&
+           a.col == b.col && a.col == c.col && a.col == d.col;
+}
+
+// from back to front
+template <typename F>
+static void ForEachPrimitive(const RasterTarget& target, const ImDrawData* draw_data, F&& draw)
+{
+    const ImVec2 screen = draw_data->DisplaySize;
+    const ImVec2 size((float)target.Width, (float)target.Height);
+    const ImVec2 scale = target.Rotated ? ImVec2(size.x / screen.y, size.y / screen.x) : size / screen;
+    const auto to_target = [&](ImVec2 p) { return target.Rotated ? ImVec2(p.y, screen.x - p.x) * scale : p * scale; };
+
+    for (const ImDrawList* list : draw_data->CmdLists)
+    {
+        for (const ImDrawCmd& cmd : list->CmdBuffer)
+        {
+            if (cmd.UserCallback != nullptr)
+                continue;
+            Primitive prim;
+            prim.Clip = Intersect(PixelsBetween(to_target(ImVec2(cmd.ClipRect.x, cmd.ClipRect.y)), to_target(ImVec2(cmd.ClipRect.z, cmd.ClipRect.w))),
+                                  { 0, 0, target.Width, target.Height });
+            if (prim.Clip.IsEmpty())
+                continue;
+            prim.Tex = (const ImTextureData*)(intptr_t)cmd.GetTexID();
+            const ImVec2 tex_size((float)prim.Tex->Width, (float)prim.Tex->Height);
+            const ImDrawIdx* idx = list->IdxBuffer.Data + cmd.IdxOffset;
+            const ImDrawIdx* end = idx + cmd.ElemCount;
+            const ImDrawVert* vtx = list->VtxBuffer.Data + cmd.VtxOffset;
+            while (idx < end)
+            {
+                const bool is_quad = end - idx >= 6 && idx[3] == idx[0] && idx[4] == idx[2];
+                const ImDrawVert* v[4] = { &vtx[idx[0]], &vtx[idx[1]], &vtx[idx[2]], is_quad ? &vtx[idx[5]] : nullptr };
+                prim.IsRect = is_quad && IsUprightRect(*v[0], *v[1], *v[2], *v[3]);
+                const int count = prim.IsRect ? 4 : 3;
+                idx += prim.IsRect ? 6 : 3;
+                ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
+                for (int i = 0; i < count; i++)
+                {
+                    prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
+                    min = ImMin(min, prim.P[i].Pos);
+                    max = ImMax(max, prim.P[i].Pos);
+                }
+                prim.Bounds = Intersect(prim.Clip, PixelsBetween(min, max));
+                if (!prim.Bounds.IsEmpty())
+                    draw(prim);
+            }
+        }
+    }
+}
+
+// ---- what changed
+
+static uint64_t Mix(uint64_t hash, uint64_t value)
+{
+    hash = (hash ^ value) * 0x9E3779B97F4A7C15;
+    return hash ^ hash >> 32;
+}
+
+static uint64_t HashOf(const Primitive& prim)
+{
+    uint64_t hash = Mix(prim.Tex->UniqueID, prim.IsRect);
+    hash = Mix(hash, (uint64_t)prim.Clip.X0 << 48 | (uint64_t)prim.Clip.Y0 << 32 | (uint64_t)prim.Clip.X1 << 16 | (uint64_t)prim.Clip.Y1);
+    for (int i = 0; i < (prim.IsRect ? 4 : 3); i++)
+    {
+        uint64_t pos, uv;
+        memcpy(&pos, &prim.P[i].Pos, sizeof(pos));
+        memcpy(&uv, &prim.P[i].Uv, sizeof(uv));
+        hash = Mix(Mix(Mix(hash, pos), uv), prim.P[i].Col);
+    }
+    return hash;
+}
+
+void Raster_GetContent(const RasterTarget& target, const ImDrawData* draw_data, RasterContent* out)
+{
+    memset(out, 0, sizeof(*out));
+    ForEachPrimitive(target, draw_data, [&](const Primitive& prim)
+    {
+        const uint64_t hash = HashOf(prim);
+        for (int y = prim.Bounds.Y0 / RasterTileSize; y <= (prim.Bounds.Y1 - 1) / RasterTileSize; y++)
+            for (int x = prim.Bounds.X0 / RasterTileSize; x <= (prim.Bounds.X1 - 1) / RasterTileSize; x++)
+                out->Tiles[y][x] = Mix(out->Tiles[y][x], hash) | 1;
+    });
+}
+
+static RasterChanges FindChanges(const RasterTarget& target, const RasterContent& a, const RasterContent& b)
+{
+    RasterChanges changes = {};
+    for (int y = 0; y * RasterTileSize < target.Height; y++)
+    {
+        int first = 0, end = IM_COUNTOF(a.Tiles[y]);
+        while (first < end && a.Tiles[y][first] == b.Tiles[y][first])
+            first++;
+        while (first < end && a.Tiles[y][end - 1] == b.Tiles[y][end - 1])
+            end--;
+        changes.X0[y] = first * RasterTileSize;
+        changes.X1[y] = ImMin(end * RasterTileSize, target.Width);
+    }
+    return changes;
+}
+
+// calls draw(y, x0, x1) for the changed part of each row
+template <typename F>
+static void ForEachChangedRow(const RasterChanges& changes, const IntRect& rect, F&& draw)
+{
+    for (int y = rect.Y0; y < rect.Y1;)
+    {
+        const int tile = y / RasterTileSize, end = ImMin(rect.Y1, (tile + 1) * RasterTileSize);
+        const int x0 = ImMax(rect.X0, changes.X0[tile]), x1 = ImMin(rect.X1, changes.X1[tile]);
+        if (x0 < x1)
+            for (; y < end; y++)
+                draw(y, x0, x1);
+        y = end;
+    }
+}
+
+// ---- pixels
+
+static uint32_t Div255(uint32_t v)
+{
+    v += 128;
+    return (v + (v >> 8)) >> 8;
+}
+
+static inline void Blend(uint32_t& dst, ImU32 col, uint32_t alpha)
+{
+    const uint32_t below = dst >> 24;
+    if (alpha == 255 || below == 0)
+    {
+        dst = (col & 0xFFFFFF) | alpha << 24;
+        return;
+    }
+    const uint32_t out_alpha = alpha + Div255(below * (255 - alpha));
+    const uint32_t weight = below == 255 ? alpha : (alpha * 255 + out_alpha / 2) / out_alpha;
+    const uint32_t rb = (dst & 0xFF00FF) * (255 - weight) + (col & 0xFF00FF) * weight + 0x800080;
+    const uint32_t g = (dst >> 8 & 0xFF) * (255 - weight) + (col >> 8 & 0xFF) * weight;
+    dst = ((rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF) | Div255(g) << 8 | out_alpha << 24;
+}
+
+static void FillRow(uint32_t* dst, int count, ImU32 col)
+{
+    const uint32_t alpha = col >> 24;
+    if (alpha == 255)
+        for (int i = 0; i < count; i++)
+            dst[i] = col;
+    else if (alpha != 0)
+        for (int i = 0; i < count; i++)
+            Blend(dst[i], col, alpha);
+}
+
+// a position in a texture, in 1/65536 pixels
+struct TexPos
+{
+    int X, Y;
+    TexPos operator+(TexPos b) const { return { X + b.X, Y + b.Y }; }
+    TexPos operator*(int n) const { return { X * n, Y * n }; }
+    bool operator==(const TexPos&) const = default;
+    bool IsWhole() const { return ((X | Y) & 0xFFFF) == 0; }
+};
+
+// bilinear. the pixels to the right and below have to exist
+static uint32_t Sample(const ImTextureData* tex, TexPos pos)
+{
+    const uint32_t wx = pos.X >> 8 & 0xFF, wy = pos.Y >> 8 & 0xFF;
+    const unsigned char* p = tex->Pixels + (pos.Y >> 16) * tex->Width + (pos.X >> 16);
+    const uint32_t top = p[0] * (256 - wx) + p[1] * wx;
+    const uint32_t bottom = p[tex->Width] * (256 - wx) + p[tex->Width + 1] * wx;
+    return (top * (256 - wy) + bottom * wy + 0x8000) >> 16;
+}
+
+static TexPos ClampToTexture(const ImTextureData* tex, TexPos pos)
+{
+    return { ImClamp(pos.X, 0, ((tex->Width - 1) << 16) - 1), ImClamp(pos.Y, 0, ((tex->Height - 1) << 16) - 1) };
+}
+
+static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const ImTextureData* tex, TexPos pos, TexPos step)
+{
+    const uint32_t alpha = col >> 24;
+    const auto is_inside = [&](TexPos p) { return p == ClampToTexture(tex, p); };
+    const bool inside = is_inside(pos) && is_inside(pos + step * (count - 1));
+    // docked, glyphs line up with the texture
+    if (inside && pos.IsWhole() && step.IsWhole())
+    {
+        const unsigned char* src = tex->Pixels + (pos.Y >> 16) * tex->Width + (pos.X >> 16);
+        const int src_step = (step.Y >> 16) * tex->Width + (step.X >> 16);
+        for (int i = 0; i < count; i++, src += src_step)
+            if (*src != 0)
+                Blend(dst[i], col, Div255(*src * alpha));
+        return;
+    }
+    for (int i = 0; i < count; i++, pos = pos + step)
+        if (const uint32_t coverage = Sample(tex, inside ? pos : ClampToTexture(tex, pos)))
+            Blend(dst[i], col, Div255(coverage * alpha));
+}
+
+// ---- primitives
+
+struct Painter
+{
+    const RasterTarget&  Target;
+    const RasterChanges& Changes;
+
+    uint32_t* Row(int y, int x) const { return Target.Pixels + (size_t)y * Target.Stride + x; }
+
+    void Rect(const Primitive& prim) const
+    {
+        const ImU32 col = prim.P[0].Col;
+        const ImVec2 pos = prim.P[0].Pos, uv = prim.P[0].Uv;
+        const ImVec2 size = prim.P[2].Pos - pos, uv_size = prim.P[2].Uv - uv;
+        if (uv_size.x == 0.0f && uv_size.y == 0.0f)
+        {
+            ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1) { FillRow(Row(y, x0), x1 - x0, col); });
+            return;
+        }
+
+        const ImVec2 first(prim.Bounds.X0 + 0.5f - pos.x, prim.Bounds.Y0 + 0.5f - pos.y);
+        const auto fixed = [](float v) { return (int)ImFloor(v * 65536.0f + 0.5f); };
+        const auto fixed_step = [&](float v) { const int step = fixed(v); return ImAbs(step - 0x10000) <= 4 ? 0x10000 : step; };
+        const auto fixed_start = [&](float v) { return (fixed(v - 0.5f) + 0x80) & ~0xFF; }; // so that rounding doesn't make it blurry
+        TexPos start, step_x = {}, step_y = {};
+        if (Target.Rotated) // u goes down, v goes to the right
+        {
+            const float du = uv_size.x / size.y, dv = uv_size.y / size.x;
+            start = { fixed_start(uv.x + first.y * du), fixed_start(uv.y + first.x * dv) };
+            step_x.Y = fixed_step(dv);
+            step_y.X = fixed_step(du);
+        }
+        else
+        {
+            const float du = uv_size.x / size.x, dv = uv_size.y / size.y;
+            start = { fixed_start(uv.x + first.x * du), fixed_start(uv.y + first.y * dv) };
+            step_x.X = fixed_step(du);
+            step_y.Y = fixed_step(dv);
+        }
+        ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
+        {
+            DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, start + step_x * (x0 - prim.Bounds.X0) + step_y * (y - prim.Bounds.Y0), step_x);
+        });
+    }
+
+    void Triangle(const Primitive& prim) const
+    {
+        const Point (&p)[4] = prim.P;
+        const ImVec2 e1 = p[1].Pos - p[0].Pos, e2 = p[2].Pos - p[0].Pos;
+        const float area = e1.x * e2.y - e1.y * e2.x;
+        if (area == 0.0f)
+            return;
+
+        // of p[1] and p[2]
+        const ImVec2 weight_dx(e2.y / area, -e1.y / area), weight_dy(-e2.x / area, e1.x / area);
+        const ImVec2 uv1 = p[1].Uv - p[0].Uv, uv2 = p[2].Uv - p[0].Uv;
+        const bool is_textured = uv1.x != 0.0f || uv1.y != 0.0f || uv2.x != 0.0f || uv2.y != 0.0f;
+        const bool is_flat = p[0].Col == p[1].Col && p[0].Col == p[2].Col;
+
+        ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
+        {
+            float left = FLT_MAX, right = -FLT_MAX;
+            for (int i = 0; i < 3; i++)
+            {
+                // from top to bottom, so that triangles round a shared edge the same way
+                ImVec2 a = p[i].Pos, b = p[(i + 1) % 3].Pos;
+                if (a.y > b.y)
+                    ImSwap(a, b);
+                const float center = y + 0.5f;
+                if (a.y > center || b.y <= center)
+                    continue;
+                const float x = a.x + (center - a.y) * (b.x - a.x) / (b.y - a.y);
+                left = ImMin(left, x);
+                right = ImMax(right, x);
+            }
+            if (left >= right)
+                return;
+            x0 = ImMax(x0, FirstPixel(left));
+            x1 = ImMin(x1, FirstPixel(right));
+            if (is_flat && !is_textured)
+            {
+                if (x0 < x1)
+                    FillRow(Row(y, x0), x1 - x0, p[0].Col);
+                return;
+            }
+            const ImVec2 row_weight = weight_dy * (y + 0.5f - p[0].Pos.y);
+            uint32_t* row = Row(y, 0);
+            for (int x = x0; x < x1; x++)
+            {
+                const ImVec2 w = row_weight + weight_dx * (x + 0.5f - p[0].Pos.x);
+                const ImU32 col = is_flat ? p[0].Col : MixColors(p[0].Col, p[1].Col, p[2].Col, w);
+                uint32_t alpha = col >> 24;
+                if (is_textured)
+                {
+                    const ImVec2 uv = p[0].Uv + uv1 * w.x + uv2 * w.y;
+                    const TexPos pos = { (int)((uv.x - 0.5f) * 65536.0f), (int)((uv.y - 0.5f) * 65536.0f) };
+                    alpha = Div255(alpha * Sample(prim.Tex, ClampToTexture(prim.Tex, pos)));
+                }
+                if (alpha != 0)
+                    Blend(row[x], col, alpha);
+            }
+        });
+    }
+
+    static ImU32 MixColors(ImU32 a, ImU32 b, ImU32 c, ImVec2 w)
+    {
+        ImU32 out = 0;
+        for (int shift = 0; shift < 32; shift += 8)
+        {
+            const float va = (float)(a >> shift & 0xFF), vb = (float)(b >> shift & 0xFF), vc = (float)(c >> shift & 0xFF);
+            out |= (ImU32)(ImClamp(va + (vb - va) * w.x + (vc - va) * w.y, 0.0f, 255.0f) + 0.5f) << shift;
+        }
+        return out;
+    }
+};
+
+RasterChanges Raster_Draw(const RasterTarget& target, const ImDrawData* draw_data, const RasterContent& old_content, const RasterContent& new_content)
+{
+    const RasterChanges changes = FindChanges(target, old_content, new_content);
+    const Painter painter = { target, changes };
+    ForEachChangedRow(changes, { 0, 0, target.Width, target.Height }, [&](int y, int x0, int x1)
+    {
+        memset(painter.Row(y, x0), 0, (x1 - x0) * sizeof(uint32_t));
+    });
+    ForEachPrimitive(target, draw_data, [&](const Primitive& prim)
+    {
+        if (prim.IsRect)
+            painter.Rect(prim);
+        else
+            painter.Triangle(prim);
+    });
+    return changes;
+}
+
+void Raster_UpdateTextures()
+{
+    for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+    {
+        if (tex->Status == ImTextureStatus_WantCreate || tex->Status == ImTextureStatus_WantUpdates)
+        {
+            // drawn straight from imgui's own pixels
+            tex->SetTexID((ImTextureID)(intptr_t)tex);
+            tex->SetStatus(ImTextureStatus_OK);
+        }
+        else if (tex->Status == ImTextureStatus_WantDestroy && tex->UnusedFrames > 0)
+        {
+            tex->SetTexID(ImTextureID_Invalid);
+            tex->SetStatus(ImTextureStatus_Destroyed);
+        }
+    }
+}

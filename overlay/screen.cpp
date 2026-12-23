@@ -1,0 +1,308 @@
+// plugins can't use the applet service, so this asks the display service directly.
+// libounce's vi2.c has some of the commands
+
+#include "screen.h"
+#include "overlay.h"
+#include <initializer_list>
+#include <malloc.h>
+#include <string.h>
+#include <switch2/services/vi2.h>
+
+struct ImageDesc
+{
+    u32 Type;
+    u16 LastX, LastY;
+    u32 Offset;
+    u32 Size;
+    u64 Reserved0;
+    u8  Kind, Components, SampleFormat, Swizzle;
+    u32 Reserved1;
+    u64 Pitch;
+    u8  Reserved2[0x58];
+};
+static_assert(sizeof(ImageDesc) == 0x80);
+
+struct RegisterImagesIn
+{
+    u32       Slot;
+    u32       FirstId;
+    ImageDesc Desc;
+    u32       Flags;
+    u32       Count;
+    u64       First, Last;
+    u32       Memory;
+    u64       Reserved;
+} NX_PACKED;
+static_assert(sizeof(RegisterImagesIn) == 0xAC);
+
+struct PresentIn
+{
+    u64               Layer;
+    u32               Slot;
+    u32               ImageId;
+    Vi2PresentOptions Options;
+    Vi2Dependency     Producer; // nothing to wait for, the cpu is done
+};
+static_assert(sizeof(PresentIn) == 0x60);
+
+struct PresentOut
+{
+    u64           FreeSlots;
+    Vi2Dependency Release;
+};
+
+struct Step
+{
+    const char* Name;
+    Result    (*Open)();
+    void      (*Close)();
+};
+
+// ids are ours to choose
+static constexpr u64 ClientId = 0x4D49584E; // NXIM
+static constexpr u64 LayerId = ClientId;
+static constexpr u32 FirstImageId = 1;
+static constexpr u64 ProcessClient = 1; // the client id is a process id or our own
+enum : u32 { Notification_Display = 1, Notification_LayerDestroyed, Notification_LayerFree };
+
+static TipcService g_ManagerRoot, g_Manager, g_Session, g_RouterRoot, g_Router;
+static Handle      g_Event;
+static u32         g_Slot, g_Memory;
+static u8*         g_Pixels;
+static size_t      g_PixelsCapacity;
+static int         g_Width, g_Height, g_Index, g_OpenSteps;
+static bool        g_Shown;
+static u64         g_Behind;
+static Result      g_RouteError;
+
+static size_t PitchOf(int width) { return ((size_t)width * 4 + 0xFF) & ~(size_t)0xFF; }
+static size_t BufferSize() { return (PitchOf(g_Width) * g_Height + 0xFFF) & ~(size_t)0xFFF; }
+
+static constexpr u64 Name(const char* name)
+{
+    u64 packed = 0;
+    for (int i = 0; i < 8 && name[i] != 0; i++)
+        packed |= (u64)name[i] << i * 8;
+    return packed;
+}
+
+template <typename... T>
+static Result Send(TipcService& service, u32 command, T... args)
+{
+    u8 in[(sizeof(T) + ... + 0)];
+    size_t size = 0;
+    ((memcpy(in + size, &args, sizeof(T)), size += sizeof(T)), ...);
+    return tipcDispatchIn(&service, command, in);
+}
+
+static Result OpenService(const char* name, u32 interface, TipcService* root, TipcService* out)
+{
+    Handle handle;
+    Result rc = smGetServiceOriginal(&handle, smEncodeName(name));
+    if (R_FAILED(rc))
+        return rc;
+    tipcCreate(root, handle);
+    rc = tipcDispatchIn(root, 1, interface, .out_num_objects = 1, .out_objects = out);
+    if (R_FAILED(rc))
+        tipcClose(root);
+    return rc;
+}
+
+static void CloseService(TipcService* root, TipcService* service)
+{
+    tipcClose(service);
+    tipcClose(root);
+}
+
+static Result OpenManager() { return OpenService("vi2:v", 7, &g_ManagerRoot, &g_Manager); }
+static void CloseManager() { CloseService(&g_ManagerRoot, &g_Manager); }
+
+static void CloseProcess() { Send(g_Manager, 322, ClientId); }
+static Result OpenProcess()
+{
+    const struct { u64 Id; u32 Mode; } NX_PACKED in = { ClientId, 0 };
+    CloseProcess(); // in case the plugin crashed before
+    return tipcDispatchIn(&g_Manager, 321, in, .in_num_handles = 1, .in_handles = { CUR_PROCESS_HANDLE });
+}
+
+static Result OpenSession()
+{
+    const struct { u64 Id, Flags; } in = { ClientId, 0 };
+    return tipcDispatchInOut(&g_Manager, 101, in, g_Slot, .out_num_objects = 1, .out_objects = &g_Session);
+}
+static void CloseSession()
+{
+    Send(g_Manager, 102, g_Slot);
+    tipcClose(&g_Session);
+}
+
+static Result OpenMemory()
+{
+    const size_t size = BufferSize() * ScreenBufferCount;
+    if (g_PixelsCapacity < size)
+    {
+        free(g_Pixels);
+        g_Pixels = (u8*)memalign(0x1000, size);
+        g_PixelsCapacity = g_Pixels != nullptr ? size : 0;
+        if (g_Pixels == nullptr)
+            return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    }
+    memset(g_Pixels, 0, size);
+    armDCacheFlush(g_Pixels, size);
+    const struct { u64 Id, Address, Size; } in = { ClientId, (u64)g_Pixels, size };
+    return tipcDispatchInOut(&g_Manager, 323, in, g_Memory);
+}
+static void CloseMemory() { Send(g_Manager, 324, ClientId, g_Memory); }
+
+static Result OpenImages()
+{
+    RegisterImagesIn in = {};
+    in.Slot = g_Slot;
+    in.FirstId = FirstImageId;
+    in.Desc.Type = 0x402;
+    in.Desc.LastX = (u16)(g_Width - 1);
+    in.Desc.LastY = (u16)(g_Height - 1);
+    in.Desc.Size = (u32)BufferSize();
+    in.Desc.Kind = 1; // rows one after the other
+    in.Desc.Components = 6;
+    in.Desc.SampleFormat = 3;
+    in.Desc.Swizzle = 0xE4; // rgba
+    in.Desc.Pitch = PitchOf(g_Width);
+    in.Count = ScreenBufferCount;
+    in.First = (u64)g_Memory << 32;
+    in.Last = in.First + BufferSize() * ScreenBufferCount - 1;
+    in.Memory = g_Memory;
+    return tipcDispatchIn(&g_Manager, 241, in);
+}
+
+static Result OpenEvent()
+{
+    u32 limit = 0;
+    const Result rc = tipcDispatchOut(&g_Session, 1, limit);
+    if (R_FAILED(rc))
+        return rc;
+    limit = limit < 0x3FF ? limit : 0x3FF;
+    return tipcDispatchIn(&g_Session, 11, limit, .out_handle_attrs = { SfOutHandleAttr_HipcMove }, .out_handles = &g_Event);
+}
+static void CloseEvent() { svcCloseHandle(g_Event); }
+
+static Result OpenRouter()
+{
+    const Result rc = OpenService("vi2:m2", 0x8001, &g_RouterRoot, &g_Router);
+    if (R_FAILED(rc))
+        return rc;
+    for (const char* screen : { "screen1", "screen2" })
+        if (const Result route = Send(g_Router, 521, Name(screen), ProcessClient, ClientId); R_FAILED(route))
+            Overlay_Log("can't use %s: 0x%x", screen, route);
+    return rc;
+}
+static void CloseRouter()
+{
+    if (g_Router.session != INVALID_HANDLE)
+        CloseService(&g_RouterRoot, &g_Router);
+}
+
+static Result OpenDisplay() { return Send(g_Session, 101, Name("overlay"), Notification_Display); }
+static void CloseDisplay() { Send(g_Session, 102, Name("overlay")); }
+static Result OpenLayer() { return Send(g_Session, 201, LayerId, Notification_LayerDestroyed, Notification_LayerFree); }
+static void CloseLayer() { Send(g_Session, 202, LayerId); }
+static Result AttachLayer() { return Send(g_Session, 251, LayerId, Name("overlay")); }
+static void DetachLayer() { Send(g_Session, 252, LayerId); }
+static Result SelectLayer() { return Send(g_Session, 111, Name("overlay"), Name("default"), LayerId); }
+static void DeselectLayer() { Send(g_Session, 112, Name("overlay"), Name("default")); }
+
+static constexpr Step Steps[] =
+{
+    { "open the display manager", OpenManager, CloseManager },
+    { "register the process",     OpenProcess, CloseProcess },
+    { "open a session",           OpenSession, CloseSession },
+    { "share the memory",         OpenMemory,  CloseMemory },
+    { "register the images",      OpenImages,  nullptr },
+    { "get the event",            OpenEvent,   CloseEvent },
+    { "open the router",          OpenRouter,  nullptr },
+    { "open the display",         OpenDisplay, CloseDisplay },
+    { "create the layer",         OpenLayer,   CloseLayer },
+    { "attach the layer",         AttachLayer, DetachLayer },
+    { "select the layer",         SelectLayer, DeselectLayer },
+};
+
+Result Screen_Open(int width, int height)
+{
+    g_Width = width;
+    g_Height = height;
+    g_Index = 0;
+    for (const Step& step : Steps)
+    {
+        const Result rc = step.Open();
+        if (R_FAILED(rc))
+        {
+            Overlay_Log("can't %s: 0x%x", step.Name, rc);
+            Screen_Close();
+            return rc;
+        }
+        g_OpenSteps++;
+    }
+    return 0;
+}
+
+void Screen_Close()
+{
+    Screen_Hide();
+    // before the layer is gone
+    CloseRouter();
+    while (g_OpenSteps > 0)
+        if (const Step& step = Steps[--g_OpenSteps]; step.Close != nullptr)
+            step.Close();
+}
+
+bool Screen_GetBuffer(ScreenBuffer* out)
+{
+    *out = { (u32*)(g_Pixels + g_Index * BufferSize()), g_Width, g_Height, (int)(PitchOf(g_Width) / 4), g_Index };
+    u64 free_slots = 0;
+    // without an answer, draw anyway
+    return R_FAILED(tipcDispatchInOut(&g_Session, 212, LayerId, free_slots)) || (free_slots >> g_Index & 1) != 0;
+}
+
+Result Screen_Present()
+{
+    PresentIn in = {};
+    in.Layer = LayerId;
+    in.Slot = g_Index;
+    in.ImageId = FirstImageId + g_Index;
+    vi2MakeBasicPresentOptions(&in.Options, g_Width, g_Height, armGetSystemTick());
+    PresentOut out;
+    const Result rc = tipcDispatchInOut(&g_Session, 229, in, out);
+    g_Index = (g_Index + 1) % ScreenBufferCount;
+    return rc;
+}
+
+static Result SetShown(bool shown)
+{
+    const Result rc = Send(g_Router, 526, shown ? 2u : 1u);
+    if (R_SUCCEEDED(rc))
+        g_Shown = shown;
+    return rc;
+}
+
+Result Screen_Show(u64 behind_pid)
+{
+    if (behind_pid != 0 && behind_pid != g_Behind)
+    {
+        // fails while the program starts
+        const Result rc = Send(g_Router, 521, Name("screen0"), ProcessClient, behind_pid);
+        if (R_SUCCEEDED(rc))
+            g_Behind = behind_pid;
+        else if (rc != g_RouteError)
+            Overlay_Log("can't show program %lu behind the overlay: 0x%x", behind_pid, rc);
+        g_RouteError = rc;
+    }
+    return g_Shown ? 0 : SetShown(true);
+}
+
+void Screen_Hide()
+{
+    if (g_Shown)
+        if (const Result rc = SetShown(false); R_FAILED(rc))
+            Overlay_Log("can't hide the overlay: 0x%x", rc);
+    g_Behind = 0;
+}

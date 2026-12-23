@@ -4,8 +4,8 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_impl_ounce.h"
+#include "../check.h"
 #include <functional>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
@@ -13,17 +13,10 @@
 using Ui = std::function<void()>;
 using Edit = std::function<std::u16string(std::u16string)>;
 
-static int g_Failures;
 static Edit g_Edit; // what the user does in the keyboard
 static int g_Shown; // how often the keyboard opened
 static u32 g_MaxLength;
 static Result g_CreateResult, g_ShowResult;
-
-static void Check(bool ok, const char* name)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", name);
-    g_Failures += !ok;
-}
 
 ssize_t utf8_to_utf16(u16* out, const u8* in, size_t len)
 {
@@ -330,6 +323,5 @@ int main()
 
     ImGui_ImplOunce_Shutdown();
     ImGui::DestroyContext();
-    printf("%d failed\n", g_Failures);
-    return g_Failures != 0;
+    return CheckResult();
 }

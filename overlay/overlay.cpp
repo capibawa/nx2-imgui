@@ -95,7 +95,7 @@ static LinkDone Draw(const LinkRequest& request)
         return { 0, !o.HudOff };
     if (request.Opened)
         Ui_Reopen();
-    Ui_NewFrame(request.Input);
+    Ui_NewFrame(request.Input, request.Status);
     if (request.Hud)
         o.Info.DrawHud();
     if (request.Menu)

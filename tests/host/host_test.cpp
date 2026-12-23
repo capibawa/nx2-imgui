@@ -191,7 +191,7 @@ static void Answer(FakePlugin& plugin, const LinkRequest& request)
     ImGui::SetCurrentContext(plugin.Context);
     if (request.Opened)
         Ui_Reopen();
-    Ui_NewFrame(request.Input);
+    Ui_NewFrame(request.Input, request.Status);
     plugin.DeltaTime = ImGui::GetIO().DeltaTime;
     if (request.Hud)
         plugin.DrawHud();
@@ -407,7 +407,7 @@ static void TestOpenAndClose()
                 opened = g_Console.Route && g_Console.Blocked && !g_Console.PreferHome;
                 held_back = !Plugin0().IsKeyDown(ImGuiKey_GamepadL2);
                 // the corner has nothing on it, so the game has to show through
-                clean = g_Console.Shown[g_Console.Shown.size() - 1 - 1280] == 0 && g_Console.Shown[0] == 0;
+                clean = g_Console.Shown[g_Console.Shown.size() - 1 - g_Console.Width] == 0 && g_Console.Shown[0] == 0;
             }
         }
         else if (ms < 600)
@@ -623,7 +623,9 @@ static void DrawBoxMenu()
     ImGui::End();
 }
 
-static bool IsShown(int x, int y) { return g_Console.Route && g_Console.Shown[y * 1280 + x + 5] == IM_COL32(x, 0, 0, 255); }
+// in imgui's 1280x720
+static u32 PixelAt(int x, int y) { return g_Console.Shown[(y * g_Console.Height / 720) * g_Console.Width + x * g_Console.Width / 1280]; }
+static bool IsShown(int x, int y) { return g_Console.Route && PixelAt(x + 5, y) == IM_COL32(x, 0, 0, 255); }
 static bool IsHudShown(int x) { return IsShown(x, 15); }
 static bool IsMenuShown(int x) { return IsShown(x, 205); }
 
@@ -644,7 +646,7 @@ static void TestSeveralPlugins()
             huds = IsHudShown(50) && IsHudShown(100) && IsHudShown(200) && !g_Console.Blocked;
         if (ms > 5500 && ms < 5900)
         {
-            list = g_Console.Route && g_Console.Blocked && !IsMenuShown(100) && !IsMenuShown(200) && g_Console.Shown[110 * 1280 + 40] != 0;
+            list = g_Console.Route && g_Console.Blocked && !IsMenuShown(100) && !IsMenuShown(200) && PixelAt(40, 110) != 0;
             quiet = !first.Last.Menu && !second.Last.Menu && first.Last.Input.Buttons == 0;
         }
         if (ms > 7000 && ms < 7100)
@@ -670,7 +672,7 @@ static void TestSeveralPlugins()
         for (auto& plugin : g_Console.Plugins)
             plugin->Hangs = ms > 5500;
         if (ms > 6100)
-            closed = g_Console.Shown[110 * 1280 + 40] == 0;
+            closed = PixelAt(40, 110) == 0;
         return ms < 6150;
     });
     Check(closed, "the list disappears right away");
@@ -679,7 +681,7 @@ static void TestSeveralPlugins()
     Run({ HudOnly() }, [&](u64 ms)
     {
         g_Console.In.Buttons = Press(ms, 5000, OpenCombo);
-        empty = g_Console.Route && g_Console.Blocked && g_Console.Shown[110 * 1280 + 40] != 0;
+        empty = g_Console.Route && g_Console.Blocked && PixelAt(40, 110) != 0;
         return ms < 5500;
     });
     Check(empty, "without any menu, the list says so");
@@ -771,7 +773,7 @@ static void TestBrokenPlugins()
     {
         g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 7000, OpenCombo);
         Plugin0().Hangs = ms > 4900;
-        const bool message = g_Console.Route && g_Console.Shown[110 * 1280 + 40] != 0;
+        const bool message = g_Console.Route && PixelAt(40, 110) != 0;
         early |= ms < 5300 && message;
         if (ms > 6000 && ms < 7000)
             waiting = message && g_Console.Blocked;
@@ -791,7 +793,7 @@ static int CountPixels(int x0, int y0, int x1, int y1)
     int count = 0;
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++)
-            count += g_Console.Shown[y * 1280 + x] != 0;
+            count += PixelAt(x, y) != 0;
     return count;
 }
 

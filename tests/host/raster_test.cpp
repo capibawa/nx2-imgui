@@ -36,6 +36,8 @@ static Picture Draw(bool rotated, std::function<void(ImDrawList*)> draw, int wid
     io.DisplaySize = ImVec2(1280, 720);
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
+    const float scale = width == 1920 ? 1.5f : 1.0f;
+    io.DisplayFramebufferScale = ImVec2(scale, scale);
     ImGui::NewFrame();
     draw(ImGui::GetForegroundDrawList());
     ImGui::Render();
@@ -95,6 +97,11 @@ static void TestRaster()
             inside &= p.At(x, y) == 0 || (x >= 50 && x < 60 && y >= 50 && y < 60);
     Check(inside && p.At(55, 51) != 0, "clipping");
 
+    const auto text_at = [&](float at) { return Draw(false, [&](ImDrawList* l) { l->AddText(nullptr, 20.0f, ImVec2(100, at), IM_COL32_WHITE, "Sharp text"); }, 1920, 1080); };
+    const Picture even_text = text_at(100), odd_text = text_at(101);
+    const auto is_moved_by = [&](int rows) { return std::equal(even_text.Pixels.begin(), even_text.Pixels.end() - rows * 1920, odd_text.Pixels.begin() + rows * 1920); };
+    Check(is_moved_by(1) || is_moved_by(2), "at 1080p, text is as sharp between two pixels");
+
     const auto scene = [&](ImDrawList* l)
     {
         l->AddRectFilledMultiColor(ImVec2(10, 10), ImVec2(150, 90), IM_COL32(255, 0, 0, 255), IM_COL32(0, 255, 0, 255), IM_COL32(0, 0, 255, 255), IM_COL32(255, 255, 255, 255));
@@ -113,15 +120,18 @@ static void TestRaster()
 // a buffer that is only updated has to look the same as one that is drawn from nothing
 static void TestUpdates()
 {
-    for (const bool rotated : { false, true })
+    for (const ImVec2 size : { ImVec2(1920, 1080), ImVec2(1080, 1080) })
     {
+        const bool rotated = size.x == size.y;
         ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.DisplaySize = ImVec2(1280, 720);
         io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
         io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
-        const int width = rotated ? 1080 : 1280, height = rotated ? 1080 : 720;
+        const int width = (int)size.x, height = (int)size.y;
+        const float scale = rotated ? 1.0f : height / 720.0f;
+        io.DisplayFramebufferScale = ImVec2(scale, scale);
         std::vector<u32> updated(width * height), fresh(width * height);
         static RasterContent content, next, nothing;
         content = {};

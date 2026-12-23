@@ -45,6 +45,25 @@ static bool IsUprightRect(const ImDrawVert& a, const ImDrawVert& b, const ImDraw
            a.col == b.col && a.col == c.col && a.col == d.col;
 }
 
+// docked, imgui's text has the size of the screen's pixels but can be half a pixel off, which would blur it
+static float MoveToPixel(float pos, float uv, float size, float uv_size)
+{
+    if (ImAbs(size - uv_size) > 0.01f)
+        return 0.0f;
+    // a bit more than half, so that a whole line of text goes the same way
+    const float offset = pos - uv;
+    return ImFloor(offset + 0.51f) - offset;
+}
+
+static void AlignToPixels(Primitive& prim)
+{
+    const Point& a = prim.P[0];
+    const ImVec2 size = prim.P[2].Pos - a.Pos, uv_size = prim.P[2].Uv - a.Uv;
+    const ImVec2 move(MoveToPixel(a.Pos.x, a.Uv.x, size.x, uv_size.x), MoveToPixel(a.Pos.y, a.Uv.y, size.y, uv_size.y));
+    for (Point& p : prim.P)
+        p.Pos += move;
+}
+
 // from back to front
 template <typename F>
 static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, F&& draw)
@@ -73,10 +92,13 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
             prim.IsRect = is_quad && IsUprightRect(*v[0], *v[1], *v[2], *v[3]);
             const int count = prim.IsRect ? 4 : 3;
             idx += prim.IsRect ? 6 : 3;
+            for (int i = 0; i < count; i++)
+                prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
+            if (prim.IsRect && !target.Rotated)
+                AlignToPixels(prim);
             ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
             for (int i = 0; i < count; i++)
             {
-                prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
                 min = ImMin(min, prim.P[i].Pos);
                 max = ImMax(max, prim.P[i].Pos);
             }

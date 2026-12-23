@@ -16,7 +16,7 @@
 extern "C"
 {
     u32 __nx_applet_type = AppletType_None;
-    size_t __nx_heap_size = 0x2000000;
+    size_t __nx_heap_size = 0x2800000;
     void __appInit() {}
     void __appExit() {}
 }
@@ -157,8 +157,8 @@ static Result Open(Host& h)
     if (R_SUCCEEDED(rc))
     {
         // handheld, the layer is turned by 90 degrees and stretched, so a square looks best
-        status.Width = status.Handheld ? 1080 : 1280;
-        status.Height = status.Handheld ? 1080 : 720;
+        status.Width = status.Handheld ? 1080 : 1920;
+        status.Height = 1080;
         rc = Screen_Open(status.Width, status.Height);
     }
     if (R_FAILED(rc))
@@ -453,7 +453,7 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
 {
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
-    Ui_NewFrame(in);
+    Ui_NewFrame(in, h.Status);
     ImGui::SetNextWindowPos(ImVec2(20, 100));
     ImGui::Begin("nx2-imgui", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
     if (h.MenuPlugin == nullptr)

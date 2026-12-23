@@ -112,6 +112,7 @@ int main()
     {
         const bool has_picture = g_Host.PictureError == nullptr && g_Host.Picture.GetScene().Count > 0;
         out->Status.GamePid = 77;
+        out->Status.Height = 1080;
         switch (count)
         {
         case 0:

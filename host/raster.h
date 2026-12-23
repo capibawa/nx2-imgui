@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include <stdint.h>
 
-static constexpr int RasterMaxWidth = 1280, RasterMaxHeight = 1088;
+static constexpr int RasterMaxWidth = 1920, RasterMaxHeight = 1088;
 static constexpr int RasterTileSize = 32;
 
 struct RasterTarget

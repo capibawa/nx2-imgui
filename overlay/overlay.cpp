@@ -32,24 +32,29 @@ static struct
     Service           Link;
 } g_Overlay;
 
-// hen knows all plugins, and ro knows hen
-static Result OpenLink(Service* out)
+Result Link_OpenHen(Service* out)
 {
-    Service ro, hen;
+    Service ro;
     Result rc = smGetService(&ro, "ldr:ro");
     if (R_FAILED(rc))
         return rc;
     rc = kaihenAttachProcess(&ro);
     if (R_SUCCEEDED(rc))
-        rc = kaihenOpenHomebrewSession(&ro, &hen);
-    if (R_SUCCEEDED(rc))
-    {
-        HenPluginName name = {};
-        memcpy(name.name, LinkPluginName, sizeof(LinkPluginName));
-        rc = henOpenPlugin(&hen, &name, out);
-        serviceClose(&hen);
-    }
+        rc = kaihenOpenHomebrewSession(&ro, out);
     serviceClose(&ro);
+    return rc;
+}
+
+static Result OpenLink(Service* out)
+{
+    Service hen;
+    Result rc = Link_OpenHen(&hen);
+    if (R_FAILED(rc))
+        return rc;
+    HenPluginName name = {};
+    memcpy(name.name, LinkPluginName, sizeof(LinkPluginName));
+    rc = henOpenPlugin(&hen, &name, out);
+    serviceClose(&hen);
     return rc;
 }
 

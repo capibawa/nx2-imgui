@@ -46,5 +46,8 @@ struct LinkRequest
     bool          Opened;     // the menu, or the hud after nothing was on screen
 };
 
+// hen knows all plugins, and ro knows hen
+Result Link_OpenHen(Service* out);
+
 // what fits into a message
 static_assert(sizeof(LinkConnect) <= 0xC0 && sizeof(LinkDone) <= 0xC0 && sizeof(LinkRequest) <= 0xC0);

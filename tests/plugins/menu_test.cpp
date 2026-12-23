@@ -1,0 +1,260 @@
+// presses the buttons of the plugin manager, with a fake hen and a folder on the pc
+
+#include "../check.h"
+#define main RunPlugin
+#include "../../examples/overlay/plugins/main.cpp"
+#undef main
+#include "imgui_internal.h"
+#include "log.h"
+#include "ui.h"
+#include <map>
+#include <stdlib.h>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define FOLDER "sdmc:/kaihen/plugins"
+
+static struct
+{
+    std::map<std::string, HenState> States;
+    std::string     Asked;
+    HenActionType   Action;
+    HenActionStatus Status;
+    Result          Error, RunError, CommitError;
+    int             OpenSessions, OpenedSessions;
+} g_Hen;
+static constexpr u64 OwnId = 5;
+static u64 g_Ns = 1000000000;
+
+u64 armGetSystemTick() { return g_Ns; }
+u64 armTicksToNs(u64 tick) { return tick; }
+Result fsInitialize() { return 0; }
+void fsExit() {}
+Result fsdevMountSdmc() { return 0; }
+Result fsdevGetLastResult() { return 0; }
+Result fsdevCommitDevice(const char*) { return g_Hen.CommitError; }
+Result fsdevUnmountAll() { return 0; }
+Result Overlay_Run(const OverlayInfo&) { return 0; }
+Result svcGetInfo(u64* out, u32 id, Handle, u64) { *out = id == InfoType_TotalMemorySize ? 100 << 20 : 10 << 20; return 0; }
+void serviceClose(Service*) { g_Hen.OpenSessions--; }
+Result svcGetProcessId(u64* out, Handle) { *out = OwnId; return 0; }
+Result Link_OpenHen(Service*) { g_Hen.OpenSessions++; g_Hen.OpenedSessions++; return 0; }
+Result fakeServiceDispatchOut(Service*, u32 id, void* out)
+{
+    if (id != HenCommand_GetActionStatus)
+        return HenResult_UnknownCommand;
+    memcpy(out, &g_Hen.Status, sizeof(g_Hen.Status));
+    return 0;
+}
+Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, size_t, ServiceDispatchParams)
+{
+    if (id == HenCommand_RunAction)
+    {
+        HenAction action;
+        memcpy(&action, in, sizeof(action));
+        g_Hen.Asked = action.Name.name;
+        g_Hen.Action = action.Type;
+        g_Hen.Status = {};
+        return g_Hen.RunError;
+    }
+    if (id != HenCommand_GetProcess)
+        return HenResult_UnknownCommand;
+    const auto state = g_Hen.States.find((const char*)in);
+    const u64 process_id = strcmp((const char*)in, "renamed") == 0 ? OwnId : OwnId + 1;
+    const HenProcess process = { state != g_Hen.States.end() ? process_id : 0, state != g_Hen.States.end() ? state->second : HenState_Stopped, 0 };
+    memcpy(out, &process, sizeof(process));
+    return g_Hen.Error;
+}
+
+static void Finish(Result rc, HenState state)
+{
+    g_Hen.Status = { .Phase = HenActionPhase_Finished, .Error = rc };
+    g_Hen.States[g_Hen.Asked] = state;
+}
+
+static bool Exists(const char* path) { return access(path, F_OK) == 0; }
+
+static bool WriteFile(const char* path, const char* text)
+{
+    FILE* f = fopen(path, "w");
+    return f != nullptr && fputs(text, f) >= 0 && fclose(f) == 0;
+}
+
+static void Frame(const InputState& in)
+{
+    g_Ns += 50000000;
+    Ui_NewFrame(in, { .Width = 1920, .Height = 1080 });
+    DrawMenu();
+    ImGui::Render();
+    for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
+        texture->SetStatus(ImTextureStatus_OK);
+}
+
+static void Frames(int count)
+{
+    while (count-- > 0)
+        Frame({});
+}
+
+static void Reopen()
+{
+    g_Ns += 5000000000;
+    Frames(3);
+}
+
+static ImGuiWindow* GetList()
+{
+    for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        if (strncmp(window->Name, "Plugins/list", 12) == 0)
+            return window;
+    return nullptr;
+}
+
+static void Press(const char* plugin, const char* label)
+{
+    g_Hen.Asked.clear();
+    ImGui::ActivateItemByID(ImHashStr(label, 0, ImHashStr(plugin, 0, GetList()->ID)));
+    Frames(10);
+}
+
+static const ListedPlugin* Find(const char* name)
+{
+    const Manager& m = Manager_Update();
+    for (int i = 0; i < m.Count; i++)
+        if (strcmp(m.Plugins[i].Name.name, name) == 0)
+            return &m.Plugins[i];
+    return nullptr;
+}
+
+int main()
+{
+    Log_SetName("test");
+    char folder[] = "/tmp/plugins_test.XXXXXX";
+    if (mkdtemp(folder) == nullptr || chdir(folder) != 0)
+        return 1;
+    for (const char* path : { "sdmc:", "sdmc:/kaihen" })
+        mkdir(path, 0700);
+    Ui_Init();
+    Reopen();
+    Check(!Manager_Update().CanRead, "it says when there is no folder");
+
+    for (const char* path : { FOLDER, FOLDER "/nx2-imgui", FOLDER "/renamed", FOLDER "/b", FOLDER "/A", FOLDER "/A/flags", FOLDER "/layeredfs", FOLDER "/.hidden", FOLDER "/__MACOSX" })
+        mkdir(path, 0700);
+    WriteFile(FOLDER "/A/flags/manual.flag", "");
+    WriteFile(FOLDER "/new.nso", "");
+    WriteFile(FOLDER "/B.nso", "");
+    WriteFile(FOLDER "/readme.txt", "");
+    WriteFile("sdmc:/kaihen/plugin-status.txt", "nx2-imgui: running; HEN lists its service\nA: not started: flags/manual.flag (started by hand only)\nb: failed to start (stage 00000008, result 0x0000075c)\nnew: not started: no <name>.nso in its folder\n");
+    g_Hen.States = { { "nx2-imgui", HenState_Running }, { "renamed", HenState_Running } };
+    Reopen();
+    const Manager& m = Manager_Update();
+    Check(m.CanRead && m.Count == 5 && strcmp(m.Plugins[0].Name.name, "A") == 0 && strcasecmp(m.Plugins[1].Name.name, "b") == 0 && Find("new") != nullptr, "it lists each plugin once, and not what hen leaves out");
+    Check(!Find("A")->StartsAtBoot && m.Plugins[1].StartsAtBoot, "it knows which ones start at boot");
+    Check(m.Plugins[1].BootError == HenResult_Exited && Find("new")->BootError == HenResult_NoFile && Find("A")->BootError == 0 && Find("nx2-imgui")->BootError == 0, "and why one didn't");
+
+    Press("A", "###run");
+    Check(g_Hen.Asked == "A" && g_Hen.Action == HenActionType_Start && m.IsBusy, "a stopped one can be started");
+    const int opened = g_Hen.OpenedSessions;
+    Reopen();
+    Check(m.IsBusy && g_Hen.OpenedSessions == opened && Find("nx2-imgui")->State == HenState_Running, "nothing is opened while it starts, or the menu could freeze");
+    Press("new", "###run");
+    Check(g_Hen.Asked.empty(), "only one at a time");
+    g_Hen.Asked = "A";
+    Finish(0, HenState_Running);
+    Frames(10);
+    Check(!m.IsBusy && m.ActionError == 0 && Find("A")->State == HenState_Running, "then it runs");
+    Press("A", "Restart");
+    Check(g_Hen.Asked == "A" && g_Hen.Action == HenActionType_Restart, "it can be restarted");
+    g_Hen.States["A"] = HenState_Stopped;
+    Frames(30);
+    const HenState state = Find("A")->State;
+    Reopen();
+    Check(m.IsBusy && state == HenState_Running && Find("A")->State == HenState_Running, "its buttons don't change until that is done");
+    Finish(HenResult_BadFile, HenState_Running);
+    Frames(10);
+    Check(!m.IsBusy && m.ActionError == HenResult_BadFile && Find("A")->State == HenState_Running, "an error is shown, and the old one still runs");
+    Press("A", "###run");
+    Check(g_Hen.Asked == "A" && g_Hen.Action == HenActionType_Stop, "it can be stopped");
+    Finish(HenResult_StillRunning, HenState_Closing);
+    Frames(10);
+    Check(m.ActionError == HenResult_StillRunning, "it says when that takes longer");
+    Press("A", "###run");
+    Check(g_Hen.Asked == "A" && g_Hen.Action == HenActionType_ForceStop, "or ended if it doesn't close");
+    Finish(HenResult_StillRunning, HenState_Closing);
+    Frames(10);
+    g_Hen.States["A"] = HenState_Stopped;
+    Frames(30);
+    Check(m.ActionError == 0, "the error is gone once it closed");
+    g_Hen.States["A"] = HenState_Running;
+    Frames(30);
+    Press("A", "Restart");
+    Finish(HenResult_Exited, HenState_Stopped);
+    Frames(30);
+    Check(m.ActionError == HenResult_Exited, "but not that a new version doesn't start");
+    g_Hen.RunError = HenResult_Busy;
+    Press("A", "###run");
+    Check(!m.IsBusy && m.ActionError == HenResult_Busy, "it doesn't wait if hen refuses");
+    g_Hen.RunError = 0;
+    Reopen();
+    Check(m.ActionError == 0, "the error is gone the next time");
+
+    static constexpr u64 right = 1 << 14;
+    for (const u64 button : { (u64)HidNpadButton_Down, right, (u64)HidNpadButton_A })
+        for (int i = 0; i < (button == HidNpadButton_A ? 1 : 3); i++)
+        {
+            Frame({ .Buttons = button });
+            Frames(3);
+        }
+    Check(!g_Hen.Asked.empty() && m.IsBusy, "it works with a controller");
+    Finish(0, HenState_Stopped);
+    Frames(10);
+
+    Press("nx2-imgui", "###run");
+    Check(g_Hen.Asked.empty(), "the overlay can't be stopped");
+    Press("renamed", "###run");
+    Check(g_Hen.Asked.empty(), "or this plugin, whatever its name is");
+
+    Press("A", "##boot");
+    Check(Find("A")->StartsAtBoot && !Exists(FOLDER "/A/flags/manual.flag"), "it can be started at boot");
+    Press("new", "##boot");
+    Check(!Find("new")->StartsAtBoot && Exists(FOLDER "/new/flags/manual.flag"), "or not, also before hen made its folder");
+    Reopen();
+    Check(!Find("new")->StartsAtBoot && Find("A")->StartsAtBoot, "that is kept");
+    g_Hen.CommitError = 1;
+    Press("A", "##boot");
+    Check(Find("A")->StartsAtBoot && m.CantSave, "it says when it can't be saved");
+    g_Hen.CommitError = 0;
+    Reopen();
+    Check(!m.CantSave, "but not forever");
+
+    const auto is_failed = [&] { return !m.Plugins[1].WasRunning && m.Plugins[1].BootError != 0; };
+    const bool was_failed = is_failed();
+    g_Hen.States[m.Plugins[1].Name.name] = HenState_Running;
+    Frames(30);
+    g_Hen.States[m.Plugins[1].Name.name] = HenState_Stopped;
+    Reopen();
+    Check(was_failed && !is_failed(), "why it didn't start at boot is old news once it ran");
+
+    Check(!m.HasMore, "all of them fit");
+    for (int i = 0; i < MaxListed; i++)
+        mkdir((FOLDER "/many" + std::to_string(i)).c_str(), 0700);
+    Reopen();
+    Check(m.HasMore && m.Count == MaxListed, "it says when there are too many");
+
+    const ImVec2 name(GetList()->Pos.x + 50, GetList()->Pos.y + 200);
+    for (int i = 0; i <= 10; i++)
+        Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y - i * 10 });
+    Frame({});
+    Check(GetList()->Scroll.y >= 80 && g_Hen.Asked.empty(), "the list can be dragged");
+
+    g_Hen.Error = HenResult_UnknownCommand;
+    Reopen();
+    Press("A", "###run");
+    Check(m.Error == HenResult_UnknownCommand && g_Hen.Asked.empty(), "an old hen gets no commands");
+    Check(g_Hen.OpenSessions == 0, "no session stays open");
+    ImGui::DestroyContext();
+    if (chdir("/") == 0 && system((std::string("rm -r ") + folder).c_str()) != 0)
+        return 1;
+    return CheckResult();
+}

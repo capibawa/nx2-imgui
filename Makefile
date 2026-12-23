@@ -124,6 +124,7 @@ build/check/tests/host/raster_test:       $(call objects,check,$(PICTURE))
 build/check/tests/host/screen_test:       $(call objects,check,host/screen.cpp)
 build/check/tests/host/system_test:       $(call objects,check,host/system.cpp)
 build/check/tests/session/session_test:   $(call objects,check,host/session.cpp)
+build/check/tests/plugins/menu_test:      $(call objects,check,examples/overlay/plugins/manager.cpp overlay/log.cpp overlay/ui.cpp $(IMGUI))
 build/check/tests/overlay/overlay_test:   $(call objects,check,overlay/overlay.cpp overlay/ui.cpp $(PICTURE))
 build/check/tests/overlay/settings_test:  $(call objects,check,overlay/log.cpp overlay/settings.cpp)
 

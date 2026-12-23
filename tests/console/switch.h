@@ -40,6 +40,8 @@ enum
     InfoType_AliasRegionSize    = 3,
     InfoType_HeapRegionAddress  = 4,
     InfoType_HeapRegionSize     = 5,
+    InfoType_TotalMemorySize    = 6,
+    InfoType_UsedMemorySize     = 7,
     InfoType_StackRegionAddress = 14,
     InfoType_StackRegionSize    = 15,
     InfoType_ProgramId          = 18,
@@ -80,11 +82,13 @@ Result svcSignalEvent(Handle handle);
 Result svcCloseHandle(Handle handle);
 Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u64 name);
 Result svcQueryMemory(MemoryInfo* out, u32* page, u64 address);
+Result svcGetProcessId(u64* out, Handle process);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
 void   serviceClose(Service* s);
 Result smGetService(Service* out, const char* name);
 #define serviceDispatchOut(s, id, out) fakeServiceDispatchOut(s, id, &(out))
 Result fakeServiceDispatchOut(Service* s, u32 id, u32* out);
+Result fakeServiceDispatchOut(Service* s, u32 id, void* out);
 struct ServiceDispatchParams { u32 in_num_handles; Handle in_handles[8]; };
 Result serviceDispatchImpl(Service* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, ServiceDispatchParams params);
 #define serviceDispatchIn(s, id, in, ...)         serviceDispatchImpl(s, id, &(in), sizeof(in), nullptr, 0, ServiceDispatchParams{ __VA_ARGS__ })

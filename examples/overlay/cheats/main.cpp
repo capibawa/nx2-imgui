@@ -274,6 +274,8 @@ static void DrawResults(Cheats& cheats)
     {
         char text[32];
         snprintf(text, sizeof(text), "Searching, %u MB", status.SearchedMb);
+        // it's no text, so the space above it is right without AlignFirstText()
+        ImGui::SetCursorPos(ImGui::GetCursorStartPos());
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, MainColor);
         ImGui::ProgressBar(-(float)ImGui::GetTime(), ImVec2(Width, ControlHeight), text);
         ImGui::PopStyleColor();

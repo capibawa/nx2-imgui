@@ -1,6 +1,6 @@
 # Cheats
 
-Finds a number in a Switch 2 game, like your money or health, and changes it.
+Finds and changes numbers in Switch 2 games, like your money or health.
 
 ![Finding a number in a game and changing it](../../../docs/cheats.webp)
 
@@ -15,18 +15,15 @@ The plugin needs a small helper in each game.
 
 ## Changing a number
 
-1. Save your game. In rare cases, a search can crash it.
+1. Save your game, because a search can crash it in rare cases.
 2. Press "Enter the number" and enter a number you see in the game.
-3. If there are too many results, change the number in the game, like by spending some money. Then press "Enter the new number".
-4. Repeat this until you see a list.
-5. Tap a result and enter the number you want. If nothing happens in the game, try the next one.
+3. If there are too many results, change the number in the game, like by spending money. Then enter the new number, or press "Went up" or "Went down". Repeat this until you see a list.
+4. Tap a result and enter the number you want. If nothing happens in the game, try the next one.
 
-Turn on "Freeze" to keep the number from changing.
+"Freeze" keeps a number from changing until you close the game, even if you stop the plugin.
 
-After the first search, you can also press "Went up", "Went down", "Changed" or "Same" instead of entering the new number. If nothing is found, start over with another type of number.
-
-You can change up to 8 numbers at a time. You have to search again after you restart the game.
+You can change up to 8 numbers at a time. After you restart the game, you have to search again.
 
 ## Removing it
 
-Close the game, open the menu and press "Remove from all games". Then delete the plugin.
+Close the game and press "Remove from all games" in the menu, or the helper stays in your games. Then delete the plugin.

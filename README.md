@@ -6,15 +6,10 @@
 
 ![The FPS overlay on top of a game](docs/fps-overlay.webp)
 
-Apps get:
+- **Apps** get touch, controllers, the Joy-Con 2 mouse, a software keyboard and the system fonts, including Japanese, Chinese and Korean.
+- **Plugins** get touch and controllers, and can keep windows on screen while you play.
 
-- Touch, controllers and the Joy-Con 2 mouse
-- A software keyboard for text fields
-- The system fonts, with Japanese, Chinese, Korean and the button symbols
-
-Plugins get touch and controllers, and can keep windows on screen while you play. Several can run at the same time.
-
-This is for developers. For a full overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay). The two don't work together.
+This is for developers. For an overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay). The two don't work together.
 
 ## Building
 
@@ -27,37 +22,37 @@ docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 
 | File | What it is |
 |---|---|
-| `nx2-imgui-demo-debug.nro` | App with the ImGui demo |
-| `nx2-imgui.nso` | The overlay, which all plugins need |
-| [`nx2-imgui-demo.nso`](examples/overlay/demo/README.md) | Plugin with the ImGui demo |
-| [`nx2-imgui-fps.nso`](examples/overlay/fps/README.md) | Plugin that shows the frame rate, load, temperatures and battery |
-| [`nx2-imgui-cheats.nso`](examples/overlay/cheats/README.md) | Plugin that finds, changes and freezes values in games |
-| [`nx2-imgui-plugins.nso`](examples/overlay/plugins/README.md) | Plugin that starts and stops other plugins |
+| `nx2-imgui-demo-debug.nro` | App with the Dear ImGui demo |
+| `nx2-imgui.nso` | The overlay, needed by all plugins |
+| [`nx2-imgui-demo.nso`](examples/overlay/demo/README.md) | Shows the Dear ImGui demo |
+| [`nx2-imgui-fps.nso`](examples/overlay/fps/README.md) | Shows the frame rate, load, temperature and battery |
+| [`nx2-imgui-cheats.nso`](examples/overlay/cheats/README.md) | Finds and changes numbers in games |
+| [`nx2-imgui-plugins.nso`](examples/overlay/plugins/README.md) | Starts and stops plugins |
 
 `make homebrew RELEASE=1` builds the app without debug checks. `make check` runs the tests.
 
 ## Running the app
 
-Copy the `.nro` to `/switch` and start it from hbmenu. Press + to exit.
+Copy the `.nro` to `/switch` and start it from hbmenu.
 
 ## Running a plugin
 
-1. Remove Ultrahand (`nx-ovlloader` or `ovll`) from `/kaihen/plugins`, if it exists.
+1. Remove Ultrahand (`nx-ovlloader` or `ovll`) from `/kaihen/plugins`, if you have it.
 2. Copy `nx2-imgui.nso` and the plugins you want to `/kaihen/plugins`.
 3. Restart kaiHEN.
-4. Hold **C** for half a second to open or close the menu. If your controller has no C button, press **ZL + ZR + -**.
+4. Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button.
 
-All nx2-imgui plugins need kaiHEN from December 19, 2026 or later. The FPS and cheat plugins only work in Switch 2 games.
+You need kaiHEN from December 19, 2026 or later. The FPS and cheat plugins only work in Switch 2 games.
 
-Before you delete the cheat plugin, close the game and press "Remove from all games" in its menu, or its helper stays in your games.
+If something doesn't work, look at the logs in `/logs` on the SD card.
 
-If something doesn't work, look at the logs in `/logs` on the SD card, like `nx2-imgui.log`.
+To delete the cheat plugin, [remove it from your games](examples/overlay/cheats/README.md#removing-it) first.
 
 ## Using it in your app
 
 Add `backends/` and Dear ImGui 1.93.1 or later to your project. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-ldrako3d -lnx`.
 
-See [examples/homebrew/demo/main.cpp](examples/homebrew/demo/main.cpp). To draw your own texture:
+See [the demo app](examples/homebrew/demo/main.cpp) for an example. To draw your own texture:
 
 ```cpp
 const dk::ImageView view{image};
@@ -67,10 +62,9 @@ ImGui::Image(id, ImVec2(256, 256));
 
 Things to know:
 
-- Positions and sizes are for a 1280x720 screen, but it's drawn at the full resolution.
-- Submit and present before you call `ImGui_ImplDrako3d_RenderDrawData` again, or it waits forever.
-- Render to a `_Unorm` format. sRGB and HDR don't work.
-- Raise `MaxTextures` if you use more than 64 textures, or the app aborts.
+- Positions and sizes are for a 1280x720 screen, but everything is drawn at full resolution.
+- Submit and present before you call `ImGui_ImplDrako3d_RenderDrawData` again, or it hangs.
+- Render to a `_Unorm` format, not sRGB or HDR.
 - The software keyboard doesn't open for text over 500 characters.
 - USB keyboards and mice don't work.
 
@@ -100,15 +94,14 @@ int main()
 
 Users need `nx2-imgui.nso` too.
 
-Set `DrawHud` for windows that stay on screen while you play, like in [examples/overlay/fps/main.cpp](examples/overlay/fps/main.cpp). They only show in games, unless you set `HudOutsideGames`.
-
-`Overlay_LoadSettings` and `Overlay_SaveSettings` keep your settings in `/config/<name>/config.ini`.
+- `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](examples/overlay/fps/main.cpp). Set `HudOutsideGames` to show them everywhere.
+- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`.
 
 Things to know:
 
 - Positions and sizes are for a 1280x720 screen.
 - The game keeps running while the menu is open, but gets no input.
-- The CPU draws everything, so large moving things are slow.
+- Large moving things are slow, because the CPU draws them.
 - Text fields and your own textures don't work.
 - Screenshots don't include the overlay.
 

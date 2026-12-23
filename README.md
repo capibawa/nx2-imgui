@@ -4,6 +4,8 @@
 
 ![The Dear ImGui demo window](docs/screenshot.png)
 
+![The FPS overlay on top of a game](docs/fps-overlay.webp)
+
 ## Building
 
 You need Docker.

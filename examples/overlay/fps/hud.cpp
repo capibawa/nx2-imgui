@@ -111,7 +111,7 @@ static int DrawPair(int x, int y, const char* name, ImU32 color, const char* val
 }
 
 // next to something that ends at x. it always has space for 100%, so that the rest doesn't move
-static int DrawPercent(int x, int y, int value) { return DrawText(x + g_Unit / 3, y, g_Size.Text, TextColor, Text("%3d%%", value).Data); }
+static int DrawPercent(int x, int y, int value) { return DrawText(x + g_Unit * 2 / 3, y, g_Size.Text, TextColor, Text("%3d%%", value).Data); }
 
 template <typename F>
 static void DrawRight(int right, F&& draw) { draw(right - Measure(draw)); }
@@ -216,7 +216,8 @@ static int DrawBatteryIcon(int x, int y, const SystemStats& system)
 
 static int DrawBattery(int x, int y, const SystemStats& system)
 {
-    return DrawPercent(DrawBatteryIcon(x, y, system), y, system.BatteryCharge);
+    // it changes slowly, so it doesn't need space for 100% all the time
+    return DrawText(DrawBatteryIcon(x, y, system) + g_Unit * 5 / 4, y, g_Size.Text, TextColor, Text("%d%%", system.BatteryCharge).Data);
 }
 
 static int DrawTemp(int x, int y, const char* name, int temp, ImU32 color) { return DrawPair(x, y, name, color, Text("%2d°", temp).Data); }

@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "ui.h"
 #include "../check.h"
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 #include <map>
@@ -201,9 +202,10 @@ static void TestAll(const HudData& data, const char* name)
 
 static void TestStaysInPlace()
 {
-    const HudData low = GetData(6, 5, 60), high = GetData(6, 99, 60);
-    HudData full = GetData(6, 100, 60);
+    HudData low = GetData(6, 5, 60), high = GetData(6, 99, 60), full = GetData(6, 100, 60);
     full.Summary = low.Summary;
+    // this one hardly ever gets longer
+    low.System.BatteryCharge = high.System.BatteryCharge = full.System.BatteryCharge = 50;
     int moved = 0;
     ForEachSettings([&](const Settings& settings)
     {
@@ -213,6 +215,31 @@ static void TestStaysInPlace()
         moved += a.Width != b.Width || a.Height != b.Height || a.Width != c.Width || a.Height != c.Height;
     });
     Check(moved == 0, "it keeps its size when the numbers get longer");
+}
+
+static void TestBatteryGap()
+{
+    // between the icon and the first digit, which is a 1 in both
+    const auto get_gap = [](const Settings& settings, int charge)
+    {
+        HudData data = GetData(6, 50, 60);
+        data.System.BatteryCharge = charge;
+        const std::vector<Box> boxes = Draw(settings, data).Boxes;
+        const auto icon = std::find_if(boxes.rbegin(), boxes.rend(), [](const Box& box) { return box.Letter == 0; });
+        float right = 0;
+        for (auto box = icon; box < icon + 6; box++)
+            right = std::max(right, box->X1);
+        return icon.base()->X0 - right;
+    };
+    Settings s;
+    int uneven = 0;
+    for (s.TextSize = 0; s.TextSize < 3; s.TextSize++)
+        for (int layout : { Layout_Panel, Layout_Bar })
+        {
+            s.Layout = layout;
+            uneven += get_gap(s, 100) != get_gap(s, 15) || get_gap(s, 100) < 8;
+        }
+    Check(uneven == 0, "the battery's number is as far from its icon with two digits as with three");
 }
 
 static void TestUnknown()
@@ -286,6 +313,7 @@ int main()
     TestAll(GetData(8, 100, 120), "long numbers");
     TestAll(GetData(7, 0, 30), "short numbers");
     TestStaysInPlace();
+    TestBatteryGap();
     TestUnknown();
     TestMessages();
     TestLabels();

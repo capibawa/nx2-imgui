@@ -1,21 +1,20 @@
 // shows the frame rate and cpu load of the game
 
 #include "game_stats.h"
-#include "imgui.h"
 #include "overlay.h"
 #include "settings.h"
+#include "theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
 static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
 static constexpr int   HistoryCount = 60; // 30 seconds
-static constexpr float Margin = 8.0f;
+static constexpr float Margin = 8.0f, MenuWidth = 480, ControlWidth = 200;
 static constexpr float TextSizes[] = { 16.0f, 20.0f, 26.0f };
 // times the text size
 static constexpr float FpsSize = 1.6f, FpsGap = 0.3f, CpuLabelWidth = 1.9f, CpuBoxWidth = 1.45f;
 
-static constexpr ImU32 DimColor = IM_COL32(255, 255, 255, 160);
 static constexpr ImU32 EmptyColor = IM_COL32(255, 255, 255, 30);
 static constexpr ImU32 GraphColor = IM_COL32(90, 200, 250, 255);
 static constexpr ImU32 GraphFillColor = IM_COL32(90, 200, 250, 80);
@@ -231,37 +230,69 @@ static void DrawHud()
     ImGui::PopStyleColor();
 }
 
+// a row with the name on the left and space for its control on the right. true if the name was tapped
+static bool BeginSetting(const char* name, float control_width)
+{
+    const ImVec2 start = ImGui::GetCursorPos();
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    const bool tapped = ImGui::InvisibleButton(name, ImVec2(MenuWidth - control_width, ControlHeight));
+    ImGui::PopItemFlag();
+    ImGui::SetCursorPos(start);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(name);
+    ImGui::SameLine(start.x + MenuWidth - control_width);
+    ImGui::SetNextItemWidth(control_width);
+    return tapped;
+}
+
+static void DrawSwitch(const char* name, const char* id, int* value)
+{
+    if (BeginSetting(name, ControlHeight))
+        *value = !*value;
+    ImGui::CheckboxFlags(id, value, 1);
+    ImGui::Separator();
+}
+
+static void DrawSettings(Settings& s)
+{
+    DrawSwitch("Show FPS", "##shown", &s.Shown);
+    ImGui::BeginDisabled(!s.Shown);
+    DrawSwitch("Frame time", "##time", &s.FrameTime);
+    DrawSwitch("Graph of the last 30 seconds", "##graph", &s.Graph);
+    DrawSwitch("CPU load of each core", "##cpu", &s.CpuLoad);
+    BeginSetting("Corner", ControlWidth);
+    ImGui::Combo("##corner", &s.Corner, "Top left\0Top right\0Bottom left\0Bottom right\0");
+    ImGui::Separator();
+    BeginSetting("Size", ControlWidth);
+    ImGui::Combo("##size", &s.TextSize, "Small\0Medium\0Large\0");
+    ImGui::Separator();
+    BeginSetting("Background", ControlWidth);
+    ImGui::SliderInt("##background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Separator();
+    ImGui::EndDisabled();
+    if (ImGui::Button("Reset", ImVec2(MenuWidth, ControlHeight)))
+        s = Settings();
+}
+
 static void DrawMenu()
 {
     LoadSettings();
+    PushTheme();
     // not in a corner, those are for the hud
-    ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Once, ImVec2(0.5f, 0.5f));
-    if (ImGui::Begin("FPS overlay", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
+    if (ImGui::Begin("FPS overlay", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
     {
-        Settings& s = g_Settings;
-        ImGui::CheckboxFlags("Show FPS", &s.Shown, 1);
-        ImGui::BeginDisabled(!s.Shown);
-        ImGui::CheckboxFlags("Frame time", &s.FrameTime, 1);
-        ImGui::CheckboxFlags("Graph of the last 30 seconds", &s.Graph, 1);
-        ImGui::CheckboxFlags("CPU load of each core", &s.CpuLoad, 1);
-        ImGui::Separator();
-        ImGui::PushItemWidth(200);
-        ImGui::Combo("Corner", &s.Corner, "Top left\0Top right\0Bottom left\0Bottom right\0");
-        ImGui::Combo("Size", &s.TextSize, "Small\0Medium\0Large\0");
-        ImGui::SliderInt("Background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::PopItemWidth();
-        ImGui::EndDisabled();
-        ImGui::Separator();
-        if (ImGui::Button("Reset"))
-            s = Settings();
-        Overlay_SetHudShown(s.Shown);
+        DrawSettings(g_Settings);
+        Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
         if (!g_CanSave)
-            ImGui::TextWrapped("Can't save the settings, see /logs/nx2-imgui-fps.log");
+            ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/nx2-imgui-fps.log");
         if (Overlay_GetStatus().GamePid == 0)
-            ImGui::TextDisabled("Shows up when a game is running");
+            SmallHint("Shows up when a game is running");
     }
     ImGui::End();
+    PopTheme();
 }
 
 int main()

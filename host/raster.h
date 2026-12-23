@@ -10,8 +10,7 @@ struct RasterTarget
 {
     uint32_t* Pixels; // rgba8, alpha not premultiplied
     int       Width, Height;
-    int       Stride;  // in pixels
-    bool      Rotated; // handheld: x goes down the screen, y goes from right to left
+    int       Stride; // in pixels
 };
 
 // a hash of what is in each tile, 0 for nothing
@@ -52,6 +51,8 @@ struct RasterScene
 };
 
 void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, RasterContent* out);
+
+RasterChanges Raster_FindChanges(const RasterTarget& target, const RasterContent& a, const RasterContent& b);
 
 // only draws the tiles that are different
 RasterChanges Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterContent& old_content, const RasterContent& new_content);

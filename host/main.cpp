@@ -116,7 +116,7 @@ struct Host
 
     // since the layer was opened
     u64           GamePid;
-    RasterContent Buffers[ScreenBufferCount];
+    RasterContent Pixels, Buffers[ScreenBufferCount];
     RasterContent OnScreen;
     bool          HasPicture, NeedsDraw;
     int           FailedPresents;
@@ -167,8 +167,7 @@ static Result Open(Host& h)
     Result rc = System_IsHandheld(&status.Handheld);
     if (R_SUCCEEDED(rc))
     {
-        // handheld, the layer is turned by 90 degrees and stretched, so a square looks best
-        status.Width = status.Handheld ? 1080 : 1920;
+        status.Width = 1920;
         status.Height = 1080;
         rc = Screen_Open(status.Width, status.Height);
     }
@@ -186,6 +185,7 @@ static Result Open(Host& h)
     logged_problems = true;
     h.GamePid = status.GamePid = h.Game.Programs.Game;
     h.Status = status;
+    memset(&h.Pixels, 0, sizeof(h.Pixels));
     memset(h.Buffers, 0, sizeof(h.Buffers));
     memset(&h.OnScreen, 0, sizeof(h.OnScreen));
     h.HasPicture = false;
@@ -205,8 +205,8 @@ static void Close(Host& h, const char* reason)
     // or the last picture can flash up the next time
     ScreenBuffer buffer;
     (void)Screen_GetBuffer(&buffer);
-    memset(buffer.Pixels, 0, (size_t)buffer.Stride * buffer.Height * sizeof(u32));
-    armDCacheFlush(buffer.Pixels, (size_t)buffer.Stride * buffer.Height * sizeof(u32));
+    memset(buffer.Pixels, 0, (size_t)buffer.Width * buffer.Height * sizeof(u32));
+    Screen_Copy(0, 0, buffer.Width, buffer.Height);
     (void)Screen_Present();
     Screen_Close();
     h.BufferWaitSince = 0;
@@ -231,11 +231,11 @@ static void UpdateStatus(Host& h, u64 now)
     h.SecondStart = now;
 }
 
-static void FlushChanges(const ScreenBuffer& buffer, const RasterChanges& changes)
+static void CopyChanges(const ScreenBuffer& buffer, const RasterChanges& changes)
 {
-    for (int y = 0; y < buffer.Height; y++)
+    for (int y = 0; y < buffer.Height; y += RasterTileSize)
         if (const int tile = y / RasterTileSize; changes.X0[tile] < changes.X1[tile])
-            armDCacheFlush(buffer.Pixels + (size_t)y * buffer.Stride + changes.X0[tile], (changes.X1[tile] - changes.X0[tile]) * sizeof(u32));
+            Screen_Copy(changes.X0[tile], y, changes.X1[tile], ImMin(y + RasterTileSize, buffer.Height));
 }
 
 // from back to front
@@ -278,13 +278,16 @@ static bool Draw(Host& h)
     h.BufferWaitSince = 0;
     h.NeedsDraw = false;
 
-    const RasterTarget target = { buffer.Pixels, buffer.Width, buffer.Height, buffer.Stride, h.Status.Handheld };
+    const RasterTarget target = { buffer.Pixels, buffer.Width, buffer.Height, buffer.Width };
     const RasterScene scene = GetScene(h);
     static RasterContent content; // too large for the stack
     Raster_GetContent(target, scene, &content);
     if (h.HasPicture && content == h.OnScreen)
         return true;
-    FlushChanges(buffer, Raster_Draw(target, scene, h.Buffers[buffer.Index], content));
+    Raster_Draw(target, scene, h.Pixels, content);
+    h.Pixels = content;
+    // the buffer can be more than one picture behind
+    CopyChanges(buffer, Raster_FindChanges(target, h.Buffers[buffer.Index], content));
     h.Buffers[buffer.Index] = content;
     const u64 draw_done = NowNs();
 

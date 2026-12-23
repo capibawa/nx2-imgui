@@ -73,7 +73,7 @@ static struct
     int        Inits, Presents;
     int        Width, Height, Index;
     u64        HiddenAt;
-    std::vector<u32> Buffers[ScreenBufferCount], Shown;
+    std::vector<u32> Pixels, Buffers[ScreenBufferCount], Shown;
     std::string Log;
     std::function<bool(u64 ms)> Script; // false ends the host
 
@@ -294,11 +294,14 @@ InputState Input_Read()
     return g_Console.In;
 }
 
+static bool g_IsUpToDate = true; // all pictures had everything that was drawn
+
 Result Screen_Open(int width, int height)
 {
     g_Console.Inits++;
     if (R_FAILED(g_Console.InitResult))
         return g_Console.InitResult;
+    g_Console.Pixels.assign(width * height, 0);
     for (auto& buffer : g_Console.Buffers)
         buffer.assign(width * height, 0);
     g_Console.Width = width;
@@ -310,14 +313,20 @@ Result Screen_Open(int width, int height)
 void Screen_Close() { g_Console.ScreenOpen = g_Console.Route = false; }
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
-    *out = { g_Console.Buffers[g_Console.Index].data(), g_Console.Width, g_Console.Height, g_Console.Width, g_Console.Index };
+    *out = { g_Console.Pixels.data(), g_Console.Width, g_Console.Height, g_Console.Index };
     return !g_Console.BufferBusy;
+}
+void Screen_Copy(int x0, int y0, int x1, int y1)
+{
+    for (int y = y0; y < y1; y++)
+        std::copy_n(&g_Console.Pixels[y * g_Console.Width + x0], x1 - x0, &g_Console.Buffers[g_Console.Index][y * g_Console.Width + x0]);
 }
 Result Screen_Present()
 {
     if (R_FAILED(g_Console.PresentResult))
         return g_Console.PresentResult;
     g_Console.Shown = g_Console.Buffers[g_Console.Index];
+    g_IsUpToDate &= g_Console.Shown == g_Console.Pixels;
     g_Console.Presents++;
     g_Console.Index ^= 1;
     return 0;
@@ -935,5 +944,6 @@ int main()
     TestBrokenPlugins();
     TestTiming();
     TestKaihen();
+    Check(g_IsUpToDate, "every picture had all changes");
     return CheckResult();
 }

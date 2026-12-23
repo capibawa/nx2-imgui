@@ -80,8 +80,8 @@ static void SendInput(const InputState& in)
 
 void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
 {
-    // for sharp text. handheld is turned, its width goes down the screen
-    const float scale = (status.Handheld ? status.Width : status.Height) / 720.0f;
+    // for sharp text
+    const float scale = status.Height / 720.0f;
     ImGui::GetIO().DisplayFramebufferScale = ImVec2(scale, scale);
     const u64 tick = armGetSystemTick();
     ImGui::GetIO().DeltaTime = ImMax(armTicksToNs(tick - g_LastTick) / 1e9f, 0.0001f);

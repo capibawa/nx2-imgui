@@ -55,13 +55,11 @@ static float MoveToPixel(float pos, float uv, float size, float uv_size)
     return ImFloor(offset + 0.51f) - offset;
 }
 
-static void AlignToPixels(Primitive& prim, bool rotated)
+static void AlignToPixels(Primitive& prim)
 {
     const Point& a = prim.P[0];
     const ImVec2 size = prim.P[2].Pos - a.Pos, uv_size = prim.P[2].Uv - a.Uv;
-    // handheld is stretched from left to right, so only the lines of text can line up
-    const ImVec2 move = rotated ? ImVec2(MoveToPixel(a.Pos.x, a.Uv.y, size.x, uv_size.y), 0.0f) :
-        ImVec2(MoveToPixel(a.Pos.x, a.Uv.x, size.x, uv_size.x), MoveToPixel(a.Pos.y, a.Uv.y, size.y, uv_size.y));
+    const ImVec2 move(MoveToPixel(a.Pos.x, a.Uv.x, size.x, uv_size.x), MoveToPixel(a.Pos.y, a.Uv.y, size.y, uv_size.y));
     for (Point& p : prim.P)
         p.Pos += move;
 }
@@ -70,15 +68,12 @@ static void AlignToPixels(Primitive& prim, bool rotated)
 template <typename F>
 static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, F&& draw)
 {
-    const ImVec2 screen(1280, 720);
-    const ImVec2 size((float)target.Width, (float)target.Height);
-    const ImVec2 scale = target.Rotated ? ImVec2(size.x / screen.y, size.y / screen.x) : size / screen;
-    const auto to_target = [&](ImVec2 p) { return target.Rotated ? ImVec2(p.y, screen.x - p.x) * scale : p * scale; };
+    const ImVec2 scale(target.Width / 1280.0f, target.Height / 720.0f);
 
     for (const RasterBatch* batch = scene.Batches; batch < scene.Batches + scene.Count; batch++)
     {
         Primitive prim;
-        prim.Clip = Intersect(PixelsBetween(to_target(ImVec2(batch->ClipRect.x, batch->ClipRect.y)), to_target(ImVec2(batch->ClipRect.z, batch->ClipRect.w))),
+        prim.Clip = Intersect(PixelsBetween(ImVec2(batch->ClipRect.x, batch->ClipRect.y) * scale, ImVec2(batch->ClipRect.z, batch->ClipRect.w) * scale),
                               { 0, 0, target.Width, target.Height });
         if (prim.Clip.IsEmpty())
             continue;
@@ -95,9 +90,9 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
             const int count = prim.IsRect ? 4 : 3;
             idx += prim.IsRect ? 6 : 3;
             for (int i = 0; i < count; i++)
-                prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
+                prim.P[i] = { v[i]->pos * scale, v[i]->uv * tex_size, v[i]->col };
             if (prim.IsRect)
-                AlignToPixels(prim, target.Rotated);
+                AlignToPixels(prim);
             ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
             for (int i = 0; i < count; i++)
             {
@@ -145,7 +140,7 @@ void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, Ras
     });
 }
 
-static RasterChanges FindChanges(const RasterTarget& target, const RasterContent& a, const RasterContent& b)
+RasterChanges Raster_FindChanges(const RasterTarget& target, const RasterContent& a, const RasterContent& b)
 {
     RasterChanges changes = {};
     for (int y = 0; y * RasterTileSize < target.Height; y++)
@@ -235,22 +230,12 @@ static TexPos ClampToTexture(const RasterTexture* tex, TexPos pos)
     return { ImClamp(pos.X, 0, ((tex->Width - 1) << 16) - 1), ImClamp(pos.Y, 0, ((tex->Height - 1) << 16) - 1) };
 }
 
-// for glyphs that are larger in the texture. one sample would miss thin lines, so this takes two, apart by spread
-static void DrawSmallerRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, TexPos step, TexPos spread)
-{
-    const uint32_t alpha = col >> 24;
-    pos = { pos.X - spread.X / 2, pos.Y - spread.Y / 2 };
-    for (int i = 0; i < count; i++, pos = pos + step)
-        if (const uint32_t coverage = (Sample(tex, ClampToTexture(tex, pos)) + Sample(tex, ClampToTexture(tex, pos + spread)) + 1) / 2)
-            Blend(dst[i], col, Div255(coverage * alpha));
-}
-
 static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, TexPos step)
 {
     const uint32_t alpha = col >> 24;
     const auto is_inside = [&](TexPos p) { return p == ClampToTexture(tex, p); };
     const bool inside = is_inside(pos) && is_inside(pos + step * (count - 1));
-    // docked, glyphs line up with the texture
+    // glyphs line up with the texture
     if (inside && pos.IsWhole() && step.IsWhole())
     {
         const unsigned char* src = tex->Pixels + (pos.Y >> 16) * tex->Width + (pos.X >> 16);
@@ -289,28 +274,12 @@ struct Painter
         const auto fixed = [](float v) { return (int)ImFloor(v * 65536.0f + 0.5f); };
         const auto fixed_step = [&](float v) { const int step = fixed(v); return ImAbs(step - 0x10000) <= 4 ? 0x10000 : step; };
         const auto fixed_start = [&](float v) { return (fixed(v - 0.5f) + 0x80) & ~0xFF; }; // so that rounding doesn't make it blurry
-        TexPos start, step_x = {}, step_y = {};
-        if (Target.Rotated) // u goes down, v goes to the right
-        {
-            const float du = uv_size.x / size.y, dv = uv_size.y / size.x;
-            start = { fixed_start(uv.x + first.y * du), fixed_start(uv.y + first.x * dv) };
-            step_x.Y = fixed_step(dv);
-            step_y.X = fixed_step(du);
-        }
-        else
-        {
-            const float du = uv_size.x / size.x, dv = uv_size.y / size.y;
-            start = { fixed_start(uv.x + first.x * du), fixed_start(uv.y + first.y * dv) };
-            step_x.X = fixed_step(du);
-            step_y.Y = fixed_step(dv);
-        }
+        const float du = uv_size.x / size.x, dv = uv_size.y / size.y;
+        const TexPos start = { fixed_start(uv.x + first.x * du), fixed_start(uv.y + first.y * dv) };
+        const TexPos step_x = { fixed_step(du), 0 }, step_y = { 0, fixed_step(dv) };
         ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
         {
-            const TexPos row = start + step_x * (x0 - prim.Bounds.X0) + step_y * (y - prim.Bounds.Y0);
-            if (Target.Rotated && ImAbs(step_y.X) > 0x14000)
-                DrawSmallerRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x, { step_y.X / 2, 0 });
-            else
-                DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x);
+            DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, start + step_x * (x0 - prim.Bounds.X0) + step_y * (y - prim.Bounds.Y0), step_x);
         });
     }
 
@@ -387,7 +356,7 @@ struct Painter
 
 RasterChanges Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterContent& old_content, const RasterContent& new_content)
 {
-    const RasterChanges changes = FindChanges(target, old_content, new_content);
+    const RasterChanges changes = Raster_FindChanges(target, old_content, new_content);
     const Painter painter = { target, changes };
     ForEachChangedRow(changes, { 0, 0, target.Width, target.Height }, [&](int y, int x0, int x1)
     {

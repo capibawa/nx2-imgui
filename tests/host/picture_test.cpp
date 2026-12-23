@@ -41,7 +41,7 @@ static void DrawScene(const PluginPicture& picture)
 {
     static std::vector<uint32_t> pixels(1280 * 720);
     static RasterContent nothing, content;
-    const RasterTarget target = { pixels.data(), 1280, 720, 1280, false };
+    const RasterTarget target = { pixels.data(), 1280, 720, 1280 };
     Raster_GetContent(target, picture.GetScene(), &content);
     Raster_Draw(target, picture.GetScene(), nothing, content);
 }

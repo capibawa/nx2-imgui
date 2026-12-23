@@ -17,7 +17,8 @@ struct ImageDesc
     u64 Reserved0;
     u8  Kind, Components, SampleFormat, Swizzle;
     u32 Reserved1;
-    u64 Pitch;
+    u32 Pitch;       // in gobs
+    u32 BlockHeight; // 1 << this gobs
     u8  Reserved2[0x58];
 };
 static_assert(sizeof(ImageDesc) == 0x80);
@@ -68,15 +69,25 @@ enum : u32 { Notification_Display = 1, Notification_LayerDestroyed, Notification
 static TipcService g_ManagerRoot, g_Manager, g_Session, g_RouterRoot, g_Router;
 static Handle      g_Event;
 static u32         g_Slot, g_Memory;
-static u8*         g_Pixels;
-static size_t      g_PixelsCapacity;
+static u8*         g_Images; // the pixels in the order the display wants
+static u32*        g_Pixels; // behind the images
+static size_t      g_Capacity;
 static int         g_Width, g_Height, g_Index, g_OpenSteps;
 static bool        g_Shown;
 static u64         g_Behind;
 static Result      g_RouteError;
 
-static size_t PitchOf(int width) { return ((size_t)width * 4 + 0xFF) & ~(size_t)0xFF; }
-static size_t BufferSize() { return (PitchOf(g_Width) * g_Height + 0xFFF) & ~(size_t)0xFFF; }
+// the display only turns pictures in handheld that are made of blocks, like those of games.
+// a block is a column of gobs, which have 16x8 pixels. see cpu_window.c in libounce
+static constexpr int GobWidth = 16, GobHeight = 8, GobSize = 512;
+static constexpr int BlockHeight = 4, BlockGobs = 1 << BlockHeight;
+
+static int PitchInGobs() { return (g_Width + GobWidth - 1) / GobWidth; }
+static size_t ImageSize()
+{
+    const int blocks = (g_Height + GobHeight * BlockGobs - 1) / (GobHeight * BlockGobs);
+    return (size_t)PitchInGobs() * blocks * BlockGobs * GobSize;
+}
 
 static constexpr u64 Name(const char* name)
 {
@@ -138,18 +149,19 @@ static void CloseSession()
 
 static Result OpenMemory()
 {
-    const size_t size = BufferSize() * ScreenBufferCount;
-    if (g_PixelsCapacity < size)
+    const size_t size = ImageSize() * ScreenBufferCount, capacity = size + ImageSize();
+    if (g_Capacity < capacity)
     {
-        free(g_Pixels);
-        g_Pixels = (u8*)memalign(0x1000, size);
-        g_PixelsCapacity = g_Pixels != nullptr ? size : 0;
-        if (g_Pixels == nullptr)
+        free(g_Images);
+        g_Images = (u8*)memalign(0x10000, capacity);
+        g_Capacity = g_Images != nullptr ? capacity : 0;
+        if (g_Images == nullptr)
             return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
     }
-    memset(g_Pixels, 0, size);
-    armDCacheFlush(g_Pixels, size);
-    const struct { u64 Id, Address, Size; } in = { ClientId, (u64)g_Pixels, size };
+    g_Pixels = (u32*)(g_Images + size);
+    memset(g_Images, 0, capacity);
+    armDCacheFlush(g_Images, size);
+    const struct { u64 Id, Address, Size; } in = { ClientId, (u64)g_Images, size };
     return tipcDispatchInOut(&g_Manager, 323, in, g_Memory);
 }
 static void CloseMemory() { Send(g_Manager, 324, ClientId, g_Memory); }
@@ -162,15 +174,16 @@ static Result OpenImages()
     in.Desc.Type = 0x402;
     in.Desc.LastX = (u16)(g_Width - 1);
     in.Desc.LastY = (u16)(g_Height - 1);
-    in.Desc.Size = (u32)BufferSize();
-    in.Desc.Kind = 1; // rows one after the other
+    in.Desc.Size = (u32)ImageSize();
+    in.Desc.Kind = 8; // blocks. 9 has another order inside of a gob
     in.Desc.Components = 6;
     in.Desc.SampleFormat = 3;
     in.Desc.Swizzle = 0xE4; // rgba
-    in.Desc.Pitch = PitchOf(g_Width);
+    in.Desc.Pitch = PitchInGobs();
+    in.Desc.BlockHeight = BlockHeight;
     in.Count = ScreenBufferCount;
     in.First = (u64)g_Memory << 32;
-    in.Last = in.First + BufferSize() * ScreenBufferCount - 1;
+    in.Last = in.First + ImageSize() * ScreenBufferCount - 1;
     in.Memory = g_Memory;
     return tipcDispatchIn(&g_Manager, 241, in);
 }
@@ -257,10 +270,26 @@ void Screen_Close()
 
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
-    *out = { (u32*)(g_Pixels + g_Index * BufferSize()), g_Width, g_Height, (int)(PitchOf(g_Width) / 4), g_Index };
+    *out = { g_Pixels, g_Width, g_Height, g_Index };
     u64 free_slots = 0;
     // without an answer, draw anyway
     return R_FAILED(tipcDispatchInOut(&g_Session, 212, LayerId, free_slots)) || (free_slots >> g_Index & 1) != 0;
+}
+
+void Screen_Copy(int x0, int y0, int x1, int y1)
+{
+    u8* image = g_Images + g_Index * ImageSize();
+    for (int y = y0; y < y1; y += GobHeight)
+        for (int x = x0; x < x1; x += GobWidth)
+        {
+            const int row = y / GobHeight, block = row / BlockGobs * PitchInGobs() + x / GobWidth;
+            u8* gob = image + (size_t)(block * BlockGobs + row % BlockGobs) * GobSize;
+            const u32* pixels = g_Pixels + (size_t)y * g_Width + x;
+            // 4 pixels at a time, in groups of 4 rows
+            for (int i = 0; i < GobSize / 16; i++)
+                memcpy(gob + i * 16, pixels + ((i >> 3 & 1) * 4 + (i & 3)) * g_Width + ((i >> 4) * 2 + (i >> 2 & 1)) * 4, 16);
+            armDCacheFlush(gob, GobSize);
+        }
 }
 
 Result Screen_Present()

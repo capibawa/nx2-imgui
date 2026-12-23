@@ -1,0 +1,15 @@
+name: Build
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t nx2-imgui .
+      - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4
+      - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 check

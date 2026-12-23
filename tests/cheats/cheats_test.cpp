@@ -13,7 +13,7 @@ static constexpr size_t HeapSize = 0x100000;
 
 alignas(0x1000) static u8 g_Heap[HeapSize], g_ReadOnly[0x1000];
 static CheatLink g_Link;
-static bool g_HasHelper, g_HelperPaused;
+static bool g_HasHelper, g_HelperPaused, g_IsUnreachable;
 static u64 g_Ns, g_ProgramId = 0x0400000000001000;
 static u32 g_LowestValue;
 static int g_StartOverIn; // queries
@@ -57,9 +57,17 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 Result Game::Open(u64 pid) { return pid == Pid ? 0 : 1; }
 void Game::Close() {}
 u64 Game::Find(u64 magic) { return g_HasHelper && magic == CheatMagic ? (u64)&g_Link : 0; }
-bool Game::Read(u64 address, void* out, size_t size) { memcpy(out, (const void*)address, size); return true; }
+bool Game::Read(u64 address, void* out, size_t size)
+{
+    if (g_IsUnreachable)
+        return false;
+    memcpy(out, (const void*)address, size);
+    return true;
+}
 bool Game::Write(u64 address, const void* data, size_t size)
 {
+    if (g_IsUnreachable)
+        return false;
     memcpy((void*)address, data, size);
     // the helper can look at any time
     if (!g_HelperPaused)
@@ -186,6 +194,28 @@ static void TestEdits()
     Check(Update().Command.Edits[2].Frozen, "after a restart of the plugin, it knows what's frozen");
 }
 
+static void TestFailures()
+{
+    CheatEdit& edit = Update().Command.Edits[3];
+    edit = { (u64)&At<u32>(0x60), CheatType_Int, 999, edit.WriteId + 1, 0 };
+    Cheats_Send();
+    g_IsUnreachable = true;
+    const bool stays = Cheats_Update(Pid).State == CheatsState_Ready;
+    g_IsUnreachable = false;
+    Update();
+    Check(stays && At<u32>(0x60) == 999, "a read that fails once changes nothing");
+
+    edit.Value = 1000;
+    edit.WriteId++;
+    Cheats_Send();
+    g_IsUnreachable = true;
+    for (int i = 0; i < 20; i++)
+        Update();
+    const bool gone = Cheats_Update(Pid).State == CheatsState_NoHelper;
+    g_IsUnreachable = false;
+    Check(gone && Update().State == CheatsState_Ready && At<u32>(0x60) == 1000, "after a longer time the helper counts as gone, but a new number isn't lost");
+}
+
 static void TestValues()
 {
     u32 value;
@@ -211,6 +241,7 @@ int main()
     TestSearch();
     TestStartOver();
     TestEdits();
+    TestFailures();
     TestValues();
     return CheckResult();
 }

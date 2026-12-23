@@ -9,10 +9,12 @@
 #include <string.h>
 
 static constexpr u64 UpdateIntervalMs = 100, FindIntervalMs = 2000;
+static constexpr int MaxFailures = 10; // in a row, until the helper counts as gone
 
 static Cheats g_Cheats;
 static u64    g_Pid, g_Address, g_UpdateAt;
 static bool   g_NeedsSend;
+static int    g_Failures;
 
 static bool WriteCommand(Game& game)
 {
@@ -36,8 +38,8 @@ static CheatsState Connect(Game& game)
         return CheatsState_NoHelper;
     if (version != CheatVersion)
         return CheatsState_OldHelper;
-    // it still knows what was frozen before the plugin was restarted
-    if (!game.Read(g_Address + offsetof(CheatLink, Command), &g_Cheats.Command, sizeof(g_Cheats.Command)))
+    // it still knows what was frozen before the plugin was restarted. but don't lose what it didn't get yet
+    if (!g_NeedsSend && !game.Read(g_Address + offsetof(CheatLink, Command), &g_Cheats.Command, sizeof(g_Cheats.Command)))
         return CheatsState_NoHelper;
     return CheatsState_Ready;
 }
@@ -76,19 +78,20 @@ Cheats& Cheats_Update(u64 pid)
         return g_Cheats;
 
     Game game;
+    CheatsState state = CheatsState_NoAccess;
     const Result rc = game.Open(pid);
     if (R_SUCCEEDED(rc))
     {
-        g_Cheats.State = UpdateGame(game);
+        state = UpdateGame(game);
         game.Close();
     }
-    else
-    {
-        g_Cheats.State = CheatsState_NoAccess;
-        if (rc != last_error)
-            Overlay_Log("can't reach the game: 0x%x", rc);
-    }
+    else if (rc != last_error)
+        Overlay_Log("can't reach the game: 0x%x", rc);
     last_error = rc;
+    // it can work again the next time
+    g_Failures = g_Cheats.State == CheatsState_Ready && state != CheatsState_Ready ? g_Failures + 1 : 0;
+    if (g_Failures == 0 || g_Failures >= MaxFailures)
+        g_Cheats.State = state;
     g_UpdateAt = now + (g_Cheats.State == CheatsState_Ready ? UpdateIntervalMs : FindIntervalMs);
     return g_Cheats;
 }

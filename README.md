@@ -1,6 +1,6 @@
 # nx2-imgui
 
-[Dear ImGui](https://github.com/ocornut/imgui) for Switch 2 homebrew. Use it in your own app, or show it on top of games with a [kaiHEN](https://github.com/ouncebrew/kaihen) plugin.
+[Dear ImGui](https://github.com/ocornut/imgui) for Switch 2 homebrew. Use it in your own app, or show it on top of games and the HOME menu with a [kaiHEN](https://github.com/ouncebrew/kaihen) plugin.
 
 In an app, drawn by the GPU:
 
@@ -16,7 +16,9 @@ Apps get:
 - A software keyboard for text fields
 - The system fonts, with Japanese, Chinese, Korean and the button symbols
 
-Plugins get touch and controllers, and can keep windows on screen while you play. Several can run at the same time.
+Plugins get touch and controllers, and can keep windows on screen while you play or use the HOME menu. Several can run at the same time.
+
+This is for developers who want ImGui in their own tools. For a full overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay).
 
 ## Building
 
@@ -71,7 +73,7 @@ ImGui::Image(id, ImVec2(256, 256));
 
 Things to know:
 
-- The screen is always 1280x720 units, whatever the resolution.
+- Positions and sizes are for a 1280x720 screen, so your layout looks the same in handheld and docked. It's still drawn at the full resolution.
 - Submit and present before you call `ImGui_ImplDrako3d_RenderDrawData` again, or it waits forever.
 - Render to a `_Unorm` format. sRGB and HDR don't work.
 - Raise `MaxTextures` if you use more than 64 textures, or the app aborts.
@@ -108,7 +110,7 @@ Set `DrawHud` too for windows that stay on screen while you play, like in [examp
 
 Things to know:
 
-- The screen is always 1280x720 units.
+- Positions and sizes are for a 1280x720 screen, both in handheld and docked. The overlay scales them for you.
 - All plugins share the screen, so let users move or turn off what stays on it.
 - The game gets no input while the menu is open, but it keeps running.
 - The menu closes when you press HOME or the power button, or dock or undock.

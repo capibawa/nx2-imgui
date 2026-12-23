@@ -43,6 +43,8 @@ static Picture Draw(bool rotated, std::function<void(ImDrawList*)> draw, int wid
     ImGui::Render();
     PluginPicture drawn = {};
     const RasterScene scene = ReadScene(&drawn);
+    if (rotated && width == 1920)
+        width = 1080; // the real size
     Picture picture = { rotated ? height : width, rotated ? width : height, std::vector<u32>(width * height) };
     RasterContent before = {}, after;
     const RasterTarget target = { picture.Pixels.data(), picture.Width, picture.Height, picture.Width, rotated };
@@ -115,6 +117,30 @@ static void TestRaster()
         for (int x = 0; x < 1024; x++)
             different += !Near(upright.At(x, y), rotated.At(y, 1023 - x), 12);
     Check(different < 40, "handheld shows the same picture, turned");
+
+    // as if the sharp picture was made smaller from left to right
+    const auto text = [&](ImDrawList* l)
+    {
+        l->AddRectFilled(ImVec2(0, 0), ImVec2(1280, 720), IM_COL32_BLACK);
+        for (int i = 0; i < 20; i++)
+            l->AddText(nullptr, i % 2 ? 13.0f : 20.0f, ImVec2(20.0f + i * 2, 21.0f + i * 31), IM_COL32_WHITE, "The quick brown fox jumps over the lazy dog 0123456789 illicit (1.93.1) & Scrolling");
+    };
+    const Picture docked = Draw(false, text, 1920, 1080), handheld = Draw(true, text, 1920, 1080);
+    double error = 0.0;
+    int count = 0;
+    for (int y = 0; y < 1080; y++)
+        for (int x = 0; x < 1080; x++)
+        {
+            const float from = x * 1920 / 1080.0f, to = (x + 1) * 1920 / 1080.0f;
+            float expected = 0.0f;
+            for (int i = (int)from; i < to && i < 1920; i++)
+                expected += (docked.At(i, y) & 0xFF) * (ImMin(to, i + 1.0f) - ImMax(from, (float)i)) / (to - from);
+            const float difference = expected - (handheld.At(y, 1079 - x) & 0xFF);
+            error += difference * difference;
+            count += expected > 0.0f;
+        }
+    error = sqrt(error / count);
+    Check(count > 0 && error < 31.5, "handheld text is as sharp as it can be");
 }
 
 // a buffer that is only updated has to look the same as one that is drawn from nothing
@@ -130,7 +156,7 @@ static void TestUpdates()
         io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
         io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
         const int width = (int)size.x, height = (int)size.y;
-        const float scale = rotated ? 1.0f : height / 720.0f;
+        const float scale = 1.5f;
         io.DisplayFramebufferScale = ImVec2(scale, scale);
         std::vector<u32> updated(width * height), fresh(width * height);
         static RasterContent content, next, nothing;

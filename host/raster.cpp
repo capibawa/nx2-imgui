@@ -45,7 +45,7 @@ static bool IsUprightRect(const ImDrawVert& a, const ImDrawVert& b, const ImDraw
            a.col == b.col && a.col == c.col && a.col == d.col;
 }
 
-// docked, imgui's text has the size of the screen's pixels but can be half a pixel off, which would blur it
+// imgui's text has the size of the screen's pixels but can be half a pixel off, which would blur it
 static float MoveToPixel(float pos, float uv, float size, float uv_size)
 {
     if (ImAbs(size - uv_size) > 0.01f)
@@ -55,11 +55,13 @@ static float MoveToPixel(float pos, float uv, float size, float uv_size)
     return ImFloor(offset + 0.51f) - offset;
 }
 
-static void AlignToPixels(Primitive& prim)
+static void AlignToPixels(Primitive& prim, bool rotated)
 {
     const Point& a = prim.P[0];
     const ImVec2 size = prim.P[2].Pos - a.Pos, uv_size = prim.P[2].Uv - a.Uv;
-    const ImVec2 move(MoveToPixel(a.Pos.x, a.Uv.x, size.x, uv_size.x), MoveToPixel(a.Pos.y, a.Uv.y, size.y, uv_size.y));
+    // handheld is stretched from left to right, so only the lines of text can line up
+    const ImVec2 move = rotated ? ImVec2(MoveToPixel(a.Pos.x, a.Uv.y, size.x, uv_size.y), 0.0f) :
+        ImVec2(MoveToPixel(a.Pos.x, a.Uv.x, size.x, uv_size.x), MoveToPixel(a.Pos.y, a.Uv.y, size.y, uv_size.y));
     for (Point& p : prim.P)
         p.Pos += move;
 }
@@ -94,8 +96,8 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
             idx += prim.IsRect ? 6 : 3;
             for (int i = 0; i < count; i++)
                 prim.P[i] = { to_target(v[i]->pos), v[i]->uv * tex_size, v[i]->col };
-            if (prim.IsRect && !target.Rotated)
-                AlignToPixels(prim);
+            if (prim.IsRect)
+                AlignToPixels(prim, target.Rotated);
             ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
             for (int i = 0; i < count; i++)
             {
@@ -233,6 +235,16 @@ static TexPos ClampToTexture(const RasterTexture* tex, TexPos pos)
     return { ImClamp(pos.X, 0, ((tex->Width - 1) << 16) - 1), ImClamp(pos.Y, 0, ((tex->Height - 1) << 16) - 1) };
 }
 
+// for glyphs that are larger in the texture. one sample would miss thin lines, so this takes two, apart by spread
+static void DrawSmallerRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, TexPos step, TexPos spread)
+{
+    const uint32_t alpha = col >> 24;
+    pos = { pos.X - spread.X / 2, pos.Y - spread.Y / 2 };
+    for (int i = 0; i < count; i++, pos = pos + step)
+        if (const uint32_t coverage = (Sample(tex, ClampToTexture(tex, pos)) + Sample(tex, ClampToTexture(tex, pos + spread)) + 1) / 2)
+            Blend(dst[i], col, Div255(coverage * alpha));
+}
+
 static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, TexPos step)
 {
     const uint32_t alpha = col >> 24;
@@ -294,7 +306,11 @@ struct Painter
         }
         ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
         {
-            DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, start + step_x * (x0 - prim.Bounds.X0) + step_y * (y - prim.Bounds.Y0), step_x);
+            const TexPos row = start + step_x * (x0 - prim.Bounds.X0) + step_y * (y - prim.Bounds.Y0);
+            if (Target.Rotated && ImAbs(step_y.X) > 0x14000)
+                DrawSmallerRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x, { step_y.X / 2, 0 });
+            else
+                DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x);
         });
     }
 

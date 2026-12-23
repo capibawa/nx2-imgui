@@ -4,10 +4,9 @@
 static constexpr size_t MessageSize = 0x100;
 static constexpr u32 ControlCommand_GetPointerBufferSize = 3;
 
-static void Parse(Message* out)
+static void Parse(const HipcParsedRequest& request, Message* out)
 {
     u8* base = (u8*)armGetTls();
-    const HipcParsedRequest request = hipcParseRequest(base);
     *out = {};
     out->Type = request.meta.type == CmifCommandType_Close ? MessageType_Close : MessageType_Other;
 
@@ -43,8 +42,9 @@ Result Session_Receive(const Handle* sessions, int count, u64 timeout_ns, int* o
     *out_index = index;
     if (R_FAILED(rc))
         return rc;
-    const u32 type = hipcParseRequest(armGetTls()).meta.type;
-    Parse(out);
+    const HipcParsedRequest request = hipcParseRequest(armGetTls());
+    const u32 type = request.meta.type;
+    Parse(request, out);
     // libounce asks this for each new session
     if ((type == CmifCommandType_Control || type == CmifCommandType_ControlWithContext) && out->Command == ControlCommand_GetPointerBufferSize)
     {

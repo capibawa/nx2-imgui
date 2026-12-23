@@ -3,19 +3,22 @@
 
 Result Game::Open(u64 pid)
 {
-    Result rc = kaihenOpenProcessMemoryService(&Memory);
+    Result rc = Connected ? 0 : kaihenOpenProcessMemoryService(&Memory);
     if (R_FAILED(rc))
         return rc;
+    Connected = true;
     rc = kaihenGetApplicationProcess(&Memory, pid, &Process);
     if (R_FAILED(rc))
-        serviceClose(&Memory);
+        Disconnect(); // an old connection doesn't work anymore after kaihen was restarted
     return rc;
 }
 
-void Game::Close()
+void Game::Close() { svcCloseHandle(Process); }
+
+void Game::Disconnect()
 {
-    svcCloseHandle(Process);
     serviceClose(&Memory);
+    Connected = false;
 }
 
 bool Game::Read(u64 address, void* out, size_t size)

@@ -14,7 +14,9 @@ static struct
     u64  Ns;
     u64  GamePid;
     bool Attached;
-    int  OpenHandles;
+    int  OpenHandles; // of the game
+    int  Connections, ConnectCount;
+    bool Restarted;
     bool ChangesDuringRead;
     std::map<u64, std::vector<u64>> Memory; // of the game
 } g_Console;
@@ -29,11 +31,17 @@ Result svcGetInfo(u64* out, u32 id, Handle, u64)
     *out = id == InfoType_HeapRegionAddress ? 0x100000 : id == InfoType_HeapRegionSize ? 0x100000 : 0;
     return 0;
 }
-void serviceClose(Service*) { g_Console.OpenHandles--; }
-Result kaihenOpenProcessMemoryService(Service*) { g_Console.OpenHandles++; return 0; }
+void serviceClose(Service*) { g_Console.Connections--; }
+Result kaihenOpenProcessMemoryService(Service*)
+{
+    g_Console.Connections++;
+    g_Console.ConnectCount++;
+    g_Console.Restarted = false;
+    return 0;
+}
 Result kaihenGetApplicationProcess(Service*, u64 pid, Handle* out)
 {
-    if (!g_Console.Attached || pid != g_Console.GamePid)
+    if (g_Console.Restarted || !g_Console.Attached || pid != g_Console.GamePid)
         return 1;
     g_Console.OpenHandles++;
     *out = 1;
@@ -129,6 +137,12 @@ int main()
     g_Console.ChangesDuringRead = true;
     Check(GameStats_Read(300).Fps == 60 && !g_Console.ChangesDuringRead, "it reads again if the game changed them at the same time");
     Check(g_Console.OpenHandles == 0, "it doesn't hold on to the game");
+    const int connects = g_Console.ConnectCount;
+    GameStats_Read(300);
+    Check(g_Console.Connections == 1 && g_Console.ConnectCount == connects, "but it stays connected to kaihen");
+    g_Console.Restarted = true;
+    GameStats_Read(300);
+    Check(GameStats_Read(300).Fps == 60 && g_Console.Connections == 1, "and connects again after kaihen was restarted");
 
     g_Console.Ns += 5000000000;
     stats = GameStats_Read(300);

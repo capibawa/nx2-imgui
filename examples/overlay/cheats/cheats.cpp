@@ -84,6 +84,7 @@ Cheats& Cheats_Update(u64 pid)
     {
         state = UpdateGame(game);
         game.Close();
+        game.Disconnect();
     }
     else if (rc != last_error)
         Overlay_Log("can't reach the game: 0x%x", rc);

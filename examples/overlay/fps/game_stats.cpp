@@ -92,7 +92,7 @@ static GameStats ReadStats(Game& game, u64 pid)
 GameStats GameStats_Read(u64 pid)
 {
     GameStats stats = { .State = GameStatsState_NoAccess };
-    Game game;
+    static Game game; // stays connected, this runs many times a second
     stats.Error = game.Open(pid);
     if (R_SUCCEEDED(stats.Error))
     {

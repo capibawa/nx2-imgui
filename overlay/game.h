@@ -6,10 +6,13 @@ struct Game
 {
     Service Memory;
     Handle  Process;
+    bool    Connected = false;
 
-    // close it right away again. closing the game while it's open can freeze the console
+    // connects to kaihen if needed. close it right away again, closing the game while it's open can freeze the console
     Result Open(u64 pid);
     void   Close();
+    // kaihen only has four connections, but a new one takes as long as a read
+    void   Disconnect();
     bool   Read(u64 address, void* out, size_t size);
     bool   Write(u64 address, const void* data, size_t size);
     // looks at the start of the data of each module. 0 if it's not there

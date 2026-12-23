@@ -38,6 +38,7 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 
 Result Game::Open(u64 pid) { return pid == g_Status.GamePid ? 0 : 1; }
 void Game::Close() {}
+void Game::Disconnect() {}
 u64 Game::Find(u64) { return (u64)&g_Link; }
 bool Game::Read(u64 address, void* out, size_t size) { memcpy(out, (const void*)address, size); return true; }
 bool Game::Write(u64 address, const void* data, size_t size) { memcpy((void*)address, data, size); return true; }

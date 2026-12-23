@@ -56,6 +56,7 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 
 Result Game::Open(u64 pid) { return pid == Pid ? 0 : 1; }
 void Game::Close() {}
+void Game::Disconnect() {}
 u64 Game::Find(u64 magic) { return g_HasHelper && magic == CheatMagic ? (u64)&g_Link : 0; }
 bool Game::Read(u64 address, void* out, size_t size)
 {

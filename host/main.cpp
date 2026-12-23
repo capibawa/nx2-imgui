@@ -153,6 +153,7 @@ static void SetWanted(Host& h)
         // the picture it has shows something else
         h.NeedsDraw |= plugin.IsShown();
         plugin.HasPicture = false;
+        plugin.InputCount = 0;
         plugin.Opened |= (wanted.Menu && !plugin.Wanted.Menu) || (wanted.Hud && plugin.Wanted.IsEmpty());
         plugin.Wanted = wanted;
         plugin.DrawAt = 0;
@@ -451,9 +452,6 @@ static bool DrawListButton(const Plugin& plugin, float width)
 
 static void DrawList(Host& h, u64 now)
 {
-    // or a does nothing before the d-pad was used
-    if (ImGui::IsWindowAppearing())
-        ImGui::SetNavCursorVisible(true);
     const int count = (int)std::count_if(g_Plugins, g_Plugins + MaxPlugins, HasMenu);
     if (count == 0)
     {
@@ -509,6 +507,24 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
     h.NeedsDraw = true;
 }
 
+// a plugin can take longer for a picture than a button is pressed, so it gets all changes one after another
+static void AddInput(Plugin& plugin, const InputState& in)
+{
+    const InputState* last = plugin.InputCount > 0 ? &plugin.Inputs[plugin.InputCount - 1] : nullptr;
+    const bool changed = last == nullptr || in.Buttons != last->Buttons || in.Touching != last->Touching;
+    if (changed && plugin.InputCount < MaxInputs)
+        plugin.InputCount++;
+    plugin.Inputs[plugin.InputCount - 1] = in;
+}
+
+static InputState TakeInput(Plugin& plugin)
+{
+    const InputState in = plugin.Inputs[0];
+    std::copy(plugin.Inputs + 1, plugin.Inputs + plugin.InputCount, plugin.Inputs);
+    plugin.InputCount--;
+    return in;
+}
+
 // asks the plugins for new pictures, and those that are not on screen if something changed
 static void AskPlugins(Host& h, const InputState& in, u64 now)
 {
@@ -521,11 +537,13 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
     SetWanted(h);
     for (Plugin& plugin : g_Plugins)
     {
+        if (plugin.Wanted.Menu)
+            AddInput(plugin, h.Menu.PassInput ? in : InputState{});
         if (plugin.State != PluginState_Waiting || (!plugin.Wanted.Menu && now < plugin.DrawAt))
             continue;
         plugin.DrawAt = now + (plugin.Wanted.IsEmpty() ? IdleCheckMs : plugin.Info.HudIntervalMs);
         LinkRequest request = {};
-        request.Input = plugin.Wanted.Menu && h.Menu.PassInput ? in : InputState{};
+        request.Input = plugin.Wanted.Menu ? TakeInput(plugin) : InputState{};
         request.Status = h.Status;
         request.Menu = plugin.Wanted.Menu;
         request.Hud = plugin.Wanted.Hud;

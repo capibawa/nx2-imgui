@@ -17,6 +17,8 @@ struct PluginContent
     bool IsEmpty() const { return !Menu && !Hud; }
 };
 
+static constexpr int MaxInputs = 8;
+
 struct Plugin
 {
     Handle         Session; // INVALID_HANDLE for an empty slot
@@ -28,6 +30,8 @@ struct Plugin
     PluginContent  Wanted; // what should be on screen
     PluginContent  Asked;  // what it was asked to draw the last time
     bool           Opened; // since it was asked the last time
+    InputState     Inputs[MaxInputs]; // for its menu, since it was asked the last time
+    int            InputCount;
     u64            DrawAt;
     bool           HasPicture;
     PluginPicture  Picture;

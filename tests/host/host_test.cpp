@@ -919,6 +919,20 @@ static void TestTiming()
         });
     Check(pixels[0] > 100 && pixels[1] == pixels[0], "text that came too late is still there the next time");
 
+    int presses = 0;
+    bool was_down = false, released = false;
+    Run({ First() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 3100, HidNpadButton_A) | Press(ms, 3300, HidNpadButton_A);
+        Plugin0().DrawMs = ms > 2900 && ms < 3500 ? 600 : 0;
+        const bool down = Plugin0().IsKeyDown(ImGuiKey_GamepadFaceRight);
+        presses += down && !was_down;
+        was_down = down;
+        released = !down;
+        return ms < 4500;
+    });
+    Check(presses == 2 && released, "buttons that are pressed while a plugin is busy aren't lost");
+
     float longest = 0;
     RunPlugin([&](u64 ms)
     {

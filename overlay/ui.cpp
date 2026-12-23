@@ -36,8 +36,7 @@ void Ui_Init()
     // text is quicker to blend on top of solid colors
     style.Colors[ImGuiCol_WindowBg].w = 1.0f;
     style.Colors[ImGuiCol_PopupBg].w = 1.0f;
-    g_LastTick = armGetSystemTick();
-    g_WasTouching = false;
+    Ui_Reopen();
 }
 
 static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, ImGuiKey up, ImGuiKey down)
@@ -121,4 +120,6 @@ void Ui_Reopen()
     io.ClearInputMouse();
     g_WasTouching = false;
     g_LastTick = armGetSystemTick();
+    // or a does nothing before the d-pad was used
+    ImGui::SetNavCursorVisible(true);
 }

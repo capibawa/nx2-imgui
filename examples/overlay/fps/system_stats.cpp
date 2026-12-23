@@ -18,6 +18,7 @@ struct Worker
 };
 static Worker g_Gpu, g_Sensors;
 
+// while the hud is off the last values stay, or it would be smaller for a moment when it comes back
 static std::atomic<int>    g_GpuLoad = UnknownStat;
 static std::atomic<int>    g_ChipTemp = UnknownStat, g_BoardTemp = UnknownStat, g_BatteryTemp = UnknownStat, g_BatteryCharge = UnknownStat;
 static std::atomic<bool>   g_Charging;
@@ -107,7 +108,6 @@ static void RunGpu(void*)
     {
         if (g_Gpu.IsIdle())
         {
-            g_GpuLoad = UnknownStat;
             sum = count = 0;
             SleepMs(IdleIntervalMs);
             continue;
@@ -181,7 +181,6 @@ static void RunSensors(void*)
     {
         if (g_Sensors.IsIdle())
         {
-            g_ChipTemp = g_BoardTemp = g_BatteryTemp = g_BatteryCharge = UnknownStat;
             SleepMs(IdleIntervalMs);
             continue;
         }

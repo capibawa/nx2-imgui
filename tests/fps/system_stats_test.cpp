@@ -108,7 +108,8 @@ static void TestSensors()
     Run(Thread_Sensors, 5000);
     const int reads = g_SensorReads;
     Run(Thread_Sensors, 5000);
-    Check(g_SensorReads == reads && Peek().BatteryCharge == UnknownStat, "nothing is read while the hud is off");
+    Check(g_SensorReads == reads, "nothing is read while the hud is off");
+    Check(Peek().BatteryCharge == 78, "and the last values are there when it comes back");
     g_HudShown = true;
 }
 
@@ -120,6 +121,10 @@ static void TestGpu()
     g_WantGpu = true;
     Run(Thread_Gpu, 3000);
     Check(Peek().GpuLoad == 50 && g_Service == "nvdrv:t" && g_Device == "/dev/nvhost-ctrl-gpu", "the load is in percent");
+    g_HudShown = false;
+    Run(Thread_Gpu, 5000);
+    Check(Peek().GpuLoad == 50, "it's still there when the hud comes back");
+    g_HudShown = true;
     g_NvError = 8;
     const int reads = g_LoadReads;
     Run(Thread_Gpu, 5000);

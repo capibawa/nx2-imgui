@@ -8,6 +8,8 @@
 static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, SmallText = 16;
 
 static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
+static constexpr ImU32 MainHoveredColor = IM_COL32(55, 120, 205, 255);
+static constexpr ImU32 MainActiveColor = IM_COL32(30, 85, 155, 255);
 static constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
 static constexpr ImU32 GoodColor = IM_COL32(110, 210, 130, 255);
 static constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
@@ -30,11 +32,21 @@ static inline void PushTheme()
     ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(62, 66, 76, 255));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(78, 83, 96, 255));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(50, 53, 62, 255));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(44, 47, 54, 255));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(50, 53, 62, 255));
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, IM_COL32_WHITE);
+    ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, MainColor);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, MainColor);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, MainHoveredColor);
+    ImGui::PushStyleColor(ImGuiCol_Header, MainColor);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, MainActiveColor);
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, MainColor);
 }
 
 static inline void PopTheme()
 {
-    ImGui::PopStyleColor(3);
+    ImGui::PopStyleColor(13);
     ImGui::PopStyleVar(9);
 }
 
@@ -45,8 +57,8 @@ static inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY(
 static inline bool MainButton(const char* label, ImVec2 size)
 {
     ImGui::PushStyleColor(ImGuiCol_Button, MainColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(55, 120, 205, 255));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(30, 85, 155, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
     const bool pressed = ImGui::Button(label, size);
     ImGui::PopStyleColor(3);
     return pressed;

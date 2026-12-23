@@ -17,7 +17,7 @@
 extern "C"
 {
     u32 __nx_applet_type = AppletType_None;
-    size_t __nx_heap_size = 0x2800000;
+    size_t __nx_heap_size = 0x2000000;
     void __appInit() {}
     void __appExit() {}
 }

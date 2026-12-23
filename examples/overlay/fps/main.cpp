@@ -281,7 +281,7 @@ static void DrawMenu()
     // not in a corner, those are for the hud
     ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
-    if (ImGui::Begin("FPS overlay", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
+    if (ImGui::Begin("FPS", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
     {
         DrawSettings(g_Settings);
         Overlay_SetHudShown(g_Settings.Shown);

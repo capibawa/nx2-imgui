@@ -5,6 +5,6 @@
 static constexpr u64 LogSafeNs = 30000000000;
 
 void Log_SetName(const char* name);
-// /kaihen/<name>.<extension>. false if the sd card can't be opened
-bool Log_GetPath(char* out, size_t size, const char* extension);
+// puts the name into the format. false if the sd card can't be opened
+bool Log_GetPath(char* out, size_t size, const char* format);
 void Log_Exit();

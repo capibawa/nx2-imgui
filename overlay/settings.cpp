@@ -2,11 +2,12 @@
 #include "overlay.h"
 #include <errno.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static bool GetPaths(char (&path)[128], char (&temporary)[128])
 {
-    return Log_GetPath(path, sizeof(path), "ini") && Log_GetPath(temporary, sizeof(temporary), "ini.tmp");
+    return Log_GetPath(path, sizeof(path), "sdmc:/config/%s/config.ini") && Log_GetPath(temporary, sizeof(temporary), "sdmc:/config/%s/config.ini.tmp");
 }
 
 bool Overlay_LoadSettings(char* out, size_t size)
@@ -38,9 +39,12 @@ bool Overlay_LoadSettings(char* out, size_t size)
 
 bool Overlay_SaveSettings(const char* text)
 {
-    char path[128], temporary[128];
-    if (!GetPaths(path, temporary))
+    char folder[128], path[128], temporary[128];
+    if (!GetPaths(path, temporary) || !Log_GetPath(folder, sizeof(folder), "sdmc:/config/%s"))
         return false;
+    // if this fails, opening the file does too
+    mkdir("sdmc:/config", 0777);
+    mkdir(folder, 0777);
     FILE* f = fopen(temporary, "w");
     bool ok = f != nullptr && fputs(text, f) >= 0 && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (f != nullptr)

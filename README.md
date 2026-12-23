@@ -98,6 +98,8 @@ Users need `nx2-imgui.nso` too.
 
 Set `DrawHud` for windows that stay on screen while you play, like in [examples/overlay/fps/main.cpp](examples/overlay/fps/main.cpp). They only show in games, unless you set `HudOutsideGames`.
 
+`Overlay_LoadSettings` and `Overlay_SaveSettings` keep your settings in `/config/<name>/config.ini`.
+
 Things to know:
 
 - Positions and sizes are for a 1280x720 screen.

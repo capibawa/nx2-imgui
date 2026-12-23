@@ -7,7 +7,7 @@
 
 struct OverlayInfo
 {
-    const char* Name;          // in the list of plugins, and of its files in /kaihen
+    const char* Name;          // in the list of plugins, and of the log, /kaihen/<name>.log
     void      (*DrawMenu)();   // the game gets no input while it's open. can be null
     void      (*DrawHud)();    // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games
@@ -35,6 +35,6 @@ const OverlayStatus& Overlay_GetStatus();
 
 // these use the sd card, so not before the menu or the hud was drawn. the console is still starting
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);
-// any text, in /kaihen/<name>.ini. empty if there is none yet, false if it can't be read
+// any text, in /config/<name>/config.ini. empty if there is none yet, false if it can't be read
 bool   Overlay_LoadSettings(char* out, size_t size);
 bool   Overlay_SaveSettings(const char* text);

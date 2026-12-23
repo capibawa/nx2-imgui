@@ -24,8 +24,8 @@ static bool Loads(const char* expected)
 
 int main()
 {
-    static constexpr const char* path = "sdmc:/kaihen/test.ini";
-    static constexpr const char* temporary = "sdmc:/kaihen/test.ini.tmp";
+    static constexpr const char* path = "sdmc:/config/test/config.ini";
+    static constexpr const char* temporary = "sdmc:/config/test/config.ini.tmp";
     char folder[] = "/tmp/settings_test.XXXXXX", text[8];
     if (mkdtemp(folder) == nullptr || chdir(folder) != 0 || mkdir("sdmc:", 0700) != 0 || mkdir("sdmc:/kaihen", 0700) != 0)
         return 1;
@@ -34,7 +34,7 @@ int main()
 
     g_HasSdCard = true;
     Check(Loads(""), "no settings yet is not an error");
-    Check(Overlay_SaveSettings("first") && Loads("first"), "it loads what was saved");
+    Check(Overlay_SaveSettings("first") && Loads("first"), "it creates the folder, and loads what was saved");
     Check(Overlay_SaveSettings("second") && Loads("second") && access(temporary, F_OK) != 0, "saving again replaces it");
     Check(rename(path, temporary) == 0 && Loads("second"), "nothing is lost when saving is cut off");
     Check(remove(temporary) == 0 && mkdir(temporary, 0700) == 0 && !Overlay_SaveSettings("third") && rmdir(temporary) == 0, "a file that can't be written is an error");
@@ -44,6 +44,8 @@ int main()
     rmdir(path);
     remove("sdmc:/kaihen/test.log");
     rmdir("sdmc:/kaihen");
+    rmdir("sdmc:/config/test");
+    rmdir("sdmc:/config");
     rmdir("sdmc:");
     rmdir(folder);
     return CheckResult();

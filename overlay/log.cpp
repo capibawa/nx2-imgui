@@ -7,11 +7,11 @@ static bool        g_FsReady, g_SdReady;
 
 void Log_SetName(const char* name) { g_LogName = name; }
 
-bool Log_GetPath(char* out, size_t size, const char* extension)
+bool Log_GetPath(char* out, size_t size, const char* format)
 {
     g_FsReady = g_FsReady || R_SUCCEEDED(fsInitialize());
     g_SdReady = g_SdReady || (g_FsReady && R_SUCCEEDED(fsdevMountSdmc()));
-    snprintf(out, size, "sdmc:/kaihen/%s.%s", g_LogName, extension);
+    snprintf(out, size, format, g_LogName);
     return g_SdReady;
 }
 
@@ -19,7 +19,7 @@ void Overlay_Log(const char* fmt, ...)
 {
     static bool started;
     char path[128];
-    if (!Log_GetPath(path, sizeof(path), "log"))
+    if (!Log_GetPath(path, sizeof(path), "sdmc:/kaihen/%s.log"))
         return;
     FILE* f = fopen(path, started ? "a" : "w");
     if (f == nullptr)

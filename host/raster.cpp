@@ -179,6 +179,13 @@ static uint32_t Div255(uint32_t v)
     return (v + (v >> 8)) >> 8;
 }
 
+static inline uint32_t MixRgb(uint32_t dst, ImU32 col, uint32_t weight)
+{
+    const uint32_t rb = (dst & 0xFF00FF) * (255 - weight) + (col & 0xFF00FF) * weight + 0x800080;
+    const uint32_t g = (dst >> 8 & 0xFF) * (255 - weight) + (col >> 8 & 0xFF) * weight;
+    return ((rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF) | Div255(g) << 8;
+}
+
 static inline void Blend(uint32_t& dst, ImU32 col, uint32_t alpha)
 {
     const uint32_t below = dst >> 24;
@@ -189,18 +196,28 @@ static inline void Blend(uint32_t& dst, ImU32 col, uint32_t alpha)
     }
     const uint32_t out_alpha = alpha + Div255(below * (255 - alpha));
     const uint32_t weight = below == 255 ? alpha : (alpha * 255 + out_alpha / 2) / out_alpha;
-    const uint32_t rb = (dst & 0xFF00FF) * (255 - weight) + (col & 0xFF00FF) * weight + 0x800080;
-    const uint32_t g = (dst >> 8 & 0xFF) * (255 - weight) + (col >> 8 & 0xFF) * weight;
-    dst = ((rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF) | Div255(g) << 8 | out_alpha << 24;
+    dst = MixRgb(dst, col, weight) | out_alpha << 24;
 }
 
 static void FillRow(uint32_t* dst, int count, ImU32 col)
 {
     const uint32_t alpha = col >> 24;
+    if (alpha == 0)
+        return;
     if (alpha == 255)
+    {
         for (int i = 0; i < count; i++)
             dst[i] = col;
-    else if (alpha != 0)
+        return;
+    }
+    uint32_t below = 0xFFFFFFFF;
+    for (int i = 0; i < count; i++)
+        below &= dst[i];
+    // most windows are opaque. this has no division, so it can use vector instructions
+    if (below >> 24 == 255)
+        for (int i = 0; i < count; i++)
+            dst[i] = MixRgb(dst[i], col, alpha) | 0xFF000000;
+    else
         for (int i = 0; i < count; i++)
             Blend(dst[i], col, alpha);
 }

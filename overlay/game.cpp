@@ -28,32 +28,35 @@ bool Game::Write(u64 address, const void* data, size_t size)
     return R_SUCCEEDED(kaihenWriteApplicationMemory(&Memory, Process, address, data, size));
 }
 
-// no module is in these, and they can have thousands of entries
-static u64 SkipRegion(Handle process, u64 address)
+struct Region
 {
-    static constexpr u32 regions[][2] =
-    {
-        { InfoType_HeapRegionAddress,  InfoType_HeapRegionSize },
-        { InfoType_AliasRegionAddress, InfoType_AliasRegionSize },
-        { InfoType_StackRegionAddress, InfoType_StackRegionSize },
-    };
-    for (const auto& [address_id, size_id] : regions)
-    {
-        u64 start, size;
-        if (R_SUCCEEDED(svcGetInfo(&start, address_id, process, 0)) && R_SUCCEEDED(svcGetInfo(&size, size_id, process, 0)))
-            if (address - start < size)
-                return start + size;
-    }
-    return address;
+    u64 Start, Size;
+};
+
+static Region GetRegion(Handle process, u32 address_id, u32 size_id)
+{
+    Region region;
+    if (R_FAILED(svcGetInfo(&region.Start, address_id, process, 0)) || R_FAILED(svcGetInfo(&region.Size, size_id, process, 0)))
+        return {};
+    return region;
 }
 
 u64 Game::Find(u64 magic)
 {
+    // no module is in these, and they can have thousands of entries
+    const Region skipped[] =
+    {
+        GetRegion(Process, InfoType_HeapRegionAddress,  InfoType_HeapRegionSize),
+        GetRegion(Process, InfoType_AliasRegionAddress, InfoType_AliasRegionSize),
+        GetRegion(Process, InfoType_StackRegionAddress, InfoType_StackRegionSize),
+    };
     MemoryInfo region = {};
     for (u64 address = 0;; address = region.addr + region.size)
     {
-        const u64 skipped = SkipRegion(Process, address);
-        if (R_FAILED(kaihenQueryApplicationMemory(&Memory, Process, skipped, &region)) || region.addr + region.size <= address)
+        for (const Region& skip : skipped)
+            if (address - skip.Start < skip.Size)
+                address = skip.Start + skip.Size;
+        if (R_FAILED(kaihenQueryApplicationMemory(&Memory, Process, address, &region)) || region.addr + region.size <= address)
             return 0;
         if (region.type != MemType_CodeMutable || (region.perm & Perm_R) == 0)
             continue;

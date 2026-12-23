@@ -21,6 +21,7 @@ static struct
     u32    PresentedSlot, PresentedImage;
     const u8* Shared;
     size_t SharedSize;
+    std::vector<u8> Visible; // what the display sees of it, only what was flushed
     u32    Desc[32];
 } g_Vi2;
 
@@ -34,7 +35,12 @@ static bool FailsNow() { return ++g_Vi2.Requests == g_Vi2.FailAt; }
 
 void Overlay_Log(const char*, ...) {}
 u64 armGetSystemTick() { return 0; }
-void armDCacheFlush(void*, size_t) {}
+void armDCacheFlush(void* data, size_t size)
+{
+    const u8* start = (const u8*)data;
+    if (g_Vi2.Shared != nullptr && start >= g_Vi2.Shared && start + size <= g_Vi2.Shared + g_Vi2.SharedSize)
+        memcpy(&g_Vi2.Visible[start - g_Vi2.Shared], start, size);
+}
 void vi2MakeBasicPresentOptions(Vi2PresentOptions* out, u32, u32, u64) { *out = {}; }
 Result svcCloseHandle(Handle handle) { return g_Vi2.Handles.erase(handle) == 1 ? 0 : 1; }
 void tipcCreate(TipcService* s, Handle handle) { s->session = handle; }
@@ -88,6 +94,7 @@ Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, 
     {
         memcpy(&g_Vi2.Shared, (const u8*)in + 8, 8);
         memcpy(&g_Vi2.SharedSize, (const u8*)in + 16, 8);
+        g_Vi2.Visible.assign(g_Vi2.Shared, g_Vi2.Shared + g_Vi2.SharedSize);
     }
     if (command == "manager 241")
         memcpy(g_Vi2.Desc, (const u8*)in + 8, sizeof(g_Vi2.Desc));
@@ -130,7 +137,7 @@ static void TestBlocks()
             {
                 const bool inside = x >= x0 && x < x1 && y >= y0 && y < y1;
                 u32 shown;
-                memcpy(&shown, g_Vi2.Shared + image * size + PlaceOf(x, y), 4);
+                memcpy(&shown, &g_Vi2.Visible[image * size + PlaceOf(x, y)], 4);
                 same &= shown == (inside ? pixels[y * width + x] : 0);
             }
         return same;
@@ -146,6 +153,13 @@ static void TestBlocks()
     (void)Screen_GetBuffer(&buffer);
     Screen_Copy(32, 1056, 96, height);
     Check(is_same(1, buffer.Pixels, 32, 1056, 96, height), "a part can be copied");
+    Screen_Close();
+    (void)Screen_Open();
+    (void)Screen_GetBuffer(&buffer);
+    for (int i = 0; i < width * height; i++)
+        buffer.Pixels[i] = i + 1;
+    Screen_Copy(16, 120, 48, 264);
+    Check(is_same(0, buffer.Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
     Screen_Close();
 }
 

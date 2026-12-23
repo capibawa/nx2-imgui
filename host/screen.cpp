@@ -3,6 +3,7 @@
 
 #include "screen.h"
 #include "log.h"
+#include <algorithm>
 #include <initializer_list>
 #include <malloc.h>
 #include <string.h>
@@ -268,20 +269,31 @@ bool Screen_GetBuffer(ScreenBuffer* out)
     return R_FAILED(tipcDispatchInOut(&g_Session, 212, LayerId, free_slots)) || (free_slots >> g_Index & 1) != 0;
 }
 
+static void CopyGob(u8* gob, const u32* pixels)
+{
+    // 4 pixels at a time, in groups of 4 rows
+    for (int i = 0; i < GobSize / 16; i++)
+        memcpy(gob + i * 16, pixels + ((i >> 3 & 1) * 4 + (i & 3)) * ScreenWidth + ((i >> 4) * 2 + (i >> 2 & 1)) * 4, 16);
+}
+
 void Screen_Copy(int x0, int y0, int x1, int y1)
 {
     u8* image = g_Images + g_Index * ImageSize;
-    for (int y = y0; y < y1; y += GobHeight)
+    for (int y = y0, end; y < y1; y = end)
+    {
+        const int row = y / GobHeight, block_row = row / BlockGobs;
+        end = std::min(y1, (block_row + 1) * BlockGobs * GobHeight);
         for (int x = x0; x < x1; x += GobWidth)
         {
-            const int row = y / GobHeight, block = row / BlockGobs * PitchInGobs + x / GobWidth;
-            u8* gob = image + (size_t)(block * BlockGobs + row % BlockGobs) * GobSize;
-            const u32* pixels = g_Pixels + (size_t)y * ScreenWidth + x;
-            // 4 pixels at a time, in groups of 4 rows
-            for (int i = 0; i < GobSize / 16; i++)
-                memcpy(gob + i * 16, pixels + ((i >> 3 & 1) * 4 + (i & 3)) * ScreenWidth + ((i >> 4) * 2 + (i >> 2 & 1)) * 4, 16);
-            armDCacheFlush(gob, GobSize);
+            const int block = block_row * PitchInGobs + x / GobWidth;
+            u8* first = image + (size_t)(block * BlockGobs + row % BlockGobs) * GobSize;
+            u8* gob = first;
+            for (int gob_y = y; gob_y < end; gob_y += GobHeight, gob += GobSize)
+                CopyGob(gob, g_Pixels + (size_t)gob_y * ScreenWidth + x);
+            // each flush waits until it's done, so do it once for all that are next to each other
+            armDCacheFlush(first, gob - first);
         }
+    }
 }
 
 Result Screen_Present()

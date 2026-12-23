@@ -1,10 +1,11 @@
-// how the host and our plugins look, and what fingers need
+// how the host and our plugins look, and what fingers need.
+// positions and sizes have to be even, so that they are whole pixels at 1080p
 #pragma once
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <algorithm>
 
-static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 10, SmallText = 16;
+static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, SmallText = 16;
 
 static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
 static constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
@@ -13,8 +14,12 @@ static constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
 static constexpr ImU32 DimColor = IM_COL32(255, 255, 255, 150);
 static constexpr ImU32 LineColor = IM_COL32(255, 255, 255, 25);
 
+static inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.y; }
+
 static inline void PushTheme()
 {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, GetPixelSize());
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, GetPixelSize());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 16));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap, 8));
@@ -30,7 +35,7 @@ static inline void PushTheme()
 static inline void PopTheme()
 {
     ImGui::PopStyleColor(3);
-    ImGui::PopStyleVar(7);
+    ImGui::PopStyleVar(9);
 }
 
 // letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
@@ -56,12 +61,21 @@ static inline void SmallHint(const char* text)
     ImGui::PopFont();
 }
 
+// imgui's own is at least 1 high, which would move everything below it by half a pixel
+static inline void Separator() { ImGui::SeparatorEx(ImGuiSeparatorFlags_Horizontal, GetPixelSize()); }
+
+// two pixels thick, from pos down
+static inline void DrawLine(ImVec2 pos, float width)
+{
+    ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + 2 * GetPixelSize()), LineColor);
+}
+
 // a name and a smaller text below it, from start to end of a row
 static inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 name_pos(pos.x + start, pos.y + 7), name_end(pos.x + end, pos.y + RowHeight);
-    list->AddLine(pos, ImVec2(pos.x + width, pos.y), LineColor);
+    DrawLine(pos, width);
     ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, nullptr, nullptr);
     list->AddText(nullptr, SmallText, ImVec2(name_pos.x, pos.y + 31), color, text);
 }

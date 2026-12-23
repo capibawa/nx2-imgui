@@ -6,7 +6,7 @@
 #include <stdio.h>
 
 static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
-static constexpr float MenuWidth = 480, ControlWidth = 220;
+static constexpr float MenuWidth = 480, ControlWidth = 216; // moves the slider by 2 per percent
 
 static Settings g_Settings, g_Saved;
 static bool     g_CanSave;
@@ -97,13 +97,11 @@ static bool BeginSetting(const char* name, float control_width)
     return tapped;
 }
 
-// a line that is as thick everywhere, a separator would be one or two pixels
+// draws a line in the middle of the space below it
 static void EndSetting()
 {
-    const float pixel = 1 / ImGui::GetIO().DisplayFramebufferScale.y;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float y = pos.y - ImGui::GetStyle().ItemSpacing.y / 2;
-    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, y - pixel), ImVec2(pos.x + MenuWidth, y + pixel), LineColor);
+    DrawLine(ImVec2(pos.x, pos.y - ImGui::GetStyle().ItemSpacing.y / 2 - GetPixelSize()), MenuWidth);
 }
 
 static void DrawSwitch(const char* name, const char* id, int* value)

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 540, MaxHeight = 680, PadWidth = 280, ButtonWidth = 96, MatchHeight = 44;
+static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44;
 static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f; // half of one shows that there are more
 // from the left
 static constexpr float RemoveX = Width - ButtonWidth, ChangeX = RemoveX - Gap - ButtonWidth, FreezeX = ChangeX - 70;
@@ -136,7 +136,11 @@ static bool DrawPad(u32* out)
     }
     ImGui::EndDisabled();
     if (!is_valid && g_Pad.Text[0] != 0 && strcmp(g_Pad.Text, "-") != 0)
+    {
+        ImGui::PushFont(nullptr, SmallText);
         ImGui::TextColored(ImColor(ErrorColor), "Not possible for this type");
+        ImGui::PopFont();
+    }
     ImGui::EndPopup();
     return done;
 }
@@ -151,7 +155,7 @@ static void DrawNoGame()
 {
     ImGui::Text("No game is running");
     SmallHint("Start a Switch 2 game, then open this menu again.");
-    ImGui::Separator();
+    Separator();
     SmallHint("Don't need cheats anymore, or a game doesn't start?");
     if (ImGui::Button("Remove from all games", ImVec2(Width, ControlHeight)))
     {
@@ -247,7 +251,7 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
     DragList();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddLine(pos, ImVec2(pos.x + width, pos.y), LineColor);
+    DrawLine(pos, width);
     list->AddText(ImVec2(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, SmallText);
     list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Gap, pos.y + (MatchHeight - SmallText) / 2), DimColor, address);
@@ -301,11 +305,11 @@ static void DrawResults(Cheats& cheats)
 
     if (status.MatchCount > 0)
     {
-        if (MainButton("Enter the new number", ImVec2((Width - Gap) * 0.65f, ControlHeight)))
+        if (MainButton("Enter the new number", ImVec2(EnterWidth, ControlHeight)))
             OpenSearchPad();
         ImGui::SameLine();
     }
-    if (ImGui::Button("Start over", ImVec2(status.MatchCount > 0 ? (Width - Gap) * 0.35f : Width, ControlHeight)))
+    if (ImGui::Button("Start over", ImVec2(status.MatchCount > 0 ? Width - Gap - EnterWidth : Width, ControlHeight)))
         g_Menu.HasMatches = false;
     if (status.MatchCount == 0)
         return;
@@ -367,7 +371,7 @@ static void DrawEdits(Cheats& cheats)
     if (count == 0)
         return;
     const float width = Width - GetScrollbarSpace(count, ShownEdits), start = ImGui::GetCursorPosX();
-    ImGui::Separator();
+    Separator();
     ImGui::Text("Your cheats");
     ImGui::SameLine(start + FreezeX + width - Width + (ControlHeight - ImGui::CalcTextSize("Freeze").x) / 2);
     ImGui::PushStyleColor(ImGuiCol_Text, DimColor);

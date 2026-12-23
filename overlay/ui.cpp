@@ -29,6 +29,7 @@ void Ui_Init()
     io.Fonts->TexMaxWidth = io.Fonts->TexMaxHeight = PictureMaxTextureSize;
     ImFontConfig font;
     font.SizePixels = 20.0f;
+    font.PixelSnapH = true; // or the same letter looks different each time
     io.Fonts->AddFontDefaultVector(&font);
     ImGuiStyle& style = ImGui::GetStyle();
     style.TouchExtraPadding = ImVec2(4, 4);
@@ -92,14 +93,16 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
 }
 
 // at 1080p a window can start half a pixel off. its title bar and the part below would then both only cover half of the
-// pixels between them, and the game shows through
+// pixels between them, and the game shows through. a list can also be scrolled by half a pixel, which would blur it
 static void MoveToPixels(ImGuiWindow* window, ImVec2 scale)
 {
-    const ImVec2 pos = window->RootWindow->Pos, move = ImFloor(pos * scale) / scale - pos;
+    const auto get_move = [&](ImVec2 pos) { return ImFloor(pos * scale) / scale - pos; };
+    const ImVec2 clip_move = get_move(window->RootWindow->Pos);
+    const ImVec2 move = window->Flags & ImGuiWindowFlags_ChildWindow ? get_move(window->Pos - window->Scroll) : clip_move;
     for (ImDrawVert& vtx : window->DrawList->VtxBuffer)
         vtx.pos += move;
     for (ImDrawCmd& cmd : window->DrawList->CmdBuffer)
-        cmd.ClipRect += ImVec4(move.x, move.y, move.x, move.y);
+        cmd.ClipRect += ImVec4(clip_move.x, clip_move.y, clip_move.x, clip_move.y);
 }
 
 void Ui_Render()

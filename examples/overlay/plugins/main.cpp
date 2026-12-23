@@ -96,7 +96,7 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     const ImVec2 start = ImGui::GetCursorPos();
     const StateText state = GetStateText(m, plugin);
     const ImVec2 screen = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(screen.x + 9, screen.y + RowHeight / 2), 6, state.Color);
+    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(screen.x + 8, screen.y + RowHeight / 2), 6, state.Color);
     DrawRowText(screen, Width, NameX, BootX - Gap, state.Color, plugin.Name.name, state.Text);
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     ImGui::InvisibleButton("drag", ImVec2(BootX - Gap, RowHeight));
@@ -157,6 +157,8 @@ static void DrawMenu()
     Manager& m = Manager_Update();
     PushTheme();
     ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    // as wide as its text, but even
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
     if (ImGui::Begin("Plugins", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
     {
         AlignFirstText();

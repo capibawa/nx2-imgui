@@ -720,31 +720,40 @@ static void DrawWindowAt()
     ImGui::SetNextWindowPos(ImVec2(100, Y));
     ImGui::SetNextWindowSize(ImVec2(200, 100));
     ImGui::Begin("menu");
+    ImGui::BeginChild("list");
+    ImGui::SetScrollY(1);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, pos.y + 10), ImVec2(pos.x + 150, pos.y + 30), IM_COL32_WHITE);
+    ImGui::Dummy(ImVec2(0, 200));
+    ImGui::EndChild();
     ImGui::End();
 }
 
 static void TestWindowPosition()
 {
-    // rows that are neither empty nor solid
-    const auto count_translucent = [](void (*draw)())
+    bool solid = true, sharp = true;
+    const auto check = [&](void (*draw)())
     {
-        int count = -1;
         Run({ { "menu", draw } }, [&](u64 ms)
         {
             g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_A);
             if (ms < 6900)
                 return true;
-            count = PixelAt(200, 150) >> 24 == 255 ? 0 : -1000;
+            std::set<u32> alphas, colors;
             for (int row = 0; row < ScreenHeight; row++)
-            {
-                const u32 alpha = g_Console.Shown[row * ScreenWidth + 300] >> 24;
-                count += alpha != 0 && alpha != 255;
-            }
+                alphas.insert(g_Console.Shown[row * ScreenWidth + 300] >> 24);
+            for (int y = 138; y < 175; y++)
+                for (int row = y * ScreenHeight / 720; row <= y * ScreenHeight / 720 + 1; row++)
+                    colors.insert(g_Console.Shown[row * ScreenWidth + 300]);
+            solid &= alphas == std::set<u32>{ 0, 255 };
+            sharp &= colors.size() == 2 && colors.contains(IM_COL32_WHITE);
             return false;
         });
-        return count;
     };
-    Check(count_translucent(DrawWindowAt<100>) == 0 && count_translucent(DrawWindowAt<101>) == 0, "the game doesn't show through a window, wherever it is");
+    check(DrawWindowAt<100>);
+    check(DrawWindowAt<101>);
+    Check(solid, "the game doesn't show through a window, wherever it is");
+    Check(sharp, "a box in it is sharp, however the list is scrolled");
 }
 
 static void TestTouchingList()

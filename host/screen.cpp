@@ -275,14 +275,16 @@ bool Screen_GetBuffer(ScreenBuffer* out)
 static u32 ToDisplay(u32 pixel)
 {
     static constexpr float Gamma = 2.2f, Dark = 38;
-    static u32 last, last_out; // most pixels are the same as the one before
+    // a picture only has some hundred different ones, and powf is slow
+    static struct { u32 In, Out; } known[1024];
     const u32 alpha = pixel >> 24;
     if (alpha == 0)
         return 0; // any color would still be added
     if (alpha == 255)
         return pixel;
-    if (pixel == last)
-        return last_out;
+    auto& result = known[pixel * 0x9E3779B1u >> 22];
+    if (result.In == pixel)
+        return result.Out;
     const auto to_light = [](float v) { return powf(v / 255, Gamma); };
     const float solid = alpha / 255.0f, dark = to_light(Dark);
     float on_dark[3];
@@ -297,8 +299,7 @@ static u32 ToDisplay(u32 pixel)
         const float light = std::max(to_light(on_dark[i]) - behind, 0.0f);
         out |= (u32)(powf(light, 1 / Gamma) * 255 + 0.5f) << i * 8;
     }
-    last = pixel;
-    last_out = out;
+    result = { pixel, out };
     return out;
 }
 
@@ -309,8 +310,10 @@ static void CopyGob(u8* gob, const u32* pixels)
     {
         u32 group[4];
         memcpy(group, pixels + ((i >> 3 & 1) * 4 + (i & 3)) * ScreenWidth + ((i >> 4) * 2 + (i >> 2 & 1)) * 4, 16);
-        for (u32& pixel : group)
-            pixel = ToDisplay(pixel);
+        // most are solid or empty
+        if ((group[0] & group[1] & group[2] & group[3]) >> 24 != 255 && (group[0] | group[1] | group[2] | group[3]) != 0)
+            for (u32& pixel : group)
+                pixel = ToDisplay(pixel);
         memcpy(gob + i * 16, group, 16);
     }
 }

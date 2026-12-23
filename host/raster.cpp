@@ -218,8 +218,16 @@ static void FillRow(uint32_t* dst, int count, ImU32 col)
         for (int i = 0; i < count; i++)
             dst[i] = MixRgb(dst[i], col, alpha) | 0xFF000000;
     else
-        for (int i = 0; i < count; i++)
-            Blend(dst[i], col, alpha);
+        // there is often nothing below, or the same as in the pixel before
+        for (uint32_t i = 0, last = 0, out = col; i < (uint32_t)count; i++)
+        {
+            if (dst[i] != last)
+            {
+                last = out = dst[i];
+                Blend(out, col, alpha);
+            }
+            dst[i] = out;
+        }
 }
 
 // a position in a texture, in 1/65536 pixels

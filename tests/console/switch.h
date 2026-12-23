@@ -21,7 +21,7 @@ typedef u32      Handle;
 #define CUR_PROCESS_HANDLE 0xFFFF8001
 #define JOYSTICK_MAX       0x7FFF
 
-enum { Module_Libnx = 345, LibnxError_OutOfMemory = 2, LibnxError_BadInput = 11, LibnxError_IncompatSysVer = 37 };
+enum { Module_Libnx = 345, Module_LibnxNvidia = 348, LibnxError_OutOfMemory = 2, LibnxError_BadInput = 11, LibnxError_IncompatSysVer = 37 };
 enum { KernelError_TimedOut = 117, KernelError_Cancelled = 118, KernelError_ConnectionClosed = 123 };
 enum { AppletType_None = -2 };
 enum : u64
@@ -33,7 +33,7 @@ enum : u64
     HidNpadButton_Minus = 1 << 11,
     HidNpadButton_Down  = 1 << 15,
 };
-enum { MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_R = 1, Perm_Rw = 3 };
+enum { MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_Rw = 3 };
 enum
 {
     InfoType_AliasRegionAddress = 2,
@@ -86,15 +86,18 @@ Result svcGetProcessId(u64* out, Handle process);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
 void   serviceClose(Service* s);
 Result smGetService(Service* out, const char* name);
-#define serviceDispatchOut(s, id, out) fakeServiceDispatchOut(s, id, &(out))
+enum { SfBufferAttr_In = 1, SfBufferAttr_Out = 2, SfBufferAttr_HipcMapAlias = 4, SfBufferAttr_HipcAutoSelect = 32 };
+struct ServiceDispatchParams { u32 buffer_attrs[8]; struct { const void* ptr; size_t size; } buffers[8]; u32 in_num_handles; Handle in_handles[8]; };
+#define serviceDispatchOut(s, id, out, ...) fakeServiceDispatchOut(s, id, &(out) __VA_OPT__(, ServiceDispatchParams{ __VA_ARGS__ }))
 Result fakeServiceDispatchOut(Service* s, u32 id, u32* out);
 Result fakeServiceDispatchOut(Service* s, u32 id, void* out);
-struct ServiceDispatchParams { u32 in_num_handles; Handle in_handles[8]; };
+Result fakeServiceDispatchOut(Service* s, u32 id, void* out, ServiceDispatchParams params);
 Result serviceDispatchImpl(Service* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, ServiceDispatchParams params);
 #define serviceDispatchIn(s, id, in, ...)         serviceDispatchImpl(s, id, &(in), sizeof(in), nullptr, 0, ServiceDispatchParams{ __VA_ARGS__ })
 #define serviceDispatchInOut(s, id, in, out, ...) serviceDispatchImpl(s, id, &(in), sizeof(in), &(out), sizeof(out), ServiceDispatchParams{ __VA_ARGS__ })
 struct TransferMemory { Handle handle; size_t size; u32 perm; void* src_addr; void* map_addr; };
 Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 perm);
+Result tmemCreate(TransferMemory* t, size_t size, u32 perm);
 void   tmemLoadRemote(TransferMemory* t, Handle handle, size_t size, u32 perm);
 Result tmemMap(TransferMemory* t);
 Result tmemUnmap(TransferMemory* t);
@@ -113,6 +116,19 @@ Result pdmqryInitialize();
 void   pdmqryExit();
 Result pdmqryGetAvailablePlayEventRange(s32* total, s32* first, s32* last);
 Result pdmqryQueryPlayEvent(s32 start, PdmPlayEvent* events, s32 count, s32* out_count);
+
+enum TsDeviceCode : u32 { TsDeviceCode_LocationInternal = 0x41000001, TsDeviceCode_LocationExternal = 0x41000002 };
+struct TsSession {};
+Result tsInitialize();
+Result tsOpenSession(TsSession* s, u32 device_code);
+Result tsSessionGetTemperature(TsSession* s, float* temperature);
+void   tsSessionClose(TsSession* s);
+enum PsmChargerType { PsmChargerType_Unconnected = 0, PsmChargerType_EnoughPower = 1 };
+struct PsmBatteryChargeInfoFields { u32 temperature_celcius; };
+Result psmInitialize();
+Result psmGetBatteryChargePercentage(u32* out);
+Result psmGetChargerType(PsmChargerType* out);
+Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields* out);
 
 struct TipcService { Handle session; };
 enum SfOutHandleAttr { SfOutHandleAttr_HipcCopy = 1, SfOutHandleAttr_HipcMove = 2 };

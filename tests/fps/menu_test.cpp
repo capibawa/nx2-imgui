@@ -12,6 +12,7 @@ static OverlayStatus g_Status = { .Width = 1920, .Height = 1080 };
 static std::string   g_File;
 static bool          g_CanWrite = true, g_HudShown;
 static Sample        g_Sample;
+static bool          g_AskedGpu, g_AskedSensors;
 
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
@@ -22,7 +23,14 @@ void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 Result Overlay_Run(const OverlayInfo&) { return 0; }
 Result Sampler_Start() { return 0; }
-Sample Sampler_Get(u64) { return g_Sample; }
+void Sampler_Get(u64, Sample* out) { *out = g_Sample; }
+void System_Start() {}
+SystemStats System_Get(bool gpu, bool sensors)
+{
+    g_AskedGpu = gpu;
+    g_AskedSensors = sensors;
+    return { 50, 60, 50, 40, 80 };
+}
 
 static void Frames(int count, const InputState& in = {})
 {
@@ -47,12 +55,10 @@ static void Tap(float x, float y)
     Frames(4);
 }
 
-static float GetRowY(int row)
-{
-    const ImGuiStyle& style = ImGui::GetStyle();
-    // the menu's own spacing, a line is between two rows
-    return GetMenu()->InnerRect.Min.y + 16 + ControlHeight / 2 + row * (ControlHeight + 2 * 8 + style.SeparatorSize);
-}
+// in the order of the menu
+enum { Row_Show, Row_Layout, Row_Lows, Row_Graph, Row_CpuLoad, Row_GpuLoad, Row_Temperature, Row_Battery, Row_Corner, Row_Size, Row_Background, Row_Reset };
+
+static float GetRowY(int row) { return GetMenu()->InnerRect.Min.y + 16 + ControlHeight / 2 + row * (ControlHeight + 8); }
 static void TapName(int row) { Tap(GetMenu()->Pos.x + 40, GetRowY(row)); }
 static void TapControl(int row) { Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 36, GetRowY(row)); }
 
@@ -62,10 +68,16 @@ static void Press(u64 button)
     Frames(3);
 }
 
-static float GetHudHeight()
+static bool IsPopupOpen() { return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup); }
+
+// opens the list and takes the next one
+static bool ChooseNext(int row)
 {
-    Frames(12);
-    return ImGui::FindWindowByName("fps")->Size.y;
+    TapControl(row);
+    const bool opened = IsPopupOpen();
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_A);
+    return opened && !IsPopupOpen();
 }
 
 int main()
@@ -74,59 +86,69 @@ int main()
     Frames(5);
     Check(g_HudShown && g_Settings == Settings(), "it starts with the defaults");
 
-    int Settings::*const switches[] = { &Settings::Shown, &Settings::FrameTime, &Settings::Graph, &Settings::CpuLoad };
-    bool names = true, controls = true;
-    for (int row = 3; row >= 0; row--)
+    static constexpr struct { int Row; int Settings::*Value; } switches[] =
     {
-        TapName(row);
-        names &= g_Settings.*switches[row] == 0;
-        TapControl(row);
-        controls &= g_Settings.*switches[row] == 1;
+        { Row_Battery, &Settings::Battery }, { Row_GpuLoad, &Settings::GpuLoad }, { Row_Graph, &Settings::Graph }, { Row_Show, &Settings::Shown },
+    };
+    bool names = true, controls = true;
+    for (const auto& s : switches)
+    {
+        TapName(s.Row);
+        names &= g_Settings.*s.Value == 0;
+        TapControl(s.Row);
+        controls &= g_Settings.*s.Value == 1;
     }
     Check(names, "a tap on a name turns it off");
     Check(controls, "and one on its checkbox turns it on again");
 
-    TapName(0);
-    TapName(1);
-    Check(g_Settings.FrameTime == 1 && !g_HudShown && Settings_Parse(g_File.c_str()).Shown == 0, "without the hud, the rest is off too, and that is saved");
-    TapName(0);
+    TapName(Row_Show);
+    TapName(Row_Graph);
+    Check(g_Settings.Graph == 1 && !g_HudShown && Settings_Parse(g_File.c_str()).Shown == 0, "without the hud, the rest is off too, and that is saved");
+    TapName(Row_Show);
 
-    TapControl(4);
-    const bool opened = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
-    Press(HidNpadButton_Down);
-    Press(HidNpadButton_A);
-    Check(opened && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && g_Settings.Corner == 1, "another corner can be chosen");
+    static constexpr struct { int Row; int Settings::*Value; } choices[] =
+    {
+        { Row_Layout, &Settings::Layout }, { Row_Lows, &Settings::Lows }, { Row_CpuLoad, &Settings::CpuLoad },
+        { Row_Temperature, &Settings::Temperature }, { Row_Corner, &Settings::Corner }, { Row_Size, &Settings::TextSize },
+    };
+    bool chosen = true;
+    for (const auto& c : choices)
+    {
+        const int old = g_Settings.*c.Value;
+        chosen &= ChooseNext(c.Row) && g_Settings.*c.Value == old + 1;
+    }
+    Check(chosen, "the next one can be chosen in each list");
 
-    TapControl(6);
+    TapControl(Row_Background);
     Check(g_Settings.Background > 80, "the background can be changed");
-    Tap(640, GetRowY(7));
+    Tap(640, GetRowY(Row_Reset));
     Check(g_Settings == Settings() && Settings_Parse(g_File.c_str()) == Settings(), "reset brings back the defaults");
 
     static constexpr u64 up = 1 << 13;
     // from reset at the bottom
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < Row_Reset - Row_Battery; i++)
         Press(up);
     Press(HidNpadButton_A);
     Settings expected;
-    expected.CpuLoad = 0;
+    expected.Battery = 0;
     Check(g_Settings == expected, "it works with a controller");
     g_Settings = Settings();
 
     g_Status.GamePid = 5;
     g_Sample.Stats = { .Fps = 60, .FrameMs = 16.7f, .CoreCount = 3, .CoreLoad = { 10, 50, 90 } };
-    const float empty = GetHudHeight();
-    const float times[] = { 16.7f, 50.0f };
-    g_Sample.Times.Add(100000, times, 2);
-    const float full = GetHudHeight();
-    Check(empty == full && empty > 0, "the hud has the same size before there are frame times");
-    g_Settings.FrameTime = 0;
-    const float smaller = GetHudHeight();
-    g_Settings.Graph = 0;
-    Check(smaller < full && GetHudHeight() < smaller, "what is turned off takes no space");
+    Frames(12);
+    Check(g_AskedGpu && g_AskedSensors, "the console is asked for what is shown");
+    g_Settings.GpuLoad = g_Settings.Temperature = 0;
+    Frames(12);
+    Check(!g_AskedGpu && g_AskedSensors, "the battery needs the sensors too");
+    g_Settings.Battery = 0;
+    Frames(12);
+    Check(!g_AskedGpu && !g_AskedSensors, "and it's not asked for what is off");
     g_Settings = Settings();
 
     g_CanWrite = false;
-    TapName(1);
+    TapName(Row_Graph);
+    g_Status.GamePid = 0;
     Frames(20);
     Check(!g_CanSave && GetMenu()->ScrollMax.y == 0 && GetMenu()->Size.y < 720, "it says when it can't save, and that fits");
     ImGui::DestroyContext();

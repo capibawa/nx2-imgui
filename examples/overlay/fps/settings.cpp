@@ -9,13 +9,17 @@ static constexpr struct
     int         Max;
 } Fields[] =
 {
-    { "shown",      &Settings::Shown,      1 },
-    { "corner",     &Settings::Corner,     3 },
-    { "text_size",  &Settings::TextSize,   2 },
-    { "background", &Settings::Background, 100 },
-    { "frame_time", &Settings::FrameTime,  1 },
-    { "graph",      &Settings::Graph,      1 },
-    { "cpu_load",   &Settings::CpuLoad,    1 },
+    { "shown",       &Settings::Shown,       1 },
+    { "layout",      &Settings::Layout,      2 },
+    { "lows",        &Settings::Lows,        2 },
+    { "graph",       &Settings::Graph,       1 },
+    { "cpu_load",    &Settings::CpuLoad,     2 },
+    { "gpu_load",    &Settings::GpuLoad,     1 },
+    { "temperature", &Settings::Temperature, 2 },
+    { "battery",     &Settings::Battery,     1 },
+    { "corner",      &Settings::Corner,      3 },
+    { "text_size",   &Settings::TextSize,    2 },
+    { "background",  &Settings::Background,  100 },
 };
 
 Settings Settings_Parse(const char* text)

@@ -2,7 +2,7 @@
 #include <algorithm>
 
 // the game keeps the last ten frame times. at 120 fps they are gone after 83 ms
-static constexpr u64 MinIntervalMs = 40, MaxIntervalMs = 150;
+static constexpr u64 MinIntervalMs = 40, MaxIntervalMs = 150; // less than a column of the graph
 static constexpr u64 IdleMs = 2000;     // without a call, the hud is off
 static constexpr u64 LateMs = 400;      // then the thread doesn't run
 static constexpr size_t StackSize = 0x8000;
@@ -62,19 +62,19 @@ Result Sampler_Start()
     return rc;
 }
 
-Sample Sampler_Get(u64 pid)
+void Sampler_Get(u64 pid, Sample* out)
 {
     mutexLock(&g_Lock);
     if (pid != g_Pid || IsIdle())
     {
-        g_Sample = {};
+        g_Sample.Stats = {};
+        g_Sample.Times.Clear();
         g_FrameCount = g_ReadAt = 0;
     }
     g_Pid = pid;
     if (g_ReadAt == 0 || NowMs() > g_ReadAt + LateMs)
         Read();
     g_CalledAt = NowMs();
-    const Sample sample = g_Sample;
+    *out = g_Sample;
     mutexUnlock(&g_Lock);
-    return sample;
 }

@@ -1,0 +1,266 @@
+// draws the hud with every combination of its settings and checks each letter and box
+
+#include "hud.h"
+#include "imgui.h"
+#include "ui.h"
+#include "../check.h"
+#include <math.h>
+#include <string.h>
+#include <map>
+#include <vector>
+
+static u64 g_Ns = 1000000000;
+u64 armGetSystemTick() { return g_Ns; }
+u64 armTicksToNs(u64 tick) { return tick; }
+
+static constexpr int ScreenWidth = 1920, ScreenHeight = 1080, Margin = 12;
+
+struct Box
+{
+    float X0, Y0, X1, Y1;
+    float Letter; // from its place in the texture, 0 for boxes
+};
+struct Picture
+{
+    HudRect          Rect;
+    std::vector<Box> Boxes; // without the background
+};
+
+static bool IsWhole(float v) { return fabsf(v - roundf(v)) < 0.01f; }
+
+static Picture Draw(const Settings& settings, const HudData& data)
+{
+    const OverlayStatus status = { .Width = ScreenWidth, .Height = ScreenHeight };
+    const float scale = ScreenHeight / 720.0f;
+    g_Ns += 500000000;
+    Ui_NewFrame({}, status);
+    Picture picture = { Hud_Draw(settings, data) };
+    ImGui::Render();
+    for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
+        texture->SetStatus(ImTextureStatus_OK);
+    const ImU32 background = IM_COL32(12, 14, 20, settings.Background * 255 / 100);
+    for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+        for (const ImDrawCmd& cmd : list->CmdBuffer)
+            for (unsigned i = 0; i < cmd.ElemCount;)
+            {
+                const ImDrawIdx* idx = &list->IdxBuffer[cmd.IdxOffset + i];
+                const ImDrawVert& a = list->VtxBuffer[cmd.VtxOffset + idx[0]];
+                if ((a.col & 0xFFFFFF) == (background & 0xFFFFFF))
+                {
+                    i += 3;
+                    continue;
+                }
+                const ImDrawVert& c = list->VtxBuffer[cmd.VtxOffset + idx[2]];
+                picture.Boxes.push_back({ a.pos.x * scale, a.pos.y * scale, c.pos.x * scale, c.pos.y * scale, a.uv.x != c.uv.x ? 1 + a.uv.x + a.uv.y * 1000 : 0 });
+                i += 6;
+            }
+    return picture;
+}
+
+struct Problems
+{
+    int Blurry, UnequalLetters, Outside, Overlapping, CutOff, Uneven, NotInCorner, DifferentCorner, OffScreen;
+};
+
+static bool Overlap(const Box& a, const Box& b)
+{
+    // some letters are a bit wider than their place
+    const float slack = a.Letter != 0 && b.Letter != 0 ? 1.0f : 0.01f;
+    return a.X0 < b.X1 - slack && b.X0 < a.X1 - slack && a.Y0 < b.Y1 - 0.01f && b.Y0 < a.Y1 - 0.01f;
+}
+
+static bool IsInside(const Box& a, const Box& b) { return a.X0 >= b.X0 && a.X1 <= b.X1 && a.Y0 >= b.Y0 && a.Y1 <= b.Y1; }
+
+static void Inspect(const Picture& picture, const Settings& settings, Problems* out)
+{
+    const HudRect& rect = picture.Rect;
+    const float right = rect.X + rect.Width, bottom = rect.Y + rect.Height;
+    out->OffScreen += rect.X < Margin || rect.Y < Margin || right > ScreenWidth - Margin || bottom > ScreenHeight - Margin;
+    out->NotInCorner += (settings.Corner & 1 ? ScreenWidth - right : rect.X) != Margin || (settings.Corner & 2 ? ScreenHeight - bottom : rect.Y) != Margin;
+
+    // letters are a fraction off, imgui's textures of them have two pixels for each on the screen
+    std::map<float, float> fractions;
+    float space[4] = { 1e9f, 1e9f, 1e9f, 1e9f }; // left, right, top, bottom
+    for (const Box& box : picture.Boxes)
+    {
+        out->Blurry += !IsWhole(box.Y0) || !IsWhole(box.Y1) || (box.Letter == 0 && (!IsWhole(box.X0) || !IsWhole(box.X1)));
+        if (box.Letter != 0)
+            out->UnequalLetters += !IsWhole(box.X0 - fractions.try_emplace(box.Letter, box.X0).first->second);
+        space[0] = fminf(space[0], box.X0 - rect.X);
+        space[1] = fminf(space[1], right - box.X1);
+        space[2] = fminf(space[2], box.Y0 - rect.Y);
+        space[3] = fminf(space[3], bottom - box.Y1);
+    }
+    static constexpr float smallest = 3;
+    out->Outside += space[0] < smallest || space[1] < smallest || space[2] < smallest || space[3] < smallest;
+    // round letters are a pixel higher than others, and a p or y at the bottom is lower. in the bar, the
+    // frame rate is larger than the rest and stands on the same line
+    out->Uneven += space[3] > space[2] + (settings.Layout == Layout_Bar ? 4.01f : 1.01f) || space[3] < space[2] - 7.01f;
+    // some letters stand a bit further from the side. without the lows, there can be nothing on the right
+    out->Uneven += settings.Lows != Lows_Off && fabsf(space[0] - space[1]) > 3.01f;
+
+    for (const Box& a : picture.Boxes)
+    {
+        int corners = 0; // of a letter, in boxes
+        for (const Box& b : picture.Boxes)
+        {
+            if (&a == &b || !Overlap(a, b))
+                continue;
+            // the graph is on top of its background
+            out->Overlapping += (a.Letter != 0) == (b.Letter != 0) && !IsInside(a, b) && !IsInside(b, a);
+            if (a.Letter != 0 && b.Letter == 0)
+                for (const float x : { a.X0, a.X1 })
+                    for (const float y : { a.Y0, a.Y1 })
+                        corners += x > b.X0 && x <= b.X1 && y > b.Y0 && y <= b.Y1;
+        }
+        out->CutOff += corners != 0 && corners != 4;
+    }
+}
+
+static bool AreSame(const Picture& a, const Picture& b)
+{
+    if (a.Boxes.size() != b.Boxes.size() || a.Rect.Width != b.Rect.Width || a.Rect.Height != b.Rect.Height)
+        return false;
+    for (size_t i = 0; i < a.Boxes.size(); i++)
+        if (fabsf(a.Boxes[i].X0 - a.Rect.X - b.Boxes[i].X0 + b.Rect.X) > 0.02f || fabsf(a.Boxes[i].Y0 - a.Rect.Y - b.Boxes[i].Y0 + b.Rect.Y) > 0.02f)
+            return false;
+    return true;
+}
+
+static HudData GetData(int cores, int load, int fps)
+{
+    HudData data = {};
+    data.Game.Stats = { .Fps = (u32)fps, .FrameMs = 1000.0f / fps, .CoreCount = cores };
+    memset(data.Game.Stats.CoreLoad, load, sizeof(data.Game.Stats.CoreLoad));
+    for (int i = 0; i < FrameColumnCount; i++)
+        for (int frame = 0; frame < 20; frame++)
+        {
+            const float ms = i % 30 == 7 && frame == 0 ? 50 : 1000.0f / fps;
+            data.Game.Times.Add(1000000 + i * FrameColumnMs, &ms, 1);
+        }
+    data.Summary = data.Game.Times.Summarize();
+    data.System = { load, 61, 54, 37, load };
+    return data;
+}
+
+// calls check(settings) for each, the corners last
+template <typename F>
+static void ForEachSettings(F&& check)
+{
+    Settings s;
+    for (s.TextSize = 0; s.TextSize < 3; s.TextSize++)
+        for (s.Layout = 0; s.Layout < 3; s.Layout++)
+            for (s.Lows = 0; s.Lows < 3; s.Lows++)
+                for (s.Graph = 0; s.Graph < 2; s.Graph++)
+                    for (s.CpuLoad = 0; s.CpuLoad < 3; s.CpuLoad++)
+                        for (s.GpuLoad = 0; s.GpuLoad < 2; s.GpuLoad++)
+                            for (s.Temperature = 0; s.Temperature < 3; s.Temperature++)
+                                for (s.Battery = 0; s.Battery < 2; s.Battery++)
+                                    for (s.Corner = 0; s.Corner < 4; s.Corner++)
+                                        check(s);
+}
+
+static void TestAll(const HudData& data, const char* name)
+{
+    Problems problems = {};
+    Picture first;
+    ForEachSettings([&](const Settings& settings)
+    {
+        const Picture picture = Draw(settings, data);
+        if (settings.Corner == 0)
+        {
+            Inspect(picture, settings, &problems);
+            first = picture;
+            return;
+        }
+        Problems corner = {};
+        Inspect(picture, settings, &corner);
+        problems.Blurry += corner.Blurry;
+        problems.UnequalLetters += corner.UnequalLetters;
+        problems.NotInCorner += corner.NotInCorner;
+        problems.OffScreen += corner.OffScreen;
+        problems.DifferentCorner += !AreSame(first, picture);
+    });
+    const auto check = [&](int count, const char* what)
+    {
+        char text[128];
+        snprintf(text, sizeof(text), "%s: %s", name, what);
+        Check(count == 0, text);
+    };
+    check(problems.Blurry, "all edges are on whole pixels");
+    check(problems.UnequalLetters, "a letter looks the same everywhere");
+    check(problems.Outside, "nothing leaves the background");
+    check(problems.Overlapping, "nothing overlaps");
+    check(problems.CutOff, "numbers are inside of their boxes");
+    check(problems.Uneven, "the space at opposite sides is the same");
+    check(problems.OffScreen, "it fits the screen");
+    check(problems.NotInCorner, "it's in its corner");
+    check(problems.DifferentCorner, "it looks the same in each corner");
+}
+
+static void TestStaysInPlace()
+{
+    const HudData low = GetData(6, 5, 60), high = GetData(6, 99, 60);
+    HudData full = GetData(6, 100, 60);
+    full.Summary = low.Summary;
+    int moved = 0;
+    ForEachSettings([&](const Settings& settings)
+    {
+        if (settings.Corner != 0)
+            return;
+        const HudRect a = Draw(settings, low).Rect, b = Draw(settings, high).Rect, c = Draw(settings, full).Rect;
+        moved += a.Width != b.Width || a.Height != b.Height || a.Width != c.Width || a.Height != c.Height;
+    });
+    Check(moved == 0, "it keeps its size when the numbers get longer");
+}
+
+static void TestUnknown()
+{
+    HudData data = GetData(0, 50, 60);
+    data.System = { UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat };
+    Settings on, off;
+    on.Temperature = Temperature_All;
+    off.CpuLoad = off.GpuLoad = off.Temperature = off.Battery = 0;
+    bool same = true;
+    for (int layout = 0; layout < 3; layout++)
+    {
+        on.Layout = off.Layout = layout;
+        same &= AreSame(Draw(on, data), Draw(off, data));
+    }
+    Check(same, "what is unknown is left out");
+
+    data.Game.Times.Clear();
+    data.Summary = data.Game.Times.Summarize();
+    const HudRect empty = Draw(on, data).Rect, full = Draw(on, GetData(0, 50, 60)).Rect;
+    Check(empty.Width == full.Width, "it's as wide before there are frame times");
+}
+
+static void TestMessages()
+{
+    Problems problems = {};
+    for (const GameStatsState state : { GameStatsState_NoAccess, GameStatsState_NoData, GameStatsState_NoFrames })
+        for (int corner = 0; corner < 4; corner++)
+            for (int size = 0; size < 3; size++)
+            {
+                HudData data = {};
+                data.Game.Stats.State = state;
+                Settings settings;
+                settings.Corner = corner;
+                settings.TextSize = size;
+                Inspect(Draw(settings, data), settings, &problems);
+            }
+    Check(problems.Blurry + problems.UnequalLetters + problems.Outside + problems.OffScreen + problems.NotInCorner == 0, "messages are sharp and in their corner too");
+}
+
+int main()
+{
+    Ui_Init();
+    TestAll(GetData(6, 42, 60), "usual");
+    TestAll(GetData(8, 100, 120), "long numbers");
+    TestAll(GetData(7, 0, 30), "short numbers");
+    TestStaysInPlace();
+    TestUnknown();
+    TestMessages();
+    ImGui::DestroyContext();
+    return CheckResult();
+}

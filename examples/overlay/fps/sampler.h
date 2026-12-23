@@ -12,4 +12,4 @@ struct Sample
 // without the thread it still works, but misses frames
 Result Sampler_Start();
 // call it for each picture. the thread only reads the game while this is called
-Sample Sampler_Get(u64 pid);
+void   Sampler_Get(u64 pid, Sample* out);

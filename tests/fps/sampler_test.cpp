@@ -16,6 +16,7 @@ static std::function<float(u64)> g_GetFrameTime; // of the frame that starts the
 static int                      g_Reads;
 static u64                      g_EndMs;
 static bool                     g_HudShown;
+static Sample                   g_Unused;
 
 u64 armGetSystemTick() { return g_Ms * 1000000; }
 u64 armTicksToNs(u64 tick) { return tick; }
@@ -55,9 +56,16 @@ void svcSleepThread(s64 ns)
 {
     for (const u64 end = g_Ms + ns / 1000000; g_Ms < end;)
         if (++g_Ms % 500 == 0 && g_HudShown)
-            Sampler_Get(1);
+            Sampler_Get(1, &g_Unused);
     if (g_Ms >= g_EndMs)
         throw Stop();
+}
+
+static Sample Get(u64 pid)
+{
+    static Sample sample;
+    Sampler_Get(pid, &sample);
+    return sample;
 }
 
 static Sample Run(u64 ms, std::function<float(u64)> get_frame_time)
@@ -65,10 +73,10 @@ static Sample Run(u64 ms, std::function<float(u64)> get_frame_time)
     g_GetFrameTime = get_frame_time;
     g_EndMs = g_Ms + ms;
     g_HudShown = true;
-    Sampler_Get(1);
+    Get(1);
     try { g_Thread(nullptr); }
     catch (const Stop&) {}
-    return Sampler_Get(1);
+    return Get(1);
 }
 
 static void Restart()
@@ -110,23 +118,28 @@ int main()
         const FrameSummary summary = sample.Times.Summarize();
         // the ones before the first read are not known
         Check(CountFrames(sample.Times) >= fps * 19.5f && CountFrames(sample.Times) <= fps * 20 + 1, "no frame is missed or counted twice");
-        Check(IsNear(summary.AverageFps, fps) && IsNear(summary.LowFps, fps) && IsNear(summary.SlowestMs, 1000 / fps), "a steady game has the same numbers everywhere");
+        Check(IsNear(summary.AverageFps, fps) && IsNear(summary.LowFps, fps) && IsNear(summary.MinFps, fps) && IsNear(summary.MaxFps, fps), "a steady game has the same numbers everywhere");
     }
 
     Restart();
     FrameSummary summary = Run(20000, OneFrame(g_Ms + 10000, 100)).Times.Summarize();
-    Check(IsNear(summary.SlowestMs, 100) && summary.LowFps > 54 && summary.LowFps < 57 && summary.AverageFps > 59, "a single slow frame is found");
-    summary = Run(35000, [](u64) { return 1000 / 60.0f; }).Times.Summarize();
-    Check(IsNear(summary.SlowestMs, 16.7f) && IsNear(summary.LowFps, 60), "and forgotten after 30 seconds");
+    Check(summary.MinFps > 54 && summary.MinFps < 57 && IsNear(summary.MaxFps, 60) && summary.AverageFps > 59, "a single slow frame makes a second slower");
+    // of about 1190 frames, the 11 slowest take 100 + 10 * 16.7 ms
+    Check(summary.LowFps > 40.5f && summary.LowFps < 42.5f, "the 1% low is the average of the slowest frames");
+    summary = Run(40000, [](u64) { return 1000 / 60.0f; }).Times.Summarize();
+    Check(IsNear(summary.LowFps, 60) && IsNear(summary.MinFps, 60), "and it's forgotten when it left the graph");
+    // more than there is space for
+    summary = Run(40000, [](u64) { return 1000 / 240.0f; }).Times.Summarize();
+    Check(summary.LowFps > 200 && summary.LowFps < 245, "very fast games work too");
 
     Restart();
     const Sample sample = Run(20000, OneFrame(g_Ms + 10000, 4000));
     summary = sample.Times.Summarize();
-    Check(IsNear(summary.SlowestMs, 16.7f) && IsNear(summary.LowFps, 60) && IsNear(summary.AverageFps, 60), "a loading screen doesn't count");
+    Check(IsNear(summary.LowFps, 60) && IsNear(summary.MinFps, 60) && IsNear(summary.AverageFps, 60), "a loading screen doesn't count");
     int empty = 0;
-    for (int i = FrameColumnCount - 60; i < FrameColumnCount; i++)
+    for (int i = FrameColumnCount - 90; i < FrameColumnCount; i++)
         empty += sample.Times.Get(i).Count == 0;
-    Check(empty >= 11 && empty <= 14 && sample.Times.Get(FrameColumnCount - 2).Count > 0, "it's a gap in the graph");
+    Check(empty >= 17 && empty <= 20 && sample.Times.Get(FrameColumnCount - 2).Count > 0, "it's a gap in the graph");
 
     g_HudShown = false;
     g_EndMs = g_Ms + 5000;
@@ -137,7 +150,7 @@ int main()
     try { g_Thread(nullptr); }
     catch (const Stop&) {}
     Check(g_Reads == reads, "it leaves the game alone while the hud is off");
-    Check(CountFrames(Sampler_Get(1).Times) == 0, "and starts from the beginning after that");
-    Check(CountFrames(Run(2000, [](u64) { return 1000 / 60.0f; }).Times) > 0 && CountFrames(Sampler_Get(2).Times) == 0, "and in another game");
+    Check(CountFrames(Get(1).Times) == 0, "and starts from the beginning after that");
+    Check(CountFrames(Run(2000, [](u64) { return 1000 / 60.0f; }).Times) > 0 && CountFrames(Get(2).Times) == 0, "and in another game");
     return CheckResult();
 }

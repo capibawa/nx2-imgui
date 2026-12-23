@@ -1,0 +1,141 @@
+// runs the threads that read the gpu, the temperatures and the battery with a fake console
+
+#include "system_stats.h"
+#include "../check.h"
+#include <string.h>
+#include <string>
+
+struct Stop {};
+
+static u64         g_Ms = 1000, g_EndMs;
+static ThreadFunc  g_Threads[2]; // gpu, sensors
+static int         g_ThreadCount;
+static bool        g_HudShown = true;
+static bool        g_WantGpu = true, g_WantSensors = true;
+
+static Result      g_DriverResult, g_TempResult, g_InfoResult;
+static u32         g_NvError, g_Load = 500;
+static int         g_LoadReads, g_Opens, g_SensorReads, g_OpenSessions;
+static std::string g_Service, g_Device;
+static float       g_Temp;
+static u32         g_Charge = 78, g_BatteryMilliCelsius = 36800;
+static PsmChargerType g_Charger;
+
+u64 armGetSystemTick() { return g_Ms * 1000000; }
+u64 armTicksToNs(u64 tick) { return tick; }
+Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int) { g_Threads[g_ThreadCount++] = entry; return 0; }
+Result threadStart(Thread*) { return 0; }
+Result threadClose(Thread*) { return 0; }
+
+Result smGetService(Service*, const char* name) { g_Opens++; g_Service = name; return g_DriverResult; }
+void serviceClose(Service*) {}
+Result tmemCreate(TransferMemory* t, size_t, u32) { t->handle = 7; return 0; }
+Result tmemClose(TransferMemory*) { return 0; }
+Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, size_t, ServiceDispatchParams params)
+{
+    *(u32*)out = 0;
+    if (id == 3)
+        return *(const u32*)in == 0x40000 && params.in_num_handles == 2 && params.in_handles[1] == 7 ? 0 : 1;
+    const u32* request = (const u32*)in;
+    if (id != 1 || request[0] != 5 || request[1] != 0x80044715 || params.buffers[1].size != 4)
+        return 1;
+    g_LoadReads++;
+    *(u32*)out = g_NvError;
+    *(u32*)params.buffers[1].ptr = g_Load;
+    return 0;
+}
+Result fakeServiceDispatchOut(Service*, u32 id, void* out, ServiceDispatchParams params)
+{
+    g_Device.assign((const char*)params.buffers[0].ptr, params.buffers[0].size);
+    ((u32*)out)[0] = 5;
+    ((u32*)out)[1] = 0;
+    return id != 0;
+}
+
+Result tsInitialize() { return 0; }
+Result tsOpenSession(TsSession*, u32 code) { g_OpenSessions++; g_SensorReads++; g_Temp = code == TsDeviceCode_LocationExternal ? 61.4f : 53.6f; return 0; }
+Result tsSessionGetTemperature(TsSession*, float* out) { *out = g_Temp; return g_TempResult; }
+void tsSessionClose(TsSession*) { g_OpenSessions--; }
+Result psmInitialize() { return 0; }
+Result psmGetBatteryChargePercentage(u32* out) { *out = g_Charge; return 0; }
+Result psmGetChargerType(PsmChargerType* out) { *out = g_Charger; return 0; }
+Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields* out) { out->temperature_celcius = g_BatteryMilliCelsius; return g_InfoResult; }
+
+// the hud asks twice a second
+void svcSleepThread(s64 ns)
+{
+    for (const u64 end = g_Ms + ns / 1000000; g_Ms < end;)
+        if (++g_Ms % 500 == 0 && g_HudShown)
+            System_Get(g_WantGpu, g_WantSensors);
+    if (g_Ms >= g_EndMs)
+        throw Stop();
+}
+
+enum { Thread_Gpu, Thread_Sensors };
+
+// false if the thread ended
+static bool Run(int thread, u64 ms)
+{
+    g_EndMs = g_Ms + ms;
+    if (g_HudShown)
+        System_Get(g_WantGpu, g_WantSensors);
+    try { g_Threads[thread](nullptr); }
+    catch (const Stop&) { return true; }
+    return false;
+}
+static SystemStats Peek() { return System_Get(false, false); }
+
+static void TestSensors()
+{
+    Check(Peek().ChipTemp == UnknownStat && Peek().BatteryCharge == UnknownStat, "nothing is known at the start");
+    Run(Thread_Sensors, 3000);
+    SystemStats stats = Peek();
+    Check(stats.ChipTemp == 61 && stats.BoardTemp == 54 && stats.BatteryTemp == 37, "temperatures are rounded");
+    Check(stats.BatteryCharge == 78 && !stats.Charging && g_OpenSessions == 0, "the battery is read, and nothing stays open");
+    g_Charger = PsmChargerType_EnoughPower;
+    g_BatteryMilliCelsius = 4000000000;
+    Run(Thread_Sensors, 3000);
+    stats = Peek();
+    Check(stats.Charging && stats.BatteryTemp == UnknownStat && stats.BatteryCharge == 78, "an impossible temperature is unknown");
+    g_TempResult = 123;
+    g_InfoResult = 45;
+    Run(Thread_Sensors, 3000);
+    stats = Peek();
+    Check(stats.ChipTemp == UnknownStat && stats.TempError == 123 && stats.BatteryError == 45 && stats.BatteryCharge == 78 && g_OpenSessions == 0,
+        "an error only affects what can't be read");
+
+    g_HudShown = false;
+    Run(Thread_Sensors, 5000);
+    const int reads = g_SensorReads;
+    Run(Thread_Sensors, 5000);
+    Check(g_SensorReads == reads && Peek().BatteryCharge == UnknownStat, "nothing is read while the hud is off");
+    g_HudShown = true;
+}
+
+static void TestGpu()
+{
+    g_WantGpu = false;
+    Run(Thread_Gpu, 5000);
+    Check(g_Opens == 0, "without the gpu load, its driver isn't opened");
+    g_WantGpu = true;
+    Run(Thread_Gpu, 3000);
+    Check(Peek().GpuLoad == 50 && g_Service == "nvdrv:t" && g_Device == "/dev/nvhost-ctrl-gpu", "the load is in percent");
+    g_NvError = 8;
+    const int reads = g_LoadReads;
+    Run(Thread_Gpu, 5000);
+    Check(Peek().GpuLoad == UnknownStat && Peek().GpuError != 0 && g_LoadReads - reads <= 6, "after an error it's unknown, and tried again less often");
+    g_NvError = 0;
+    g_Load = 1000;
+    Run(Thread_Gpu, 3000);
+    Check(Peek().GpuLoad == 100 && Peek().GpuError == 0, "it comes back");
+    g_DriverResult = 99;
+    Check(!Run(Thread_Gpu, 5000) && Peek().GpuError == 99, "without the driver, it's not asked for again");
+}
+
+int main()
+{
+    System_Start();
+    TestSensors();
+    TestGpu();
+    return CheckResult();
+}

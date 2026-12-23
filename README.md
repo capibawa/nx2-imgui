@@ -47,7 +47,7 @@ Copy the `.nro` to `/switch` and start it from hbmenu. Press + to exit.
 
 The FPS plugin only works in Switch 2 games, and needs kaiHEN from December 19, 2026 or later.
 
-If something doesn't work, look at the logs in `/kaihen`, like `nx2-imgui.log`.
+If something doesn't work, look at the logs in `/logs` on the SD card, like `nx2-imgui.log`.
 
 ## Using it in your app
 

@@ -257,7 +257,7 @@ static void DrawMenu()
         Overlay_SetHudShown(s.Shown);
         SaveSettings();
         if (!g_CanSave)
-            ImGui::TextWrapped("Can't save the settings, see /kaihen/nx2-imgui-fps.log");
+            ImGui::TextWrapped("Can't save the settings, see /logs/nx2-imgui-fps.log");
         if (Overlay_GetStatus().GamePid == 0)
             ImGui::TextDisabled("Shows up when a game is running");
     }

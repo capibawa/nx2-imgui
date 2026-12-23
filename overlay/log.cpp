@@ -1,6 +1,7 @@
 #include "log.h"
 #include <stdarg.h>
 #include <stdio.h>
+#include <sys/stat.h>
 
 static const char* g_LogName;
 static bool        g_FsReady, g_SdReady;
@@ -19,8 +20,10 @@ void Overlay_Log(const char* fmt, ...)
 {
     static bool started;
     char path[128];
-    if (!Log_GetPath(path, sizeof(path), "sdmc:/kaihen/%s.log"))
+    if (!Log_GetPath(path, sizeof(path), "sdmc:/logs/%s.log"))
         return;
+    if (!started)
+        mkdir("sdmc:/logs", 0777);
     FILE* f = fopen(path, started ? "a" : "w");
     if (f == nullptr)
         return;

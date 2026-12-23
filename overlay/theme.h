@@ -60,10 +60,10 @@ static inline void SmallHint(const char* text)
 static inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 name_pos(pos.x + start, pos.y + 9), name_end(pos.x + end, pos.y + RowHeight);
+    const ImVec2 name_pos(pos.x + start, pos.y + 7), name_end(pos.x + end, pos.y + RowHeight);
     list->AddLine(pos, ImVec2(pos.x + width, pos.y), LineColor);
     ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, nullptr, nullptr);
-    list->AddText(nullptr, SmallText, ImVec2(name_pos.x, pos.y + 33), color, text);
+    list->AddText(nullptr, SmallText, ImVec2(name_pos.x, pos.y + 31), color, text);
 }
 
 // call it after an item, then the list can be dragged by it. imgui itself only has the scrollbar

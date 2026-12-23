@@ -26,6 +26,7 @@ static constexpr ImU32 TextColor = IM_COL32_WHITE;
 static ImDrawList* g_List; // null while the size is measured
 static float       g_Scale;
 static HudSize     g_Size;
+static ImU32       g_LabelColor;
 // in pixels
 static int         g_LowestLetter; // where the lowest letter so far ends
 static int         g_Unit, g_Letter, g_Pad, g_Gap, g_RowHeight, g_Column;
@@ -106,7 +107,7 @@ static void DrawTextRight(int right, int y, int size, ImU32 color, const char* t
 
 static int DrawPair(int x, int y, const char* name, ImU32 color, const char* value)
 {
-    return DrawText(DrawText(x, y, g_Size.Text, DimColor, name) + g_Unit * 5 / 4, y, g_Size.Text, color, value);
+    return DrawText(DrawText(x, y, g_Size.Text, g_LabelColor, name) + g_Unit * 5 / 4, y, g_Size.Text, color, value);
 }
 
 // next to something that ends at x. it always has space for 100%, so that the rest doesn't move
@@ -202,12 +203,12 @@ static int DrawBatteryIcon(int x, int y, const SystemStats& system)
     const int height = GetTextHeight(g_Size.Text), width = height * 2, top = y - height;
     const int line = ToPixels(1), space = line * 2, inside = width - 2 * space;
     // the corners are left out, that makes them look round
-    DrawRect(x + line, top, width - 2 * line, line, DimColor);
-    DrawRect(x + line, y - line, width - 2 * line, line, DimColor);
-    DrawRect(x, top + line, line, height - 2 * line, DimColor);
-    DrawRect(x + width - line, top + line, line, height - 2 * line, DimColor);
+    DrawRect(x + line, top, width - 2 * line, line, g_LabelColor);
+    DrawRect(x + line, y - line, width - 2 * line, line, g_LabelColor);
+    DrawRect(x, top + line, line, height - 2 * line, g_LabelColor);
+    DrawRect(x + width - line, top + line, line, height - 2 * line, g_LabelColor);
     const int tip = height / 4;
-    DrawRect(x + width, top + tip, line, height - 2 * tip, DimColor);
+    DrawRect(x + width, top + tip, line, height - 2 * tip, g_LabelColor);
     const ImU32 color = system.Charging ? GoodColor : system.BatteryCharge <= 20 ? ErrorColor : TextColor;
     DrawRect(x + space, top + space, std::max((inside * system.BatteryCharge + 50) / 100, 1), height - 2 * space, color);
     return x + width + line;
@@ -264,7 +265,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
     int y = top + g_Pad + GetTextHeight(g_Size.Big);
 
     int end = DrawBigNumber(x, y, stats.Fps);
-    end = DrawText(end + g_Unit, y, g_Size.Label, DimColor, "FPS");
+    end = DrawText(end + g_Unit, y, g_Size.Label, g_LabelColor, "FPS");
     if (settings.Lows != Lows_Off)
         DrawRight(right, [&](int start) { return DrawLows(start, y, settings, data); });
 
@@ -277,7 +278,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
     if (shown.Cpu)
     {
         y += g_Gap;
-        DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, DimColor, "CPU");
+        DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, g_LabelColor, "CPU");
         if (settings.CpuLoad == CpuLoad_EachCore)
             DrawCores(x + name, y, box, gap, true, stats);
         else
@@ -287,7 +288,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
     if (shown.Gpu)
     {
         y += g_Gap;
-        DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, DimColor, "GPU");
+        DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, g_LabelColor, "GPU");
         DrawMeter(x + name, y, width - name, system.GpuLoad, MainColor);
         y += g_RowHeight;
     }
@@ -310,7 +311,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
         else if (shown.BatteryTemp)
             DrawTemp(x, y, "Battery", system.BatteryTemp, TextColor);
         else
-            DrawText(x, y, g_Size.Text, DimColor, "Battery");
+            DrawText(x, y, g_Size.Text, g_LabelColor, "Battery");
         if (shown.Battery)
             DrawRight(right, [&](int start) { return DrawBattery(start, y, system); });
     }
@@ -334,7 +335,7 @@ static Point DrawBar(int left, int top, const Settings& settings, const HudData&
     };
 
     x = DrawText(x, y, g_Size.Label, TextColor, Text("%*u", GetFpsDigits(data), stats.Fps).Data);
-    x = DrawText(x + g_Unit, y, g_Size.Text, DimColor, "FPS");
+    x = DrawText(x + g_Unit, y, g_Size.Text, g_LabelColor, "FPS");
     if (settings.Lows != Lows_Off)
         x = DrawLows(x + 2 * g_Unit, y, settings, data);
     if (settings.Graph)
@@ -348,19 +349,19 @@ static Point DrawBar(int left, int top, const Settings& settings, const HudData&
     {
         separate();
         const int gap = g_Column, box = 3 * g_Letter + 2 * gap;
-        x = DrawText(x, y, g_Size.Text, DimColor, "CPU") + g_Unit;
+        x = DrawText(x, y, g_Size.Text, g_LabelColor, "CPU") + g_Unit;
         DrawCores(x, row, box, gap, true, stats);
         x += stats.CoreCount * (box + gap) - gap;
     }
     else if (shown.Cpu)
     {
         separate();
-        x = DrawPercent(DrawText(x, y, g_Size.Text, DimColor, "CPU"), y, GetOverallLoad(stats));
+        x = DrawPercent(DrawText(x, y, g_Size.Text, g_LabelColor, "CPU"), y, GetOverallLoad(stats));
     }
     if (shown.Gpu)
     {
         separate();
-        x = DrawPercent(DrawText(x, y, g_Size.Text, DimColor, "GPU"), y, system.GpuLoad);
+        x = DrawPercent(DrawText(x, y, g_Size.Text, g_LabelColor, "GPU"), y, system.GpuLoad);
     }
     if (shown.Chip)
     {
@@ -399,12 +400,12 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
     const auto add = [&](const char* name, ImU32 color, const Text& value)
     {
         y += g_Gap + text_height;
-        DrawText(x, y, g_Size.Text, DimColor, name);
+        DrawText(x, y, g_Size.Text, g_LabelColor, name);
         DrawTextRight(right, y, g_Size.Text, color, value.Data);
     };
 
     DrawBigNumber(x, y, stats.Fps);
-    DrawTextRight(right, y, g_Size.Text, DimColor, "FPS");
+    DrawTextRight(right, y, g_Size.Text, g_LabelColor, "FPS");
     if (settings.Graph)
     {
         y += g_Gap;
@@ -423,7 +424,7 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
         // too narrow for numbers
         const int gap = g_Column, box = ((width - 3 * g_Letter - g_Unit + gap) / stats.CoreCount - gap) / g_Column * g_Column;
         y += g_Gap;
-        DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, DimColor, "CPU");
+        DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, g_LabelColor, "CPU");
         DrawCores(right - stats.CoreCount * (box + gap) + gap, y, box, gap, false, stats);
         y += g_RowHeight;
     }
@@ -441,7 +442,7 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
     {
         y += g_Gap + text_height;
         if (!shown.BatteryTemp)
-            DrawText(x, y, g_Size.Text, DimColor, "Battery");
+            DrawText(x, y, g_Size.Text, g_LabelColor, "Battery");
         else
             DrawBatteryIcon(x, y, system);
         DrawTextRight(right, y, g_Size.Text, system.Charging ? GoodColor : system.BatteryCharge <= 20 ? ErrorColor : TextColor, Text("%d%%", system.BatteryCharge).Data);
@@ -490,6 +491,9 @@ HudRect Hud_Draw(const Settings& settings, const HudData& data)
     const ImGuiIO& io = ImGui::GetIO();
     g_Scale = io.DisplayFramebufferScale.y;
     const int margin = ToPixels(Margin), screen_width = ToPixels(io.DisplaySize.x), screen_height = ToPixels(io.DisplaySize.y);
+    // the gray is hard to read on top of a bright game, so it's lighter with less background than usual
+    static constexpr int usual = Settings().Background, gray = DimColor >> IM_COL32_A_SHIFT, light = 230;
+    g_LabelColor = IM_COL32(255, 255, 255, light - (light - gray) * std::min(settings.Background, usual) / usual);
     g_List = nullptr;
     Point size;
     // a bar with everything in it can be too wide in the largest size

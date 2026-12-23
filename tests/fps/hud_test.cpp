@@ -19,6 +19,7 @@ struct Box
 {
     float X0, Y0, X1, Y1;
     float Letter; // from its place in the texture, 0 for boxes
+    ImU32 Color;
 };
 struct Picture
 {
@@ -51,7 +52,7 @@ static Picture Draw(const Settings& settings, const HudData& data)
                     continue;
                 }
                 const ImDrawVert& c = list->VtxBuffer[cmd.VtxOffset + idx[2]];
-                picture.Boxes.push_back({ a.pos.x * scale, a.pos.y * scale, c.pos.x * scale, c.pos.y * scale, a.uv.x != c.uv.x ? 1 + a.uv.x + a.uv.y * 1000 : 0 });
+                picture.Boxes.push_back({ a.pos.x * scale, a.pos.y * scale, c.pos.x * scale, c.pos.y * scale, a.uv.x != c.uv.x ? 1 + a.uv.x + a.uv.y * 1000 : 0, a.col });
                 i += 6;
             }
     return picture;
@@ -259,6 +260,25 @@ static void TestMessages()
     Check(same, "a g or p in a message doesn't add space below it");
 }
 
+// the labels are the most transparent letters
+static unsigned GetLabelAlpha(int background)
+{
+    Settings settings;
+    settings.Background = background;
+    unsigned alpha = 255;
+    for (const Box& box : Draw(settings, GetData(6, 42, 60)).Boxes)
+        if (box.Letter != 0)
+            alpha = std::min(alpha, (unsigned)(box.Color >> IM_COL32_A_SHIFT));
+    return alpha;
+}
+
+static void TestLabels()
+{
+    const unsigned usual = GetLabelAlpha(Settings().Background);
+    Check(GetLabelAlpha(0) > GetLabelAlpha(30) && GetLabelAlpha(30) > usual && GetLabelAlpha(0) < 255, "labels are lighter with less background");
+    Check(GetLabelAlpha(100) == usual, "but not darker with more");
+}
+
 int main()
 {
     Ui_Init();
@@ -268,6 +288,7 @@ int main()
     TestStaysInPlace();
     TestUnknown();
     TestMessages();
+    TestLabels();
     ImGui::DestroyContext();
     return CheckResult();
 }

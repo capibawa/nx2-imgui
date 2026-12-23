@@ -1,7 +1,10 @@
+# to prepare a release, set APP_VERSION in the Makefile, write release_notes.md and push a tag, like v0.4.0.
+# this makes a draft with a zip of the files. look at it, then publish it
 name: Build
 on:
   push:
-    branches: ['**'] # not tags, their commits were already built
+    branches: ['**']
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -13,6 +16,40 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - name: Check that the tag is the version in the Makefile
+        if: github.ref_type == 'tag'
+        run: grep -qxF "APP_VERSION := ${GITHUB_REF_NAME#v}" Makefile
       - run: docker build -t nx2-imgui .
       - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4
       - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 check
+      - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 homebrew RELEASE=1
+      - name: Put the files where they go on the SD card
+        run: |
+          mkdir -p files/kaihen/plugins files/switch
+          cp nx2-imgui*.nso files/kaihen/plugins
+          cp nx2-imgui-demo.nro files/switch
+          cp licenses.txt files
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nx2-imgui
+          path: files
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: nx2-imgui
+          path: files
+      - name: Make a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="nx2-imgui-$GITHUB_REF_NAME.zip"
+          (cd files && zip -r "../$zip" .)
+          gh release create "$GITHUB_REF_NAME" "$zip" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file .github/release_notes.md

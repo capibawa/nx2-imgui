@@ -36,8 +36,8 @@ static inline void PushTheme()
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(50, 53, 62, 255));
     ImGui::PushStyleColor(ImGuiCol_CheckMark, IM_COL32_WHITE);
     ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, MainColor);
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab, MainColor);
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, MainHoveredColor);
+    // the main one is hard to see on the dark frame
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImGui::GetStyleColorVec4(ImGuiCol_NavCursor));
     ImGui::PushStyleColor(ImGuiCol_Header, MainColor);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, MainActiveColor);
@@ -46,7 +46,7 @@ static inline void PushTheme()
 
 static inline void PopTheme()
 {
-    ImGui::PopStyleColor(13);
+    ImGui::PopStyleColor(12);
     ImGui::PopStyleVar(9);
 }
 

@@ -115,14 +115,10 @@ InputState Input_Read()
     HidTouchScreenState touch;
     if (hidGetTouchScreenStates(&touch, 1) == 1 && touch.count > 0)
     {
-        // hid reports 1280x720 or 1920x1080 and doesn't say which
-        static bool full_hd;
-        const HidTouchState& finger = touch.touches[0];
-        full_hd |= finger.x >= 1280 || finger.y >= 720;
-        const float scale = full_hd ? 1.0f / 1.5f : 1.0f;
+        // hid reports 1920x1080, but everything here is in 1280x720
         in.Touching = true;
-        in.TouchX = finger.x * scale;
-        in.TouchY = finger.y * scale;
+        in.TouchX = touch.touches[0].x / 1.5f;
+        in.TouchY = touch.touches[0].y / 1.5f;
     }
 
     HidHomeButtonState home;

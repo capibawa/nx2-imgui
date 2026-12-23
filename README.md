@@ -2,9 +2,21 @@
 
 [Dear ImGui](https://github.com/ocornut/imgui) for Switch 2 homebrew. Use it in your own app, or show it on top of games with a [kaiHEN](https://github.com/ouncebrew/kaihen) plugin.
 
+In an app, drawn by the GPU:
+
 ![Dear ImGui on a Switch 2](docs/screenshot.webp)
 
+On top of a game, here with the FPS plugin:
+
 ![The FPS overlay on top of a game](docs/fps-overlay.webp)
+
+Apps get:
+
+- Touch, controllers and the Joy-Con 2 mouse
+- A software keyboard for text fields
+- The system fonts, with Japanese, Chinese, Korean and the button symbols
+
+Plugins get touch and controllers, and can keep windows on screen while you play.
 
 ## Building
 
@@ -23,7 +35,7 @@ This builds three examples:
 | `nx2-imgui-demo.nso` | Plugin with the ImGui demo |
 | `nx2-imgui-fps.nso` | Plugin that shows the frame rate and CPU load |
 
-Add `RELEASE=1` to build the app without debug checks, as `nx2-imgui-demo.nro`. `make check` runs the tests.
+`make homebrew RELEASE=1` builds the app without debug checks, as `nx2-imgui-demo.nro`. `make check` runs the tests.
 
 To add an example, make a folder with a `main.cpp` in `examples/homebrew/` or `examples/overlay/`.
 
@@ -46,7 +58,7 @@ If something doesn't work, look at `/kaihen/nx2-imgui-demo.log` or `/kaihen/nx2-
 
 Add `backends/` and Dear ImGui 1.93.1 or later to your project. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-ldrako3d -lnx`.
 
-[examples/homebrew/demo/main.cpp](examples/homebrew/demo/main.cpp) is a complete app. It has touch, controllers, the Joy-Con 2 mouse, a software keyboard and the system fonts.
+[examples/homebrew/demo/main.cpp](examples/homebrew/demo/main.cpp) is a complete app.
 
 To draw your own texture:
 

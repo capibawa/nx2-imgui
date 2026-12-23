@@ -167,9 +167,9 @@ static Result Open(Host& h)
     Result rc = System_IsHandheld(&status.Handheld);
     if (R_SUCCEEDED(rc))
     {
-        status.Width = 1920;
-        status.Height = 1080;
-        rc = Screen_Open(status.Width, status.Height);
+        status.Width = ScreenWidth;
+        status.Height = ScreenHeight;
+        rc = Screen_Open();
     }
     if (R_FAILED(rc))
     {
@@ -205,8 +205,8 @@ static void Close(Host& h, const char* reason)
     // or the last picture can flash up the next time
     ScreenBuffer buffer;
     (void)Screen_GetBuffer(&buffer);
-    memset(buffer.Pixels, 0, (size_t)buffer.Width * buffer.Height * sizeof(u32));
-    Screen_Copy(0, 0, buffer.Width, buffer.Height);
+    memset(buffer.Pixels, 0, (size_t)ScreenWidth * ScreenHeight * sizeof(u32));
+    Screen_Copy(0, 0, ScreenWidth, ScreenHeight);
     (void)Screen_Present();
     Screen_Close();
     h.BufferWaitSince = 0;
@@ -231,11 +231,11 @@ static void UpdateStatus(Host& h, u64 now)
     h.SecondStart = now;
 }
 
-static void CopyChanges(const ScreenBuffer& buffer, const RasterChanges& changes)
+static void CopyChanges(const RasterChanges& changes)
 {
-    for (int y = 0; y < buffer.Height; y += RasterTileSize)
+    for (int y = 0; y < ScreenHeight; y += RasterTileSize)
         if (const int tile = y / RasterTileSize; changes.X0[tile] < changes.X1[tile])
-            Screen_Copy(changes.X0[tile], y, changes.X1[tile], ImMin(y + RasterTileSize, buffer.Height));
+            Screen_Copy(changes.X0[tile], y, changes.X1[tile], ImMin(y + RasterTileSize, ScreenHeight));
 }
 
 // from back to front
@@ -278,7 +278,7 @@ static bool Draw(Host& h)
     h.BufferWaitSince = 0;
     h.NeedsDraw = false;
 
-    const RasterTarget target = { buffer.Pixels, buffer.Width, buffer.Height };
+    const RasterTarget target = { buffer.Pixels, ScreenWidth, ScreenHeight };
     const RasterScene scene = GetScene(h);
     static RasterContent content; // too large for the stack
     Raster_GetContent(target, scene, &content);
@@ -287,7 +287,7 @@ static bool Draw(Host& h)
     Raster_Draw(target, scene, h.Pixels, content);
     h.Pixels = content;
     // the buffer can be more than one picture behind
-    CopyChanges(buffer, Raster_FindChanges(target, h.Buffers[buffer.Index], content));
+    CopyChanges(Raster_FindChanges(target, h.Buffers[buffer.Index], content));
     h.Buffers[buffer.Index] = content;
     const u64 draw_done = NowNs();
 

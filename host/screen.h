@@ -2,17 +2,17 @@
 #pragma once
 #include <switch.h>
 
+static constexpr int ScreenWidth = 1920, ScreenHeight = 1080;
 static constexpr int ScreenBufferCount = 2;
 
 struct ScreenBuffer
 {
     u32* Pixels; // rgba8, alpha not premultiplied. the same for all buffers
-    int  Width, Height;
     int  Index;
 };
 
 // the buffers start out transparent
-Result Screen_Open(int width, int height);
+Result Screen_Open();
 void   Screen_Close();
 
 // the next one to draw. false while the display still reads it

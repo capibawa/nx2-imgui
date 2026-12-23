@@ -115,10 +115,10 @@ static size_t PlaceOf(u32 x, u32 y)
 
 static void TestBlocks()
 {
-    static constexpr int width = 1920, height = 1080;
+    static constexpr int width = ScreenWidth, height = ScreenHeight;
     static constexpr size_t size = 120 * 64 * 1152;
     g_Vi2.FreeSlots = 3;
-    Check(R_SUCCEEDED(Screen_Open(width, height)), "it opens at 1080p");
+    Check(R_SUCCEEDED(Screen_Open()), "it opens at 1080p");
     const u32 expected[10] = { 0x402, 1079 << 16 | 1919, 0, size, 0, 0, 0xE4030608, 0, 120, 4 };
     Check(memcmp(g_Vi2.Desc, expected, sizeof(expected)) == 0 && g_Vi2.SharedSize == size * 2, "it describes blocks to the display");
 
@@ -154,14 +154,14 @@ int main()
     TestBlocks();
     g_Vi2 = {};
 
-    Check(R_SUCCEEDED(Screen_Open(1280, 720)) && g_Vi2.Things.size() == 7, "it opens a layer");
+    Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Things.size() == 7, "it opens a layer");
     Check(!g_Vi2.Things.contains("shown"), "nothing is shown yet");
 
     ScreenBuffer first, second;
     g_Vi2.FreeSlots = 0b01;
-    Check(Screen_GetBuffer(&first) && first.Index == 0 && first.Width == 1280 && first.Height == 720, "the first buffer can be drawn to");
+    Check(Screen_GetBuffer(&first) && first.Index == 0, "the first buffer can be drawn to");
     bool empty = true;
-    for (int i = 0; i < first.Width * first.Height; i++)
+    for (int i = 0; i < ScreenWidth * ScreenHeight; i++)
         empty &= first.Pixels[i] == 0;
     Check(empty, "buffers start out transparent");
     Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 0 && g_Vi2.PresentedImage == 1, "it presents the first buffer");
@@ -182,14 +182,14 @@ int main()
     Screen_Close();
     Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
 
-    const int requests = [] { g_Vi2.Requests = 0; g_Vi2.FailAt = 0; (void)Screen_Open(1920, 1080); const int count = g_Vi2.Requests; Screen_Close(); return count; }();
+    const int requests = [] { g_Vi2.Requests = 0; g_Vi2.FailAt = 0; (void)Screen_Open(); const int count = g_Vi2.Requests; Screen_Close(); return count; }();
     bool clean = true;
     int opened = 0;
     for (int i = 1; i <= requests; i++)
     {
         g_Vi2.Requests = 0;
         g_Vi2.FailAt = i;
-        const bool ok = R_SUCCEEDED(Screen_Open(1920, 1080));
+        const bool ok = R_SUCCEEDED(Screen_Open());
         opened += ok;
         clean &= ok || (g_Vi2.Things.empty() && g_Vi2.Handles.empty());
         g_Vi2.FailAt = 0;

@@ -71,7 +71,7 @@ static struct
 
     bool       ScreenOpen, Route, PreferHome;
     int        Inits, Presents;
-    int        Width, Height, Index;
+    int        Index;
     u64        HiddenAt;
     std::vector<u32> Pixels, Buffers[ScreenBufferCount], Shown;
     std::string Log;
@@ -296,16 +296,14 @@ InputState Input_Read()
 
 static bool g_IsUpToDate = true; // all pictures had everything that was drawn
 
-Result Screen_Open(int width, int height)
+Result Screen_Open()
 {
     g_Console.Inits++;
     if (R_FAILED(g_Console.InitResult))
         return g_Console.InitResult;
-    g_Console.Pixels.assign(width * height, 0);
+    g_Console.Pixels.assign(ScreenWidth * ScreenHeight, 0);
     for (auto& buffer : g_Console.Buffers)
-        buffer.assign(width * height, 0);
-    g_Console.Width = width;
-    g_Console.Height = height;
+        buffer.assign(ScreenWidth * ScreenHeight, 0);
     g_Console.Index = 0;
     g_Console.ScreenOpen = true;
     return 0;
@@ -313,13 +311,13 @@ Result Screen_Open(int width, int height)
 void Screen_Close() { g_Console.ScreenOpen = g_Console.Route = false; }
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
-    *out = { g_Console.Pixels.data(), g_Console.Width, g_Console.Height, g_Console.Index };
+    *out = { g_Console.Pixels.data(), g_Console.Index };
     return !g_Console.BufferBusy;
 }
 void Screen_Copy(int x0, int y0, int x1, int y1)
 {
     for (int y = y0; y < y1; y++)
-        std::copy_n(&g_Console.Pixels[y * g_Console.Width + x0], x1 - x0, &g_Console.Buffers[g_Console.Index][y * g_Console.Width + x0]);
+        std::copy_n(&g_Console.Pixels[y * ScreenWidth + x0], x1 - x0, &g_Console.Buffers[g_Console.Index][y * ScreenWidth + x0]);
 }
 Result Screen_Present()
 {
@@ -417,7 +415,7 @@ static void TestOpenAndClose()
                 opened = g_Console.Route && g_Console.Blocked && !g_Console.PreferHome;
                 held_back = !Plugin0().IsKeyDown(ImGuiKey_GamepadL2);
                 // the corner has nothing on it, so the game has to show through
-                clean = g_Console.Shown[g_Console.Shown.size() - 1 - g_Console.Width] == 0 && g_Console.Shown[0] == 0;
+                clean = g_Console.Shown[g_Console.Shown.size() - 1 - ScreenWidth] == 0 && g_Console.Shown[0] == 0;
             }
         }
         else if (ms < 600)
@@ -651,7 +649,7 @@ static void DrawBoxMenu()
 }
 
 // in imgui's 1280x720
-static u32 PixelAt(int x, int y) { return g_Console.Shown[(y * g_Console.Height / 720) * g_Console.Width + x * g_Console.Width / 1280]; }
+static u32 PixelAt(int x, int y) { return g_Console.Shown[(y * ScreenHeight / 720) * ScreenWidth + x * ScreenWidth / 1280]; }
 static bool IsShown(int x, int y) { return g_Console.Route && PixelAt(x + 5, y) == IM_COL32(x, 0, 0, 255); }
 static bool IsHudShown(int x) { return IsShown(x, 15); }
 static bool IsMenuShown(int x) { return IsShown(x, 205); }

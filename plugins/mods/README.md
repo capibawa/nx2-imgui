@@ -2,13 +2,13 @@
 
 Turns game mods on and off, for Switch and Switch 2 games.
 
-![Turning on two mods and looking at the details of one](../../docs/mods.webp)
+![Turning on mods and playing with one of them](../../docs/mods.webp)
 
 To install it and open the menu, see [Running a plugin](../../README.md#running-a-plugin).
 
 ## Adding a mod
 
-1. Start the game and open the menu. It shows where the game's mods go, like `/kaihen/contents/0400f2c0115b6000/mods`. If the game already has mods, press "Details" to see it.
+1. Start the game and open the menu. It shows the folder for the game's mods, like `/kaihen/contents/0400f2c0115b6000/mods`. Create it if it isn't there yet.
 2. Make a folder for the mod in there, and copy the mod's `romfs` and `exefs` folders into it.
 3. Open the menu again and turn the mod on.
 4. Close the game, and open the menu to see if the mod is on. Then start the game again.
@@ -22,7 +22,7 @@ The list can also have:
 
 ## Showing a mod's version and author
 
-"Details" shows the version, author and summary from a mod's `mod.ini` file. It's the same format as in [KaiMods](https://github.com/jasdhfafdsf-web/KaiMods), so a `mod.ini` made for it works here too. You can also make one yourself and put it in the mod's folder:
+"Details" shows the version, author and summary from the `mod.ini` in a mod's folder. The format is the same as in [KaiMods](https://github.com/jasdhfafdsf-web/KaiMods):
 
 ```ini
 version=1.0
@@ -44,7 +44,7 @@ If the game doesn't start anymore, press "All off". "Turn back on" turns on the 
 
 To update a mod, copy the new version into its folder and open the menu.
 
-Turn a mod off before you delete or rename its folder. While it's on, its files are in the game's folder.
+Close the game and turn a mod off before you delete or rename its folder.
 
 ## If a mod doesn't work
 
@@ -53,4 +53,4 @@ Turn a mod off before you delete or rename its folder. While it's on, its files 
 
 ## Removing it
 
-Turn off the mods you don't want anymore, then delete the plugin. Mods that are on keep working without it.
+Close the game, turn off the mods you don't want anymore, then delete the plugin. Mods that are on keep working without it.

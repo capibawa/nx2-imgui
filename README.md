@@ -6,7 +6,7 @@
 
 ![The FPS overlay on top of a game](docs/fps-overlay.webp)
 
-- **Apps** get touch, controllers, the Joy-Con 2 mouse, a software keyboard and the system fonts, including Japanese, Chinese and Korean.
+- **Apps** get touch, controllers, the Joy-Con 2 mouse and a software keyboard.
 - **Plugins** get touch and controllers, and can keep windows on screen while you play.
 
 This is for developers. For an overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay). The two don't work together.
@@ -71,7 +71,9 @@ Things to know:
 
 ## Using it in your plugin
 
-Add `overlay/` and Dear ImGui 1.93.1 or later to your project. Compile as C++20 with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-lkaihen_plugin -lounce_core`.
+Put a `main.cpp` like the one below into `examples/overlay/my-plugin/`, and `make` builds `nx2-imgui-my-plugin.nso`.
+
+Or add `overlay/` and Dear ImGui 1.93.1 or later to your own project. Compile everything, ImGui's files too, as C++20 with `-DIMGUI_USER_CONFIG='"imgui_config.h"'`, and link `-lkaihen_plugin -lounce_core`.
 
 ```cpp
 #include "imgui.h"
@@ -97,6 +99,8 @@ Users need `nx2-imgui.nso` too.
 
 - `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](plugins/fps/main.cpp). Set `HudOutsideGames` to show them everywhere.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`.
+- [`theme.h`](overlay/theme.h) makes your plugin look like ours.
+- [`game.h`](overlay/game.h) reads and changes the running game's code and data.
 
 Things to know:
 

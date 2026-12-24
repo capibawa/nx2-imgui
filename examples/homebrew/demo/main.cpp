@@ -8,6 +8,31 @@
 static constexpr uint32_t FramesInFlight = 2;
 static constexpr uint32_t CmdSliceSize = 256 * 1024;
 
+// imgui's font with the system fonts for characters that it doesn't have, and those as a font of their own.
+// the overlay demo has the same
+static Result AddFonts()
+{
+    ImFontAtlas* fonts = ImGui::GetIO().Fonts;
+    ImFontConfig config;
+    config.SizePixels = 20.0f;
+    config.PixelSnapH = true;
+    ImFont* imgui_font = fonts->AddFontDefaultVector(&config);
+    const Result rc = ImGui_ImplOunce_AddSharedFonts(18.0f);
+    if (R_FAILED(rc))
+        return rc;
+    const ImFont* shared_font = fonts->Fonts.back();
+    config.SizePixels = 0.0f;
+    config.FontDataOwnedByAtlas = false;
+    config.MergeMode = true;
+    config.DstFont = imgui_font;
+    for (int i = 0; i < shared_font->Sources.Size; i++)
+    {
+        const ImFontConfig* source = shared_font->Sources[i];
+        fonts->AddFontFromMemoryTTF(source->FontData, source->FontDataSize, 0.0f, &config);
+    }
+    return 0;
+}
+
 int main(int, char**)
 {
     NWindow* window = nwindowGetDefault();
@@ -39,7 +64,7 @@ int main(int, char**)
     ounce_info.EnableSoftwareKeyboard = true;
     Result rc = ImGui_ImplOunce_Init(&ounce_info);
     if (R_SUCCEEDED(rc))
-        rc = ImGui_ImplOunce_AddSharedFonts(18.0f);
+        rc = AddFonts();
     if (R_FAILED(rc))
         diagAbortWithResult(rc);
 

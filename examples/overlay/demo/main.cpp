@@ -2,9 +2,33 @@
 
 #include "imgui.h"
 #include "overlay.h"
+#include <stdio.h>
+
+// the menu's font already has the system fonts for characters that imgui's font doesn't have.
+// this adds them as a font of their own, so that the style editor has the same fonts as in the homebrew demo
+static void AddSharedFont()
+{
+    ImFontAtlas* fonts = ImGui::GetIO().Fonts;
+    const ImFont* menu_font = fonts->Fonts[0];
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    config.PixelSnapH = true;
+    snprintf(config.Name, sizeof(config.Name), "Nintendo shared font");
+    for (int i = 1; i < menu_font->Sources.Size; i++)
+    {
+        const ImFontConfig* source = menu_font->Sources[i];
+        fonts->AddFontFromMemoryTTF(source->FontData, source->FontDataSize, 18.0f, &config);
+        config.MergeMode = true;
+    }
+}
 
 static void DrawMenu()
 {
+    static bool has_shared_font;
+    if (!has_shared_font)
+        AddSharedFont();
+    has_shared_font = true;
+
     const OverlayStatus& status = Overlay_GetStatus();
     ImGui::SetNextWindowPos(ImVec2(20, 100), ImGuiCond_Once);
     if (ImGui::Begin("nx2-imgui overlay", nullptr, ImGuiWindowFlags_AlwaysAutoResize))

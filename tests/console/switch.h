@@ -79,6 +79,7 @@ u64    armGetSystemTickFreq();
 u64    armTicksToNs(u64 tick);
 void   armDCacheFlush(void* addr, size_t size);
 void   svcSleepThread(s64 ns);
+void   randomGet(void* buf, size_t len);
 Result svcCancelSynchronization(Handle thread);
 Result threadCreate(Thread* t, ThreadFunc entry, void* arg, void* stack, size_t stack_size, int priority, int core);
 Result threadStart(Thread* t);

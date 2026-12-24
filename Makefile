@@ -127,6 +127,9 @@ build/check/tests/fps/menu_test:          $(call objects,check,plugins/fps/frame
 build/check/tests/fps/sampler_test:       $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/sampler.cpp)
 build/check/tests/fps/settings_test:      $(call objects,check,plugins/fps/settings.cpp)
 build/check/tests/fps/system_stats_test:  $(call objects,check,plugins/fps/system_stats.cpp)
+build/check/tests/ftp/menu_test:          $(call objects,check,plugins/ftp/settings.cpp $(UI) $(IMGUI))
+build/check/tests/ftp/server_test:        $(call objects,check,plugins/ftp/server.cpp)
+build/check/tests/ftp/settings_test:      $(call objects,check,plugins/ftp/settings.cpp)
 build/check/tests/host/host_test:         $(call objects,check,host/plugins.cpp $(UI) $(PICTURE))
 build/check/tests/host/picture_test:      $(call objects,check,$(PICTURE))
 build/check/tests/host/raster_test:       $(call objects,check,$(PICTURE))
@@ -148,9 +151,10 @@ check: $(TESTS)
 $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
-# the backends have a fake console of their own, and the session test uses the real libounce headers
+# the backends and the ftp server have fake consoles of their own, and the session test uses the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Ihost -Ioverlay -Iplugins/fps -Iplugins/cheats
 build/check/backends/%.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
+build/check/plugins/ftp/server.o build/check/tests/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/ftp -Ioverlay
 build/check/host/session.o build/check/tests/session/%.o: FAKES = -std=gnu++20 -Itests/session -Ihost -I$(LIBNX)/include
 
 build/check/%.o: %.cpp Makefile

@@ -1,4 +1,4 @@
-// sets up imgui, the same for the overlay and plugins
+// sets up imgui, the same for the overlay, plugins and mods
 #pragma once
 #include "imgui.h"
 #include "keyboard.h"

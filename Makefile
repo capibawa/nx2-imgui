@@ -1,6 +1,8 @@
-# make             everything. each folder in examples/homebrew is an app, each in examples/plugin and plugins a plugin
+# make             everything. each folder in examples/homebrew is an app, each in examples/plugin and plugins a plugin,
+#                  and each in examples/mod a mod for games. the demo plugin is built as a mod too
 # make homebrew    only the homebrew apps. RELEASE=1 leaves out drako3d's debug checks
 # make overlay     only the kaihen plugins: the overlay, nx2-imgui.nso, and the plugins that need it
+# make mods        only the mods for games
 # make check       tests, run on the pc
 # make shaders     rebuild the embedded shaders
 
@@ -34,23 +36,25 @@ HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined
 
 HOMEBREW    := $(patsubst examples/homebrew/%/main.cpp,%,$(wildcard examples/homebrew/*/main.cpp))
 PLUGINS     := $(notdir $(patsubst %/main.cpp,%,$(wildcard examples/plugin/*/main.cpp plugins/*/main.cpp)))
-# what both the overlay and plugins use
+MODS        := demo $(patsubst examples/mod/%/main.cpp,%,$(wildcard examples/mod/*/main.cpp))
+# what more than one of the overlay, plugins and mods use
 COMMON      := $(wildcard src/common/*.cpp)
 IMGUI       := imgui.cpp imgui_demo.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp
 vpath imgui%.cpp $(IMGUI_DIR)
 objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
-.PHONY: all homebrew overlay check shaders clean
+.PHONY: all homebrew overlay mods check shaders clean
 .SECONDARY:
 .SECONDEXPANSION:
 
-all: homebrew overlay
+all: homebrew overlay mods
 homebrew: $(HOMEBREW:%=nx2-imgui-%$(DEBUG).nro)
 overlay: nx2-imgui.nso $(PLUGINS:%=nx2-imgui-%.nso)
+mods: $(MODS:%=mod-%.nso)
 
 # ---- homebrew
 
-# imgui opens links with fork and execvp, which don't exist here. include/nx2-imgui/imgui_config.h has it for plugins
+# imgui opens links with fork and execvp, which don't exist here. include/nx2-imgui/imgui_config.h has it for plugins and mods
 NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 
 nx2-imgui-%$(DEBUG).nro: build/homebrew$(DEBUG)/%.elf build/homebrew.nacp
@@ -67,12 +71,22 @@ build/homebrew$(DEBUG)/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
-# ---- modules that a game loads
+# ---- mods for games
 
 MODULE       := src/startup/start.s src/startup/module.ld Makefile
 # games may use x18
 MODULE_FLAGS := $(SWITCH2_CPU) -mtp=soft -fPIC -ffixed-x18 -Wall -fvisibility=hidden -fno-rtti -fno-exceptions -fno-asynchronous-unwind-tables -fno-threadsafe-statics
 MODULE_LINK  := -nostdlib -shared -Wl,-T,src/startup/module.ld -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv -Wl,--exclude-libs=ALL -Wl,-z,defs
+
+$(MODS:%=mod-%.nso): mod-%.nso: build/mod/%.elf
+	elf2nso $< $@
+
+$(MODS:%=build/mod/%.elf): build/mod/%.elf: $$(call objects,mod,$$(wildcard examples/plugin/$$*/*.cpp examples/mod/$$*/*.cpp src/mod/*.cpp src/startup/*.cpp) backends/imgui_impl_nvn.cpp $(COMMON) $(IMGUI)) $(MODULE)
+	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -Wl,-init=ModuleInit -Wl,--build-id $(filter %.o %.s,$^) -L$(LIBNX)/lib -lounce_core -lc -lm -lgcc -o $@
+
+build/mod/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CXX) -MMD -MP $(CPPFLAGS) -DIMGUI_USER_CONFIG='"nx2-imgui/mod_config.h"' -Iinclude -g -O2 -ffunction-sections -fdata-sections $(MODULE_FLAGS) -std=gnu++20 -c $< -o $@
 
 # ---- the overlay and its plugins
 
@@ -117,6 +131,7 @@ build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
 # for vector instructions
 build/overlay/src/common/raster.o: CXXFLAGS += -O3
+build/mod/src/common/raster.o build/mod/backends/imgui_impl_nvn.o: MODULE_FLAGS += -O3
 
 # ---- tests
 
@@ -150,6 +165,7 @@ build/check/tests/src/overlay/picture_test:      $(call objects,check,$(PICTURE)
 build/check/tests/src/overlay/screen_test:       $(call objects,check,src/overlay/screen.cpp)
 build/check/tests/src/overlay/system_test:       $(call objects,check,src/overlay/system.cpp)
 build/check/tests/src/session/session_test:      $(call objects,check,src/overlay/session.cpp)
+build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/input.cpp src/mod/links.cpp src/mod/mod.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
 build/check/tests/src/plugin/settings_test:      $(call objects,check,src/plugin/log.cpp src/plugin/settings.cpp)
 
@@ -163,6 +179,7 @@ $(TESTS): %: %.o
 FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
 build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 build/check/plugins/ftp/server.o build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common
+build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends
 build/check/src/overlay/session.o build/check/tests/src/session/%.o: FAKES = -std=gnu++20 -Itests/src/session -Isrc/overlay -I$(LIBNX)/include
 
 build/check/%.o: %.cpp Makefile
@@ -189,6 +206,6 @@ build/%_fsh.dksh: shaders/%_fsh.glsl
 	uam2 -s frag -o $@ $<
 
 clean:
-	rm -rf build nx2-imgui*.nro nx2-imgui*.nso
+	rm -rf build nx2-imgui*.nro nx2-imgui*.nso mod-*.nso
 
 -include $(shell find build -name '*.d' 2>/dev/null)

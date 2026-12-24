@@ -1,4 +1,4 @@
-// a keyboard for all text fields, plugins can't open the system's. it opens when a field gets the focus
+// a keyboard for all text fields, plugins and mods can't open the system's. it opens when a field gets the focus
 #pragma once
 #include "imgui.h"
 #include "input.h"

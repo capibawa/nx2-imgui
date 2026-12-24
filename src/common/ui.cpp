@@ -11,7 +11,7 @@
 #error "dear imgui 1.93.1 or later is required"
 #endif
 #ifndef IMGUI_USER_CONFIG
-#error "compile everything, imgui's files too, with -DIMGUI_USER_CONFIG='\"nx2-imgui/imgui_config.h\"'"
+#error "compile everything, imgui's files too, with -DIMGUI_USER_CONFIG='\"nx2-imgui/imgui_config.h\"', or with nx2-imgui/mod_config.h in a mod"
 #endif
 
 static constexpr float StickDeadZone = 0.25f;

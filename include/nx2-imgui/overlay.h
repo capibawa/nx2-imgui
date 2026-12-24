@@ -2,15 +2,19 @@
 // draws the windows of all plugins. see examples/plugin/demo
 //
 //   int main() { return Overlay_Run({ .Name = "my-plugin", .DrawMenu = DrawMenu }); }
+//
+// src/mod has the same functions for code inside of a game, see mod.h
 #pragma once
+#ifndef R_SUCCEEDED // exlaunch has a copy of this in lib.hpp, include that first
 #include <switch.h>
+#endif
 
 struct OverlayInfo
 {
     const char* Name;          // in the list of plugins, and of the log, /logs/<name>.log
     void      (*DrawMenu)();   // the game gets no input while it's open. can be null
     void      (*DrawHud)();    // stays on screen during the game. can be null
-    bool        HudOutsideGames; // over the home menu too, or only in games
+    bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
     void      (*OpenMenu)();   // right before the first DrawMenu each time the menu is opened. can be null
 };
@@ -19,12 +23,13 @@ struct OverlayStatus
 {
     bool  Handheld;
     int   Width, Height;             // of the layer. imgui always has 1280x720
-    u64   GamePid;                   // 0 when no game is running
+    u64   GamePid;                   // 0 when no game is running, and in mods
     float Redraws;                   // in the last second. nothing is drawn while nothing changes
     float UiMs, DrawMs, PresentMs;   // of all plugins together, average of the last second
 };
 
-// call it from main. runs until Overlay_Stop(), and waits if nx2-imgui isn't running
+// call it from main. runs until Overlay_Stop(), and waits if nx2-imgui isn't running.
+// in a mod, call it before the game's main. it returns right away, and only changes the game's links to other modules
 Result Overlay_Run(const OverlayInfo& info);
 
 // from other threads too, but it can take a second
@@ -34,7 +39,8 @@ bool   Overlay_IsHudShown();
 
 const OverlayStatus& Overlay_GetStatus();
 
-// these use the sd card, so not before the menu or the hud was drawn. the console is still starting
+// these use the sd card, so not before the menu or the hud was drawn. the console is still starting.
+// mods only have the first one, see mod.h
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);
 // for files of your own, in sdmc:/
 bool   Overlay_OpenSdCard();

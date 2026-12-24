@@ -20,7 +20,7 @@ struct SystemFocus
 // a second or two late
 SystemFocus System_FindFocus();
 
-// the rest of src/common/input.h, only for the overlay
+// the rest of src/common/input.h, which mods don't need
 void Input_Exit();
 // once it's safe to use the log
 void Input_LogProblems();

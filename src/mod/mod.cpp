@@ -1,0 +1,323 @@
+// overlay.h for code that is inside of a game
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "nx2-imgui/mod.h"
+#include "../../backends/imgui_impl_nvn.h"
+#include "../common/clock.h"
+#include "../common/control.h"
+#include "../common/draw.h"
+#include "../common/input.h"
+#include "../common/timing.h"
+#include "../common/ui.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "links.h"
+#include "stack.h"
+#include <algorithm>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+static constexpr u64 MenuCombo = HidNpadButton_StickL | HidNpadButton_StickR;
+static constexpr u16 DefaultPaperWhite = 203; // nits
+
+struct GameWindow
+{
+    const void*       Id; // nvn's window or builder
+    NvnDevice*        Device;
+    const NvnTexture* Textures[4];
+};
+
+static struct
+{
+    // the game can ask for these on any thread
+    std::atomic<bool> IsHandheld, IsHdr;
+    std::atomic<u16> PaperWhite = DefaultPaperWhite;
+    GameWindow       Builder; // the last one
+    GameWindow       Windows[8];
+    int              NextWindow;
+    NvnDevice*       Device; // of the backend
+    const char*      DeviceError;
+
+    MenuControl      Menu;
+    InputState       Input;   // with all buttons that were down since the last picture
+    DrawRequest      Request; // what the last picture shows
+    Timing           Time;    // of the last picture
+    TimingSecond     Second;
+    u64              HudAt;   // when it's drawn again
+} g_Mod;
+
+alignas(16) static char g_Stack[0x10000];
+static char g_Log[128];
+
+const char* Mod_GetLog() { return g_Log; }
+
+void Overlay_Log(const char* fmt, ...)
+{
+    // printf changes x18, and this isn't always called on our stack
+#ifdef __aarch64__
+    u64 x18;
+    asm volatile("mov %0, x18" : "=r"(x18));
+#endif
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(g_Log, sizeof(g_Log), fmt, args);
+    va_end(args);
+#ifdef __aarch64__
+    asm volatile("mov x18, %0" :: "r"(x18));
+#endif
+}
+
+// ---- our windows
+
+// returns how many there are
+static int FindWindows(ImVec4 (&out)[ImGui_ImplNvn_MaxAreas])
+{
+    int count = 0;
+    const auto add = [&](ImVec2 min, ImVec2 max)
+    {
+        if (count < IM_COUNTOF(out))
+            out[count++] = ImVec4(min.x, min.y, max.x, max.y);
+    };
+    // it isn't a window of imgui
+    if (ImVec2 min, max; Keyboard_GetArea(&min, &max))
+        add(min, max);
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    {
+        // these are inside of their parent
+        const bool is_child = (window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_ChildMenu)) == ImGuiWindowFlags_ChildWindow;
+        if (!is_child && window->Active && !window->Hidden)
+            add(window->Pos, window->Pos + window->Size);
+    }
+    return count;
+}
+
+static void DrawWindows()
+{
+    auto& g = g_Mod;
+    const u64 start = NowNs();
+    if (ImGui::GetCurrentContext() == nullptr)
+        Ui_Init();
+    Overlay_Draw(g.Request);
+    const u64 ui_done = NowNs();
+    ImVec4 windows[ImGui_ImplNvn_MaxAreas];
+    const int count = FindWindows(windows);
+    ImGui_ImplNvn_RenderDrawData(ImGui::GetDrawData(), windows, count);
+    g.Time = { (ui_done - start) / 1e6f, (NowNs() - ui_done) / 1e6f, 0 };
+}
+
+// ---- the game's nvn
+
+// what the game would call without us
+static struct
+{
+    void  (*DeviceFinalize)(NvnDevice*);
+    void* (*DeviceGetProcAddress)(const NvnDevice*, const char* name);
+    void  (*WindowBuilderSetDevice)(NvnWindowBuilder*, NvnDevice*);
+    void  (*WindowBuilderSetTextures)(NvnWindowBuilder*, int count, const NvnTexture* const* textures);
+    u8    (*WindowInitialize)(NvnWindow*, const NvnWindowBuilder*);
+    void  (*QueuePresentTexture)(NvnQueue*, NvnWindow*, int index);
+} g_Nvn;
+
+static void StopBackend()
+{
+    if (g_Mod.Device != nullptr)
+        ImGui_ImplNvn_Shutdown();
+    g_Mod.Device = nullptr;
+}
+
+static void OnDeviceFinalize(NvnDevice* device)
+{
+    if (device == g_Mod.Device)
+        StopBackend();
+    g_Nvn.DeviceFinalize(device);
+}
+
+static GameWindow& GetBuilder(const NvnWindowBuilder* builder)
+{
+    GameWindow& last = g_Mod.Builder;
+    if (last.Id != builder)
+        last = { builder };
+    return last;
+}
+
+static void OnWindowBuilderSetDevice(NvnWindowBuilder* builder, NvnDevice* device)
+{
+    GetBuilder(builder).Device = device;
+    g_Nvn.WindowBuilderSetDevice(builder, device);
+}
+
+static void OnWindowBuilderSetTextures(NvnWindowBuilder* builder, int count, const NvnTexture* const* textures)
+{
+    GameWindow& window = GetBuilder(builder);
+    std::copy_n(textures, std::min(count, IM_COUNTOF(window.Textures)), window.Textures);
+    g_Nvn.WindowBuilderSetTextures(builder, count, textures);
+}
+
+static GameWindow* FindWindow(const NvnWindow* window)
+{
+    for (GameWindow& known : g_Mod.Windows)
+        if (known.Id == window)
+            return &known;
+    return nullptr;
+}
+
+static u8 OnWindowInitialize(NvnWindow* window, const NvnWindowBuilder* builder)
+{
+    auto& g = g_Mod;
+    GameWindow* known = FindWindow(window);
+    // games only have a few, so the oldest is long gone
+    if (known == nullptr)
+        known = &g.Windows[g.NextWindow++ % IM_COUNTOF(g.Windows)];
+    *known = GetBuilder(builder);
+    known->Id = window;
+    return g_Nvn.WindowInitialize(window, builder);
+}
+
+// returns what went wrong, or null
+static const char* FindPicture(const NvnWindow* window, int index)
+{
+    auto& g = g_Mod;
+    const GameWindow* known = FindWindow(window);
+    if (known == nullptr || known->Device == nullptr || known->Textures[index] == nullptr)
+        return "the game set up nvn in a way that isn't known";
+    // games can use another one after a video
+    if (known->Device != g.Device)
+    {
+        StopBackend();
+        g.Device = known->Device;
+        g.DeviceError = ImGui_ImplNvn_Init(g.Device, g_Nvn.DeviceGetProcAddress);
+    }
+    return g.DeviceError != nullptr ? g.DeviceError : ImGui_ImplNvn_SetTarget(window, known->Textures[index], g.IsHdr ? g.PaperWhite.load() : 0);
+}
+
+static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
+{
+    auto& g = g_Mod;
+    auto& o = g_Overlay;
+    if (o.Info.DrawMenu != nullptr)
+    {
+        InputState in = Input_Read();
+        g.Menu.Update({ .Combo = !o.StopRequested && (in.Buttons & MenuCombo) == MenuCombo, .Any = in.Buttons != 0 });
+        if (o.StopRequested)
+            g.Menu.Close();
+        Input_Block(g.Menu.BlockGame);
+        in.Buttons |= g.Input.Buttons;
+        g.Input = g.Menu.PassInput ? in : InputState{};
+    }
+    const bool menu = g.Menu.Open, hud = o.Info.DrawHud != nullptr && !o.HudOff && !o.StopRequested;
+    if (!menu && !hud)
+    {
+        g.Request = {};
+        return;
+    }
+    if (const char* error = FindPicture(window, index))
+    {
+        Overlay_Log("%s", error);
+        g.Menu.Close(); // or the game would get no input
+        g.Request = {};
+        return;
+    }
+    const u64 start = NowNs(), now = start / 1000000;
+    const bool was_menu = g.Request.Menu, was_hud = g.Request.Hud, was_empty = !was_menu && !was_hud;
+    if (was_empty)
+        g.Second = { .Start = now };
+    o.Status.Handheld = g.IsHandheld;
+    o.Status.Width = (int)ImGui_ImplNvn_GetSize().x;
+    o.Status.Height = (int)ImGui_ImplNvn_GetSize().y;
+    g.Second.Update(o.Status, now);
+    const bool draw = (menu || menu != was_menu || hud != was_hud || now >= g.HudAt || ImGui_ImplNvn_IsEmpty()) && ImGui_ImplNvn_CanDraw();
+    if (draw)
+    {
+        g.Request = { g.Input, o.Status, menu, hud, (menu && !was_menu) || (hud && was_empty) };
+        Stack_Call(DrawWindows, g_Stack + sizeof(g_Stack));
+        g.Input = {};
+        g.HudAt = now + Overlay_GetHudIntervalMs();
+    }
+    const u64 draw_done = NowNs();
+    ImGui_ImplNvn_Show(queue);
+    if (draw)
+    {
+        g.Time.Present = (NowNs() - draw_done) / 1e6f;
+        g.Second.Sum.Add(g.Time);
+    }
+}
+
+static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)
+{
+    ShowWindows(queue, window, index);
+    g_Nvn.QueuePresentTexture(queue, window, index);
+}
+
+static void* OnDeviceGetProcAddress(const NvnDevice* device, const char* name);
+
+// the game gets ours instead of these
+static void* Replace(const char* name, void* function)
+{
+#define REPLACE(nvn_name, replacement) \
+    if (function != nullptr && strcmp(name, "nvn" #nvn_name) == 0) \
+    { \
+        g_Nvn.nvn_name = (decltype(g_Nvn.nvn_name))function; \
+        return (void*)replacement; \
+    }
+    REPLACE(DeviceGetProcAddress, OnDeviceGetProcAddress)
+    REPLACE(DeviceFinalize, OnDeviceFinalize)
+    REPLACE(WindowBuilderSetDevice, OnWindowBuilderSetDevice)
+    REPLACE(WindowBuilderSetTextures, OnWindowBuilderSetTextures)
+    REPLACE(WindowInitialize, OnWindowInitialize)
+    REPLACE(QueuePresentTexture, OnQueuePresentTexture)
+#undef REPLACE
+    return function;
+}
+
+static void* OnDeviceGetProcAddress(const NvnDevice* device, const char* name) { return Replace(name, g_Nvn.DeviceGetProcAddress(device, name)); }
+
+// ---- the game's links
+
+enum { Link_NvnBootstrapLoader, Link_OperationMode, Link_HdrStatus, Link_HdrPaperWhite, Link_Count };
+static Link g_Links[Link_Count];
+
+template <typename F> static F* GetOriginal(int link, F*) { return (F*)g_Links[link].Original; }
+
+static void* BootstrapLoader(const char* name) { return Replace(name, GetOriginal(Link_NvnBootstrapLoader, BootstrapLoader)(name)); }
+
+static int GetOperationMode()
+{
+    const int mode = GetOriginal(Link_OperationMode, GetOperationMode)();
+    g_Mod.IsHandheld = mode == 0;
+    return mode;
+}
+
+static Result QueryDisplayHdrStatus(bool* on, u32* format, u16* max_nits, const void* display)
+{
+    const Result rc = GetOriginal(Link_HdrStatus, QueryDisplayHdrStatus)(on, format, max_nits, display);
+    g_Mod.IsHdr = R_SUCCEEDED(rc) && *on;
+    return rc;
+}
+
+static Result QueryDisplayHdrPaperWhite(u16* nits, const void* display)
+{
+    const Result rc = GetOriginal(Link_HdrPaperWhite, QueryDisplayHdrPaperWhite)(nits, display);
+    if (R_SUCCEEDED(rc))
+        g_Mod.PaperWhite = *nits;
+    return rc;
+}
+
+static Result ReplaceLinks()
+{
+    g_Links[Link_NvnBootstrapLoader] = { "nvnBootstrapLoader", (void*)BootstrapLoader };
+    g_Links[Link_OperationMode] = { "_ZN2nn2oe16GetOperationModeEv", (void*)GetOperationMode };
+    g_Links[Link_HdrStatus] = { "_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE", (void*)QueryDisplayHdrStatus };
+    g_Links[Link_HdrPaperWhite] = { "_ZN2nn2vi25QueryDisplayHdrPaperWhiteEPtPKNS0_7DisplayE", (void*)QueryDisplayHdrPaperWhite };
+    const Result rc = Links_Replace(g_Links, Link_Count, true);
+    if (R_FAILED(rc) || g_Links[Link_NvnBootstrapLoader].Original != nullptr)
+        return rc;
+    Overlay_Log("the game doesn't use nvn");
+    return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+}
+
+Result Overlay_Run(const OverlayInfo& info)
+{
+    g_Overlay.Info = info;
+    const Result rc = ReplaceLinks();
+    return R_SUCCEEDED(rc) && info.DrawMenu != nullptr ? Input_Init() : rc;
+}

@@ -1,4 +1,4 @@
-// draws a plugin's windows
+// what plugins and game mods have in common
 #pragma once
 #include "input.h"
 #include "nx2-imgui/overlay.h"

@@ -1,4 +1,4 @@
-// imgui's settings. compile everything, imgui's files too, with
+// imgui's settings, mods add a few in mod_config.h. compile everything, imgui's files too, with
 // -DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'
 #pragma once
 #include <assert.h>

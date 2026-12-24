@@ -62,12 +62,10 @@ struct Primitive
     IntRect              Bounds; // the pixels it can touch
 };
 
-// pixels are drawn if their center is inside
-static int FirstPixel(float edge) { return (int)ImCeil(edge - 0.5f); }
-
 static IntRect PixelsBetween(ImVec2 a, ImVec2 b)
 {
-    return { FirstPixel(ImMin(a.x, b.x)), FirstPixel(ImMin(a.y, b.y)), FirstPixel(ImMax(a.x, b.x)), FirstPixel(ImMax(a.y, b.y)) };
+    return { Raster_GetFirstPixel(ImMin(a.x, b.x)), Raster_GetFirstPixel(ImMin(a.y, b.y)),
+             Raster_GetFirstPixel(ImMax(a.x, b.x)), Raster_GetFirstPixel(ImMax(a.y, b.y)) };
 }
 
 static IntRect Intersect(const IntRect& a, const IntRect& b)
@@ -75,14 +73,16 @@ static IntRect Intersect(const IntRect& a, const IntRect& b)
     return { ImMax(a.X0, b.X0), ImMax(a.Y0, b.Y0), ImMin(a.X1, b.X1), ImMin(a.Y1, b.Y1) };
 }
 
-static bool IsUprightRect(const ImDrawVert& a, const ImDrawVert& b, const ImDrawVert& c, const ImDrawVert& d)
+bool Raster_IsRect(const ImDrawVert* vtx, const ImDrawIdx* idx, int idx_count)
 {
+    if (idx_count < 6 || idx[3] != idx[0] || idx[4] != idx[2])
+        return false;
+    const ImDrawVert& a = vtx[idx[0]], &b = vtx[idx[1]], &c = vtx[idx[2]], &d = vtx[idx[5]];
     return a.pos.y == b.pos.y && b.pos.x == c.pos.x && c.pos.y == d.pos.y && d.pos.x == a.pos.x &&
            a.uv.y == b.uv.y && b.uv.x == c.uv.x && c.uv.y == d.uv.y && d.uv.x == a.uv.x &&
            a.col == b.col && a.col == c.col && a.col == d.col;
 }
 
-// imgui's text has the size of the screen's pixels but can be half a pixel off, which would blur it
 static float MoveToPixel(float pos, float uv, float size, float uv_size)
 {
     if (ImAbs(size - uv_size) > 0.01f)
@@ -92,13 +92,10 @@ static float MoveToPixel(float pos, float uv, float size, float uv_size)
     return ImFloor(offset + 0.51f) - offset;
 }
 
-static void AlignToPixels(Primitive& prim)
+ImVec2 Raster_GetMoveToPixels(ImVec2 pos, ImVec2 end, ImVec2 uv, ImVec2 uv_end)
 {
-    const Point& a = prim.P[0];
-    const ImVec2 size = prim.P[2].Pos - a.Pos, uv_size = prim.P[2].Uv - a.Uv;
-    const ImVec2 move(MoveToPixel(a.Pos.x, a.Uv.x, size.x, uv_size.x), MoveToPixel(a.Pos.y, a.Uv.y, size.y, uv_size.y));
-    for (Point& p : prim.P)
-        p.Pos += move;
+    const ImVec2 size = end - pos, uv_size = uv_end - uv;
+    return ImVec2(MoveToPixel(pos.x, uv.x, size.x, uv_size.x), MoveToPixel(pos.y, uv.y, size.y, uv_size.y));
 }
 
 // from back to front
@@ -121,15 +118,18 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
         const ImDrawVert* vtx = batch->Vtx;
         while (idx < end)
         {
-            const bool is_quad = end - idx >= 6 && idx[3] == idx[0] && idx[4] == idx[2];
-            const ImDrawVert* v[4] = { &vtx[idx[0]], &vtx[idx[1]], &vtx[idx[2]], is_quad ? &vtx[idx[5]] : nullptr };
-            prim.IsRect = is_quad && IsUprightRect(*v[0], *v[1], *v[2], *v[3]);
+            prim.IsRect = Raster_IsRect(vtx, idx, (int)(end - idx));
+            const ImDrawVert* v[4] = { &vtx[idx[0]], &vtx[idx[1]], &vtx[idx[2]], prim.IsRect ? &vtx[idx[5]] : nullptr };
             const int count = prim.IsRect ? 4 : 3;
             idx += prim.IsRect ? 6 : 3;
             for (int i = 0; i < count; i++)
                 prim.P[i] = { v[i]->pos * scale, v[i]->uv * tex_size, v[i]->col };
             if (prim.IsRect)
-                AlignToPixels(prim);
+            {
+                const ImVec2 move = Raster_GetMoveToPixels(prim.P[0].Pos, prim.P[2].Pos, prim.P[0].Uv, prim.P[2].Uv);
+                for (Point& p : prim.P)
+                    p.Pos += move;
+            }
             ImVec2 min(FLT_MAX, FLT_MAX), max(-FLT_MAX, -FLT_MAX);
             for (int i = 0; i < count; i++)
             {
@@ -375,8 +375,8 @@ struct Painter
             }
             if (left >= right)
                 return;
-            x0 = ImMax(x0, FirstPixel(left));
-            x1 = ImMin(x1, FirstPixel(right));
+            x0 = ImMax(x0, Raster_GetFirstPixel(left));
+            x1 = ImMin(x1, Raster_GetFirstPixel(right));
             if (is_flat && !is_textured)
             {
                 if (x0 < x1)

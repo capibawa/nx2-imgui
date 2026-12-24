@@ -1,5 +1,4 @@
 // overlay.h for code that is inside of a game
-#define IMGUI_DEFINE_MATH_OPERATORS
 #include "nx2-imgui/mod.h"
 #include "../../backends/imgui_impl_nvn.h"
 #include "../common/clock.h"
@@ -9,7 +8,6 @@
 #include "../common/timing.h"
 #include "../common/ui.h"
 #include "imgui.h"
-#include "imgui_internal.h"
 #include "links.h"
 #include "stack.h"
 #include <algorithm>
@@ -67,30 +65,6 @@ void Overlay_Log(const char* fmt, ...)
 #endif
 }
 
-// ---- our windows
-
-// returns how many there are
-static int FindWindows(ImVec4 (&out)[ImGui_ImplNvn_MaxAreas])
-{
-    int count = 0;
-    const auto add = [&](ImVec2 min, ImVec2 max)
-    {
-        if (count < IM_COUNTOF(out))
-            out[count++] = ImVec4(min.x, min.y, max.x, max.y);
-    };
-    // it isn't a window of imgui
-    if (ImVec2 min, max; Keyboard_GetArea(&min, &max))
-        add(min, max);
-    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
-    {
-        // these are inside of their parent
-        const bool is_child = (window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_ChildMenu)) == ImGuiWindowFlags_ChildWindow;
-        if (!is_child && window->Active && !window->Hidden)
-            add(window->Pos, window->Pos + window->Size);
-    }
-    return count;
-}
-
 static void DrawWindows()
 {
     auto& g = g_Mod;
@@ -99,9 +73,8 @@ static void DrawWindows()
         Ui_Init();
     Overlay_Draw(g.Request);
     const u64 ui_done = NowNs();
-    ImVec4 windows[ImGui_ImplNvn_MaxAreas];
-    const int count = FindWindows(windows);
-    ImGui_ImplNvn_RenderDrawData(ImGui::GetDrawData(), windows, count);
+    if (const char* error = ImGui_ImplNvn_RenderDrawData(ImGui::GetDrawData()))
+        Overlay_Log("%s", error);
     g.Time = { (ui_done - start) / 1e6f, (NowNs() - ui_done) / 1e6f, 0 };
 }
 
@@ -185,9 +158,16 @@ static const char* FindPicture(const NvnWindow* window, int index)
     {
         StopBackend();
         g.Device = known->Device;
-        g.DeviceError = ImGui_ImplNvn_Init(g.Device, g_Nvn.DeviceGetProcAddress);
+        Stack_Call([] { g_Mod.DeviceError = ImGui_ImplNvn_Init(g_Mod.Device, g_Nvn.DeviceGetProcAddress); }, g_Stack + sizeof(g_Stack));
     }
     return g.DeviceError != nullptr ? g.DeviceError : ImGui_ImplNvn_SetTarget(window, known->Textures[index], g.IsHdr ? g.PaperWhite.load() : 0);
+}
+
+static void CloseAfter(const char* error)
+{
+    Overlay_Log("%s", error);
+    g_Mod.Menu.Close(); // or the game would get no input
+    g_Mod.Request = {};
 }
 
 static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
@@ -211,12 +191,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         return;
     }
     if (const char* error = FindPicture(window, index))
-    {
-        Overlay_Log("%s", error);
-        g.Menu.Close(); // or the game would get no input
-        g.Request = {};
-        return;
-    }
+        return CloseAfter(error);
     const u64 start = NowNs(), now = start / 1000000;
     const bool was_menu = g.Request.Menu, was_hud = g.Request.Hud, was_empty = !was_menu && !was_hud;
     if (was_empty)
@@ -225,7 +200,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
     o.Status.Width = (int)ImGui_ImplNvn_GetSize().x;
     o.Status.Height = (int)ImGui_ImplNvn_GetSize().y;
     g.Second.Update(o.Status, now);
-    const bool draw = (menu || menu != was_menu || hud != was_hud || now >= g.HudAt || ImGui_ImplNvn_IsEmpty()) && ImGui_ImplNvn_CanDraw();
+    const bool draw = menu || menu != was_menu || hud != was_hud || now >= g.HudAt || ImGui_ImplNvn_IsEmpty();
     if (draw)
     {
         g.Request = { g.Input, o.Status, menu, hud, (menu && !was_menu) || (hud && was_empty) };
@@ -234,7 +209,8 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         g.HudAt = now + Overlay_GetHudIntervalMs();
     }
     const u64 draw_done = NowNs();
-    ImGui_ImplNvn_Show(queue);
+    if ((g.DeviceError = ImGui_ImplNvn_Show(queue)) != nullptr)
+        return CloseAfter(g.DeviceError);
     if (draw)
     {
         g.Time.Present = (NowNs() - draw_done) / 1e6f;

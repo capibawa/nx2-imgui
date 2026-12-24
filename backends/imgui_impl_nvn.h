@@ -1,13 +1,10 @@
-// dear imgui renderer backend for nvn (switch 2), for code inside of a game
-// drawing with the gpu would need shaders in a format of nvn's own. so the cpu draws, with src/common/raster.cpp, and the gpu
-// copies the windows into the game's picture. these copies can't blend, so nothing is see-through
+// dear imgui renderer backend for nvn (switch 2), for code inside of a game.
+// it draws with a queue of its own: nvn can't tell what the game left its queue in, so nothing could be put back
 
 #pragma once
 #include "imgui.h"
 #ifndef IMGUI_DISABLE
 #include "nvn.h"
-
-static constexpr int ImGui_ImplNvn_MaxAreas = 64;
 
 // these return what went wrong, or NULL
 IMGUI_IMPL_API const char*  ImGui_ImplNvn_Init(NvnDevice* device, NvnGetProcAddress get_function);
@@ -16,16 +13,14 @@ IMGUI_IMPL_API void         ImGui_ImplNvn_Shutdown();
 // the picture that the game shows next. hdr_nits is for white, 0 without hdr
 IMGUI_IMPL_API const char*  ImGui_ImplNvn_SetTarget(const NvnWindow* window, const NvnTexture* picture, int hdr_nits);
 
-// of our picture. it's scaled to the game's, which can be larger
+// that imgui should draw for. it's scaled to the game's picture, if that has an unusual one
 IMGUI_IMPL_API ImVec2       ImGui_ImplNvn_GetSize();
-// nothing was drawn since it was made. games can change theirs
+// nothing was drawn for this kind of picture yet. games can change theirs
 IMGUI_IMPL_API bool         ImGui_ImplNvn_IsEmpty();
 
-// the gpu may still be reading what was drawn last
-IMGUI_IMPL_API bool         ImGui_ImplNvn_CanDraw();
-// areas are the parts that get shown, as x0, y0, x1, y1. imgui has to be set up as in Ui_Init
-IMGUI_IMPL_API void         ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data, const ImVec4* areas, int count);
-// call it for each of the game's pictures, and always after ImGui_ImplNvn_RenderDrawData
-IMGUI_IMPL_API void         ImGui_ImplNvn_Show(NvnQueue* queue);
+// imgui has to be set up as in Ui_Init. after an error, only a part is drawn
+IMGUI_IMPL_API const char*  ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data);
+// call it for each of the game's pictures, and always after ImGui_ImplNvn_RenderDrawData. don't go on after an error
+IMGUI_IMPL_API const char*  ImGui_ImplNvn_Show(NvnQueue* game_queue);
 
 #endif

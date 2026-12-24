@@ -2,6 +2,7 @@
 #pragma once
 #include "imgui.h"
 #include <algorithm>
+#include <math.h>
 #include <stdint.h>
 
 static constexpr int RasterMaxWidth = 1920, RasterMaxHeight = 1088;
@@ -13,6 +14,21 @@ struct RasterTarget
     uint32_t* Pixels; // rgba8, alpha not premultiplied
     int       Width, Height;
 };
+
+// ---- what a gpu that draws imgui's triangles needs too
+
+// pixels are drawn if their center is inside
+inline int Raster_GetFirstPixel(float edge) { return (int)ceilf(edge - 0.5f); }
+
+// if the next two triangles are an upright rect in one color, like boxes and letters.
+// vtx[idx[0]], [1], [2] and [5] are its corners, 0 and 2 are opposite ones
+bool Raster_IsRect(const ImDrawVert* vtx, const ImDrawIdx* idx, int idx_count);
+
+// imgui's text has the size of the screen's pixels but can be half a pixel off, which would blur it. this is how far to
+// move such a rect. it takes opposite corners, in pixels of the target and of the texture
+ImVec2 Raster_GetMoveToPixels(ImVec2 pos, ImVec2 end, ImVec2 uv, ImVec2 uv_end);
+
+// ---- what the cpu draws
 
 // a hash of what is in each tile, 0 for nothing
 struct RasterContent

@@ -13,9 +13,11 @@ void Ui_Render();
 bool Ui_HasOldSizes();
 // the font texture is full, but it gets more space for the next picture
 bool Ui_HasMissingLetters();
+// the font texture got larger in this picture. what was drawn before that needs the old one too, or even more of them
+bool Ui_HasOldTexture();
 // the d-pad's button in the direction of a stick
 u64 Ui_GetDirection(HidAnalogStickState stick);
-// all of the above. draws again if a window needs another size, or it would flash, and if letters are missing
+// all of the above. draws again if a window needs another size, or it would flash, and if the font texture isn't right yet
 template<typename F> void Ui_Draw(const InputState& in, const OverlayStatus& status, F&& draw)
 {
     const InputState left = Keyboard_Update(in);
@@ -26,7 +28,7 @@ template<typename F> void Ui_Draw(const InputState& in, const OverlayStatus& sta
         Keyboard_Draw();
     };
     draw_all();
-    if (Ui_HasOldSizes() || Ui_HasMissingLetters())
+    if (Ui_HasOldSizes() || Ui_HasMissingLetters() || Ui_HasOldTexture())
     {
         ImGui::EndFrame();
         draw_all();

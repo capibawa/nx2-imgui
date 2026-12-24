@@ -131,7 +131,6 @@ build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
 # for vector instructions
 build/overlay/src/common/raster.o: CXXFLAGS += -O3
-build/mod/src/common/raster.o build/mod/backends/imgui_impl_nvn.o: MODULE_FLAGS += -O3
 
 # ---- tests
 

@@ -264,6 +264,12 @@ bool Ui_HasOldSizes()
     return std::any_of(windows.begin(), windows.end(), HasOldSize);
 }
 
+bool Ui_HasOldTexture()
+{
+    const ImVector<ImTextureData*>& textures = ImGui::GetIO().Fonts->TexList;
+    return !g_WasFull && std::any_of(textures.begin(), textures.end(), [](const ImTextureData* tex) { return tex->WantDestroyNextFrame && tex->Status != ImTextureStatus_OK; });
+}
+
 bool Ui_HasMissingLetters() { return g_FontTextureFull && !g_WasFull; }
 
 static bool HasLostFocus()

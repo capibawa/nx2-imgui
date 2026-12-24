@@ -417,13 +417,6 @@ static void DrawText(ImVec2 pos)
     ImGui::PopFont();
 }
 
-bool Keyboard_GetArea(ImVec2* min, ImVec2* max)
-{
-    *min = ImVec2(Left - Padding, Top - KeySpace - TextHeight - Padding);
-    *max = ImVec2(Left + Width + Padding, Top + Height + Padding);
-    return g_Keyboard.Open;
-}
-
 void Keyboard_Draw()
 {
     auto& k = g_Keyboard;
@@ -437,14 +430,14 @@ void Keyboard_Draw()
     // a finger can still move the cursor in the field. enter for more lines isn't there
     if (field != nullptr && field->ID != k.Field && !ImGui::GetIO().MouseDown[0] && (field->Flags & ImGuiInputTextFlags_Multiline) == 0)
         Open(*field);
-    ImVec2 pos, end;
-    if (!Keyboard_GetArea(&pos, &end))
+    if (!k.Open)
         return;
 
     ImDrawList* list = ImGui::GetForegroundDrawList();
+    const ImVec2 text_pos(Left, Top - KeySpace - TextHeight), pos = text_pos - ImVec2(Padding, Padding), end(Left + Width + Padding, Top + Height + Padding);
     list->AddRectFilled(pos, end, ImGui::GetColorU32(ImGuiCol_WindowBg), 8);
     list->AddRect(pos, end, ImGui::GetColorU32(ImGuiCol_Border), 8, GetPixelSize());
-    DrawText(pos + ImVec2(Padding, Padding));
+    DrawText(text_pos);
     for (const Key& key : SpecialKeys)
         DrawKey(key);
     Key key;

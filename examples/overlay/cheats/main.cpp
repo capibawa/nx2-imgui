@@ -26,7 +26,10 @@ static struct
     int  Type; // in the list above
     bool HasMatches;
     u64  InstalledFor; // the program id it was checked for
-    bool IsInstalled, WasRemoved, HasError;
+    u64  MadeModFor;
+    u64  InstallDrawnAt;
+    InstallState Install;
+    bool WasRemoved, HasError;
     int  RemovedCount;
 } g_Menu;
 
@@ -170,24 +173,42 @@ static void DrawNoGame()
 
 static void DrawInstall(const Cheats& cheats)
 {
-    if (g_Menu.InstalledFor != cheats.ProgramId)
+    // the mod plugin can change it while this menu is closed
+    const u64 now = armTicksToNs(armGetSystemTick());
+    if (g_Menu.InstalledFor != cheats.ProgramId || now > g_Menu.InstallDrawnAt + 1000000000)
     {
         g_Menu.InstalledFor = cheats.ProgramId;
-        g_Menu.IsInstalled = Install_IsInstalled(cheats.ProgramId, CheatHelper);
+        g_Menu.Install = Install_GetState(cheats.ProgramId, CheatHelper);
     }
-    if (g_Menu.IsInstalled)
+    g_Menu.InstallDrawnAt = now;
+    if (g_Menu.Install == Install_Added)
     {
         ImGui::TextColored(ImColor(GoodColor), "Almost done");
         SmallHint("Close the game and start it again to use cheats.");
         return;
     }
-    const bool is_old = cheats.State == CheatsState_OldHelper;
-    ImGui::Text(is_old ? "This game has another version of the helper" : "This game needs a small helper");
-    SmallHint(is_old ? "It has to be the one of this plugin. Don't play online with it." : "You only have to add it once. Don't play online with it.");
-    if (MainButton(is_old ? "Replace it" : "Add to this game", ImVec2(Width, ControlHeight)))
+    const char* text = "This game needs a small helper";
+    const char* hint = "You only have to add it once. Don't play online with it.";
+    const char* button = "Add to this game";
+    if (g_Menu.Install == Install_Off)
     {
-        g_Menu.IsInstalled = Install_Add(cheats.ProgramId, CheatHelper);
-        g_Menu.HasError = !g_Menu.IsInstalled;
+        text = "The cheat helper is off in this game";
+        hint = "Cheats need it. Don't play online with it.";
+        button = "Turn it on";
+    }
+    else if (cheats.State == CheatsState_OldHelper)
+    {
+        text = "This game has another version of the helper";
+        hint = "It has to be the one of this plugin. Don't play online with it.";
+        button = "Replace it";
+    }
+    ImGui::Text("%s", text);
+    SmallHint(hint);
+    if (MainButton(button, ImVec2(Width, ControlHeight)))
+    {
+        g_Menu.HasError = !Install_Add(cheats.ProgramId, CheatHelper);
+        if (!g_Menu.HasError)
+            g_Menu.Install = Install_Added;
     }
     DrawError();
 }
@@ -388,6 +409,11 @@ static void DrawEdits(Cheats& cheats)
 
 static void DrawReady(Cheats& cheats)
 {
+    if (g_Menu.MadeModFor != cheats.ProgramId)
+    {
+        g_Menu.MadeModFor = cheats.ProgramId;
+        Install_MakeMod(cheats.ProgramId, CheatHelper);
+    }
     if (R_FAILED(cheats.Status.Error))
     {
         ImGui::TextColored(ImColor(ErrorColor), "The helper can't run in this game: 0x%x", cheats.Status.Error);

@@ -17,9 +17,12 @@ static bool          g_HelperPaused;
 static int           g_PadResizes;
 
 const HelperFile CheatHelper = {};
-bool Install_IsInstalled(u64, const HelperFile&) { return false; }
-bool Install_Add(u64, const HelperFile&) { return false; }
+static InstallState g_Install;
+InstallState Install_GetState(u64, const HelperFile&) { return g_Install; }
+bool Install_Add(u64, const HelperFile&) { g_Install = Install_Added; return true; }
 int Install_RemoveAll(const HelperFile&) { return 0; }
+static int g_MadeMods;
+void Install_MakeMod(u64, const HelperFile&) { g_MadeMods++; }
 void Overlay_Log(const char*, ...) {}
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 Result Overlay_Run(const OverlayInfo&) { return 0; }
@@ -39,7 +42,8 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 Result Game::Open(u64 pid) { return pid == g_Status.GamePid ? 0 : 1; }
 void Game::Close() {}
 void Game::Disconnect() {}
-u64 Game::Find(u64) { return (u64)&g_Link; }
+static bool g_HasHelper = true;
+u64 Game::Find(u64) { return g_HasHelper ? (u64)&g_Link : 0; }
 bool Game::Read(u64 address, void* out, size_t size) { memcpy(out, (const void*)address, size); return true; }
 bool Game::Write(u64 address, const void* data, size_t size) { memcpy((void*)address, data, size); return true; }
 
@@ -217,5 +221,22 @@ int main()
     Type("7");
     PressPad("Change");
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
+
+    g_HasHelper = false;
+    const int made_mods = g_MadeMods;
+    Check(made_mods == 2, "the helper of a game is made a mod once");
+    StartGame(7);
+    Frames(10);
+    Check(g_Menu.Install == Install_None, "a game without the helper needs it");
+    g_Install = Install_Off;
+    g_Ns += 5000000000;
+    Ui_Reopen();
+    Frames(5);
+    Check(g_Menu.Install == Install_Off, "it notices what the mod plugin did while the menu was closed");
+    Press(InMenu("Turn it on"));
+    Check(g_Install == Install_Added && g_Menu.Install == Install_Added && !g_Menu.HasError, "a helper that is off can be turned on");
+    g_HasHelper = true;
+    Frames(50);
+    Check(g_MadeMods == made_mods + 1, "one that is only found later is made a mod too");
     return CheckResult();
 }

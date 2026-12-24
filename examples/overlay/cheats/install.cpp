@@ -2,14 +2,15 @@
 #include "overlay.h"
 #include <dirent.h>
 #include <errno.h>
+#include <initializer_list>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 // of an nso file. the id is the same for all versions of the helper, but the header also has hashes of the rest
 static constexpr size_t HeaderSize = 0x100, IdOffset = 0x40, IdSize = 16;
-static constexpr int SlotCount = 10;
 
 enum Slot
 {
@@ -23,6 +24,7 @@ enum Slot
 struct Paths
 {
     char Folder[64], CodeFolder[64], Temporary[64];
+    char ModFolder[96], ModCodeFolder[96]; // the helper is there while it's turned off
 
     explicit Paths(u64 program_id)
     {
@@ -30,8 +32,9 @@ struct Paths
         snprintf(CodeFolder, sizeof(CodeFolder), "%.45s/exefs", Folder);
         // not next to the others, kaihen would load it
         snprintf(Temporary, sizeof(Temporary), "%.45s/helper.tmp", Folder);
+        snprintf(ModFolder, sizeof(ModFolder), "%.45s/mods/Cheat helper", Folder);
+        snprintf(ModCodeFolder, sizeof(ModCodeFolder), "%.80s/exefs", ModFolder);
     }
-    void GetSlot(int slot, char (&out)[96]) const { snprintf(out, sizeof(out), "%s/subsdk%d", CodeFolder, slot); }
 };
 
 static Slot ReadSlot(const char* path, const HelperFile& helper)
@@ -51,31 +54,49 @@ static Slot ReadSlot(const char* path, const HelperFile& helper)
     return memcmp(header, helper.Data, sizeof(header)) == 0 ? Slot_Helper : Slot_OldHelper;
 }
 
-// from the back, where mods don't replace files of the game
-static int FindSlot(const Paths& paths, const HelperFile& helper, Slot wanted, char (&out)[96])
+// from the back, where mods don't replace files of the game. most mods use the last one, so it's not the first here
+static int FindSlot(const char* folder, const HelperFile& helper, Slot wanted, char (&out)[128], u32 skipped = 0)
 {
-    for (int slot = SlotCount - 1; slot >= 0; slot--)
+    for (const int slot : { 8, 9, 7, 6, 5, 4, 3, 2, 1, 0 })
     {
-        paths.GetSlot(slot, out);
+        if (skipped >> slot & 1)
+            continue;
+        snprintf(out, sizeof(out), "%s/subsdk%d", folder, slot);
         if (ReadSlot(out, helper) == wanted)
             return slot;
     }
     return -1;
 }
 
-bool Install_IsInstalled(u64 program_id, const HelperFile& helper)
+InstallState Install_GetState(u64 program_id, const HelperFile& helper)
 {
-    char path[96];
-    return Overlay_OpenSdCard() && FindSlot(Paths(program_id), helper, Slot_Helper, path) >= 0;
+    if (!Overlay_OpenSdCard())
+        return Install_None;
+    const Paths paths(program_id);
+    char path[128];
+    struct stat info;
+    const bool is_mod = stat(paths.ModFolder, &info) == 0;
+    snprintf(path, sizeof(path), "%s/on.flag", paths.ModFolder);
+    const bool is_wanted = !is_mod || stat(path, &info) == 0;
+    if (FindSlot(paths.CodeFolder, helper, Slot_Helper, path) >= 0)
+        // or the mod plugin takes it away when the game is closed
+        return is_wanted ? Install_Added : Install_Off;
+    if (FindSlot(paths.ModCodeFolder, helper, Slot_OldHelper, path) >= 0)
+        return Install_Off;
+    const int slot = FindSlot(paths.ModCodeFolder, helper, Slot_Helper, path);
+    if (slot < 0)
+        return Install_None;
+    // the mod plugin puts it there when the game is closed, but not over a file of another mod
+    snprintf(path, sizeof(path), "%s/subsdk%d", paths.CodeFolder, slot);
+    return is_wanted && ReadSlot(path, helper) == Slot_Empty ? Install_Added : Install_Off;
 }
 
 // how many were removed, or -1
-static int Remove(u64 program_id, const HelperFile& helper)
+static int RemoveFrom(const char* folder, const HelperFile& helper)
 {
-    const Paths paths(program_id);
-    char path[96];
+    char path[128];
     int count = 0;
-    while (FindSlot(paths, helper, Slot_Helper, path) >= 0 || FindSlot(paths, helper, Slot_OldHelper, path) >= 0)
+    while (FindSlot(folder, helper, Slot_Helper, path) >= 0 || FindSlot(folder, helper, Slot_OldHelper, path) >= 0)
     {
         Result commit = 0;
         if (remove(path) != 0 || R_FAILED(commit = fsdevCommitDevice("sdmc")))
@@ -85,12 +106,129 @@ static int Remove(u64 program_id, const HelperFile& helper)
         }
         count++;
     }
-    if (FindSlot(paths, helper, Slot_Unreadable, path) >= 0)
+    if (FindSlot(folder, helper, Slot_Unreadable, path) >= 0)
     {
         Overlay_Log("can't read %s: 0x%x", path, fsdevGetLastResult());
         return -1;
     }
     return count;
+}
+
+// a folder stays if there is something else in it
+static void RemoveModFolder(const Paths& paths)
+{
+    char path[128];
+    // the list first. without the flag, the mod plugin would turn it off
+    for (const char* name : { "moved.txt", "on.flag", "mod.ini" })
+    {
+        snprintf(path, sizeof(path), "%s/%s", paths.ModFolder, name);
+        if (remove(path) != 0 && errno != ENOENT)
+            Overlay_Log("can't remove %s: 0x%x", path, fsdevGetLastResult());
+    }
+    rmdir(paths.ModCodeFolder);
+    rmdir(paths.ModFolder);
+    fsdevCommitDevice("sdmc");
+}
+
+// how many were removed, or -1
+static int Remove(u64 program_id, const HelperFile& helper)
+{
+    const Paths paths(program_id);
+    char list[128];
+    snprintf(list, sizeof(list), "%s/moved.txt", paths.ModFolder);
+    // first, or a power cut can leave a list with a file that's gone
+    if (remove(list) != 0 && errno != ENOENT)
+    {
+        Overlay_Log("can't remove %s: 0x%x", list, fsdevGetLastResult());
+        return -1;
+    }
+    const int in_use = RemoveFrom(paths.CodeFolder, helper);
+    const int turned_off = in_use >= 0 ? RemoveFrom(paths.ModCodeFolder, helper) : -1;
+    if (turned_off < 0)
+        return -1;
+    struct stat info;
+    if (stat(paths.ModFolder, &info) == 0)
+        RemoveModFolder(paths);
+    return in_use + turned_off;
+}
+
+// a bit for each one that a mod has in its folder. the mod plugin can put it in place when the game is closed
+static u32 GetSlotsOfMods(const Paths& paths)
+{
+    char path[336];
+    struct stat info;
+    u32 slots = 0;
+    snprintf(path, sizeof(path), "%.45s/mods", paths.Folder);
+    DIR* folder = opendir(path);
+    if (folder == nullptr)
+        return 0;
+    while (const dirent* entry = readdir(folder))
+        for (int slot = 0; slot < 10; slot++)
+        {
+            snprintf(path, sizeof(path), "%.45s/mods/%.255s/exefs/subsdk%d", paths.Folder, entry->d_name, slot);
+            slots |= (u32)(stat(path, &info) == 0) << slot;
+        }
+    closedir(folder);
+    return slots;
+}
+
+static void GetListLine(int slot, char (&out)[32]) { snprintf(out, sizeof(out), "exefs/subsdk%d\n", slot); }
+
+// if not, turning the mod off wouldn't take the helper away
+static bool IsListed(const Paths& paths, int slot)
+{
+    char path[128], wanted[32], line[1024];
+    GetListLine(slot, wanted);
+    snprintf(path, sizeof(path), "%s/moved.txt", paths.ModFolder);
+    FILE* f = fopen(path, "r");
+    if (f == nullptr)
+        return false;
+    bool is_listed = false;
+    while (!is_listed && fgets(line, sizeof(line), f) != nullptr)
+        is_listed = strcmp(line, wanted) == 0;
+    fclose(f);
+    return is_listed;
+}
+
+// the helper is in place already, and works without this too. the version can be null
+static void AddModFolder(const Paths& paths, const char* version, int slot)
+{
+    char path[128], ini[256], list[32];
+    const int length = snprintf(ini, sizeof(ini), "name=Cheat helper\nauthor=capibawa\nsummary=Lets the cheat plugin find and change numbers in this game.\n");
+    if (version != nullptr)
+        snprintf(ini + length, sizeof(ini) - length, "version=%s\n", version);
+    GetListLine(slot, list);
+    snprintf(path, sizeof(path), "%.45s/mods", paths.Folder);
+    mkdir(path, 0777);
+    mkdir(paths.ModFolder, 0777);
+    // the list comes last. without the flag, the mod plugin would turn it off
+    const struct { const char* Name; const char* Text; } files[] = { { "mod.ini", ini }, { "on.flag", "" }, { "moved.txt", list } };
+    for (const auto& file : files)
+    {
+        snprintf(path, sizeof(path), "%s/%s", paths.ModFolder, file.Name);
+        if (!Overlay_ReplaceFile(path, paths.Temporary, file.Text, strlen(file.Text)))
+        {
+            remove(paths.Temporary);
+            return RemoveModFolder(paths);
+        }
+    }
+}
+
+void Install_MakeMod(u64 program_id, const HelperFile& helper)
+{
+    if (!Overlay_OpenSdCard())
+        return;
+    const Paths paths(program_id);
+    char path[128];
+    int slot = FindSlot(paths.CodeFolder, helper, Slot_Helper, path);
+    const char* version = slot >= 0 ? helper.Version : nullptr;
+    // one of another build can work too, but it doesn't say which version it is
+    if (slot < 0)
+        slot = FindSlot(paths.CodeFolder, helper, Slot_OldHelper, path);
+    // a listed one may have just been turned off, that has to stay so. next to one that isn't, there can be
+    // another in the mod's folder, and the mod plugin would put that in place too
+    if (slot >= 0 && !IsListed(paths, slot) && RemoveFrom(paths.ModCodeFolder, helper) >= 0)
+        AddModFolder(paths, version, slot);
 }
 
 int Install_RemoveAll(const HelperFile& helper)
@@ -131,8 +269,11 @@ bool Install_Add(u64 program_id, const HelperFile& helper)
     mkdir("sdmc:/kaihen/contents", 0777);
     mkdir(paths.Folder, 0777);
     mkdir(paths.CodeFolder, 0777);
-    char path[96];
-    if (FindSlot(paths, helper, Slot_Empty, path) < 0)
+    char path[128];
+    int slot = FindSlot(paths.CodeFolder, helper, Slot_Empty, path, GetSlotsOfMods(paths));
+    if (slot < 0)
+        slot = FindSlot(paths.CodeFolder, helper, Slot_Empty, path);
+    if (slot < 0)
     {
         Overlay_Log("there is no free subsdk in %s", paths.CodeFolder);
         return false;
@@ -150,5 +291,6 @@ bool Install_Add(u64 program_id, const HelperFile& helper)
         fsdevCommitDevice("sdmc");
         return false;
     }
+    AddModFolder(paths, helper.Version, slot);
     return true;
 }

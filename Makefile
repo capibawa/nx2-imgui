@@ -100,7 +100,7 @@ build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) examples/overlay/cheats
 		-nostdlib -shared -Wl,-T,$(HELPER)/helper.ld -Wl,-init=HelperInit -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv \
 		-Wl,--exclude-libs=ALL -Wl,--build-id=$(HELPER_ID) $(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
 
-build/overlay/examples/overlay/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
+build/overlay/examples/overlay/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay -DAPP_VERSION='"$(APP_VERSION)"'
 build/overlay/examples/overlay/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
 # for vector instructions

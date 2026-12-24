@@ -98,6 +98,8 @@ static bool DrawPad(u32* out)
     const ImVec2 pos = ImGui::GetWindowPos();
     const float right = pos.x + ImGui::GetWindowWidth() + Gap, screen = ImGui::GetIO().DisplaySize.x;
     ImGui::SetNextWindowPos(ImVec2(right + PadWidth < screen ? right : screen - PadWidth, pos.y), ImGuiCond_Appearing);
+    // or the first text has a line for each letter in the first picture, and the pad gets too high
+    ImGui::SetNextWindowContentSize(ImVec2(PadWidth - 2 * ImGui::GetStyle().WindowPadding.x, 0));
     if (!ImGui::BeginPopup("pad"))
         return false;
 

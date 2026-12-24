@@ -60,10 +60,8 @@ static void Frames(int count, const InputState& in = {})
             texture->SetStatus(ImTextureStatus_OK);
         if (!g_HelperPaused)
             Search_Update(&g_Link);
-        if (!IsPadOpen())
-            continue;
-        const ImVec2 size = ImGui::GetCurrentContext()->OpenPopupStack[0].Window->Size;
-        g_PadResizes += size.x != pad_size.x || size.y != pad_size.y;
+        const ImVec2 size = IsPadOpen() ? ImGui::GetCurrentContext()->OpenPopupStack[0].Window->Size : ImVec2();
+        g_PadResizes += size.x != 0 && pad_size.x != 0 && (size.x != pad_size.x || size.y != pad_size.y);
         pad_size = size;
     }
 }
@@ -153,11 +151,10 @@ int main()
     Frames(5);
 
     Press(InMenu("Enter the number"));
-    g_PadResizes = 0;
     Type("120");
     for (int i = 0; i < 3; i++)
         PressPad("Delete");
-    Check(IsPadOpen() && g_PadResizes == 0, "the pad doesn't flicker while typing");
+    Check(IsPadOpen() && g_PadResizes == 0, "the pad doesn't flicker when it opens or while typing");
     Type("120");
     PressPad("Search");
 

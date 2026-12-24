@@ -228,6 +228,7 @@ static void DrawNewSearch()
 {
     ImGui::Text("Which number do you see in the game?");
     SmallHint("Like your money or health.");
+    SmallHint("Save your game before you search for a number.");
     ImGui::SetNextItemWidth(Width);
     if (ImGui::BeginCombo("##type", Types[g_Menu.Type].Name))
     {

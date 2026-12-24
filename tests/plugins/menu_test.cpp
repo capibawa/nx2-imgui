@@ -134,6 +134,13 @@ static void Press(const char* plugin, const char* label)
     Frames(10);
 }
 
+static void PressButton(u64 button)
+{
+    Frame({ .Buttons = button });
+    Frames(3);
+}
+static bool HasFocus(const char* plugin, const char* label) { return ImGui::GetCurrentContext()->NavId == ImHashStr(label, 0, ImHashStr(plugin, 0, GetList()->ID)); }
+
 static const ListedPlugin* Find(const char* name)
 {
     const Manager& m = Manager_Update();
@@ -215,8 +222,7 @@ int main()
     Reopen();
     Check(m.ActionError == 0, "the error is gone the next time");
 
-    static constexpr u64 right = 1 << 14;
-    for (const u64 button : { (u64)HidNpadButton_Down, right, (u64)HidNpadButton_A })
+    for (const u64 button : { (u64)HidNpadButton_Down, (u64)HidNpadButton_Right, (u64)HidNpadButton_A })
         for (int i = 0; i < (button == HidNpadButton_A ? 1 : 3); i++)
         {
             Frame({ .Buttons = button });
@@ -272,6 +278,35 @@ int main()
     Reopen();
     Check(was_failed && !is_failed(), "why it didn't start at boot is old news once it ran");
 
+    // from the first plugin
+    for (int i = 0; i < 3; i++)
+        PressButton(HidNpadButton_Up);
+    g_Hen.States["A"] = g_Hen.States[m.Plugins[1].Name.name] = HenState_Running;
+    Frames(30);
+    PressButton(HidNpadButton_Left);
+    PressButton(HidNpadButton_Left);
+    PressButton(HidNpadButton_Right);
+    PressButton(HidNpadButton_A);
+    PressButton(HidNpadButton_Down);
+    const bool stays_in_column = m.IsBusy && HasFocus(m.Plugins[1].Name.name, "Restart");
+    g_Hen.Asked.clear();
+    PressButton(HidNpadButton_A);
+    Check(stays_in_column && g_Hen.Asked.empty(), "while one restarts, a controller can go to the same button of the next one");
+    PressButton(HidNpadButton_Up);
+    g_Hen.Asked = "A";
+    Finish(HenResult_BadFile, HenState_Stopped);
+    Frames(30);
+    Check(HasFocus("A", "###run"), "if it doesn't start again, the focus goes to its start button");
+    PressButton(HidNpadButton_B);
+    Check(HasFocus("A", "###run"), "b doesn't take the focus away");
+    Frame({ .Touching = true, .TouchX = 20, .TouchY = 20 });
+    Frames(3);
+    PressButton(HidNpadButton_Down);
+    Check(HasFocus(m.Plugins[1].Name.name, "###run"), "a controller still works after a tap next to the menu");
+    g_Hen.States.erase("A");
+    g_Hen.States.erase(m.Plugins[1].Name.name);
+    g_Hen.Asked.clear();
+
     Check(!m.HasMore, "all of them fit");
     for (int i = 0; i < MaxListed; i++)
         mkdir((FOLDER "/many" + std::to_string(i)).c_str(), 0700);
@@ -283,6 +318,13 @@ int main()
         Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y - i * 10 });
     Frame({});
     Check(GetList()->Scroll.y >= 80 && g_Hen.Asked.empty(), "the list can be dragged");
+    PressButton(HidNpadButton_Down);
+    for (int i = 0; i < MaxListed; i++)
+        rmdir((FOLDER "/many" + std::to_string(i)).c_str());
+    const ImGuiID last = ImGui::GetCurrentContext()->NavId;
+    Reopen();
+    Frames(5);
+    Check(last != 0 && HasFocus("A", "##boot") && GetList()->Scroll.y == 0, "if a plugin with the focus is gone, the first one gets it");
 
     g_Hen.Error = HenResult_UnknownCommand;
     Reopen();

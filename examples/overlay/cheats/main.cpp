@@ -31,6 +31,7 @@ static struct
     InstallState Install;
     bool WasRemoved, HasError;
     int  RemovedCount;
+    int  NextEdit; // gets the focus of one that was removed. counts from 1
 } g_Menu;
 
 // for a search, or to change a value
@@ -305,6 +306,8 @@ static void DrawResults(Cheats& cheats)
         SmallHint("The game has to be running, not paused by the HOME menu.");
         if (ImGui::Button("Start over", ImVec2(Width, ControlHeight)))
             g_Menu.HasMatches = false;
+        // what started it can be pressed again afterwards. and pressing it twice must not start over
+        KeepFocus();
         return;
     }
     if (status.MatchCount == 0)
@@ -346,7 +349,7 @@ static void DrawResults(Cheats& cheats)
     }
 }
 
-static void DrawEdit(CheatEdit& edit, int index, float width)
+static void DrawEdit(CheatEdit& edit, int index, float width, int next)
 {
     ImGui::PushID(index);
     const ImVec2 start = ImGui::GetCursorPos();
@@ -376,7 +379,13 @@ static void DrawEdit(CheatEdit& edit, int index, float width)
     if (ImGui::Button("Remove", ImVec2(ButtonWidth, ControlHeight)))
     {
         edit.Address = 0;
+        g_Menu.NextEdit = next + 1;
         Cheats_Send();
+    }
+    else if (g_Menu.NextEdit == index + 1)
+    {
+        ImGui::FocusItem();
+        g_Menu.NextEdit = 0;
     }
     ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
     ImGui::Dummy(ImVec2(0, 0));
@@ -398,9 +407,14 @@ static void DrawEdits(Cheats& cheats)
     ImGui::PopStyleColor();
     BeginList("cheats", Width, count, ShownEdits);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    for (int i = 0; i < CheatEditCount; i++)
-        if (edits[i].Address != 0)
-            DrawEdit(edits[i], i, width);
+    for (int i = 0, last = -1; i < CheatEditCount; i++)
+    {
+        if (edits[i].Address == 0)
+            continue;
+        const CheatEdit* next = std::find_if(edits + i + 1, edits + CheatEditCount, [](const CheatEdit& edit) { return edit.Address != 0; });
+        DrawEdit(edits[i], i, width, next != edits + CheatEditCount ? next - edits : last);
+        last = i;
+    }
     ImGui::PopStyleVar();
     ImGui::EndChild();
     if (count == CheatEditCount)

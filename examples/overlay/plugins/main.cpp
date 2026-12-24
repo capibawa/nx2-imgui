@@ -68,29 +68,36 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
 static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos)
 {
     if (!plugin.IsKnown)
-        return;
+        return KeepFocus();
     static constexpr ImVec2 size(ButtonWidth, ControlHeight);
-    ImGui::BeginDisabled(m.IsBusy || plugin.State == HenState_Unknown);
+    ImGui::BeginDisabled(plugin.State == HenState_Unknown);
+    // only looks disabled, or a controller would go to the checkboxes meanwhile
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (m.IsBusy ? ImGui::GetStyle().DisabledAlpha : 1));
+    const bool had_restart = ImGui::GetCurrentContext()->NavId == ImGui::GetID("Restart");
+    const auto run = [&](HenActionType action) { if (!m.IsBusy) Manager_Run(plugin.Name, action); };
     if (plugin.State == HenState_Running)
     {
         ImGui::SetCursorPos(ImVec2(pos.x + RestartX, pos.y));
         if (ImGui::Button("Restart", size))
-            Manager_Run(plugin.Name, HenActionType_Restart);
+            run(HenActionType_Restart);
     }
     ImGui::SetCursorPos(ImVec2(pos.x + StopX, pos.y));
     if (plugin.State == HenState_Stopped)
     {
         if (MainButton("Start###run", size))
-            Manager_Run(plugin.Name, HenActionType_Start);
+            run(HenActionType_Start);
     }
     // one that was asked to close already is ended without waiting for it
     else if (plugin.State == HenState_Closing)
     {
         if (ImGui::Button("End now###run", size))
-            Manager_Run(plugin.Name, HenActionType_ForceStop);
+            run(HenActionType_ForceStop);
     }
     else if (ImGui::Button("Stop###run", size))
-        Manager_Run(plugin.Name, HenActionType_Stop);
+        run(HenActionType_Stop);
+    if (had_restart && plugin.State != HenState_Running)
+        ImGui::FocusItem();
+    ImGui::PopStyleVar();
     ImGui::EndDisabled();
 }
 

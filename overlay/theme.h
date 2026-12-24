@@ -108,6 +108,9 @@ static inline bool WasDragged()
     return ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold * io.MouseDragThreshold;
 }
 
+// when the item that has the focus is gone, but comes back. otherwise the first one gets it
+static inline void KeepFocus() { ImGui::GetCurrentContext()->NavIdIsAlive = true; }
+
 // what a list needs in addition to its rows
 static inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Gap + ImGui::GetStyle().ScrollbarSize : 0; }
 

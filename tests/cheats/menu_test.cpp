@@ -108,6 +108,17 @@ static ImGuiWindow* GetList(const char* name)
     return nullptr;
 }
 
+static void PressButton(u64 button)
+{
+    Frames(1, { .Buttons = button });
+    Frames(5);
+}
+static bool HasFocus(const char* list, const char* label, int row = -1)
+{
+    const ImGuiWindow* window = GetList(list);
+    return window != nullptr && ImGui::GetCurrentContext()->NavId == ImHashStr(label, 0, row < 0 ? window->ID : ImGui::GetIDWithSeed(row, window->ID));
+}
+
 static void PressMatch(int index)
 {
     char label[16];
@@ -208,6 +219,37 @@ int main()
     Frames(5);
     Check(IsPadOpen(), "and so can a tap");
     PressPad("Change");
+
+    // the last find left the focus at a button that isn't there anymore
+    Find(0, "1234");
+    Check(HasFocus("/matches_", "###0"), "the first number that is found gets the focus");
+    PressButton(HidNpadButton_Down);
+    PressButton(HidNpadButton_B);
+    PressButton(HidNpadButton_A);
+    const bool can_choose = IsPadOpen();
+    PressPad("Change");
+    PressMatch(1);
+    PressPad("Change");
+    Check(can_choose, "a controller can choose one, b doesn't take the focus away");
+    const auto is_at_same = [] { return ImGui::GetCurrentContext()->NavId == InMenu("Same"); };
+    for (int i = 0; i < 20 && !HasFocus("/cheats_", "##freeze", 0); i++)
+        PressButton(HidNpadButton_Down);
+    PressButton(HidNpadButton_Right);
+    PressButton(HidNpadButton_Right);
+    const bool at_remove = HasFocus("/cheats_", "Remove", 0);
+    PressButton(HidNpadButton_A);
+    Check(at_remove && g_Link.Command.Edits[0].Address == 0 && HasFocus("/cheats_", "Remove", 1), "after one was removed, the next one gets the focus");
+    PressButton(HidNpadButton_Up);
+    for (int i = 0; i < 3; i++)
+        PressButton(HidNpadButton_Right);
+    g_HelperPaused = true;
+    const bool at_same = is_at_same();
+    PressButton(HidNpadButton_A);
+    PressButton(HidNpadButton_A);
+    const bool was_searching = Cheats_IsSearching() && g_Menu.HasMatches;
+    g_HelperPaused = false;
+    Frames(10);
+    Check(at_same && was_searching && is_at_same(), "pressing a search twice doesn't start over, and it can be pressed again afterwards");
     Find(1, "100000");
 
     PressFirstMatch();

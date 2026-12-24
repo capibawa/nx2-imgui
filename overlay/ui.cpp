@@ -13,6 +13,7 @@ static constexpr float StickDeadZone = 0.25f;
 
 static u64  g_LastTick;
 static bool g_WasTouching;
+static int  g_LostFocus; // for how many pictures what had the focus is gone
 
 void Ui_Init()
 {
@@ -24,6 +25,7 @@ void Ui_Init()
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     io.ConfigNavSwapGamepadButtons = true;
+    io.ConfigNavEscapeClearFocusItem = false; // or b leaves a controller without a focus
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad | ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     io.BackendPlatformName = io.BackendRendererName = "nx2-imgui-overlay";
     io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
@@ -51,6 +53,23 @@ static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, I
     add(right, (float)stick.x);
     add(up, (float)stick.y);
     add(down, -(float)stick.y);
+}
+
+// call it after ImGui::NewFrame(). a controller would do nothing without a focus
+static void RestoreFocus()
+{
+    ImGuiWindow* window = ImGui::GetCurrentContext()->NavWindow;
+    // after a tap next to the windows
+    if (window == nullptr)
+        ImGui::FocusTopMostWindowUnderOne(nullptr, nullptr, nullptr, ImGuiFocusRequestFlags_RestoreFocusedChild);
+    // not after one, that also happens when a popup closes
+    else if (g_LostFocus >= 2)
+    {
+        // a finger may be scrolling it
+        if (ImGui::GetCurrentContext()->NavCursorVisible)
+            ImGui::SetScrollY(window, 0);
+        ImGui::NavInitWindow(window, true);
+    }
 }
 
 static void SendInput(const InputState& in)
@@ -90,6 +109,7 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     g_LastTick = tick;
     SendInput(in);
     ImGui::NewFrame();
+    RestoreFocus();
 }
 
 // at 1080p a window can start half a pixel off. its title bar and the part below would then both only cover half of the
@@ -120,8 +140,23 @@ bool Ui_HasOldSizes()
     return std::any_of(windows.begin(), windows.end(), HasOldSize);
 }
 
+static bool HasLostFocus()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiWindow* window = g.NavWindow;
+    if (window == nullptr || !window->Active || window->SkipItems)
+        return false;
+    // there can be only text in it
+    if (g.NavId == 0 && (window->DC.NavLayersActiveMaskNext & (1 << g.NavLayer)) == 0)
+        return false;
+    // the parts of a list that it's dragged by can't have the focus, but a controller goes on from there
+    const bool is_there = g.NavIdIsAlive || (g.NavIdItemFlags & ImGuiItemFlags_NoNav) != 0;
+    return !is_there && g.NavInitResult.ID == 0 && !g.NavMoveSubmitted;
+}
+
 void Ui_Render()
 {
+    g_LostFocus = HasLostFocus() ? g_LostFocus + 1 : 0;
     ImGui::Render();
     for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
         if (window->Active)

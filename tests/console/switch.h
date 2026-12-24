@@ -31,6 +31,9 @@ enum : u64
     HidNpadButton_ZL    = 1 << 8,
     HidNpadButton_ZR    = 1 << 9,
     HidNpadButton_Minus = 1 << 11,
+    HidNpadButton_Left  = 1 << 12,
+    HidNpadButton_Up    = 1 << 13,
+    HidNpadButton_Right = 1 << 14,
     HidNpadButton_Down  = 1 << 15,
 };
 enum { MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_Rw = 3 };

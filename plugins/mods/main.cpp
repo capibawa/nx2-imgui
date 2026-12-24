@@ -129,36 +129,6 @@ static void DrawMark(ImVec2 pos, Mark mark, ImU32 color, bool is_on)
         ImGui::RenderCheckMark(list, ImVec2(pos.x + 6, pos.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), ControlHeight - 12);
 }
 
-static void DrawHighlight(const ImRect& row, ImGuiID id, bool is_filled)
-{
-    static constexpr float inset = (RowHeight - ControlHeight) / 2 - RowSpace;
-    const ImRect box(row.Min.x - RowSpace, row.Min.y + inset, row.Max.x + RowSpace, row.Max.y - inset);
-    const float rounding = ImGui::GetStyle().WindowRounding;
-    // imgui scrolls to the button in a row, so the highlight of the first one shown starts above the list
-    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
-    ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowSpace), clip.Max, false);
-    if (is_filled)
-        ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImGuiCol_FrameBgHovered), rounding);
-    ImGui::RenderNavCursor(box, id, ImGuiNavRenderCursorFlags_Compact, rounding);
-    ImGui::PopClipRect();
-}
-
-static bool RowButton(ImVec2 size, bool can_press)
-{
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    // as high as the button next to it, or up and down go from that one to the row
-    const float space = (RowHeight - ControlHeight) / 2;
-    const ImRect box(pos, ImVec2(pos.x + size.x, pos.y + size.y)), nav_box(pos.x, pos.y + space, pos.x + size.x, pos.y + size.y - space);
-    const ImGuiID id = ImGui::GetID("row");
-    ImGui::ItemSize(size);
-    if (!ImGui::ItemAdd(box, id, &nav_box))
-        return false;
-    bool hovered, held;
-    const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
-    DrawHighlight(box, id, can_press && (held || hovered));
-    return pressed && can_press && !WasDragged();
-}
-
 // all of it can be pressed, but for the button at its right if there is one
 static bool DrawRow(const StateText& state, const char* name, Mark mark, bool is_on, float button_width, bool can_press = true)
 {
@@ -176,12 +146,6 @@ static bool DrawRow(const StateText& state, const char* name, Mark mark, bool is
     DrawRowText(screen, Width, NameX, mark == Mark_Dot ? end - 32 : end, state.Color, name, state.Text.c_str());
     ImGui::SetCursorPos(ImVec2(start.x + end + Gap, start.y + (RowHeight - ControlHeight) / 2));
     return pressed;
-}
-
-static void EndRow(ImVec2 start)
-{
-    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
-    ImGui::Dummy(ImVec2(0, 0));
 }
 
 // call it after an item of a list. imgui would scroll it to the middle, although it's shown already
@@ -281,10 +245,8 @@ template<typename F> static void DrawList(const char* id, size_t count, float sh
     if (g_KeptScroll >= 0)
         ImGui::SetNextWindowScroll(ImVec2(0, std::exchange(g_KeptScroll, -1)));
     BeginList(id, Width + GetScrollbarSpace(count, shown_rows), count, shown_rows);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (size_t i = 0; i < count; i++)
         draw_row(i);
-    ImGui::PopStyleVar();
     EndList();
 }
 
@@ -299,23 +261,6 @@ static std::vector<size_t> GetSorted(const std::vector<Mod>& mods)
         sorted[i] = i;
     std::sort(sorted.begin(), sorted.end(), [&](size_t a, size_t b) { return ComesBefore(mods[a].Name, mods[b].Name); });
     return sorted;
-}
-
-// the button is drawn after everything else, so that a controller starts below it. b does the same
-template<typename F> static bool DrawPage(const std::string& title, const StateText& state, const char* button, F&& draw)
-{
-    // the button starts where other pages do
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (RowHeight - ControlHeight) / 2);
-    const ImVec2 start = ImGui::GetCursorPos();
-    DrawRowText(ImGui::GetCursorScreenPos(), 0, 0, Width - PageButtonWidth - Gap, state.Color, title.c_str(), state.Text.c_str());
-    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
-    draw();
-    const ImVec2 after = ImGui::GetCursorPos();
-    ImGui::SetCursorPos(ImVec2(start.x + Width - PageButtonWidth, start.y + (RowHeight - ControlHeight) / 2));
-    const bool pressed = ImGui::Button(button, ImVec2(PageButtonWidth, ControlHeight)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
-    ImGui::SetCursorPos(ImVec2(after.x, after.y - ImGui::GetStyle().ItemSpacing.y));
-    ImGui::Dummy(ImVec2(0, 0));
-    return pressed;
 }
 
 static void DrawFolderHint(const char* text, u64 id)
@@ -350,16 +295,6 @@ static void DrawMods(const Manager& m)
     if (ImGui::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "All off###all", ImVec2(button_width, ControlHeight)))
         are_off ? Manager_TurnBackOn() : Manager_TurnAllOff();
     ImGui::EndDisabled();
-}
-
-static std::string GetSizeText(u64 size)
-{
-    char text[32];
-    if (size < 1000000)
-        snprintf(text, sizeof(text), "%.1f KB", size / 1e3);
-    else
-        snprintf(text, sizeof(text), size < 1000000000 ? "%.1f MB" : "%.2f GB", size < 1000000000 ? size / 1e6 : size / 1e9);
-    return text;
 }
 
 static std::string GetFactsText(const Manager& m, const Mod& mod)
@@ -407,10 +342,7 @@ static bool DrawRival(const Manager& m, size_t index, size_t other)
     const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
     const float end = Width - ButtonWidth - Gap;
     DrawRowText(screen, Width, 0, end, state.Color, mods[other].Name.c_str(), state.Text.c_str());
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    ImGui::InvisibleButton("drag", ImVec2(end, RowHeight));
-    ImGui::PopItemFlag();
-    DragList();
+    DragArea(end);
     ImGui::SetCursorPos(ImVec2(start.x + end + Gap, start.y + (RowHeight - ControlHeight) / 2));
     const bool swaps = ImGui::Button("Swap", ImVec2(ButtonWidth, ControlHeight));
     EndRow(start);
@@ -491,7 +423,7 @@ static void DrawGamePage(const Manager& m)
     const StateText state = GetGameText(m);
     if (g_Page == Page_Details && index < mods.size())
     {
-        if (DrawPage(m.GameName, state, "Back", [&] { DrawDetails(m, index); }))
+        if (DrawPage(Width, PageButtonWidth, state.Color, m.GameName.c_str(), state.Text.c_str(), "Back", [&] { DrawDetails(m, index); }))
         {
             g_Page = Page_Mods;
             Manager_ShowDetails("");
@@ -499,10 +431,10 @@ static void DrawGamePage(const Manager& m)
     }
     else if (g_Page == Page_Sets)
     {
-        if (DrawPage(m.GameName, state, "Back", [&] { DrawSets(m); }))
+        if (DrawPage(Width, PageButtonWidth, state.Color, m.GameName.c_str(), state.Text.c_str(), "Back", [&] { DrawSets(m); }))
             g_Page = Page_Mods;
     }
-    else if (DrawPage(m.GameName, state, "All games", [&] { DrawMods(m); }))
+    else if (DrawPage(Width, PageButtonWidth, state.Color, m.GameName.c_str(), state.Text.c_str(), "All games", [&] { DrawMods(m); }))
     {
         // the details that were about to open
         if (!m.DetailsOf.empty() && !Manager_CanShowDetails())

@@ -109,10 +109,7 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     const ImVec2 screen = ImGui::GetCursorScreenPos();
     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(screen.x + 8, screen.y + RowHeight / 2), 6, state.Color);
     DrawRowText(screen, Width, NameX, BootX - Gap, state.Color, plugin.Name.name, state.Text);
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    ImGui::InvisibleButton("drag", ImVec2(BootX - Gap, RowHeight));
-    ImGui::PopItemFlag();
-    DragList();
+    DragArea(BootX - Gap);
 
     const ImVec2 controls(start.x, start.y + (RowHeight - ControlHeight) / 2);
     ImGui::SetCursorPos(ImVec2(controls.x + BootX, controls.y));
@@ -120,8 +117,7 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     if (ImGui::Checkbox("##boot", &starts))
         Manager_SetStartsAtBoot(plugin, starts);
     DrawButtons(m, plugin, controls);
-    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
-    ImGui::Dummy(ImVec2(0, 0));
+    EndRow(start);
     ImGui::PopID();
 }
 
@@ -153,11 +149,9 @@ static void DrawList(Manager& m)
     ImGui::PopStyleColor();
 
     BeginList("list", Width + GetScrollbarSpace(rows, ShownRows), rows, ShownRows);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < m.Count; i++)
         if (!shows_menu(m.Plugins[i]))
             DrawPlugin(m, m.Plugins[i]);
-    ImGui::PopStyleVar();
     EndList();
     if (m.HasMore)
         ImGui::TextDisabled("There are more plugins than fit in this list");

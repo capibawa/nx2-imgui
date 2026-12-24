@@ -360,10 +360,7 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
     Cheats_FormatValue(edit.Type, current, value, sizeof(value));
     snprintf(address, sizeof(address), "%lX", (unsigned long)edit.Address);
     DrawRowText(ImGui::GetCursorScreenPos(), width, 0, FreezeX + offset - Gap, DimColor, value, address);
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    ImGui::InvisibleButton("drag", ImVec2(FreezeX + offset - Gap, RowHeight));
-    ImGui::PopItemFlag();
-    DragList();
+    DragArea(FreezeX + offset - Gap);
 
     ImGui::SetCursorPos(ImVec2(start.x + FreezeX + offset, y));
     bool frozen = edit.Frozen;
@@ -388,8 +385,7 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
         ImGui::FocusItem();
         g_Menu.NextEdit = 0;
     }
-    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
-    ImGui::Dummy(ImVec2(0, 0));
+    EndRow(start);
     ImGui::PopID();
 }
 
@@ -407,7 +403,6 @@ static void DrawEdits(Cheats& cheats)
     ImGui::Text("Freeze");
     ImGui::PopStyleColor();
     BeginList("cheats", Width, count, ShownEdits);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0, last = -1; i < CheatEditCount; i++)
     {
         if (edits[i].Address == 0)
@@ -416,7 +411,6 @@ static void DrawEdits(Cheats& cheats)
         DrawEdit(edits[i], i, width, next != edits + CheatEditCount ? next - edits : last);
         last = i;
     }
-    ImGui::PopStyleVar();
     EndList();
     if (count == CheatEditCount)
         SmallHint("Remove one to add another.");

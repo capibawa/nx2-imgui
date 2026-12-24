@@ -4,7 +4,10 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <algorithm>
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <string>
 
 static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, SmallText = 16;
 static constexpr float RowSpace = 6; // from what is in a row to its highlight
@@ -109,6 +112,15 @@ static inline void DragList()
         ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
 }
 
+// the part of a row that isn't a button
+static inline void DragArea(float width)
+{
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    ImGui::InvisibleButton("drag", ImVec2(width, RowHeight));
+    ImGui::PopItemFlag();
+    DragList();
+}
+
 // the finger that let go of an item just now dragged the list, and didn't tap
 static inline bool WasDragged()
 {
@@ -132,10 +144,97 @@ static inline void BeginList(const char* name, float width, int rows, float show
     // highlights are a bit wider than the list, and the one of the last row is lower
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     ImGui::PushClipRect(ImVec2(clip.Min.x - RowSpace, clip.Min.y), ImVec2(clip.Max.x + RowSpace, clip.Max.y + RowSpace), false);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 }
 
 static inline void EndList()
 {
+    ImGui::PopStyleVar();
     ImGui::PopClipRect();
     ImGui::EndChild();
+}
+
+static inline void DrawHighlight(const ImRect& row, ImGuiID id, bool is_filled)
+{
+    static constexpr float inset = (RowHeight - ControlHeight) / 2 - RowSpace;
+    const ImRect box(row.Min.x - RowSpace, row.Min.y + inset, row.Max.x + RowSpace, row.Max.y - inset);
+    const float rounding = ImGui::GetStyle().WindowRounding;
+    // imgui scrolls to the button in a row, so the highlight of the first one shown starts above the list
+    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+    ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowSpace), clip.Max, false);
+    if (is_filled)
+        ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImGuiCol_FrameBgHovered), rounding);
+    ImGui::RenderNavCursor(box, id, ImGuiNavRenderCursorFlags_Compact, rounding);
+    ImGui::PopClipRect();
+}
+
+static inline bool RowButton(ImVec2 size, bool can_press)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    // as high as the button next to it, or up and down go from that one to the row
+    const float space = (RowHeight - ControlHeight) / 2;
+    const ImRect box(pos, ImVec2(pos.x + size.x, pos.y + size.y)), nav_box(pos.x, pos.y + space, pos.x + size.x, pos.y + size.y - space);
+    const ImGuiID id = ImGui::GetID("row");
+    ImGui::ItemSize(size);
+    if (!ImGui::ItemAdd(box, id, &nav_box))
+        return false;
+    bool hovered, held;
+    const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
+    DrawHighlight(box, id, can_press && (held || hovered));
+    return pressed && can_press && !WasDragged();
+}
+
+static inline void EndRow(ImVec2 start)
+{
+    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
+    ImGui::Dummy(ImVec2(0, 0));
+}
+
+// the button is drawn after everything else, so that a controller starts below it. b does the same
+template<typename F> static inline bool DrawPage(float width, float button_width, ImU32 color, const char* title, const char* text, const char* button, F&& draw)
+{
+    // the button starts where other pages do
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (RowHeight - ControlHeight) / 2);
+    const ImVec2 start = ImGui::GetCursorPos();
+    DrawRowText(ImGui::GetCursorScreenPos(), 0, 0, width - button_width - Gap, color, title, text);
+    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
+    draw();
+    const ImVec2 after = ImGui::GetCursorPos();
+    ImGui::SetCursorPos(ImVec2(start.x + width - button_width, start.y + (RowHeight - ControlHeight) / 2));
+    const bool pressed = ImGui::Button(button, ImVec2(button_width, ControlHeight)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+    ImGui::SetCursorPos(ImVec2(after.x, after.y - ImGui::GetStyle().ItemSpacing.y));
+    ImGui::Dummy(ImVec2(0, 0));
+    return pressed;
+}
+
+// a row with the name on the left and space for its control on the right. true if the name was tapped
+static inline bool BeginSetting(const char* name, float width, float control_width)
+{
+    const ImVec2 start = ImGui::GetCursorPos();
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    const bool tapped = ImGui::InvisibleButton(name, ImVec2(width - control_width, ControlHeight));
+    ImGui::PopItemFlag();
+    ImGui::SetCursorPos(start);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(name);
+    ImGui::SameLine(start.x + width - control_width);
+    ImGui::SetNextItemWidth(control_width);
+    return tapped;
+}
+
+// draws a line in the middle of the space below it
+static inline void EndSetting(float width)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    DrawLine(ImVec2(pos.x, pos.y - ImGui::GetStyle().ItemSpacing.y / 2 - GetPixelSize()), width);
+}
+
+static inline std::string GetSizeText(uint64_t size)
+{
+    char text[32];
+    if (size < 1000000)
+        snprintf(text, sizeof(text), "%.1f KB", size / 1e3);
+    else
+        snprintf(text, sizeof(text), size < 1000000000 ? "%.1f MB" : "%.2f GB", size < 1000000000 ? size / 1e6 : size / 1e9);
+    return text;
 }

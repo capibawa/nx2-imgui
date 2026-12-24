@@ -84,41 +84,19 @@ static void DrawHud()
     Hud_Draw(g_Settings, g_Data);
 }
 
-// a row with the name on the left and space for its control on the right. true if the name was tapped
-static bool BeginSetting(const char* name, float control_width)
-{
-    const ImVec2 start = ImGui::GetCursorPos();
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    const bool tapped = ImGui::InvisibleButton(name, ImVec2(MenuWidth - control_width, ControlHeight));
-    ImGui::PopItemFlag();
-    ImGui::SetCursorPos(start);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(name);
-    ImGui::SameLine(start.x + MenuWidth - control_width);
-    ImGui::SetNextItemWidth(control_width);
-    return tapped;
-}
-
-// draws a line in the middle of the space below it
-static void EndSetting()
-{
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    DrawLine(ImVec2(pos.x, pos.y - ImGui::GetStyle().ItemSpacing.y / 2 - GetPixelSize()), MenuWidth);
-}
-
 static void DrawSwitch(const char* name, const char* id, int* value)
 {
-    if (BeginSetting(name, ControlHeight))
+    if (BeginSetting(name, MenuWidth, ControlHeight))
         *value = !*value;
     ImGui::CheckboxFlags(id, value, 1);
-    EndSetting();
+    EndSetting(MenuWidth);
 }
 
 static void DrawChoice(const char* name, const char* id, int* value, const char* choices)
 {
-    BeginSetting(name, ControlWidth);
+    BeginSetting(name, MenuWidth, ControlWidth);
     ImGui::Combo(id, value, choices);
-    EndSetting();
+    EndSetting(MenuWidth);
 }
 
 static void DrawSettings(Settings& s)
@@ -134,9 +112,9 @@ static void DrawSettings(Settings& s)
     DrawSwitch("Battery", "##battery", &s.Battery);
     DrawChoice("Corner", "##corner", &s.Corner, "Top left\0Top right\0Bottom left\0Bottom right\0");
     DrawChoice("Size", "##size", &s.TextSize, "Small\0Medium\0Large\0");
-    BeginSetting("Background", ControlWidth);
+    BeginSetting("Background", MenuWidth, ControlWidth);
     ImGui::SliderInt("##background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
-    EndSetting();
+    EndSetting(MenuWidth);
     ImGui::EndDisabled();
     if (ImGui::Button("Reset", ImVec2(MenuWidth, ControlHeight)))
         s = Settings();

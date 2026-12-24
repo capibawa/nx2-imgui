@@ -12,6 +12,8 @@ static constexpr float RowSpace = 6; // from what is in a row to its highlight
 static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
 static constexpr ImU32 MainHoveredColor = IM_COL32(55, 120, 205, 255);
 static constexpr ImU32 MainActiveColor = IM_COL32(30, 85, 155, 255);
+static constexpr ImU32 ButtonColor = IM_COL32(62, 66, 76, 255);
+static constexpr ImU32 ButtonHoveredColor = IM_COL32(78, 83, 96, 255);
 static constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
 static constexpr ImU32 GoodColor = IM_COL32(110, 210, 130, 255);
 static constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
@@ -33,8 +35,8 @@ static inline void PushTheme()
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, DimColor);
     ImGui::PushStyleColor(ImGuiCol_Separator, LineColor);
-    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(62, 66, 76, 255));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(78, 83, 96, 255));
+    ImGui::PushStyleColor(ImGuiCol_Button, ButtonColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ButtonHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(50, 53, 62, 255));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(44, 47, 54, 255));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(50, 53, 62, 255));

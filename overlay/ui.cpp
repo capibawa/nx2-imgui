@@ -63,8 +63,7 @@ static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, I
     add(down, -(float)stick.y);
 }
 
-// the d-pad's button in the direction of a stick
-static u64 GetDirection(HidAnalogStickState stick)
+u64 Ui_GetDirection(HidAnalogStickState stick)
 {
     static constexpr int min = JOYSTICK_MAX / 2;
     if (abs(stick.x) > abs(stick.y))
@@ -204,7 +203,7 @@ static void SendInput(const InputState& in)
         ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadDown,
     };
     static_assert(HidNpadButton_A == 1 && HidNpadButton_Down == 1 << (IM_COUNTOF(keys) - 1));
-    const u64 buttons = UpdateFocus(in, in.Buttons | GetDirection(in.StickL));
+    const u64 buttons = UpdateFocus(in, in.Buttons | Ui_GetDirection(in.StickL));
     for (int bit = 0; bit < IM_COUNTOF(keys); bit++)
         io.AddKeyEvent(keys[bit], (buttons >> bit & 1) != 0);
     // imgui scrolls with the left one, and has no use for the right one
@@ -296,6 +295,7 @@ void Ui_Render()
 
 void Ui_Reopen()
 {
+    Keyboard_Close();
     ImGuiIO& io = ImGui::GetIO();
     io.ClearEventsQueue();
     io.ClearInputKeys();

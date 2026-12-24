@@ -1,6 +1,7 @@
 // sets up imgui, the same for all plugins
 #pragma once
 #include "imgui.h"
+#include "keyboard.h"
 #include "link.h"
 
 void Ui_Init();
@@ -11,16 +12,23 @@ void Ui_Render();
 bool Ui_HasOldSizes();
 // the font texture is full, but it gets more space for the next picture
 bool Ui_HasMissingLetters();
+// the d-pad's button in the direction of a stick
+u64 Ui_GetDirection(HidAnalogStickState stick);
 // all of the above. draws again if a window needs another size, or it would flash, and if letters are missing
 template<typename F> void Ui_Draw(const InputState& in, const OverlayStatus& status, F&& draw)
 {
-    Ui_NewFrame(in, status);
-    draw();
+    const InputState left = Keyboard_Update(in);
+    const auto draw_all = [&]
+    {
+        Ui_NewFrame(left, status);
+        draw();
+        Keyboard_Draw();
+    };
+    draw_all();
     if (Ui_HasOldSizes() || Ui_HasMissingLetters())
     {
         ImGui::EndFrame();
-        Ui_NewFrame(in, status);
-        draw();
+        draw_all();
     }
     Ui_Render();
 }

@@ -1,0 +1,323 @@
+// types on the keyboard, with a plugin that has text fields
+
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "../check.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "log.h"
+#include "ui.h"
+#include <set>
+#include <string.h>
+#include <utility>
+
+static u64 g_Ns = 1000000000;
+u64 armGetSystemTick() { return g_Ns; }
+u64 armTicksToNs(u64 tick) { return tick; }
+void Overlay_Log(const char*, ...) {}
+
+static struct
+{
+    char Name[16], Password[64], Port[8], Hex[8], Small[4], Many[32];
+    int  Number, Presses, Finished;
+    bool HidesName, DisablesName, ShowsPopup, InPopup;
+} g_Plugin;
+
+static void DrawMenu()
+{
+    auto& p = g_Plugin;
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(ImVec2(1280, 720));
+    ImGui::Begin("test", nullptr, ImGuiWindowFlags_NoDecoration);
+    ImGui::BeginDisabled(p.DisablesName);
+    if (!p.HidesName)
+        ImGui::InputText("name", p.Name, sizeof(p.Name));
+    ImGui::EndDisabled();
+    p.Finished += ImGui::InputText("password", p.Password, sizeof(p.Password), ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::InputText("port", p.Port, sizeof(p.Port), ImGuiInputTextFlags_CharsDecimal);
+    ImGui::InputText("hex", p.Hex, sizeof(p.Hex), ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+    ImGui::InputInt("number", &p.Number, 0);
+    ImGui::InputTextMultiline("many", p.Many, sizeof(p.Many), ImVec2(200, 60));
+    if (std::exchange(p.ShowsPopup, false))
+        ImGui::OpenPopup("popup");
+    p.InPopup = ImGui::BeginPopup("popup");
+    if (p.InPopup)
+    {
+        ImGui::InputText("small", p.Small, sizeof(p.Small));
+        ImGui::EndPopup();
+    }
+    // what is below the keyboard
+    ImGui::SetCursorPos(ImVec2(0, 300));
+    p.Presses += ImGui::Button("below", ImVec2(1280, 420));
+    ImGui::End();
+}
+
+static void Frame(const InputState& in)
+{
+    g_Ns += 16666667;
+    Ui_Draw(in, { .Width = 1920, .Height = 1080 }, DrawMenu);
+}
+
+static void Wait(int frames = 5)
+{
+    while (frames-- > 0)
+        Frame({});
+}
+
+static void Hold(u64 buttons, int frames)
+{
+    while (frames-- > 0)
+        Frame({ .Buttons = buttons });
+}
+
+static void Press(u64 buttons)
+{
+    Hold(buttons, 3);
+    Wait();
+}
+
+static void Tap(ImVec2 pos, int frames = 3)
+{
+    while (frames-- > 0)
+        Frame({ .Touching = true, .TouchX = pos.x, .TouchY = pos.y });
+    Wait();
+}
+
+static ImVec2 GetKeyPos(int x, int y) { return ImVec2(138 + x * 92 + 42, 364 + y * 68 + 30); }
+static void TapKey(int x, int y) { Tap(GetKeyPos(x, y)); }
+
+static constexpr int DeleteX = 10, ShiftX = 0, SymbolsX = 1, SpaceX = 4, CancelX = 7, DoneX = 9;
+
+// only letters without shift
+static void Type(const char* text)
+{
+    static constexpr const char* rows[] = { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-_" };
+    for (; *text != 0; text++)
+        for (int y = 0; y < 4; y++)
+            if (const char* key = strchr(rows[y], *text))
+                TapKey(key - rows[y], y);
+}
+
+static bool IsOpen() { return ImGui::GetForegroundDrawList()->VtxBuffer.Size > 0; }
+
+static void TapField(int index)
+{
+    const float height = ImGui::GetFrameHeightWithSpacing();
+    Tap(ImVec2(100, ImGui::GetStyle().WindowPadding.y + index * height + 10));
+}
+
+// the field has the focus, and nothing is open
+static void Reset()
+{
+    if (IsOpen())
+        Press(HidNpadButton_Minus);
+    g_Plugin = {};
+    Wait();
+}
+
+static void CheckTouch()
+{
+    auto& p = g_Plugin;
+    Reset();
+    Check(!IsOpen(), "closed without a field");
+    TapField(0);
+    Check(IsOpen(), "a tap on a field opens it");
+    Type("james2");
+    TapKey(DeleteX, 0);
+    Check(p.Name[0] == 0, "the text comes at the end");
+    TapKey(DoneX, 4);
+    Check(!IsOpen() && strcmp(p.Name, "james") == 0, "ok writes the text");
+    Check(p.Presses == 0, "nothing below the keyboard is pressed");
+
+    TapField(0);
+    Type("x");
+    TapKey(CancelX, 4);
+    Check(!IsOpen() && strcmp(p.Name, "james") == 0, "cancel keeps the old text");
+    TapField(0);
+    Tap(GetKeyPos(DeleteX, 0), 60);
+    Type("a");
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Name, "a") == 0, "holding delete repeats it");
+    TapField(0);
+    TapKey(DeleteX, 0);
+    TapKey(DoneX, 4);
+    Check(p.Name[0] == 0, "an empty text");
+    Check(p.Presses == 0, "still nothing below is pressed");
+}
+
+static void CheckKeys()
+{
+    auto& p = g_Plugin;
+    std::set<char> typed;
+    // each layer in parts, because the field is short
+    for (int layer = 0; layer < 3; layer++)
+        for (int y = 0; y < 4; y++)
+        {
+            Reset();
+            TapField(1);
+            for (int x = 0; x < (y == 3 ? 11 : 10); x++)
+            {
+                if (layer == 1)
+                    TapKey(ShiftX, 4);
+                else if (layer == 2 && x == 0)
+                    TapKey(SymbolsX, 4);
+                TapKey(x, y);
+            }
+            TapKey(SpaceX, 4);
+            TapKey(DoneX, 4);
+            typed.insert(p.Password, p.Password + strlen(p.Password));
+        }
+    bool has_all = true;
+    for (char c = ' '; c < 127; c++)
+        has_all &= typed.count(c) == 1;
+    Check(has_all, "every ascii character has a key");
+
+    Reset();
+    TapField(0);
+    TapKey(ShiftX, 4);
+    Type("ab");
+    TapKey(ShiftX, 4);
+    TapKey(ShiftX, 4);
+    Type("cd");
+    TapKey(ShiftX, 4);
+    Type("e");
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Name, "AbCDe") == 0, "shift once, twice and off");
+}
+
+static void CheckController()
+{
+    auto& p = g_Plugin;
+    Reset();
+    TapField(0);
+    TapKey(CancelX, 4);
+    Press(HidNpadButton_Down); // only shows the highlight
+    Press(HidNpadButton_Down);
+    Hold(HidNpadButton_A, 60);
+    Wait();
+    Check(IsOpen(), "a opens it");
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_X);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Y);
+    Press(HidNpadButton_L);
+    Press(HidNpadButton_B);
+    Press(HidNpadButton_R);
+    Press(HidNpadButton_A);
+    Check(p.Finished == 0, "enter only comes at the end");
+    Press(HidNpadButton_Plus);
+    Check(!IsOpen() && strcmp(p.Password, "w e") == 0 && p.Finished == 1, "all buttons");
+
+    Press(HidNpadButton_A);
+    Check(IsOpen(), "a opens it again");
+    Press(HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus);
+    Check(IsOpen(), "the buttons that close the menu don't cancel");
+    Hold(HidNpadButton_B, 60);
+    Press(HidNpadButton_Minus);
+    Check(!IsOpen() && strcmp(p.Password, "w e") == 0, "minus cancels");
+
+    // from w to ok with the stick
+    Press(HidNpadButton_A);
+    for (int i = 0; i < 2; i++)
+    {
+        Frame({ .StickL = { 0, JOYSTICK_MAX } });
+        Wait();
+    }
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_Left);
+    Hold(HidNpadButton_A, 60);
+    Wait();
+    Check(!IsOpen() && p.Finished == 2, "a on ok closes it and doesn't open it again");
+}
+
+static void CheckFields()
+{
+    auto& p = g_Plugin;
+    Reset();
+    TapField(2);
+    Type("q2a1");
+    TapKey(SpaceX, 4);
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Port, "21") == 0, "only digits in a field for numbers");
+    TapField(3);
+    Type("xf0a");
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Hex, "F0A") == 0, "a field for hex in capitals");
+    TapField(4);
+    TapKey(DeleteX, 0);
+    Type("5000");
+    TapKey(DoneX, 4);
+    Check(p.Number == 5000, "a number");
+    TapField(5);
+    Check(!IsOpen(), "not for more than one line");
+
+    Reset();
+    strcpy(p.Small, "é");
+    p.ShowsPopup = true;
+    Wait();
+    Tap(ImGui::GetCurrentContext()->NavWindow->Pos + ImVec2(30, 20));
+    Check(IsOpen() && p.InPopup, "a field in a popup");
+    Type("ab");
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Small, "éa") == 0 && p.InPopup, "stops when the field is full, and the popup stays open");
+    TapField(0);
+    Reset();
+    strcpy(p.Name, "aé");
+    TapField(0);
+    TapKey(DeleteX, 0);
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Name, "a") == 0, "deletes whole characters");
+    strcpy(p.Name, "a\U0001F600\uE0E0z");
+    TapField(0);
+    Type("b");
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Name, "a\U0001F600\uE0E0zb") == 0, "keeps characters that can't be typed");
+    Press(HidNpadButton_A); // only shows the highlight
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_L);
+    Press(HidNpadButton_L);
+    Press(HidNpadButton_B);
+    Press(HidNpadButton_Plus);
+    Check(strcmp(p.Name, "a\U0001F600zb") == 0, "deletes one in the middle");
+}
+
+static void CheckGone()
+{
+    auto& p = g_Plugin;
+    Reset();
+    TapField(0);
+    Type("a");
+    const ImVec2 key = GetKeyPos(5, 2);
+    Frame({ .Touching = true, .TouchX = key.x, .TouchY = key.y });
+    p.HidesName = true;
+    Tap(key);
+    Check(!IsOpen() && p.Presses == 0, "closes when the field is gone, and the finger presses nothing below");
+    Reset();
+    TapField(0);
+    Type("a");
+    p.DisablesName = true;
+    TapKey(DoneX, 4);
+    p.DisablesName = false;
+    TapField(0);
+    Check(IsOpen(), "opens again after the field was disabled");
+    Reset();
+    TapField(0);
+    Type("a");
+    Ui_Reopen();
+    Wait();
+    Check(!IsOpen() && p.Name[0] == 0, "closing the menu cancels");
+    TapField(0);
+    Check(IsOpen(), "opens again after that");
+}
+
+int main()
+{
+    Ui_Init();
+    Wait();
+    CheckTouch();
+    CheckKeys();
+    CheckController();
+    CheckFields();
+    CheckGone();
+    return CheckResult();
+}

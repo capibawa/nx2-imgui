@@ -1,7 +1,7 @@
 // turns mods on and off in a folder on the pc, also when the power goes out or the game starts in between
 
 #include "../check.h"
-#include "../../examples/overlay/cheats/install.h"
+#include "../../plugins/cheats/install.h"
 #include "log.h"
 #include "sd_card.h"
 #include <algorithm>
@@ -55,8 +55,8 @@ static int TestRmdir(const char* path)
 #define rename TestRename
 #define remove TestRemove
 #define rmdir TestRmdir
-#include "../../examples/overlay/mods/files.cpp"
-#include "../../examples/overlay/mods/mods.cpp"
+#include "../../plugins/mods/files.cpp"
+#include "../../plugins/mods/mods.cpp"
 #include "../../overlay/log.cpp"
 #undef rename
 #undef remove

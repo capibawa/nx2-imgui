@@ -2,9 +2,9 @@
 
 Shows the frame rate of a Switch 2 game while you play, with the load, temperature and battery of the console.
 
-![The FPS overlay on top of a game](../../../docs/fps-overlay.webp)
+![The FPS overlay on top of a game](../../docs/fps-overlay.webp)
 
-To install it and open the menu, see [Running a plugin](../../../README.md#running-a-plugin).
+To install it and open the menu, see [Running a plugin](../../README.md#running-a-plugin).
 
 In the menu, choose the layout and what it shows:
 

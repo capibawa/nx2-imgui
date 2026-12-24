@@ -1,6 +1,6 @@
 // looks for code patches in a fake game
 
-#include "../../examples/overlay/mods/patches.h"
+#include "../../plugins/mods/patches.h"
 #include "../check.h"
 #include <iterator>
 #include <kaihen.h>

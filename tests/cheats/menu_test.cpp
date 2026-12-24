@@ -2,7 +2,7 @@
 
 #include "../check.h"
 #define main RunPlugin
-#include "../../examples/overlay/cheats/main.cpp"
+#include "../../plugins/cheats/main.cpp"
 #undef main
 #include "game.h"
 #include "helper/search.h"

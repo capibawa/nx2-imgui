@@ -1,5 +1,5 @@
 // shows imgui on top of games, for kaihen plugins. nx2-imgui.nso has to be installed too, it
-// draws the windows of all plugins. see examples/overlay
+// draws the windows of all plugins. see examples/overlay/demo
 //
 //   int main() { return Overlay_Run({ .Name = "my-plugin", .DrawMenu = DrawMenu }); }
 #pragma once

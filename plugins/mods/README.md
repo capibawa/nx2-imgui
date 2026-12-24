@@ -2,9 +2,9 @@
 
 Turns game mods on and off, for Switch and Switch 2 games.
 
-![Turning on two mods and looking at the details of one](../../../docs/mods.webp)
+![Turning on two mods and looking at the details of one](../../docs/mods.webp)
 
-To install it and open the menu, see [Running a plugin](../../../README.md#running-a-plugin).
+To install it and open the menu, see [Running a plugin](../../README.md#running-a-plugin).
 
 ## Adding a mod
 

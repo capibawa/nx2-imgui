@@ -1,8 +1,8 @@
 // reads the names of games from a fake console
 
 #include "../check.h"
-#include "../../examples/overlay/mods/inflate.h"
-#include "../../examples/overlay/mods/names.h"
+#include "../../plugins/mods/inflate.h"
+#include "../../plugins/mods/names.h"
 #include <map>
 #include <stdlib.h>
 #include <string.h>

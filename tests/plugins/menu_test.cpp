@@ -2,7 +2,7 @@
 
 #include "../check.h"
 #define main RunPlugin
-#include "../../examples/overlay/plugins/main.cpp"
+#include "../../plugins/plugins/main.cpp"
 #undef main
 #include "imgui_internal.h"
 #include "log.h"

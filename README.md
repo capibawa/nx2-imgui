@@ -25,10 +25,10 @@ docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 | `nx2-imgui-demo-debug.nro` | App with the Dear ImGui demo |
 | `nx2-imgui.nso` | The overlay, needed by all plugins |
 | [`nx2-imgui-demo.nso`](examples/overlay/demo/README.md) | Shows the Dear ImGui demo |
-| [`nx2-imgui-fps.nso`](examples/overlay/fps/README.md) | Shows the frame rate, load, temperature and battery |
-| [`nx2-imgui-cheats.nso`](examples/overlay/cheats/README.md) | Finds and changes numbers in games |
-| [`nx2-imgui-mods.nso`](examples/overlay/mods/README.md) | Turns game mods on and off |
-| [`nx2-imgui-plugins.nso`](examples/overlay/plugins/README.md) | Starts and stops plugins |
+| [`nx2-imgui-fps.nso`](plugins/fps/README.md) | Shows the frame rate, load, temperature and battery |
+| [`nx2-imgui-cheats.nso`](plugins/cheats/README.md) | Finds and changes numbers in games |
+| [`nx2-imgui-mods.nso`](plugins/mods/README.md) | Turns game mods on and off |
+| [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 
 `make homebrew RELEASE=1` builds the app without debug checks. `make check` runs the tests.
 
@@ -47,7 +47,7 @@ You need kaiHEN from December 19, 2026 or later. The FPS and cheat plugins only 
 
 If something doesn't work, look at the logs in `/logs` on the SD card.
 
-To delete the cheat plugin, [remove it from your games](examples/overlay/cheats/README.md#removing-it) first.
+To delete the cheat plugin, [remove it from your games](plugins/cheats/README.md#removing-it) first.
 
 ## Using it in your app
 
@@ -95,7 +95,7 @@ int main()
 
 Users need `nx2-imgui.nso` too.
 
-- `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](examples/overlay/fps/main.cpp). Set `HudOutsideGames` to show them everywhere.
+- `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](plugins/fps/main.cpp). Set `HudOutsideGames` to show them everywhere.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`.
 
 Things to know:

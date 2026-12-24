@@ -2,9 +2,9 @@
 
 #include "../check.h"
 #define main RunPlugin
-#include "../../examples/overlay/mods/main.cpp"
+#include "../../plugins/mods/main.cpp"
 #undef main
-#include "../../examples/overlay/mods/manager.cpp"
+#include "../../plugins/mods/manager.cpp"
 #include "imgui_internal.h"
 #include "sd_card.h"
 #include "ui.h"

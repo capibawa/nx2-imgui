@@ -2,7 +2,7 @@
 
 #include "../check.h"
 #define main RunPlugin
-#include "../../examples/overlay/fps/main.cpp"
+#include "../../plugins/fps/main.cpp"
 #undef main
 #include "ui.h"
 #include <stdarg.h>

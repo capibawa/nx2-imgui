@@ -101,6 +101,9 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
 
 static int  g_Huds, g_Menus;
 static bool g_StopNow;
+static std::vector<int> g_MenusAtOpen; // how many were drawn before each opening
+
+static void OpenMenu() { g_MenusAtOpen.push_back(g_Menus); }
 
 static void DrawHud()
 {
@@ -314,6 +317,7 @@ int main()
     OverlayInfo info = {};
     info.Name = "a name that is longer than what fits into the message";
     info.DrawMenu = DrawMenu;
+    info.OpenMenu = OpenMenu;
     info.DrawHud = DrawHud;
     info.HudOutsideGames = true;
     const Result rc = Overlay_Run(info);
@@ -326,6 +330,7 @@ int main()
     Check(check, "it draws nothing when it's only asked for changes");
     Check(hud_off, "it draws the menu, and can turn off the hud");
     Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 6 && g_Host.Log.find("system font 4: 0x77") != std::string::npos, "the menu adds the system fonts once, and says which it can't get");
+    Check(g_MenusAtOpen == std::vector<int>{ 0, 1 }, "a plugin is told each time its menu opens, before it's drawn");
     Check(cleared, "a menu that opens doesn't see what was held before");
     Check(lost && again, "it connects again, and sends its textures again");
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");

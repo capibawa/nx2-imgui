@@ -12,6 +12,7 @@ struct OverlayInfo
     void      (*DrawHud)();    // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
+    void      (*OpenMenu)();   // right before the first DrawMenu each time the menu is opened. can be null
 };
 
 struct OverlayStatus

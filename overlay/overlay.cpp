@@ -135,6 +135,8 @@ static LinkDone Draw(const LinkRequest& request)
     {
         AddSystemFonts();
         Ui_Reopen();
+        if (request.Menu && o.Info.OpenMenu != nullptr)
+            o.Info.OpenMenu();
     }
     Ui_Draw(request.Input, request.Status, [&]
     {

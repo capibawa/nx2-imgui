@@ -30,7 +30,8 @@ enum Page
 static Page g_Page;
 // where a controller goes on after coming back
 static std::string g_LastMod;
-static u64         g_LastGame, g_Shown;
+static u64         g_LastGame; // that was highlighted, also if it wasn't opened
+static u64         g_Shown;
 static Page        g_LastPage;
 static bool        g_IsNewPage, g_HasLostFocus; // what had it is gone
 static float       g_KeptScroll = -1;
@@ -232,6 +233,8 @@ static void DrawGame(const GameEntry& game, const char* name)
         Manager_Show(game.Id);
     if (g_IsNewPage && game.Id == g_LastGame)
         GoBackToItem();
+    else if (!g_IsNewPage && ImGui::IsItemFocused())
+        g_LastGame = game.Id;
     // says that there is more
     const float x = screen.x + Width - 20, y = screen.y + RowHeight / 2;
     const ImVec2 arrow[] = { ImVec2(x, y - 8), ImVec2(x + 8, y), ImVec2(x, y + 8) };
@@ -467,9 +470,16 @@ static void ResetFocus(const Manager& m)
     }
     was_read = m.IsRead;
     g_Shown = m.Shown;
-    if (m.Shown != 0)
+    if (g_LastGame == 0)
         g_LastGame = m.Shown;
     page = g_Page;
+}
+
+static void OpenMenu()
+{
+    Manager_Open();
+    g_Page = Page_Mods;
+    g_HasLostFocus = true;
 }
 
 static void DrawMenu()
@@ -520,5 +530,6 @@ int main()
     OverlayInfo info = {};
     info.Name = OwnName;
     info.DrawMenu = DrawMenu;
+    info.OpenMenu = OpenMenu;
     return Overlay_Run(info);
 }

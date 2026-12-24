@@ -60,14 +60,14 @@ std::vector<PatchUse> Patches_Check(u64, const std::vector<std::vector<std::stri
         uses.push_back(patches.empty() ? PatchUse_None : g_PatchUse);
     return uses;
 }
+static void OpenMenu();
 static bool g_ReopensAtName; // the menu, while something is read
 std::string GetGameName(u64 id)
 {
     if (std::exchange(g_ReopensAtName, false))
     {
         g_Ns += 5000000000;
-        Manager_Lock();
-        Manager_Unlock();
+        OpenMenu();
     }
     return id == Id ? "First" : "Second";
 }
@@ -121,10 +121,16 @@ static void Close()
         RunOnce();
 }
 
+static void Open()
+{
+    OpenMenu();
+    Frames(4);
+}
+
 static void Reopen()
 {
     Close();
-    Frames(4);
+    Open();
 }
 
 static ImGuiWindow* GetList()
@@ -534,6 +540,7 @@ int main()
     Close();
     g_Program = Id + 1;
     g_ReopensAtName = true;
+    OpenMenu();
     Frame({});
     Check(!m.IsRead, "what was read before the menu was opened again isn't shown");
     g_Program = 0;
@@ -585,8 +592,22 @@ int main()
     PressButton(HidNpadButton_Up);
     PressButton(HidNpadButton_A);
     Check(m.Shown == 0, "and gets to the other games");
-    PressButton(HidNpadButton_A);
-    Check(m.Shown == Id, "where it starts at the one it came from");
+    OpenGame(OtherId);
+    Open();
+    Check(m.Shown == Id, "the running game is shown again, however soon the menu is reopened");
+    PressMain("All games");
+    const auto has_focus = [](u64 id)
+    {
+        const void* pointer = (const void*)id;
+        return ImGui::GetFocusID() == ImHashStr("row", 0, ImHashData(&pointer, sizeof(pointer), GetList()->ID));
+    };
+    Check(has_focus(OtherId), "the list goes on at the game that was opened last");
+    const u64 button = m.Games[0].Id == OtherId ? HidNpadButton_Down : HidNpadButton_Up;
+    PressButton(button);
+    const bool has_moved = has_focus(Id);
+    g_Program = 0;
+    Reopen();
+    Check(m.Shown == 0 && has_moved && has_focus(Id), "or that was only highlighted when the menu was closed");
     g_Program = 0;
     Reopen();
     g_Program = Id;

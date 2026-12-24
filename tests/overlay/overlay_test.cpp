@@ -3,9 +3,12 @@
 #include "overlay.h"
 #include "../check.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "link.h"
 #include "log.h"
+#include "picture.h"
 #include "plugin_picture.h"
+#include "ui.h"
 #include <functional>
 #include <kaihen.h>
 #include <kaihen/plugin.h>
@@ -114,6 +117,108 @@ static void DrawMenu()
         Overlay_Stop();
 }
 
+// returns how often it was drawn, or 0 if it's too large to send
+static int DrawPicture(const InputState& in, const std::function<void()>& draw)
+{
+    static std::string picture(LinkMemorySize, 0);
+    int count = 0;
+    Ui_Draw(in, { .Width = 1280, .Height = 720 }, [&] { draw(); count++; });
+    g_Host.Ns += 16000000;
+    return Picture_Write(picture.data(), picture.size()) != 0 ? count : 0;
+}
+
+static ImGuiWindow* GetWindow() { return ImGui::FindWindowByName("Test"); }
+
+static void BeginWindow()
+{
+    ImGui::SetNextWindowSize(ImVec2(400, 300));
+    ImGui::Begin("Test");
+}
+
+static void DrawText(int lines)
+{
+    for (int i = 0; i < lines; i++)
+        ImGui::Text("line %d", i);
+}
+
+static void TestScrolling()
+{
+    static constexpr InputState down = { .StickR = { 0, -JOYSTICK_MAX } }, up = { .StickR = { 0, JOYSTICK_MAX } };
+    const auto only_text = []
+    {
+        BeginWindow();
+        DrawText(100);
+        ImGui::End();
+    };
+    const auto far_apart = []
+    {
+        BeginWindow();
+        for (int i = 0; i < 4; i++)
+        {
+            ImGui::Button(std::to_string(i).c_str());
+            DrawText(30);
+        }
+        ImGui::End();
+    };
+    const auto buttons = []
+    {
+        BeginWindow();
+        for (int i = 0; i < 40; i++)
+            ImGui::Button(std::to_string(i).c_str());
+        ImGui::End();
+    };
+    const auto no_nav = []
+    {
+        BeginWindow();
+        ImGui::End();
+        ImGui::Begin("Without a highlight", nullptr, ImGuiWindowFlags_NoNav);
+        ImGui::SetWindowFocus();
+        ImGui::End();
+    };
+
+    for (int i = 0; i < 30; i++)
+        DrawPicture(i < 5 ? InputState{} : down, only_text);
+    Check(GetWindow()->Scroll.y > 300, "a window with only text can be scrolled");
+
+    Ui_Reopen();
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, buttons);
+    ImGui::SetScrollY(GetWindow(), 0);
+    ImGui::GetCurrentContext()->NavInputSource = ImGuiInputSource_Keyboard; // as after the start
+    Ui_Reopen();
+    for (int i = 0; i < 20; i++)
+        DrawPicture(down, buttons);
+    Check(ImGui::GetCurrentContext()->NavCursorVisible && GetWindow()->Scroll.y > 0, "the highlight stays if the right stick is used first");
+
+    bool is_steady = true;
+    for (int held = 1; held < 80; held += 3)
+    {
+        DrawPicture({}, far_apart);
+        ImGui::SetScrollY(GetWindow(), 0);
+        DrawPicture({}, far_apart);
+        ImGui::NavInitWindow(GetWindow(), true);
+        for (int i = 0; i < 5; i++)
+            DrawPicture({}, far_apart);
+        for (int i = 0; i < held + 10; i++)
+        {
+            const float last = GetWindow()->Scroll.y;
+            DrawPicture(i < held ? down : i < held + 5 ? up : InputState{}, far_apart);
+            is_steady = is_steady && fabsf(GetWindow()->Scroll.y - last) < 100;
+        }
+    }
+    Check(is_steady, "scrolling doesn't jump where only text is in view");
+
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, no_nav);
+    int presses = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        DrawPicture({ .Buttons = i % 2 == 0 ? (u64)HidNpadButton_A : 0 }, no_nav);
+        presses += ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    }
+    Check(presses == 4, "a window without a highlight gets all presses");
+}
+
 int main()
 {
     g_Host.HostStartsAt = 12;
@@ -179,6 +284,7 @@ int main()
     Check(cleared, "a menu that opens doesn't see what was held before");
     Check(lost && again, "it connects again, and sends its textures again");
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
+    TestScrolling();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

@@ -90,6 +90,7 @@ static bool ChooseNext(int row)
 {
     TapControl(row);
     const bool opened = IsPopupOpen();
+    Press(HidNpadButton_Down); // only shows the highlight again
     Press(HidNpadButton_Down);
     Press(HidNpadButton_A);
     return opened && !IsPopupOpen();
@@ -140,10 +141,10 @@ int main()
     Tap(640, GetRowY(Row_Reset));
     Check(g_Settings == Settings() && Settings_Parse(g_File.c_str()) == Settings(), "reset brings back the defaults");
 
-    static constexpr u64 up = 1 << 13;
-    // from reset at the bottom
+    // from reset at the bottom. the first one only shows the highlight again
+    Press(HidNpadButton_Up);
     for (int i = 0; i < Row_Reset - Row_Battery; i++)
-        Press(up);
+        Press(HidNpadButton_Up);
     Press(HidNpadButton_A);
     Settings expected;
     expected.Battery = 0;

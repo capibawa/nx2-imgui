@@ -4,6 +4,8 @@
 #include "imgui_internal.h"
 #include "picture.h"
 #include <algorithm>
+#include <stdlib.h>
+#include <utility>
 
 #if IMGUI_VERSION_NUM < 19310
 #error "dear imgui 1.93.1 or later is required"
@@ -13,7 +15,9 @@ static constexpr float StickDeadZone = 0.25f;
 
 static u64  g_LastTick;
 static bool g_WasTouching;
-static int  g_LostFocus; // for how many pictures what had the focus is gone
+static int  g_LostFocus;    // for how many pictures what had the focus is gone
+static u64  g_Ignored;      // buttons that only brought the highlight back, until they are released
+static ImGuiID g_MovedFrom; // what had the highlight before scrolling moved it on
 
 void Ui_Init()
 {
@@ -55,6 +59,106 @@ static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, I
     add(down, -(float)stick.y);
 }
 
+// the d-pad's button in the direction of a stick
+static u64 GetDirection(HidAnalogStickState stick)
+{
+    static constexpr int min = JOYSTICK_MAX / 2;
+    if (abs(stick.x) > abs(stick.y))
+        return stick.x > min ? HidNpadButton_Right : stick.x < -min ? HidNpadButton_Left : 0;
+    return stick.y > min ? HidNpadButton_Up : stick.y < -min ? HidNpadButton_Down : 0;
+}
+
+// to an item that is in view, or none if the one with the focus is. at least half of it
+static ImGuiDir GetShownDirection()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGuiWindow* window = g.NavWindow;
+    if (window == nullptr || g.NavId == 0)
+        return ImGuiDir_None;
+    const float y = ImGui::WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]).GetCenter().y;
+    // if it can't be scrolled there, the item is only gone for a moment and the window got smaller
+    if (y < window->InnerRect.Min.y && window->Scroll.y > 0)
+        return ImGuiDir_Down;
+    if (y > window->InnerRect.Max.y && window->Scroll.y < window->ScrollMax.y)
+        return ImGuiDir_Up;
+    // a finger can press parts of a row that have no highlight. its buttons are at the right
+    return g.NavIdItemFlags & ImGuiItemFlags_NoNav ? ImGuiDir_Right : ImGuiDir_None;
+}
+
+static void MoveFocusIntoView()
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiDir dir = GetShownDirection();
+    if (dir == ImGuiDir_None || g.NavMoveSubmitted || g.NavMoveForwardToNextFrame)
+        return;
+    g.NavInputSource = ImGuiInputSource_Gamepad; // or it starts at the old item, out of view
+    g_MovedFrom = g.NavId;
+    ImGui::NavMoveRequestForward(dir, dir, ImGuiNavMoveFlags_AlsoScoreVisibleSet, ImGuiScrollFlags_None);
+}
+
+// call it after ImGui::NewFrame(). the highlight goes on to the next item before the right stick scrolls it out of view
+static void MoveFocusWithScroll(float stick)
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGuiWindow* window = g.NavWindow;
+    if (window == nullptr || g.NavId == 0 || g.NavMoveSubmitted || !g.NavCursorVisible)
+        return;
+    const ImRect rect = ImGui::WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]);
+    // imgui scrolls that far until it has moved
+    const float space = ImMin(2 * window->FontRefSize * 100 * g.IO.DeltaTime * fabsf(stick), (window->InnerRect.GetHeight() - rect.GetHeight()) / 2);
+    ImGuiDir dir = ImGuiDir_None;
+    if (stick < 0 && window->Scroll.y < window->ScrollMax.y && rect.Min.y < window->InnerRect.Min.y + space)
+        dir = ImGuiDir_Down;
+    else if (stick > 0 && window->Scroll.y > 0 && rect.Max.y > window->InnerRect.Max.y - space)
+        dir = ImGuiDir_Up;
+    if (dir == ImGuiDir_None)
+        return;
+    g_MovedFrom = g.NavId;
+    ImGui::NavMoveRequestSubmit(dir, dir, ImGuiNavMoveFlags_None, ImGuiScrollFlags_None);
+}
+
+// call it before the next picture. between items that are far apart, imgui would scroll to the next one, or to the top
+static void KeepScroll()
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiID from = std::exchange(g_MovedFrom, 0);
+    const auto is_in_view = [](const ImGuiNavItemData& item)
+    {
+        if (item.ID == 0)
+            return false;
+        const float y = ImGui::WindowRectRelToAbs(item.Window, item.RectRel).GetCenter().y;
+        return y >= item.Window->InnerRect.Min.y && y <= item.Window->InnerRect.Max.y;
+    };
+    if (from == 0 || !g.NavMoveSubmitted || is_in_view(g.NavMoveResultLocal) || is_in_view(g.NavMoveResultLocalVisible) || is_in_view(g.NavMoveResultOther))
+        return;
+    ImGui::NavMoveRequestCancel();
+    if (g.NavId == 0)
+        g.NavId = from;
+}
+
+// returns the buttons that imgui gets
+static u64 UpdateFocus(const InputState& in, u64 buttons)
+{
+    static constexpr u64 moves = HidNpadButton_Left | HidNpadButton_Up | HidNpadButton_Right | HidNpadButton_Down;
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    // a window without a highlight can use them itself
+    if (g.NavWindow != nullptr && g.NavWindow->Flags & ImGuiWindowFlags_NoNavInputs)
+        return buttons;
+    g_Ignored &= buttons;
+    const u64 pressed = buttons & ~g_Ignored;
+    const bool is_visible = g.NavCursorVisible;
+    // a touch hides the highlight, and what has it can be out of view. then a button only shows it
+    if (!in.Touching && ((!is_visible && pressed & moves) || (pressed & HidNpadButton_A && (!is_visible || GetShownDirection() != ImGuiDir_None))))
+    {
+        g_Ignored |= pressed & (moves | HidNpadButton_A);
+        ImGui::SetNavCursorVisible(true);
+        MoveFocusIntoView();
+    }
+    else if (is_visible && abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
+        MoveFocusIntoView();
+    return buttons & ~g_Ignored;
+}
+
 // call it after ImGui::NewFrame(). a controller would do nothing without a focus
 static void RestoreFocus()
 {
@@ -84,10 +188,11 @@ static void SendInput(const InputState& in)
         ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadDown,
     };
     static_assert(HidNpadButton_A == 1 && HidNpadButton_Down == 1 << (IM_COUNTOF(keys) - 1));
+    const u64 buttons = UpdateFocus(in, in.Buttons | GetDirection(in.StickL));
     for (int bit = 0; bit < IM_COUNTOF(keys); bit++)
-        io.AddKeyEvent(keys[bit], (in.Buttons >> bit & 1) != 0);
-    AddStick(in.StickL, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown);
-    AddStick(in.StickR, ImGuiKey_GamepadRStickLeft, ImGuiKey_GamepadRStickRight, ImGuiKey_GamepadRStickUp, ImGuiKey_GamepadRStickDown);
+        io.AddKeyEvent(keys[bit], (buttons >> bit & 1) != 0);
+    // imgui scrolls with the left one, and has no use for the right one
+    AddStick(in.StickR, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown);
 
     if (in.Touching || g_WasTouching)
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -107,8 +212,11 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     const u64 tick = armGetSystemTick();
     ImGui::GetIO().DeltaTime = ImMax(armTicksToNs(tick - g_LastTick) / 1e9f, 0.0001f);
     g_LastTick = tick;
+    KeepScroll();
     SendInput(in);
     ImGui::NewFrame();
+    if (abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
+        MoveFocusWithScroll((float)in.StickR.y / JOYSTICK_MAX);
     RestoreFocus();
 }
 
@@ -170,7 +278,10 @@ void Ui_Reopen()
     io.ClearInputKeys();
     io.ClearInputMouse();
     g_WasTouching = false;
+    g_Ignored = 0;
     g_LastTick = armGetSystemTick();
     // or a does nothing before the d-pad was used
     ImGui::SetNavCursorVisible(true);
+    // or the highlight disappears when the right stick is used first
+    ImGui::GetCurrentContext()->NavInputSource = ImGuiInputSource_Gamepad;
 }

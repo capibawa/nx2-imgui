@@ -318,6 +318,7 @@ int main()
         Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y - i * 10 });
     Frame({});
     Check(GetList()->Scroll.y >= 80 && g_Hen.Asked.empty(), "the list can be dragged");
+    PressButton(HidNpadButton_Down); // only shows the highlight again
     PressButton(HidNpadButton_Down);
     for (int i = 0; i < MaxListed; i++)
         rmdir((FOLDER "/many" + std::to_string(i)).c_str());

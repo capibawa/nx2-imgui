@@ -14,9 +14,14 @@ void Log_SetName(const char* name) { g_LogName = name; }
 
 bool Overlay_OpenSdCard()
 {
+    // mounting it twice fails, so threads can't do that at the same time
+    static Mutex lock;
+    mutexLock(&lock);
     g_FsReady = g_FsReady || R_SUCCEEDED(fsInitialize());
     g_SdReady = g_SdReady || (g_FsReady && R_SUCCEEDED(fsdevMountSdmc()));
-    return g_SdReady;
+    const bool ready = g_SdReady;
+    mutexUnlock(&lock);
+    return ready;
 }
 
 bool Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size)
@@ -47,11 +52,14 @@ void Overlay_Log(const char* fmt, ...)
     char path[128];
     if (!Log_GetPath(path, sizeof(path), "sdmc:/logs/%s.log"))
         return;
+    // or two threads could both start a new file
+    static Mutex lock;
+    mutexLock(&lock);
     if (!started)
         mkdir("sdmc:/logs", 0777);
     FILE* f = fopen(path, started ? "a" : "w");
     if (f == nullptr)
-        return;
+        return mutexUnlock(&lock);
     started = true;
     fprintf(f, "%8.2f ", armTicksToNs(armGetSystemTick()) / 1e9);
     va_list args;
@@ -60,6 +68,7 @@ void Overlay_Log(const char* fmt, ...)
     va_end(args);
     fputc('\n', f);
     fclose(f);
+    mutexUnlock(&lock);
 }
 
 // assert calls this, also in imgui. otherwise a plugin that stops because of one would leave no trace

@@ -44,7 +44,7 @@ static Region GetRegion(Handle process, u32 address_id, u32 size_id)
     return region;
 }
 
-u64 Game::Find(u64 magic)
+void Game::Walk(const std::function<bool(const MemoryInfo&)>& use)
 {
     // no module is in these, and they can have thousands of entries
     const Region skipped[] =
@@ -59,15 +59,24 @@ u64 Game::Find(u64 magic)
         for (const Region& skip : skipped)
             if (address - skip.Start < skip.Size)
                 address = skip.Start + skip.Size;
-        if (R_FAILED(kaihenQueryApplicationMemory(&Memory, Process, address, &region)) || region.addr + region.size <= address)
-            return 0;
-        if (region.type != MemType_CodeMutable || (region.perm & Perm_R) == 0)
-            continue;
+        if (R_FAILED(kaihenQueryApplicationMemory(&Memory, Process, address, &region)) || region.addr + region.size <= address || !use(region))
+            return;
+    }
+}
+
+u64 Game::Find(u64 magic)
+{
+    u64 found = 0;
+    Walk([&](const MemoryInfo& region)
+    {
         // homebrew has it a bit after the start
         u64 words[0x400 / sizeof(u64)];
-        if (Read(region.addr, words, sizeof(words)))
-            for (size_t i = 0; i < sizeof(words) / sizeof(u64); i++)
-                if (words[i] == magic)
-                    return region.addr + i * sizeof(u64);
-    }
+        if (region.type != MemType_CodeMutable || (region.perm & Perm_R) == 0 || !Read(region.addr, words, sizeof(words)))
+            return true;
+        for (size_t i = 0; found == 0 && i < sizeof(words) / sizeof(u64); i++)
+            if (words[i] == magic)
+                found = region.addr + i * sizeof(u64);
+        return found == 0;
+    });
+    return found;
 }

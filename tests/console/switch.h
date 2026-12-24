@@ -7,6 +7,7 @@ typedef uint8_t  u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
+typedef int8_t   s8;
 typedef int32_t  s32;
 typedef int64_t  s64;
 typedef u32      Result;
@@ -36,7 +37,7 @@ enum : u64
     HidNpadButton_Right = 1 << 14,
     HidNpadButton_Down  = 1 << 15,
 };
-enum { MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_Rw = 3 };
+enum { MemType_CodeStatic = 3, MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_Rw = 3, Perm_X = 4, Perm_Rx = 5 };
 enum
 {
     InfoType_AliasRegionAddress = 2,
@@ -111,6 +112,16 @@ Result fsdevMountSdmc();
 Result fsdevGetLastResult();
 Result fsdevCommitDevice(const char* name);
 Result fsdevUnmountAll();
+#define FS_MAX_PATH 0x301
+struct FsFileSystem { Service s; };
+struct FsDir { void* handle; };
+struct FsDirectoryEntry { char name[FS_MAX_PATH]; s8 type; s64 file_size; };
+enum FsDirEntryType { FsDirEntryType_Dir = 0, FsDirEntryType_File = 1 };
+enum { FsDirOpenMode_ReadDirs = 1 << 0, FsDirOpenMode_ReadFiles = 1 << 1 };
+int    fsdevTranslatePath(const char* path, FsFileSystem** device, char* outpath);
+Result fsFsOpenDirectory(FsFileSystem* fs, const char* path, u32 mode, FsDir* out);
+Result fsDirRead(FsDir* d, s64* total_entries, size_t max_entries, FsDirectoryEntry* buf);
+void   fsDirClose(FsDir* d);
 
 enum PlServiceType { PlServiceType_User = 0 };
 enum PlSharedFontType
@@ -126,6 +137,7 @@ Result pmdmntInitialize();
 void   pmdmntExit();
 Result pmdmntGetApplicationProcessId(u64* out);
 Result pmdmntGetProcessId(u64* out, u64 program_id);
+Result pmdmntGetProgramId(u64* out, u64 pid);
 Result pdmqryInitialize();
 void   pdmqryExit();
 Result pdmqryGetAvailablePlayEventRange(s32* total, s32* first, s32* last);
@@ -163,3 +175,20 @@ void   tipcCreate(TipcService* s, Handle handle);
 void   tipcClose(TipcService* s);
 u64    smEncodeName(const char* name);
 Result smGetServiceOriginal(Handle* out, u64 name);
+
+struct NacpLanguageEntry { char name[0x200]; char author[0x100]; };
+struct NacpStruct
+{
+    union
+    {
+        NacpLanguageEntry lang[16];
+        struct { u16 buffer_size; u8 buffer[0x2FFE]; } compressed_data;
+    } lang_data;
+    u8 titles_data_format;
+};
+struct NsApplicationControlData { NacpStruct nacp; u8 icon[0x20000]; };
+enum NsApplicationControlSource { NsApplicationControlSource_Storage = 1 };
+Result nsInitialize();
+void   nsExit();
+Result nsGetApplicationControlData2(NsApplicationControlSource source, u64 application_id, NsApplicationControlData* buffer, size_t size, u8 flag1, u8 acd_idx, u64* actual_size, u32* unk);
+Result nacpGetLanguageEntry(NacpStruct* nacp, NacpLanguageEntry** langentry);

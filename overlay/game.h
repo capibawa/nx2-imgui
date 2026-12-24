@@ -1,5 +1,6 @@
 // the code and data of the running game. kaihen can't reach its heap
 #pragma once
+#include <functional>
 #include <switch.h>
 
 struct Game
@@ -15,6 +16,8 @@ struct Game
     void   Disconnect();
     bool   Read(u64 address, void* out, size_t size);
     bool   Write(u64 address, const void* data, size_t size);
+    // each region outside of the heap, until use returns false
+    void   Walk(const std::function<bool(const MemoryInfo&)>& use);
     // looks at the start of the data of each module. 0 if it's not there
     u64    Find(u64 magic);
 };

@@ -416,7 +416,7 @@ static void DrawEdits(Cheats& cheats)
         last = i;
     }
     ImGui::PopStyleVar();
-    ImGui::EndChild();
+    EndList();
     if (count == CheatEditCount)
         SmallHint("Remove one to add another.");
 }

@@ -11,3 +11,9 @@ struct HenPluginName { char name[64]; };
 Result kaihenAttachProcess(Service* ro);
 Result kaihenOpenHomebrewSession(Service* ro, Service* out);
 Result henOpenPlugin(Service* hen, const HenPluginName* name, Service* out);
+
+enum HenLayeredFsPhase { HenLayeredFsPhase_Ready = 10, HenLayeredFsPhase_Failed, HenLayeredFsPhase_Unsafe, HenLayeredFsPhase_Disabled };
+struct HenLayeredFsStatus { HenLayeredFsPhase phase; Result result; };
+Result henGetLayeredFsStatus(Service* hen, HenLayeredFsStatus* out);
+struct HenApplicationLaunchStatus { u64 program_id; Result overlay_result; u32 overlay_files, overlay_published, overlay_route; };
+Result henGetApplicationLaunchStatus(Service* hen, HenApplicationLaunchStatus* out);

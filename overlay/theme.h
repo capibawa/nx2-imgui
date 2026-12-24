@@ -4,8 +4,10 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <algorithm>
+#include <string.h>
 
 static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, SmallText = 16;
+static constexpr float RowSpace = 6; // from what is in a row to its highlight
 
 static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
 static constexpr ImU32 MainHoveredColor = IM_COL32(55, 120, 205, 255);
@@ -88,10 +90,14 @@ static inline void DrawLine(ImVec2 pos, float width)
 static inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 name_pos(pos.x + start, pos.y + 7), name_end(pos.x + end, pos.y + RowHeight);
+    const ImVec2 name_pos(pos.x + start, pos.y + 9), name_end(pos.x + end, pos.y + RowHeight);
     DrawLine(pos, width);
-    ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, nullptr, nullptr);
-    list->AddText(nullptr, SmallText, ImVec2(name_pos.x, pos.y + 31), color, text);
+    ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, name + strlen(name), nullptr); // or it would end at a ##
+    ImGui::PushFont(nullptr, SmallText);
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::RenderTextEllipsis(list, ImVec2(name_pos.x, pos.y + 33), name_end, name_end.x, text, text + strlen(text), nullptr);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
 }
 
 // call it after an item, then the list can be dragged by it. imgui itself only has the scrollbar
@@ -121,4 +127,13 @@ static inline void BeginList(const char* name, float width, int rows, float show
     const float height = rows * RowHeight - (RowHeight - ControlHeight) / 2;
     ImGui::SetNextWindowContentSize(ImVec2(0, height));
     ImGui::BeginChild(name, ImVec2(width, std::min(height, shown_rows * RowHeight)), ImGuiChildFlags_NavFlattened);
+    // highlights are a bit wider than the list, and the one of the last row is lower
+    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+    ImGui::PushClipRect(ImVec2(clip.Min.x - RowSpace, clip.Min.y), ImVec2(clip.Max.x + RowSpace, clip.Max.y + RowSpace), false);
+}
+
+static inline void EndList()
+{
+    ImGui::PopClipRect();
+    ImGui::EndChild();
 }

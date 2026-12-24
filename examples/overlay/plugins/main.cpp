@@ -158,7 +158,7 @@ static void DrawList(Manager& m)
         if (!shows_menu(m.Plugins[i]))
             DrawPlugin(m, m.Plugins[i]);
     ImGui::PopStyleVar();
-    ImGui::EndChild();
+    EndList();
     if (m.HasMore)
         ImGui::TextDisabled("There are more plugins than fit in this list");
 }

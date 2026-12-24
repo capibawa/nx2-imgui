@@ -135,7 +135,7 @@ static void DrawSettings(Settings& s)
     DrawChoice("Corner", "##corner", &s.Corner, "Top left\0Top right\0Bottom left\0Bottom right\0");
     DrawChoice("Size", "##size", &s.TextSize, "Small\0Medium\0Large\0");
     BeginSetting("Background", ControlWidth);
-    ImGui::SliderInt("##background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderInt("##background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
     EndSetting();
     ImGui::EndDisabled();
     if (ImGui::Button("Reset", ImVec2(MenuWidth, ControlHeight)))

@@ -149,6 +149,11 @@ int main()
     Settings expected;
     expected.Battery = 0;
     Check(g_Settings == expected, "it works with a controller");
+    for (int i = 0; i < Row_Background - Row_Battery; i++)
+        Press(HidNpadButton_Down);
+    Frames(150, { .Buttons = HidNpadButton_A | HidNpadButton_Left });
+    Frames(3);
+    Check(g_Settings.Background < 30, "holding a and left goes on moving the slider");
     g_Settings = Settings();
 
     g_Status.GamePid = 5;

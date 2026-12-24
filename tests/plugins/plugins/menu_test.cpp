@@ -141,6 +141,15 @@ static void PressButton(u64 button)
 }
 static bool HasFocus(const char* plugin, const char* label) { return ImGui::GetCurrentContext()->NavId == ImHashStr(label, 0, ImHashStr(plugin, 0, GetList()->ID)); }
 
+static bool HasColor(ImU32 color)
+{
+    for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+        for (const ImDrawVert& vtx : list->VtxBuffer)
+            if (vtx.col == color)
+                return true;
+    return false;
+}
+
 static const ListedPlugin* Find(const char* name)
 {
     const Manager& m = Manager_Update();
@@ -330,6 +339,9 @@ int main()
     Reopen();
     Frames(5);
     Check(last != 0 && HasFocus("A", "##boot") && GetList()->Scroll.y == 0, "if a plugin with the focus is gone, the first one gets it");
+    const bool was_blue = Find("A")->StartsAtBoot || HasColor(MainHoveredColor);
+    PressButton(HidNpadButton_A);
+    Check(!was_blue && Find("A")->StartsAtBoot && HasColor(MainHoveredColor), "a checked box is blue, also with the highlight");
 
     g_Hen.Error = HenResult_UnknownCommand;
     Reopen();

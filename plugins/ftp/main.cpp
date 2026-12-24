@@ -156,7 +156,7 @@ static void DrawSwitch(const char* name, const char* id, bool* value)
 {
     if (BeginSetting(name, Width, ControlHeight))
         *value = !*value;
-    ImGui::Checkbox(id, value);
+    ThemeCheckbox(id, value);
     EndSetting(Width);
 }
 

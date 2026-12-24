@@ -128,7 +128,7 @@ static bool DrawPad(u32* out)
             ImGui::SetItemDefaultFocus();
     }
     if (g_Pad.Edit >= 0)
-        ImGui::Checkbox("Freeze", &g_Pad.Freeze);
+        ThemeCheckbox("Freeze", &g_Pad.Freeze);
     if (ImGui::Button("Delete", wide))
         DeleteKey();
     ImGui::SameLine();
@@ -367,7 +367,7 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
 
     ImGui::SetCursorPos(ImVec2(start.x + FreezeX + offset, y));
     bool frozen = edit.Frozen;
-    if (ImGui::Checkbox("##freeze", &frozen))
+    if (ThemeCheckbox("##freeze", &frozen))
     {
         edit.Value = current;
         edit.Frozen = frozen;

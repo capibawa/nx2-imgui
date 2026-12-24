@@ -114,7 +114,7 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     const ImVec2 controls(start.x, start.y + (RowHeight - ControlHeight) / 2);
     ImGui::SetCursorPos(ImVec2(controls.x + BootX, controls.y));
     bool starts = plugin.StartsAtBoot;
-    if (ImGui::Checkbox("##boot", &starts))
+    if (ThemeCheckbox("##boot", &starts))
         Manager_SetStartsAtBoot(plugin, starts);
     DrawButtons(m, plugin, controls);
     EndRow(start);

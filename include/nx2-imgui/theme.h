@@ -73,6 +73,20 @@ static inline bool MainButton(const char* label, ImVec2 size)
     return pressed;
 }
 
+// imgui's own looks as if it was off while it has the highlight
+static inline bool ThemeCheckbox(const char* label, bool* value)
+{
+    const int colors = *value ? 2 : 0;
+    if (*value)
+    {
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, MainHoveredColor);
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, MainActiveColor);
+    }
+    const bool pressed = ImGui::Checkbox(label, value);
+    ImGui::PopStyleColor(colors);
+    return pressed;
+}
+
 static inline void SmallHint(const char* text)
 {
     ImGui::PushFont(nullptr, SmallText);

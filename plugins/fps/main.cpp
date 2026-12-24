@@ -87,7 +87,9 @@ static void DrawSwitch(const char* name, const char* id, int* value)
 {
     if (BeginSetting(name, MenuWidth, ControlHeight))
         *value = !*value;
-    ImGui::CheckboxFlags(id, value, 1);
+    bool is_on = *value;
+    if (ThemeCheckbox(id, &is_on))
+        *value = is_on;
     EndSetting(MenuWidth);
 }
 

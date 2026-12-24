@@ -107,7 +107,8 @@ Things to know:
 - Positions and sizes are for a 1280x720 screen.
 - The game keeps running while the menu is open, but gets no input.
 - Large moving things are slow, because the CPU draws them.
-- Text fields and your own textures don't work.
+- Text fields open a keyboard with US letters and symbols. It doesn't open for fields with several lines.
+- Your own textures don't work.
 - Screenshots don't include the overlay.
 
 ## License

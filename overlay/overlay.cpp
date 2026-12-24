@@ -1,5 +1,6 @@
 #include "overlay.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "link.h"
 #include "log.h"
 #include "picture.h"
@@ -93,6 +94,37 @@ static void Disconnect()
     tmemClose(&g_Overlay.Shared);
 }
 
+// for characters that imgui's font doesn't have, like in the names of games. not earlier, the console can still be starting
+static void AddSystemFonts()
+{
+    static bool was_tried;
+    if (was_tried)
+        return;
+    was_tried = true;
+    static constexpr PlSharedFontType types[] =
+    {
+        PlSharedFontType_Standard, PlSharedFontType_NintendoExt, PlSharedFontType_ChineseSimplified,
+        PlSharedFontType_ExtChineseSimplified, PlSharedFontType_ChineseTraditional, PlSharedFontType_KO,
+    };
+    Result rc = plInitialize(PlServiceType_User);
+    if (R_FAILED(rc))
+        return Overlay_Log("can't get the system fonts: 0x%x", rc);
+    ImFontConfig config;
+    config.MergeMode = config.PixelSnapH = true;
+    config.FontDataOwnedByAtlas = false;
+    for (const PlSharedFontType type : types)
+    {
+        PlFontData font;
+        rc = plGetSharedFontByType(&font, type);
+        if (R_SUCCEEDED(rc))
+            ImGui::GetIO().Fonts->AddFontFromMemoryTTF(font.address, font.size, 0.0f, &config);
+        else
+            Overlay_Log("can't get system font %d: 0x%x", type, rc);
+    }
+    // only this, the fonts stay in memory. other plugins and games need a connection too
+    serviceClose(plGetServiceSession());
+}
+
 static LinkDone Draw(const LinkRequest& request)
 {
     static bool too_large;
@@ -101,7 +133,13 @@ static LinkDone Draw(const LinkRequest& request)
     if (!request.Menu && !request.Hud)
         return { 0, !o.HudOff };
     if (request.Opened)
+    {
+        AddSystemFonts();
+        // or characters that aren't shown anymore fill it up, and imgui aborts
+        if (ImFontAtlas* fonts = ImGui::GetIO().Fonts; fonts->TexData->Height == fonts->TexMaxHeight)
+            ImFontAtlasBuildDiscardBakes(fonts, 0);
         Ui_Reopen();
+    }
     Ui_NewFrame(request.Input, request.Status);
     if (request.Hud)
         o.Info.DrawHud();

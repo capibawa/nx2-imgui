@@ -65,6 +65,16 @@ Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 pe
     g_Host.OpenMemory++;
     return 0;
 }
+Result plInitialize(PlServiceType) { g_Host.OpenServices++; return 0; }
+Service* plGetServiceSession() { return nullptr; }
+Result plGetSharedFontByType(PlFontData* font, PlSharedFontType type)
+{
+    if (type == PlSharedFontType_KO)
+        return 0x77;
+    const ImFontConfig& real = *ImGui::GetIO().Fonts->Fonts[0]->Sources[0];
+    *font = { .size = (u32)real.FontDataSize, .address = real.FontData };
+    return 0;
+}
 Result tmemClose(TransferMemory*) { g_Host.OpenMemory--; return 0; }
 
 Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, size_t, ServiceDispatchParams params)
@@ -165,6 +175,7 @@ int main()
     Check(drew, "it draws the hud");
     Check(check, "it draws nothing when it's only asked for changes");
     Check(hud_off, "it draws the menu, and can turn off the hud");
+    Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 6 && g_Host.Log.find("system font 4: 0x77") != std::string::npos, "the menu adds the system fonts once, and says which it can't get");
     Check(cleared, "a menu that opens doesn't see what was held before");
     Check(lost && again, "it connects again, and sends its textures again");
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");

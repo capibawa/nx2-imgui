@@ -108,6 +108,17 @@ Result fsdevMountSdmc();
 Result fsdevGetLastResult();
 Result fsdevCommitDevice(const char* name);
 Result fsdevUnmountAll();
+
+enum PlServiceType { PlServiceType_User = 0 };
+enum PlSharedFontType
+{
+    PlSharedFontType_Standard, PlSharedFontType_ChineseSimplified, PlSharedFontType_ExtChineseSimplified,
+    PlSharedFontType_ChineseTraditional, PlSharedFontType_KO, PlSharedFontType_NintendoExt,
+};
+struct PlFontData { u32 type, offset, size; void* address; };
+Result   plInitialize(PlServiceType service_type);
+Service* plGetServiceSession();
+Result   plGetSharedFontByType(PlFontData* font, PlSharedFontType type);
 Result pmdmntInitialize();
 void   pmdmntExit();
 Result pmdmntGetApplicationProcessId(u64* out);

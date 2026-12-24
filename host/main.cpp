@@ -485,19 +485,20 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
 {
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
-    Ui_NewFrame(in, h.Status);
-    PushTheme();
-    ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowContentSize(ImVec2(ListWidth, 0));
-    ImGui::Begin("nx2-imgui", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-    AlignFirstText();
-    if (h.MenuPlugin == nullptr)
-        DrawList(h, now);
-    else
-        ImGui::Text("Waiting for %s", h.MenuPlugin->Info.Name);
-    ImGui::End();
-    PopTheme();
-    Ui_Render();
+    Ui_Draw(in, h.Status, [&]
+    {
+        PushTheme();
+        ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowContentSize(ImVec2(ListWidth, 0));
+        ImGui::Begin("nx2-imgui", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+        AlignFirstText();
+        if (h.MenuPlugin == nullptr)
+            DrawList(h, now);
+        else
+            ImGui::Text("Waiting for %s", h.MenuPlugin->Info.Name);
+        ImGui::End();
+        PopTheme();
+    });
     alignas(4) static u8 memory[LinkMemorySize];
     if (const char* error = h.OwnPicture.Read(memory, Picture_Write(memory, sizeof(memory))))
     {

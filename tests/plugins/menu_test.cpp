@@ -102,9 +102,7 @@ static bool WriteFile(const char* path, const char* text)
 static void Frame(const InputState& in)
 {
     g_Ns += 50000000;
-    Ui_NewFrame(in, { .Width = 1920, .Height = 1080 });
-    DrawMenu();
-    Ui_Render();
+    Ui_Draw(in, { .Width = 1920, .Height = 1080 }, DrawMenu);
     for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
         texture->SetStatus(ImTextureStatus_OK);
 }

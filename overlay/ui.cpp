@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "picture.h"
+#include <algorithm>
 
 #if IMGUI_VERSION_NUM < 19310
 #error "dear imgui 1.93.1 or later is required"
@@ -102,6 +103,21 @@ static void MoveToPixels(ImGuiWindow* window, ImVec2 scale)
         vtx.pos += move;
     for (ImDrawCmd& cmd : window->DrawList->CmdBuffer)
         cmd.ClipRect += ImVec4(clip_move.x, clip_move.y, clip_move.x, clip_move.y);
+}
+
+// a window gets the size of what was in it in the last picture
+static bool HasOldSize(const ImGuiWindow* window)
+{
+    if (!window->Active || window->SkipItems || !(window->Flags & ImGuiWindowFlags_AlwaysAutoResize) || window->Flags & ImGuiWindowFlags_ChildWindow)
+        return false;
+    const ImVec2 size = ImMax(window->DC.CursorMaxPos, window->DC.IdealMaxPos) - window->DC.CursorStartPos, fixed = window->ContentSizeExplicit;
+    return (fixed.x == 0 && ImTrunc(size.x) != window->ContentSizeIdeal.x) || (fixed.y == 0 && ImTrunc(size.y) != window->ContentSizeIdeal.y);
+}
+
+bool Ui_HasOldSizes()
+{
+    const ImVector<ImGuiWindow*>& windows = ImGui::GetCurrentContext()->Windows;
+    return std::any_of(windows.begin(), windows.end(), HasOldSize);
 }
 
 void Ui_Render()

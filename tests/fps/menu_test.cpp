@@ -51,11 +51,12 @@ static void Frames(int count, const InputState& in = {})
     while (count-- > 0)
     {
         g_Ns += 50000000;
-        Ui_NewFrame(in, g_Status);
-        if (g_Status.GamePid != 0)
-            DrawHud();
-        DrawMenu();
-        Ui_Render();
+        Ui_Draw(in, g_Status, []
+        {
+            if (g_Status.GamePid != 0)
+                DrawHud();
+            DrawMenu();
+        });
         for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
             texture->SetStatus(ImTextureStatus_OK);
     }

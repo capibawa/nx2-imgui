@@ -55,9 +55,7 @@ static void Frames(int count, const InputState& in = {})
     while (count-- > 0)
     {
         g_Ns += 50000000;
-        Ui_NewFrame(in, g_Status);
-        DrawMenu();
-        Ui_Render();
+        Ui_Draw(in, g_Status, DrawMenu);
         for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
             texture->SetStatus(ImTextureStatus_OK);
         if (!g_HelperPaused)

@@ -140,12 +140,13 @@ static LinkDone Draw(const LinkRequest& request)
             ImFontAtlasBuildDiscardBakes(fonts, 0);
         Ui_Reopen();
     }
-    Ui_NewFrame(request.Input, request.Status);
-    if (request.Hud)
-        o.Info.DrawHud();
-    if (request.Menu)
-        o.Info.DrawMenu();
-    Ui_Render();
+    Ui_Draw(request.Input, request.Status, [&]
+    {
+        if (request.Hud)
+            o.Info.DrawHud();
+        if (request.Menu)
+            o.Info.DrawMenu();
+    });
     const size_t size = Picture_Write(o.Memory, LinkMemorySize);
     if (size == 0 && !too_large)
         Overlay_Log("can't show the windows, there is too much in them");

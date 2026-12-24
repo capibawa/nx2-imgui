@@ -1,9 +1,10 @@
 // finds values in the memory of the game, changes and freezes them
 
 #include "cheats.h"
+#include "clock.h"
 #include "install.h"
-#include "overlay.h"
-#include "theme.h"
+#include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
@@ -175,7 +176,7 @@ static void DrawNoGame()
 static void DrawInstall(const Cheats& cheats)
 {
     // the mod plugin can change it while this menu is closed
-    const u64 now = armTicksToNs(armGetSystemTick());
+    const u64 now = NowNs();
     if (g_Menu.InstalledFor != cheats.ProgramId || now > g_Menu.InstallDrawnAt + 1000000000)
     {
         g_Menu.InstalledFor = cheats.ProgramId;

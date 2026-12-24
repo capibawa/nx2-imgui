@@ -1,5 +1,5 @@
 #include "files.h"
-#include "overlay.h"
+#include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <errno.h>
 #include <iterator>

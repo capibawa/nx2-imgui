@@ -1,4 +1,5 @@
 #include "sampler.h"
+#include "clock.h"
 #include <algorithm>
 
 // the game keeps the last ten frame times. at 120 fps they are gone after 83 ms
@@ -14,8 +15,6 @@ static Mutex  g_Lock;
 // all of these need the lock
 static Sample g_Sample;
 static u64    g_Pid, g_FrameCount, g_CalledAt, g_ReadAt;
-
-static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
 static void Read()
 {

@@ -1,5 +1,5 @@
 #include "mods.h"
-#include "overlay.h"
+#include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>

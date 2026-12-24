@@ -1,6 +1,7 @@
 #include "manager.h"
+#include "clock.h"
 #include "link.h"
-#include "overlay.h"
+#include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <atomic>
 #include <dirent.h>
@@ -49,8 +50,6 @@ static struct
     int               ReadCount;
     Result            ReadError;
 } g_Work;
-
-static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
 static void GetFlagPath(const char* name, char (&out)[128]) { snprintf(out, sizeof(out), FOLDER "/%s/flags/manual.flag", name); }
 

@@ -1,0 +1,251 @@
+// runs the screen layer on a pc with a fake display service
+
+#include "screen.h"
+#include "nx2-imgui/overlay.h"
+#include "../../check.h"
+#include <map>
+#include <math.h>
+#include <set>
+#include <string.h>
+#include <string>
+#include <switch2/services/vi2.h>
+#include <vector>
+
+static struct
+{
+    std::map<Handle, std::string> Handles; // open ones, and what they are
+    std::set<std::string> Things;          // that have to be undone
+    std::vector<std::string> Sent;
+    Handle LastHandle;
+    int    Requests, FailAt;
+    u64    FreeSlots, Behind;
+    u32    PresentedSlot, PresentedImage;
+    const u8* Shared;
+    size_t SharedSize;
+    std::vector<u8> Visible; // what the display sees of it, only what was flushed
+    u32    Desc[32];
+} g_Vi2;
+
+static Handle OpenHandle(const std::string& name)
+{
+    g_Vi2.Handles[++g_Vi2.LastHandle] = name;
+    return g_Vi2.LastHandle;
+}
+
+static bool FailsNow() { return ++g_Vi2.Requests == g_Vi2.FailAt; }
+
+void Overlay_Log(const char*, ...) {}
+u64 armGetSystemTick() { return 0; }
+void armDCacheFlush(void* data, size_t size)
+{
+    const u8* start = (const u8*)data;
+    if (g_Vi2.Shared != nullptr && start >= g_Vi2.Shared && start + size <= g_Vi2.Shared + g_Vi2.SharedSize)
+        memcpy(&g_Vi2.Visible[start - g_Vi2.Shared], start, size);
+}
+void vi2MakeBasicPresentOptions(Vi2PresentOptions* out, u32, u32, u64) { *out = {}; }
+Result svcCloseHandle(Handle handle) { return g_Vi2.Handles.erase(handle) == 1 ? 0 : 1; }
+void tipcCreate(TipcService* s, Handle handle) { s->session = handle; }
+void tipcClose(TipcService* s)
+{
+    if (R_FAILED(svcCloseHandle(s->session)))
+        g_Vi2.Things.insert("a handle closed twice");
+    s->session = 0;
+}
+u64 smEncodeName(const char* name) { u64 out = 0; memcpy(&out, name, strlen(name)); return out; }
+Result smGetServiceOriginal(Handle* out, u64 name)
+{
+    if (FailsNow())
+        return 1;
+    *out = OpenHandle(std::string((const char*)&name, strnlen((const char*)&name, 8)));
+    return 0;
+}
+
+Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, TipcDispatchParams params)
+{
+    const std::string service = g_Vi2.Handles.contains(s->session) ? g_Vi2.Handles[s->session] : "closed";
+    const std::string command = service + " " + std::to_string(id);
+    g_Vi2.Sent.push_back(command);
+    if (FailsNow())
+        return 1;
+    if (out_size != 0)
+        memset(out, 0, out_size);
+
+    static const std::map<std::string, std::string> opens =
+    {
+        { "manager 321", "process" }, { "manager 101", "session" }, { "manager 323", "memory" }, { "session 101", "display" },
+        { "session 201", "layer" }, { "session 251", "attached" }, { "session 111", "selected" },
+    };
+    static const std::map<std::string, std::string> closes =
+    {
+        { "manager 322", "process" }, { "manager 102", "session" }, { "manager 324", "memory" }, { "session 102", "display" },
+        { "session 202", "layer" }, { "session 252", "attached" }, { "session 112", "selected" },
+    };
+    if (opens.contains(command))
+        g_Vi2.Things.insert(opens.at(command));
+    if (closes.contains(command))
+        g_Vi2.Things.erase(closes.at(command));
+
+    if (command == "vi2:v 1" || command == "vi2:m2 1" || command == "manager 101")
+        params.out_objects->session = OpenHandle(command == "vi2:v 1" ? "manager" : command == "vi2:m2 1" ? "router" : "session");
+    if (command == "session 11")
+        *params.out_handles = OpenHandle("event");
+    if (command == "session 212")
+        *(u64*)out = g_Vi2.FreeSlots;
+    if (command == "manager 323")
+    {
+        memcpy(&g_Vi2.Shared, (const u8*)in + 8, 8);
+        memcpy(&g_Vi2.SharedSize, (const u8*)in + 16, 8);
+        g_Vi2.Visible.assign(g_Vi2.Shared, g_Vi2.Shared + g_Vi2.SharedSize);
+    }
+    if (command == "manager 241")
+        memcpy(g_Vi2.Desc, (const u8*)in + 8, sizeof(g_Vi2.Desc));
+    if (command == "session 229")
+        memcpy(&g_Vi2.PresentedSlot, (const u8*)in + 8, 8);
+    if (command == "router 526")
+    {
+        if (*(const u32*)in == 2)
+            g_Vi2.Things.insert("shown");
+        else
+            g_Vi2.Things.erase("shown");
+    }
+    if (command == "router 521" && memcmp(in, "screen0", 8) == 0)
+        memcpy(&g_Vi2.Behind, (const u8*)in + 16, 8);
+    return 0;
+}
+
+// where the display reads a pixel, in blocks of 16x128 pixels
+static size_t PlaceOf(u32 x, u32 y)
+{
+    const u32 b = x * 4;
+    const size_t gob = (size_t)((y >> 7) * 120 + (b >> 6)) * 16 + (y >> 3 & 15);
+    return gob * 512 + ((b >> 5 & 1) << 8 | (y >> 2 & 1) << 7 | (b >> 4 & 1) << 6 | (y & 3) << 4 | (b & 15));
+}
+
+static void TestBlocks()
+{
+    static constexpr int width = ScreenWidth, height = ScreenHeight;
+    static constexpr size_t size = 120 * 64 * 1152;
+    g_Vi2.FreeSlots = 3;
+    Check(R_SUCCEEDED(Screen_Open()), "it opens at 1080p");
+    const u32 expected[10] = { 0x402, 1079 << 16 | 1919, 0, size, 0, 0, 0xE4030608, 0, 120, 4 };
+    Check(memcmp(g_Vi2.Desc, expected, sizeof(expected)) == 0 && g_Vi2.SharedSize == size * 2, "it describes blocks to the display");
+
+    const auto is_same = [&](int image, const u32* pixels, int x0, int y0, int x1, int y1)
+    {
+        bool same = true;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                const bool inside = x >= x0 && x < x1 && y >= y0 && y < y1;
+                u32 shown;
+                memcpy(&shown, &g_Vi2.Visible[image * size + PlaceOf(x, y)], 4);
+                same &= shown == (inside ? pixels[y * width + x] : 0);
+            }
+        return same;
+    };
+    ScreenBuffer buffer;
+    (void)Screen_GetBuffer(&buffer);
+    for (int i = 0; i < width * height; i++)
+        buffer.Pixels[i] = 0xFF000000 | (i + 1);
+    Screen_Copy(0, 0, width, height);
+    Check(is_same(0, buffer.Pixels, 0, 0, width, height), "every pixel is where the display reads it");
+    Check(is_same(1, buffer.Pixels, 0, 0, 0, 0), "the other buffer stays as it is");
+    (void)Screen_Present();
+    (void)Screen_GetBuffer(&buffer);
+    Screen_Copy(32, 1056, 96, height);
+    Check(is_same(1, buffer.Pixels, 32, 1056, 96, height), "a part can be copied");
+    Screen_Close();
+    (void)Screen_Open();
+    (void)Screen_GetBuffer(&buffer);
+    for (int i = 0; i < width * height; i++)
+        buffer.Pixels[i] = 0xFF000000 | (i + 1);
+    Screen_Copy(16, 120, 48, 264);
+    Check(is_same(0, buffer.Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
+    Screen_Close();
+}
+
+static void TestColors()
+{
+    // what the display shows of a pixel
+    const auto show = [](u32 pixel, int channel, float behind)
+    {
+        const float alpha = (pixel >> 24) / 255.0f, color = (pixel >> channel * 8 & 0xFF) / 255.0f;
+        return 255 * powf(powf(color, 2.2f) + powf(behind, 2.2f) * (1 - alpha), 1 / 2.2f);
+    };
+    (void)Screen_Open();
+    ScreenBuffer buffer;
+    (void)Screen_GetBuffer(&buffer);
+    bool same = true, solid = true;
+    // the fps display's background, its boxes, its small text, and the edge of a window, and one that can't be seen
+    for (const u32 pixel : { 0xB2140E0Cu, 0x1EFFFFFFu, 0x96FFFFFFu, 0x80262626u, 0xBB393433u, 0x00FFFFFFu })
+    {
+        buffer.Pixels[0] = pixel;
+        buffer.Pixels[1] = pixel | 0xFF000000;
+        Screen_Copy(0, 0, 16, 8);
+        u32 shown[2];
+        memcpy(shown, &g_Vi2.Visible[0], sizeof(shown));
+        const float alpha = (pixel >> 24) / 255.0f;
+        for (int i = 0; i < 3; i++)
+            for (const float behind : { 0.15f, 1.0f })
+                same &= fabsf(show(shown[0], i, behind) - ((pixel >> i * 8 & 0xFF) * alpha + 255 * behind * (1 - alpha))) < 6;
+        solid &= shown[1] == buffer.Pixels[1];
+    }
+    Check(same, "translucent pixels look like they do in other programs");
+    Check(solid, "solid ones stay as they are");
+    Screen_Close();
+}
+
+int main()
+{
+    TestBlocks();
+    g_Vi2 = {};
+    TestColors();
+    g_Vi2 = {};
+
+    Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Things.size() == 7, "it opens a layer");
+    Check(!g_Vi2.Things.contains("shown"), "nothing is shown yet");
+
+    ScreenBuffer first, second;
+    g_Vi2.FreeSlots = 0b01;
+    Check(Screen_GetBuffer(&first) && first.Index == 0, "the first buffer can be drawn to");
+    bool empty = true;
+    for (int i = 0; i < ScreenWidth * ScreenHeight; i++)
+        empty &= first.Pixels[i] == 0;
+    Check(empty, "buffers start out transparent");
+    Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 0 && g_Vi2.PresentedImage == 1, "it presents the first buffer");
+    Check(!Screen_GetBuffer(&second) && second.Index == 1, "the second one isn't free yet");
+    g_Vi2.FreeSlots = 0b10;
+    Check(Screen_GetBuffer(&second), "until the display is done with it");
+    Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 1 && g_Vi2.PresentedImage == 2 && !Screen_GetBuffer(&first) && first.Index == 0, "the buffers take turns");
+
+    Check(R_SUCCEEDED(Screen_Show(50)) && g_Vi2.Things.contains("shown") && g_Vi2.Behind == 50, "it shows the layer above a program");
+    size_t sent = g_Vi2.Sent.size();
+    Check(R_SUCCEEDED(Screen_Show(50)) && g_Vi2.Sent.size() == sent, "nothing is sent while that stays the same");
+    Check(R_SUCCEEDED(Screen_Show(60)) && g_Vi2.Behind == 60, "another program can come to the front");
+    g_Vi2.FailAt = g_Vi2.Requests + 1;
+    Check(R_SUCCEEDED(Screen_Show(70)) && g_Vi2.Behind == 60 && R_SUCCEEDED(Screen_Show(70)) && g_Vi2.Behind == 70, "it tries again if the program wasn't ready");
+    Screen_Hide();
+    Check(!g_Vi2.Things.contains("shown"), "it hides the layer");
+    (void)Screen_Show(70);
+    Screen_Close();
+    Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
+
+    const int requests = [] { g_Vi2.Requests = 0; g_Vi2.FailAt = 0; (void)Screen_Open(); const int count = g_Vi2.Requests; Screen_Close(); return count; }();
+    bool clean = true;
+    int opened = 0;
+    for (int i = 1; i <= requests; i++)
+    {
+        g_Vi2.Requests = 0;
+        g_Vi2.FailAt = i;
+        const bool ok = R_SUCCEEDED(Screen_Open());
+        opened += ok;
+        clean &= ok || (g_Vi2.Things.empty() && g_Vi2.Handles.empty());
+        g_Vi2.FailAt = 0;
+        Screen_Close();
+        clean &= g_Vi2.Things.empty() && g_Vi2.Handles.empty();
+    }
+    // the clean up of an earlier crash, and the two screens a game may not have
+    Check(clean && opened == 3, "it cleans up wherever opening fails");
+
+    return CheckResult();
+}

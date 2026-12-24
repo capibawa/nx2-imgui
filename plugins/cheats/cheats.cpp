@@ -1,6 +1,7 @@
 #include "cheats.h"
-#include "game.h"
-#include "overlay.h"
+#include "clock.h"
+#include "nx2-imgui/game.h"
+#include "nx2-imgui/overlay.h"
 #include <errno.h>
 #include <math.h>
 #include <stddef.h>
@@ -66,7 +67,7 @@ static CheatsState UpdateGame(Game& game)
 Cheats& Cheats_Update(u64 pid)
 {
     static Result last_error;
-    const u64 now = armTicksToNs(armGetSystemTick()) / 1000000;
+    const u64 now = NowMs();
     if (pid != g_Pid)
     {
         g_Cheats = {};

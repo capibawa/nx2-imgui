@@ -9,7 +9,7 @@ static constexpr uint32_t FramesInFlight = 2;
 static constexpr uint32_t CmdSliceSize = 256 * 1024;
 
 // imgui's font with the system fonts for characters that it doesn't have, and those as a font of their own.
-// the overlay demo has the same
+// the plugin demo has the same
 static Result AddFonts()
 {
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;

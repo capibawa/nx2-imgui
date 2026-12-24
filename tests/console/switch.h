@@ -1,4 +1,4 @@
-// the parts of libounce that the host and the plugins use, faked in the tests
+// the parts of libounce that the overlay and the plugins use, faked in the tests
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -22,27 +22,29 @@ typedef u32      Handle;
 #define CUR_PROCESS_HANDLE 0xFFFF8001
 #define JOYSTICK_MAX       0x7FFF
 
-enum { Module_Libnx = 345, Module_LibnxNvidia = 348, LibnxError_OutOfMemory = 2, LibnxError_BadInput = 11, LibnxError_IncompatSysVer = 37 };
+enum { Module_Libnx = 345, Module_LibnxNvidia = 348, LibnxError_OutOfMemory = 2, LibnxError_NotFound = 9, LibnxError_BadInput = 11, LibnxError_IncompatSysVer = 37 };
 enum { KernelError_TimedOut = 117, KernelError_Cancelled = 118, KernelError_ConnectionClosed = 123 };
 enum { AppletType_None = -2 };
 enum : u64
 {
-    HidNpadButton_A     = 1 << 0,
-    HidNpadButton_B     = 1 << 1,
-    HidNpadButton_X     = 1 << 2,
-    HidNpadButton_Y     = 1 << 3,
-    HidNpadButton_L     = 1 << 6,
-    HidNpadButton_R     = 1 << 7,
-    HidNpadButton_ZL    = 1 << 8,
-    HidNpadButton_ZR    = 1 << 9,
-    HidNpadButton_Plus  = 1 << 10,
-    HidNpadButton_Minus = 1 << 11,
-    HidNpadButton_Left  = 1 << 12,
-    HidNpadButton_Up    = 1 << 13,
-    HidNpadButton_Right = 1 << 14,
-    HidNpadButton_Down  = 1 << 15,
+    HidNpadButton_A      = 1 << 0,
+    HidNpadButton_B      = 1 << 1,
+    HidNpadButton_X      = 1 << 2,
+    HidNpadButton_Y      = 1 << 3,
+    HidNpadButton_StickL = 1 << 4,
+    HidNpadButton_StickR = 1 << 5,
+    HidNpadButton_L      = 1 << 6,
+    HidNpadButton_R      = 1 << 7,
+    HidNpadButton_ZL     = 1 << 8,
+    HidNpadButton_ZR     = 1 << 9,
+    HidNpadButton_Plus   = 1 << 10,
+    HidNpadButton_Minus  = 1 << 11,
+    HidNpadButton_Left   = 1 << 12,
+    HidNpadButton_Up     = 1 << 13,
+    HidNpadButton_Right  = 1 << 14,
+    HidNpadButton_Down   = 1 << 15,
 };
-enum { MemType_CodeStatic = 3, MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_Rw = 3, Perm_X = 4, Perm_Rx = 5 };
+enum { MemType_CodeStatic = 3, MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, Perm_Rx = 5 };
 enum
 {
     InfoType_AliasRegionAddress = 2,
@@ -56,6 +58,13 @@ enum
     InfoType_ProgramId          = 18,
 };
 struct HidAnalogStickState { s32 x, y; };
+enum { HidNpadIdType_Handheld = 0x20, HidNpadAttribute_IsConnected = 1 };
+struct HidNpadCommonState
+{
+    u64                 sampling_number, buttons;
+    HidAnalogStickState analog_stick_l, analog_stick_r;
+    u32                 attributes, reserved;
+};
 struct Mutex {};
 struct Thread { Handle handle; };
 typedef void (*ThreadFunc)(void*);

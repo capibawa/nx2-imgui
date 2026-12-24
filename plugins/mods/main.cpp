@@ -1,8 +1,8 @@
 // turns layeredfs mods on and off
 
 #include "manager.h"
-#include "overlay.h"
-#include "theme.h"
+#include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <utility>

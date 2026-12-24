@@ -1,6 +1,6 @@
 #include "names.h"
 #include "inflate.h"
-#include "overlay.h"
+#include "nx2-imgui/overlay.h"
 #include <map>
 #include <stdio.h>
 #include <stdlib.h>

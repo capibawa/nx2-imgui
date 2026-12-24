@@ -1,5 +1,6 @@
 #include "game_stats.h"
-#include "game.h"
+#include "clock.h"
+#include "nx2-imgui/game.h"
 #include <stddef.h>
 
 // see attach/source/fps.h in kaihen
@@ -67,7 +68,7 @@ static GameStats Decode(const AttachData& data)
 static GameStats ReadStats(Game& game, u64 pid)
 {
     static u64 known_pid, address, search_at;
-    const u64 now = armTicksToNs(armGetSystemTick());
+    const u64 now = NowNs();
     if (pid != known_pid)
         address = search_at = 0;
     known_pid = pid;

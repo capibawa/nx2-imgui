@@ -1,6 +1,6 @@
-# make             everything. each folder in examples/homebrew is an app, and each in examples/overlay and plugins a plugin
+# make             everything. each folder in examples/homebrew is an app, each in examples/plugin and plugins a plugin
 # make homebrew    only the homebrew apps. RELEASE=1 leaves out drako3d's debug checks
-# make overlay     only the kaihen plugins: the host, nx2-imgui.nso, and the plugins that need it
+# make overlay     only the kaihen plugins: the overlay, nx2-imgui.nso, and the plugins that need it
 # make check       tests, run on the pc
 # make shaders     rebuild the embedded shaders
 
@@ -33,10 +33,9 @@ HOSTCXX     ?= g++
 HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined
 
 HOMEBREW    := $(patsubst examples/homebrew/%/main.cpp,%,$(wildcard examples/homebrew/*/main.cpp))
-OVERLAYS    := $(notdir $(patsubst %/main.cpp,%,$(wildcard examples/overlay/*/main.cpp plugins/*/main.cpp)))
-# parts of overlay/ that the host uses too
-UI          := overlay/keyboard.cpp overlay/ui.cpp
-SHARED      := overlay/log.cpp overlay/picture.cpp $(UI)
+PLUGINS     := $(notdir $(patsubst %/main.cpp,%,$(wildcard examples/plugin/*/main.cpp plugins/*/main.cpp)))
+# what both the overlay and plugins use
+COMMON      := $(wildcard src/common/*.cpp)
 IMGUI       := imgui.cpp imgui_demo.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp
 vpath imgui%.cpp $(IMGUI_DIR)
 objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
@@ -47,11 +46,11 @@ objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
 all: homebrew overlay
 homebrew: $(HOMEBREW:%=nx2-imgui-%$(DEBUG).nro)
-overlay: nx2-imgui.nso $(OVERLAYS:%=nx2-imgui-%.nso)
+overlay: nx2-imgui.nso $(PLUGINS:%=nx2-imgui-%.nso)
 
 # ---- homebrew
 
-# imgui opens links with fork and execvp, which don't exist here. overlay/imgui_config.h has it for plugins
+# imgui opens links with fork and execvp, which don't exist here. include/nx2-imgui/imgui_config.h has it for plugins
 NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 
 nx2-imgui-%$(DEBUG).nro: build/homebrew$(DEBUG)/%.elf build/homebrew.nacp
@@ -61,18 +60,25 @@ build/homebrew.nacp: Makefile
 	@mkdir -p $(@D)
 	nacptool --create "$(APP_TITLE)" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
-$(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(call objects,homebrew$(DEBUG),$$(wildcard examples/homebrew/$$*/*.cpp backends/*.cpp) $(IMGUI))
+$(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(call objects,homebrew$(DEBUG),$$(wildcard examples/homebrew/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI))
 	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@
 
 build/homebrew$(DEBUG)/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
-# ---- overlays
+# ---- modules that a game loads
 
-USER_CONFIG  = -DIMGUI_USER_CONFIG='"imgui_config.h"'
+MODULE       := src/startup/start.s src/startup/module.ld Makefile
+# games may use x18
+MODULE_FLAGS := $(SWITCH2_CPU) -mtp=soft -fPIC -ffixed-x18 -Wall -fvisibility=hidden -fno-rtti -fno-exceptions -fno-asynchronous-unwind-tables -fno-threadsafe-statics
+MODULE_LINK  := -nostdlib -shared -Wl,-T,src/startup/module.ld -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv -Wl,--exclude-libs=ALL -Wl,-z,defs
 
-nx2-imgui.nso: build/overlay/host.elf
+# ---- the overlay and its plugins
+
+USER_CONFIG  = -DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'
+
+nx2-imgui.nso: build/overlay/overlay.elf
 	elf2nso $< $@
 
 nx2-imgui-%.nso: build/overlay/%.elf
@@ -81,69 +87,71 @@ nx2-imgui-%.nso: build/overlay/%.elf
 # ounce_core is libounce without mimalloc, which doesn't fit a plugin's heap
 LINK_PLUGIN  = $(CXX) $(LDFLAGS) $^ -lkaihen_plugin -lounce_core -o $@
 
-build/overlay/host.elf: $(call objects,overlay,$(wildcard host/*.cpp) $(SHARED) $(IMGUI))
+build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) src/plugin/log.cpp $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
 
-$(OVERLAYS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/overlay/$$*/*.cpp plugins/$$*/*.cpp overlay/*.cpp) $(IMGUI))
+$(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
 
 build/overlay/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
-	$(CXX) -MMD -MP $(CPPFLAGS) $(USER_CONFIG) -Ioverlay $(CXXFLAGS) -std=gnu++20 -c $< -o $@
+	$(CXX) -MMD -MP $(CPPFLAGS) $(USER_CONFIG) -Iinclude $(CXXFLAGS) -std=gnu++20 -c $< -o $@
+
+# ours also use what isn't for others
+build/overlay/plugins/%.o: CPPFLAGS += -Isrc/common -Isrc/plugin
 
 # the cheat plugin contains this, and puts it into games. the id is how it finds it again
 HELPER      := plugins/cheats/helper
 HELPER_ID   := 0x6e78322d696d6775692d636865617473
-HELPER_ARCH := $(SWITCH2_CPU) -mtp=soft -fPIC -ffixed-x18
 
 build/overlay/cheats_helper.nso: build/overlay/cheats_helper.elf
 	elf2nso $< $@
 
-build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_link.h Makefile
+build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_link.h $(MODULE)
 	@mkdir -p $(@D)
-	$(CXX) $(HELPER_ARCH) -I$(LIBNX)/include -std=gnu++20 -O3 -Wall -fvisibility=hidden -fno-rtti -fno-exceptions -fno-asynchronous-unwind-tables \
-		-nostdlib -shared -Wl,-T,$(HELPER)/helper.ld -Wl,-init=HelperInit -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv \
-		-Wl,--exclude-libs=ALL -Wl,--build-id=$(HELPER_ID) $(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
+	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -I$(LIBNX)/include -std=gnu++20 -O3 -Wl,-init=HelperInit -Wl,--build-id=$(HELPER_ID) \
+		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
 
 build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay -DAPP_VERSION='"$(APP_VERSION)"'
 build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
 # for vector instructions
-build/overlay/host/raster.o: CXXFLAGS += -O3
+build/overlay/src/common/raster.o: CXXFLAGS += -O3
 
 # ---- tests
 
-TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp))
+TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp tests/*/*/*_test.cpp))
 
-# what each one tests. host_test includes main.cpp
-PICTURE     := host/plugin_picture.cpp host/raster.cpp overlay/picture.cpp $(IMGUI)
-build/check/tests/backends/ounce_test:    $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
-build/check/tests/cheats/cheats_test:     $(call objects,check,plugins/cheats/cheats.cpp plugins/cheats/helper/search.cpp)
-build/check/tests/cheats/install_test:    $(call objects,check,plugins/cheats/install.cpp overlay/log.cpp)
-build/check/tests/cheats/menu_test:       $(call objects,check,plugins/cheats/cheats.cpp plugins/cheats/helper/search.cpp $(UI) $(IMGUI))
-build/check/tests/fps/game_stats_test:    $(call objects,check,plugins/fps/game_stats.cpp overlay/game.cpp)
-build/check/tests/fps/hud_test:           $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp $(UI) $(IMGUI))
-build/check/tests/fps/menu_test:          $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp plugins/fps/settings.cpp $(UI) $(IMGUI))
-build/check/tests/fps/sampler_test:       $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/sampler.cpp)
-build/check/tests/fps/settings_test:      $(call objects,check,plugins/fps/settings.cpp)
-build/check/tests/fps/system_stats_test:  $(call objects,check,plugins/fps/system_stats.cpp)
-build/check/tests/ftp/menu_test:          $(call objects,check,plugins/ftp/settings.cpp $(UI) $(IMGUI))
-build/check/tests/ftp/server_test:        $(call objects,check,plugins/ftp/server.cpp)
-build/check/tests/ftp/settings_test:      $(call objects,check,plugins/ftp/settings.cpp)
-build/check/tests/host/host_test:         $(call objects,check,host/plugins.cpp $(UI) $(PICTURE))
-build/check/tests/host/picture_test:      $(call objects,check,$(PICTURE))
-build/check/tests/host/raster_test:       $(call objects,check,$(PICTURE))
-build/check/tests/host/screen_test:       $(call objects,check,host/screen.cpp)
-build/check/tests/host/system_test:       $(call objects,check,host/system.cpp)
-build/check/tests/session/session_test:   $(call objects,check,host/session.cpp)
-build/check/tests/mods/menu_test:         $(call objects,check,plugins/mods/files.cpp plugins/mods/mods.cpp overlay/log.cpp $(UI) $(IMGUI))
-build/check/tests/mods/mods_test:         $(call objects,check,plugins/cheats/install.cpp)
-build/check/tests/mods/patches_test:      $(call objects,check,plugins/mods/patches.cpp overlay/game.cpp)
-build/check/tests/mods/names_test:        $(call objects,check,plugins/mods/names.cpp plugins/mods/inflate.cpp)
-build/check/tests/plugins/menu_test:      $(call objects,check,plugins/plugins/manager.cpp overlay/log.cpp $(UI) $(IMGUI))
-build/check/tests/overlay/keyboard_test:  $(call objects,check,$(UI) $(IMGUI))
-build/check/tests/overlay/overlay_test:   $(call objects,check,overlay/overlay.cpp $(UI) $(PICTURE))
-build/check/tests/overlay/settings_test:  $(call objects,check,overlay/log.cpp overlay/settings.cpp)
+# what each one tests. overlay_test includes main.cpp
+UI          := src/common/keyboard.cpp src/common/ui.cpp $(IMGUI)
+PICTURE     := src/overlay/plugin_picture.cpp src/common/picture.cpp src/common/raster.cpp
+build/check/tests/backends/ounce_test:           $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
+build/check/tests/plugins/cheats/cheats_test:    $(call objects,check,plugins/cheats/cheats.cpp plugins/cheats/helper/search.cpp)
+build/check/tests/plugins/cheats/install_test:   $(call objects,check,plugins/cheats/install.cpp src/plugin/log.cpp)
+build/check/tests/plugins/cheats/menu_test:      $(call objects,check,plugins/cheats/cheats.cpp plugins/cheats/helper/search.cpp $(UI))
+build/check/tests/plugins/fps/game_stats_test:   $(call objects,check,plugins/fps/game_stats.cpp src/plugin/game.cpp)
+build/check/tests/plugins/fps/hud_test:          $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp $(UI))
+build/check/tests/plugins/fps/menu_test:         $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp plugins/fps/settings.cpp $(UI))
+build/check/tests/plugins/fps/sampler_test:      $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/sampler.cpp)
+build/check/tests/plugins/fps/settings_test:     $(call objects,check,plugins/fps/settings.cpp)
+build/check/tests/plugins/fps/system_stats_test: $(call objects,check,plugins/fps/system_stats.cpp)
+build/check/tests/plugins/ftp/menu_test:         $(call objects,check,plugins/ftp/settings.cpp $(UI))
+build/check/tests/plugins/ftp/server_test:       $(call objects,check,plugins/ftp/server.cpp)
+build/check/tests/plugins/ftp/settings_test:     $(call objects,check,plugins/ftp/settings.cpp)
+build/check/tests/plugins/mods/menu_test:        $(call objects,check,plugins/mods/files.cpp plugins/mods/mods.cpp src/plugin/log.cpp $(UI))
+build/check/tests/plugins/mods/mods_test:        $(call objects,check,plugins/cheats/install.cpp)
+build/check/tests/plugins/mods/patches_test:     $(call objects,check,plugins/mods/patches.cpp src/plugin/game.cpp)
+build/check/tests/plugins/mods/names_test:       $(call objects,check,plugins/mods/names.cpp plugins/mods/inflate.cpp)
+build/check/tests/plugins/plugins/menu_test:     $(call objects,check,plugins/plugins/manager.cpp src/plugin/log.cpp $(UI))
+build/check/tests/src/common/keyboard_test:      $(call objects,check,$(UI))
+build/check/tests/src/common/raster_test:        $(call objects,check,src/common/raster.cpp $(IMGUI))
+build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/plugins.cpp $(PICTURE) $(UI))
+build/check/tests/src/overlay/picture_test:      $(call objects,check,$(PICTURE) $(IMGUI))
+build/check/tests/src/overlay/screen_test:       $(call objects,check,src/overlay/screen.cpp)
+build/check/tests/src/overlay/system_test:       $(call objects,check,src/overlay/system.cpp)
+build/check/tests/src/session/session_test:      $(call objects,check,src/overlay/session.cpp)
+build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
+build/check/tests/src/plugin/settings_test:      $(call objects,check,src/plugin/log.cpp src/plugin/settings.cpp)
 
 check: $(TESTS)
 	@set -e; for test in $^; do echo "$$test"; $$test; done
@@ -152,10 +160,10 @@ $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
 # the backends and the ftp server have fake consoles of their own, and the session test uses the real libounce headers
-FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Ihost -Ioverlay -Iplugins/fps -Iplugins/cheats
-build/check/backends/%.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
-build/check/plugins/ftp/server.o build/check/tests/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/ftp -Ioverlay
-build/check/host/session.o build/check/tests/session/%.o: FAKES = -std=gnu++20 -Itests/session -Ihost -I$(LIBNX)/include
+FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
+build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
+build/check/plugins/ftp/server.o build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common
+build/check/src/overlay/session.o build/check/tests/src/session/%.o: FAKES = -std=gnu++20 -Itests/src/session -Isrc/overlay -I$(LIBNX)/include
 
 build/check/%.o: %.cpp Makefile
 	@mkdir -p $(@D)

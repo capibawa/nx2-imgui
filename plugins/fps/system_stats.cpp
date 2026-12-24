@@ -1,4 +1,5 @@
 #include "system_stats.h"
+#include "clock.h"
 #include <atomic>
 #include <math.h>
 #include <string.h>
@@ -24,7 +25,6 @@ static std::atomic<int>    g_ChipTemp = UnknownStat, g_BoardTemp = UnknownStat, 
 static std::atomic<bool>   g_Charging;
 static std::atomic<Result> g_GpuError, g_TempError, g_BatteryError;
 
-static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 static void SleepMs(u64 ms) { svcSleepThread(ms * 1000000); }
 
 bool Worker::IsIdle() const

@@ -1,4 +1,5 @@
 #include "manager.h"
+#include "clock.h"
 #include "link.h"
 #include "log.h"
 #include "names.h"
@@ -59,7 +60,6 @@ static u64                 g_NextAt, g_DetailsAt;
 static std::vector<u64>     g_Waiting; // games with files to move
 static std::vector<Failure> g_ModErrors;
 
-static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 static u64 GetNextShown() { return g_Next.value_or(g_Manager.Shown); }
 
 static Result AskForGame(u64* pid, u64* program_id)
@@ -375,8 +375,8 @@ static u64 RunOnce()
 static void RunThread(void*)
 {
     // the plugin may have no services yet, however long the console has been on. once the menu is open, it has
-    const u64 safe_at = armTicksToNs(armGetSystemTick()) + LogSafeNs;
-    while (armTicksToNs(armGetSystemTick()) < safe_at)
+    const u64 safe_at = NowNs() + LogSafeNs;
+    while (NowNs() < safe_at)
     {
         mutexLock(&g_Lock);
         const bool is_open = g_WasOpened;

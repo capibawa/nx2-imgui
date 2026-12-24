@@ -1,7 +1,8 @@
 // based on https://github.com/NerdsMcGee/kaihen-ftpd-plugin, see licenses.txt
 
 #include "server.h"
-#include "overlay.h"
+#include "clock.h"
+#include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <atomic>
@@ -88,8 +89,6 @@ static bool NeedsRestart(const ServerSettings& a, const ServerSettings& b)
 {
     return a.Port != b.Port || a.NeedsLogin != b.NeedsLogin || a.User != b.User || a.Password != b.Password || a.Folder != b.Folder;
 }
-
-static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
 static void Close(int& socket)
 {

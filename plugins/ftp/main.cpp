@@ -1,9 +1,10 @@
 // an ftp server for the sd card, and its menu
 
+#include "clock.h"
 #include "log.h"
-#include "overlay.h"
+#include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include "settings.h"
-#include "theme.h"
 #include <algorithm>
 #include <dirent.h>
 #include <stdio.h>
@@ -84,7 +85,7 @@ static void SaveSettings()
 {
     static Settings last;
     static u64 changed_at;
-    const u64 now = armTicksToNs(armGetSystemTick()) / 1000000;
+    const u64 now = NowMs();
     if (!(g_Settings == last))
         changed_at = now;
     last = g_Settings;

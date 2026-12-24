@@ -1,0 +1,455 @@
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "keyboard.h"
+#include "clock.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "nx2-imgui/theme.h"
+#include "ui.h"
+#include <algorithm>
+#include <limits.h>
+#include <math.h>
+#include <string.h>
+#include <string>
+
+static constexpr int Columns = 11, Rows = 5, LetterRows = 4;
+static constexpr float KeyWidth = 84, KeyHeight = 60, KeySpace = 8, Padding = 16, TextHeight = 50, LetterSize = 26, ButtonSize = 14;
+static constexpr float Width = Columns * (KeyWidth + KeySpace) - KeySpace, Height = Rows * (KeyHeight + KeySpace) - KeySpace;
+static constexpr float Left = (1280 - Width) / 2, Top = 720 - 8 - Padding - Height;
+static constexpr u64 RepeatDelayNs = 400000000, RepeatNs = 60000000;
+static constexpr int NoKey = -1;
+
+static constexpr ImU32 SpecialKeyColor = IM_COL32(48, 51, 59, 255);
+static constexpr ImU32 DisabledColor = IM_COL32(255, 255, 255, 60);
+static constexpr ImU32 TextBgColor = IM_COL32(20, 20, 22, 255);
+
+enum Action
+{
+    Action_Type,
+    Action_Delete,
+    Action_Left,
+    Action_Right,
+    Action_Shift,
+    Action_Symbols,
+    Action_Cancel,
+    Action_Done,
+};
+
+enum Letters { Letters_Small, Letters_Large, Letters_Symbols };
+enum Shift { Shift_Off, Shift_Once, Shift_Locked };
+
+struct Key
+{
+    int         X, Y, Width;
+    Action      Does;
+    char        Letter;
+    const char* Label;
+    u64         Button; // does the same
+    const char* ButtonName;
+    bool        Repeats;
+};
+
+static constexpr const char* LetterKeys[][LetterRows] =
+{
+    { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-_" },
+    { "1234567890", "QWERTYUIOP", "ASDFGHJKL\"", "ZXCVBNM;:!?" },
+    { "1234567890", "!@#$%^&*()", "-_=+[]{}\\|", "/?.`;:'\"<>~" },
+};
+
+static constexpr Key SpecialKeys[] =
+{
+    { 10, 0, 1, Action_Delete,  0,   "Del",    HidNpadButton_B,     "B", true },
+    { 10, 1, 1, Action_Left,    0,   "<",      HidNpadButton_L,     "L", true },
+    { 10, 2, 1, Action_Right,   0,   ">",      HidNpadButton_R,     "R", true },
+    { 0,  4, 1, Action_Shift,   0,   "Shift",  HidNpadButton_X,     "X", false },
+    { 1,  4, 1, Action_Symbols, 0,   "#+=",    0,                   "",  false },
+    { 2,  4, 5, Action_Type,    ' ', "Space",  HidNpadButton_Y,     "Y", false },
+    { 7,  4, 2, Action_Cancel,  0,   "Cancel", HidNpadButton_Minus, "-", false },
+    { 9,  4, 2, Action_Done,    0,   "OK",     HidNpadButton_Plus,  "+", false },
+};
+
+static struct
+{
+    bool        Open;
+    bool        WaitRelease; // what opened or closed it is still held, and must do nothing else
+    ImGuiID     Field;       // the last one it opened for
+    int         Flags;       // ImGuiInputTextFlags
+    int         MaxSize;     // in bytes
+    std::string Text;
+    int         Cursor;      // in the text
+    Letters     Shown;
+    Shift       Shifted;
+    int         X, Y;        // the key that the controller is on
+    bool        HighlightShown;
+    u64         LastButtons;
+    u64         RepeatAt;
+    bool        WasTouching;
+    int         TouchedX, TouchedY;
+} g_Keyboard;
+
+static bool FindKey(int x, int y, Key* out)
+{
+    for (const Key& key : SpecialKeys)
+        if (y == key.Y && x >= key.X && x < key.X + key.Width)
+        {
+            *out = key;
+            return true;
+        }
+    if (x < 0 || y < 0 || y >= LetterRows)
+        return false;
+    const char* row = LetterKeys[g_Keyboard.Shown][y];
+    if (x >= (int)strlen(row))
+        return false;
+    *out = { x, y, 1, Action_Type, row[x], nullptr, 0, "", false };
+    return true;
+}
+
+static ImRect GetRect(const Key& key)
+{
+    const ImVec2 pos(Left + key.X * (KeyWidth + KeySpace), Top + key.Y * (KeyHeight + KeySpace));
+    return ImRect(pos, ImVec2(pos.x + key.Width * (KeyWidth + KeySpace) - KeySpace, pos.y + KeyHeight));
+}
+
+// the same as in imgui's InputTextFilterCharacter
+static bool IsAllowed(char c)
+{
+    const int flags = g_Keyboard.Flags;
+    const bool is_digit = c >= '0' && c <= '9', is_math = strchr(".-+*/", c) != nullptr;
+    if (flags & ImGuiInputTextFlags_CharsDecimal && !is_digit && !is_math)
+        return false;
+    if (flags & ImGuiInputTextFlags_CharsScientific && !is_digit && !is_math && c != 'e' && c != 'E')
+        return false;
+    if (flags & ImGuiInputTextFlags_CharsHexadecimal && !is_digit && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F'))
+        return false;
+    return c != ' ' || (flags & ImGuiInputTextFlags_CharsNoBlank) == 0;
+}
+
+static bool IsEnabled(const Key& key) { return key.Does != Action_Type || IsAllowed(key.Letter); }
+
+static void SetLetters(Letters letters, Shift shift)
+{
+    g_Keyboard.Shown = letters;
+    g_Keyboard.Shifted = shift;
+}
+
+static void MoveCursor(int dir)
+{
+    auto& k = g_Keyboard;
+    const char* text = k.Text.c_str();
+    if (dir < 0 && k.Cursor > 0)
+        k.Cursor = (int)(ImTextFindPreviousUtf8Codepoint(text, text + k.Cursor) - text);
+    else if (dir > 0 && k.Cursor < (int)k.Text.size())
+    {
+        unsigned int c;
+        k.Cursor += ImTextCharFromUtf8(&c, text + k.Cursor, text + k.Text.size());
+    }
+}
+
+static void Type(char c)
+{
+    auto& k = g_Keyboard;
+    if (!IsAllowed(c) || (int)k.Text.size() + 1 >= k.MaxSize)
+        return;
+    if (k.Flags & ImGuiInputTextFlags_CharsUppercase)
+        c = ImToUpper(c);
+    k.Text.insert(k.Cursor++, 1, c);
+    if (k.Shifted == Shift_Once)
+        SetLetters(Letters_Small, Shift_Off);
+}
+
+// the field is still active, so it takes the text as if it came from a real keyboard
+static void SendText()
+{
+    const auto& k = g_Keyboard;
+    ImGuiInputTextState* state = ImGui::GetInputTextState(k.Field);
+    if (state == nullptr || ImGui::GetActiveID() != k.Field)
+        return;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto press = [&](ImGuiKey key)
+    {
+        io.AddKeyEvent(key, true);
+        io.AddKeyEvent(key, false);
+    };
+    if (const std::string old = state->TextA.Data; k.Text != old)
+    {
+        // only what changed, imgui doesn't take all characters that can already be in the text
+        const auto is_inside = [](const std::string& text, size_t i) { return i < text.size() && (text[i] & 0xC0) == 0x80; };
+        const size_t shorter = std::min(old.size(), k.Text.size());
+        size_t start = 0, same_end = 0;
+        while (start < shorter && old[start] == k.Text[start])
+            start++;
+        while (start > 0 && (is_inside(old, start) || is_inside(k.Text, start)))
+            start--;
+        while (same_end < shorter - start && old[old.size() - 1 - same_end] == k.Text[k.Text.size() - 1 - same_end])
+            same_end++;
+        while (same_end > 0 && is_inside(old, old.size() - same_end))
+            same_end--;
+        state->SetSelection((int)start, (int)(old.size() - same_end));
+        const std::string changed = k.Text.substr(start, k.Text.size() - same_end - start);
+        if (changed.empty())
+            press(ImGuiKey_Delete);
+        io.AddInputCharactersUTF8(changed.c_str());
+    }
+    press(ImGuiKey_Enter);
+}
+
+static void Do(const Key& key)
+{
+    auto& k = g_Keyboard;
+    switch (key.Does)
+    {
+    case Action_Type:
+        Type(key.Letter);
+        break;
+    case Action_Delete:
+        if (const int end = k.Cursor; end > 0)
+        {
+            MoveCursor(-1);
+            k.Text.erase(k.Cursor, end - k.Cursor);
+        }
+        break;
+    case Action_Left:
+        MoveCursor(-1);
+        break;
+    case Action_Right:
+        MoveCursor(1);
+        break;
+    case Action_Shift:
+        if (k.Shifted == Shift_Locked)
+            SetLetters(Letters_Small, Shift_Off);
+        else
+            SetLetters(Letters_Large, k.Shifted == Shift_Once ? Shift_Locked : Shift_Once);
+        break;
+    case Action_Symbols:
+        SetLetters(k.Shown == Letters_Symbols ? Letters_Small : Letters_Symbols, Shift_Off);
+        break;
+    case Action_Done:
+        SendText();
+        k.Open = false;
+        break;
+    case Action_Cancel:
+        Keyboard_Close();
+        break;
+    }
+    k.WaitRelease |= !k.Open;
+}
+
+static void MoveHighlight(int x, int y)
+{
+    auto& k = g_Keyboard;
+    Key key;
+    FindKey(k.X, k.Y, &key);
+    if (x != 0)
+        k.X = ((x > 0 ? key.X + key.Width : key.X - 1) + Columns) % Columns;
+    k.Y = (k.Y + y + Rows) % Rows;
+}
+
+// for what is held
+static bool IsRepeated(u64 now)
+{
+    if (now < g_Keyboard.RepeatAt)
+        return false;
+    g_Keyboard.RepeatAt = now + RepeatNs;
+    return true;
+}
+
+static void UpdateButtons(u64 buttons, u64 now)
+{
+    static constexpr u64 moves = HidNpadButton_Left | HidNpadButton_Up | HidNpadButton_Right | HidNpadButton_Down;
+    auto& k = g_Keyboard;
+    u64 repeating = moves;
+    for (const Key& key : SpecialKeys)
+        if (key.Repeats)
+            repeating |= key.Button;
+    u64 pressed = buttons & ~k.LastButtons;
+    k.LastButtons = buttons;
+    if (pressed != 0)
+        k.RepeatAt = now + RepeatDelayNs;
+    else if (buttons & repeating && IsRepeated(now))
+        pressed = buttons & repeating;
+
+    // these open and close the menu together with minus
+    if (buttons & (HidNpadButton_ZL | HidNpadButton_ZR))
+        pressed &= ~(u64)HidNpadButton_Minus;
+    // a touch hides the highlight, then a button only shows it
+    if (pressed & (moves | HidNpadButton_A) && !k.HighlightShown)
+    {
+        k.HighlightShown = true;
+        return;
+    }
+    if (pressed & moves)
+    {
+        MoveHighlight(((pressed & HidNpadButton_Right) != 0) - ((pressed & HidNpadButton_Left) != 0), 0);
+        MoveHighlight(0, ((pressed & HidNpadButton_Down) != 0) - ((pressed & HidNpadButton_Up) != 0));
+    }
+    Key at;
+    if (pressed & HidNpadButton_A && FindKey(k.X, k.Y, &at))
+        Do(at);
+    for (const Key& key : SpecialKeys)
+        if (k.Open && pressed & key.Button)
+            Do(key);
+}
+
+static void UpdateTouch(const InputState& in, u64 now)
+{
+    auto& k = g_Keyboard;
+    const bool pressed = in.Touching && !k.WasTouching;
+    k.WasTouching = in.Touching;
+    if (!in.Touching)
+        return;
+    k.HighlightShown = false;
+    // the space between two keys belongs to both
+    const int x = (int)floorf((in.TouchX - Left + KeySpace / 2) / (KeyWidth + KeySpace)), y = (int)floorf((in.TouchY - Top + KeySpace / 2) / (KeyHeight + KeySpace));
+    if (pressed)
+    {
+        k.TouchedX = x;
+        k.TouchedY = y;
+        k.RepeatAt = now + RepeatDelayNs;
+    }
+    Key key;
+    if (FindKey(k.TouchedX, k.TouchedY, &key) && (pressed || (key.Repeats && x == k.TouchedX && y == k.TouchedY && IsRepeated(now))))
+        Do(key);
+}
+
+InputState Keyboard_Update(const InputState& in)
+{
+    auto& k = g_Keyboard;
+    // a field that was disabled in the meantime ignores enter, and it would never open for that one again
+    if (const ImGuiContext& g = *ImGui::GetCurrentContext(); !k.Open && k.Field != 0 && g.ActiveId == k.Field && g.InputEventsQueue.empty())
+        ImGui::ClearActiveID();
+    const u64 buttons = in.Buttons | Ui_GetDirection(in.StickL);
+    if (k.WaitRelease)
+    {
+        k.WaitRelease = buttons != 0 || in.Touching;
+        k.LastButtons = 0;
+        k.WasTouching = false;
+        return {};
+    }
+    if (!k.Open)
+        return in;
+    const u64 now = NowNs();
+    UpdateButtons(buttons, now);
+    if (k.Open)
+        UpdateTouch(in, now);
+    return {};
+}
+
+void Keyboard_Close()
+{
+    if (g_Keyboard.Open)
+        ImGui::ClearActiveID();
+    g_Keyboard.Open = false;
+}
+
+// the field that wants text now, if it was drawn in this frame
+static const ImGuiInputTextState* FindField()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    if (!g.IO.WantTextInput || g.ActiveId == 0 || g.ActiveIdIsAlive != g.ActiveId)
+        return nullptr;
+    return ImGui::GetInputTextState(g.ActiveId);
+}
+
+static void Open(const ImGuiInputTextState& field)
+{
+    auto& k = g_Keyboard;
+    k.Open = k.WaitRelease = true;
+    k.Field = field.ID;
+    k.Flags = field.Flags;
+    k.MaxSize = field.Flags & ImGuiInputTextFlags_CallbackResize ? INT_MAX : field.BufCapacity;
+    k.Text = field.TextA.Data;
+    k.Cursor = (int)k.Text.size();
+    SetLetters(Letters_Small, Shift_Off);
+    k.X = 1;
+    k.Y = IsAllowed('w') ? 1 : 0; // or on a digit
+    k.HighlightShown = ImGui::GetCurrentContext()->NavCursorVisible;
+}
+
+static void DrawKey(const Key& key)
+{
+    const auto& k = g_Keyboard;
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    const ImRect rect = GetRect(key);
+    const bool is_main = key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
+    const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
+    ImU32 color = is_main ? MainColor : key.Label != nullptr ? SpecialKeyColor : ButtonColor;
+    if (is_touched)
+        color = is_main ? MainHoveredColor : ButtonHoveredColor;
+    list->AddRectFilled(rect.Min, rect.Max, color, 6);
+    if (k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width)
+        list->AddRect(rect.Min - ImVec2(2, 2), rect.Max + ImVec2(2, 2), ImGui::GetColorU32(ImGuiCol_NavCursor), 8, 2);
+
+    const char letter[] = { key.Letter, 0 };
+    const char* label = key.Label != nullptr ? key.Label : letter;
+    if (key.Does == Action_Symbols && k.Shown == Letters_Symbols)
+        label = "abc";
+    if (key.Does == Action_Shift && k.Shifted == Shift_Locked)
+        label = "Caps";
+    ImGui::PushFont(nullptr, key.Label != nullptr ? 0 : LetterSize);
+    const ImVec2 pos = rect.GetCenter() - ImGui::CalcTextSize(label) * 0.5f;
+    list->AddText(ImFloor(pos), IsEnabled(key) ? IM_COL32_WHITE : DisabledColor, label);
+    ImGui::PopFont();
+    ImGui::PushFont(nullptr, ButtonSize);
+    list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), DimColor, key.ButtonName);
+    ImGui::PopFont();
+}
+
+static void DrawText(ImVec2 pos)
+{
+    const auto& k = g_Keyboard;
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    const ImVec2 end = pos + ImVec2(Width, TextHeight);
+    list->AddRectFilled(pos, end, TextBgColor, 6);
+    std::string text = k.Text;
+    int cursor = k.Cursor;
+    if (k.Flags & ImGuiInputTextFlags_Password)
+    {
+        cursor = ImTextCountCharsFromUtf8(text.c_str(), text.c_str() + cursor);
+        text.assign(ImTextCountCharsFromUtf8(text.c_str(), nullptr), '*');
+    }
+    ImGui::PushFont(nullptr, LetterSize);
+    const float before = ImGui::CalcTextSize(text.c_str(), text.c_str() + cursor).x;
+    // keeps the cursor in view
+    const float x = ImFloor(pos.x + Gap - ImMax(before - (Width - 2 * Gap), 0.0f)), y = pos.y + (TextHeight - LetterSize) / 2;
+    list->PushClipRect(ImVec2(pos.x + Gap / 2, pos.y), ImVec2(end.x - Gap / 2, end.y), true);
+    list->AddText(ImVec2(x, y), IM_COL32_WHITE, text.c_str());
+    list->AddRectFilled(ImVec2(ImFloor(x + before), y), ImVec2(ImFloor(x + before) + 2, y + LetterSize), ImGui::GetColorU32(ImGuiCol_NavCursor));
+    list->PopClipRect();
+    ImGui::PopFont();
+}
+
+bool Keyboard_GetArea(ImVec2* min, ImVec2* max)
+{
+    *min = ImVec2(Left - Padding, Top - KeySpace - TextHeight - Padding);
+    *max = ImVec2(Left + Width + Padding, Top + Height + Padding);
+    return g_Keyboard.Open;
+}
+
+void Keyboard_Draw()
+{
+    auto& k = g_Keyboard;
+    const ImGuiInputTextState* field = FindField();
+    if (field == nullptr || (k.Open && field->ID != k.Field))
+    {
+        k.WaitRelease |= k.Open;
+        k.Open = false;
+        k.Field = 0;
+    }
+    // a finger can still move the cursor in the field. enter for more lines isn't there
+    if (field != nullptr && field->ID != k.Field && !ImGui::GetIO().MouseDown[0] && (field->Flags & ImGuiInputTextFlags_Multiline) == 0)
+        Open(*field);
+    ImVec2 pos, end;
+    if (!Keyboard_GetArea(&pos, &end))
+        return;
+
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    list->AddRectFilled(pos, end, ImGui::GetColorU32(ImGuiCol_WindowBg), 8);
+    list->AddRect(pos, end, ImGui::GetColorU32(ImGuiCol_Border), 8, GetPixelSize());
+    DrawText(pos + ImVec2(Padding, Padding));
+    for (const Key& key : SpecialKeys)
+        DrawKey(key);
+    Key key;
+    for (int y = 0; y < LetterRows; y++)
+        for (int x = 0; x < Columns; x++)
+            if (FindKey(x, y, &key) && key.Label == nullptr)
+                DrawKey(key);
+}

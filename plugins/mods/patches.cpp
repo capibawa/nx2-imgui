@@ -1,6 +1,6 @@
 #include "patches.h"
-#include "game.h"
-#include "overlay.h"
+#include "nx2-imgui/game.h"
+#include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <stddef.h>
 #include <stdio.h>

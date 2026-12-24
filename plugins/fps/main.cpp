@@ -1,8 +1,9 @@
 // shows the frame rate of the game, and how busy and warm the console is
 
+#include "clock.h"
 #include "hud.h"
-#include "overlay.h"
-#include "theme.h"
+#include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 
 static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
@@ -12,8 +13,6 @@ static Settings g_Settings, g_Saved;
 static bool     g_CanSave;
 static HudData  g_Data;
 static Result   g_SamplerError;
-
-static u64 NowMs() { return armTicksToNs(armGetSystemTick()) / 1000000; }
 
 static void LoadSettings()
 {

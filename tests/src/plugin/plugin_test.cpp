@@ -1,0 +1,342 @@
+// runs a plugin on a pc, with a fake overlay
+
+#include "nx2-imgui/overlay.h"
+#include "../../check.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "link.h"
+#include "log.h"
+#include "picture.h"
+#include "plugin_picture.h"
+#include "ui.h"
+#include <functional>
+#include <kaihen.h>
+#include <kaihen/plugin.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include <string>
+
+static constexpr Result HostGone = 1;
+
+static struct
+{
+    u64         Ns;
+    int         HostStartsAt; // attempts until then fail
+    int         Attempts, Requests, OpenServices, OpenMemory;
+    void*       Memory;
+    LinkConnect Info;
+    LinkDone    Done;
+    std::string Log;
+    PluginPicture Picture;
+    const char* PictureError;
+    std::function<Result(int count, DrawRequest* out)> Next;
+} g_Host;
+
+u64 armGetSystemTick() { return g_Host.Ns += 1000; }
+u64 armTicksToNs(u64 tick) { return tick; }
+void svcSleepThread(s64 ns) { g_Host.Ns += ns; }
+Result svcSignalEvent(Handle) { return 0; }
+Result pluginRuntimeInitialize(Handle*) { return 0; }
+void pluginRuntimeExit() {}
+void Log_SetName(const char*) {}
+void Log_Exit() {}
+void Overlay_Log(const char* fmt, ...)
+{
+    char line[256];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    g_Host.Log += line;
+}
+Result smGetService(Service*, const char*) { g_Host.OpenServices++; return 0; }
+void serviceClose(Service*) { g_Host.OpenServices--; }
+Result kaihenAttachProcess(Service*) { return 0; }
+Result kaihenOpenHomebrewSession(Service*, Service*) { g_Host.OpenServices++; return 0; }
+Result henOpenPlugin(Service*, const HenPluginName* name, Service*)
+{
+    if (++g_Host.Attempts <= g_Host.HostStartsAt || strcmp(name->name, "nx2-imgui") != 0)
+        return HostGone;
+    g_Host.OpenServices++;
+    return 0;
+}
+Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 perm)
+{
+    *t = { 5, size, perm };
+    g_Host.Memory = memory;
+    g_Host.OpenMemory++;
+    return 0;
+}
+Result plInitialize(PlServiceType) { g_Host.OpenServices++; return 0; }
+Service* plGetServiceSession() { return nullptr; }
+Result plGetSharedFontByType(PlFontData* font, PlSharedFontType type)
+{
+    if (type == PlSharedFontType_KO)
+        return 0x77;
+    const ImFontConfig& real = *ImGui::GetIO().Fonts->Fonts[0]->Sources[0];
+    *font = { .size = (u32)real.FontDataSize, .address = real.FontData };
+    return 0;
+}
+Result tmemClose(TransferMemory*) { g_Host.OpenMemory--; return 0; }
+
+Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, size_t, ServiceDispatchParams params)
+{
+    if (id == LinkCommand_Connect)
+    {
+        memcpy(&g_Host.Info, in, sizeof(g_Host.Info));
+        g_Host.Picture.Clear();
+        if (g_Host.Attempts == g_Host.HostStartsAt + 1)
+            return LinkResult_WrongVersion;
+        return params.in_num_handles == 1 && params.in_handles[0] == 5 ? 0 : 1;
+    }
+    memcpy(&g_Host.Done, in, sizeof(g_Host.Done));
+    if (g_Host.Done.PictureSize != 0)
+        g_Host.PictureError = g_Host.Picture.Read(g_Host.Memory, g_Host.Done.PictureSize);
+    DrawRequest request = {};
+    const Result rc = g_Host.Next(g_Host.Requests++, &request);
+    memcpy(out, &request, sizeof(request));
+    return rc;
+}
+
+static int  g_Huds, g_Menus;
+static bool g_StopNow;
+static std::vector<int> g_MenusAtOpen; // how many were drawn before each opening
+
+static void OpenMenu() { g_MenusAtOpen.push_back(g_Menus); }
+
+static void DrawHud()
+{
+    g_Huds++;
+    // windows are hidden in their first frame
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(10, 10), IM_COL32_WHITE, "hud");
+}
+
+static void DrawMenu()
+{
+    g_Menus++;
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(10, 50), IM_COL32_WHITE, "menu");
+    if (g_StopNow)
+        Overlay_Stop();
+}
+
+// returns how often it was drawn, or 0 if it's too large to send
+static int DrawPicture(const InputState& in, const std::function<void()>& draw)
+{
+    static std::string picture(LinkMemorySize, 0);
+    int count = 0;
+    Ui_Draw(in, { .Width = 1280, .Height = 720 }, [&] { draw(); count++; });
+    g_Host.Ns += 16000000;
+    return Picture_Write(picture.data(), picture.size()) != 0 ? count : 0;
+}
+
+static ImGuiWindow* GetWindow() { return ImGui::FindWindowByName("Test"); }
+
+static void BeginWindow()
+{
+    ImGui::SetNextWindowSize(ImVec2(400, 300));
+    ImGui::Begin("Test");
+}
+
+static void DrawText(int lines)
+{
+    for (int i = 0; i < lines; i++)
+        ImGui::Text("line %d", i);
+}
+
+static void TestScrolling()
+{
+    static constexpr InputState down = { .StickR = { 0, -JOYSTICK_MAX } }, up = { .StickR = { 0, JOYSTICK_MAX } };
+    const auto only_text = []
+    {
+        BeginWindow();
+        DrawText(100);
+        ImGui::End();
+    };
+    const auto far_apart = []
+    {
+        BeginWindow();
+        for (int i = 0; i < 4; i++)
+        {
+            ImGui::Button(std::to_string(i).c_str());
+            DrawText(30);
+        }
+        ImGui::End();
+    };
+    const auto buttons = []
+    {
+        BeginWindow();
+        for (int i = 0; i < 40; i++)
+            ImGui::Button(std::to_string(i).c_str());
+        ImGui::End();
+    };
+    const auto no_nav = []
+    {
+        BeginWindow();
+        ImGui::End();
+        ImGui::Begin("Without a highlight", nullptr, ImGuiWindowFlags_NoNav);
+        ImGui::SetWindowFocus();
+        ImGui::End();
+    };
+
+    for (int i = 0; i < 30; i++)
+        DrawPicture(i < 5 ? InputState{} : down, only_text);
+    Check(GetWindow()->Scroll.y > 300, "a window with only text can be scrolled");
+
+    Ui_Reopen();
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, buttons);
+    ImGui::SetScrollY(GetWindow(), 0);
+    ImGui::GetCurrentContext()->NavInputSource = ImGuiInputSource_Keyboard; // as after the start
+    Ui_Reopen();
+    for (int i = 0; i < 20; i++)
+        DrawPicture(down, buttons);
+    Check(ImGui::GetCurrentContext()->NavCursorVisible && GetWindow()->Scroll.y > 0, "the highlight stays if the right stick is used first");
+
+    bool is_steady = true;
+    for (int held = 1; held < 80; held += 3)
+    {
+        DrawPicture({}, far_apart);
+        ImGui::SetScrollY(GetWindow(), 0);
+        DrawPicture({}, far_apart);
+        ImGui::NavInitWindow(GetWindow(), true);
+        for (int i = 0; i < 5; i++)
+            DrawPicture({}, far_apart);
+        for (int i = 0; i < held + 10; i++)
+        {
+            const float last = GetWindow()->Scroll.y;
+            DrawPicture(i < held ? down : i < held + 5 ? up : InputState{}, far_apart);
+            is_steady = is_steady && fabsf(GetWindow()->Scroll.y - last) < 100;
+        }
+    }
+    Check(is_steady, "scrolling doesn't jump where only text is in view");
+
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, no_nav);
+    int presses = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        DrawPicture({ .Buttons = i % 2 == 0 ? (u64)HidNpadButton_A : 0 }, no_nav);
+        presses += ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    }
+    Check(presses == 4, "a window without a highlight gets all presses");
+}
+
+static int  g_DrawCount; // of the last picture
+static bool g_AllSent = true;
+// draws all letters in these sizes, and returns how many of them have no place in the texture
+static int CountMissing(std::initializer_list<float> sizes)
+{
+    std::string text;
+    for (char c = '!'; c <= '~'; c++)
+        text += c;
+    g_DrawCount = DrawPicture({}, [&]
+    {
+        ImGui::SetNextWindowSize(ImVec2(1280, 720));
+        ImGui::Begin("Letters");
+        for (const float size : sizes)
+        {
+            ImGui::PushFont(nullptr, size);
+            ImGui::TextUnformatted(text.c_str());
+            ImGui::PopFont();
+        }
+        ImGui::End();
+    });
+    g_AllSent = g_AllSent && g_DrawCount != 0;
+    int missing = 0;
+    for (const float size : sizes)
+        for (const char c : text)
+            missing += ImGui::GetIO().Fonts->Fonts[0]->GetFontBaked(size)->FindGlyphNoFallback(c) == nullptr;
+    return missing;
+}
+
+static void TestFullTexture()
+{
+    g_Host.Log.clear();
+    bool fits = true;
+    for (float size = 140; size > 130; size--)
+        fits = CountMissing({ size }) == 0 && fits;
+    Check(fits && g_Host.Log.empty(), "all letters are there when a large size changes");
+    const int missing = CountMissing({ 20, 120, 130, 140 });
+    CountMissing({ 20, 120, 130, 141 });
+    const bool draws_once = g_DrawCount == 1;
+    const size_t logged = g_Host.Log.find("letters are missing");
+    Check(missing > 0 && logged != std::string::npos && g_Host.Log.rfind("letters are missing") == logged, "letters that don't fit don't stop it, and it logs that once");
+    Check(draws_once, "it doesn't try again in each picture");
+    Check(CountMissing({ 20 }) == 0, "they are back once there's enough space");
+    Check(g_AllSent, "each of these pictures can be sent");
+}
+
+int main()
+{
+    g_Host.HostStartsAt = 12;
+    bool nothing_early = false, drew = false, check = false, hud_off = false, cleared = false, lost = false, again = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        const bool has_picture = g_Host.PictureError == nullptr && g_Host.Picture.GetScene().Count > 0;
+        out->Status.GamePid = 77;
+        out->Status.Height = 1080;
+        switch (count)
+        {
+        case 0:
+            nothing_early = g_Huds == 0 && g_Menus == 0 && g_Host.Done.PictureSize == 0 && g_Host.Done.HudShown;
+            out->Hud = true;
+            return 0u;
+        case 1:
+            // only a check. another thread could have turned it off
+            Overlay_SetHudShown(false);
+            return 0u;
+        case 2:
+            check = g_Huds == 1 && g_Menus == 0 && g_Host.Done.PictureSize == 0 && !g_Host.Done.HudShown;
+            Overlay_SetHudShown(true);
+            out->Hud = true;
+            return 0u;
+        case 3:
+            drew = g_Huds == 2 && g_Menus == 0 && has_picture;
+            Overlay_SetHudShown(false);
+            out->Menu = out->Opened = true;
+            out->Input.Touching = true;
+            return 0u;
+        case 4:
+            hud_off = g_Huds == 2 && g_Menus == 1 && has_picture && !g_Host.Done.HudShown && Overlay_GetStatus().GamePid == 77;
+            out->Menu = out->Opened = true;
+            return 0u;
+        case 5:
+            cleared = !ImGui::IsMouseDown(0) && !ImGui::IsMouseReleased(0);
+            return HostGone;
+        case 6:
+            lost = g_Host.OpenServices == 1 && g_Host.OpenMemory == 1 && g_Host.Done.PictureSize == 0;
+            out->Menu = true;
+            return 0u;
+        }
+        again = has_picture;
+        g_StopNow = true;
+        out->Menu = true;
+        return 0u;
+    };
+    OverlayInfo info = {};
+    info.Name = "a name that is longer than what fits into the message";
+    info.DrawMenu = DrawMenu;
+    info.OpenMenu = OpenMenu;
+    info.DrawHud = DrawHud;
+    info.HudOutsideGames = true;
+    const Result rc = Overlay_Run(info);
+
+    Check(g_Host.Attempts == 15 && g_Host.Log.find("is it installed?") != std::string::npos && g_Host.Log.find("is it installed?") == g_Host.Log.rfind("is it installed?"), "it waits for the overlay, and logs that once");
+    Check(g_Host.Log.find("built for another version") != std::string::npos, "it says when it's for another version");
+    Check(g_Host.Info.HasMenu && g_Host.Info.HasHud && g_Host.Info.HudOutsideGames && g_Host.Info.HudIntervalMs == 500 && strlen(g_Host.Info.Name) == 31, "it tells the overlay what it has");
+    Check(nothing_early, "it draws nothing before it's asked");
+    Check(drew, "it draws the hud");
+    Check(check, "it draws nothing when it's only asked for changes");
+    Check(hud_off, "it draws the menu, and can turn off the hud");
+    Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 6 && g_Host.Log.find("system font 4: 0x77") != std::string::npos, "the menu adds the system fonts once, and says which it can't get");
+    Check(g_MenusAtOpen == std::vector<int>{ 0, 1 }, "a plugin is told each time its menu opens, before it's drawn");
+    Check(cleared, "a menu that opens doesn't see what was held before");
+    Check(lost && again, "it connects again, and sends its textures again");
+    Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
+    TestScrolling();
+    TestFullTexture();
+    g_Host.Picture.Clear();
+    ImGui::DestroyContext();
+    return CheckResult();
+}

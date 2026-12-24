@@ -27,6 +27,7 @@ docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 | [`nx2-imgui-demo.nso`](examples/overlay/demo/README.md) | Shows the Dear ImGui demo |
 | [`nx2-imgui-fps.nso`](examples/overlay/fps/README.md) | Shows the frame rate, load, temperature and battery |
 | [`nx2-imgui-cheats.nso`](examples/overlay/cheats/README.md) | Finds and changes numbers in games |
+| [`nx2-imgui-mods.nso`](examples/overlay/mods/README.md) | Turns game mods on and off |
 | [`nx2-imgui-plugins.nso`](examples/overlay/plugins/README.md) | Starts and stops plugins |
 
 `make homebrew RELEASE=1` builds the app without debug checks. `make check` runs the tests.

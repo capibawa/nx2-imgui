@@ -28,6 +28,7 @@ docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 | [`nx2-imgui-fps.nso`](plugins/fps/README.md) | Shows the frame rate, load, temperature and battery |
 | [`nx2-imgui-cheats.nso`](plugins/cheats/README.md) | Finds and changes numbers in games |
 | [`nx2-imgui-mods.nso`](plugins/mods/README.md) | Turns game mods on and off |
+| [`nx2-imgui-ftp.nso`](plugins/ftp/README.md) | Copies files between the SD card and a PC over the network |
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 
 `make homebrew RELEASE=1` builds the app without debug checks. `make check` runs the tests.

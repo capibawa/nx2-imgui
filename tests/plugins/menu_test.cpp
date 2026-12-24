@@ -115,7 +115,7 @@ static void Frames(int count)
 
 static void Reopen()
 {
-    g_Ns += 5000000000;
+    Manager_Open();
     Frames(3);
 }
 
@@ -261,8 +261,12 @@ int main()
     Check(Find("A")->StartsAtBoot && !Exists(FOLDER "/A/flags/manual.flag"), "it can be started at boot");
     Press("new", "##boot");
     Check(!Find("new")->StartsAtBoot && Exists(FOLDER "/new/flags/manual.flag"), "or not, also before hen made its folder");
+    const bool was_listed = Find("copied") != nullptr;
+    WriteFile(FOLDER "/copied.nso", "");
     Reopen();
     Check(!Find("new")->StartsAtBoot && Find("A")->StartsAtBoot, "that is kept");
+    Check(!was_listed && Find("copied") != nullptr, "one that was copied meanwhile is listed, however soon the menu is reopened");
+    remove(FOLDER "/copied.nso");
     g_Hen.CommitError = 1;
     Press("A", "##boot");
     Check(Find("A")->StartsAtBoot && m.CantSave, "it says when it can't be saved");

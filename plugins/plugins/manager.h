@@ -31,6 +31,8 @@ struct Manager
     Result        ActionError; // until something else happens to the plugin
 };
 
+// each time the menu is opened, before the first update
+void     Manager_Open();
 // call it for each picture. it only looks for changes from time to time, and never waits for hen
 Manager& Manager_Update();
 void     Manager_Run(const HenPluginName& name, HenActionType action);

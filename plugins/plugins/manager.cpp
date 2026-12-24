@@ -14,13 +14,12 @@
 #define FOLDER "sdmc:/kaihen/plugins"
 
 static constexpr u64 RefreshMs = 1000, BusyRefreshMs = 200;
-static constexpr u64 ReopenedMs = 1000; // without a call, the menu was closed
 
 static constexpr int    Priority = 0x2C; // the same as the menu
 static constexpr size_t StackSize = 0x8000;
 
 static Manager g_Manager;
-static u64     g_CalledAt, g_RefreshAt;
+static u64     g_RefreshAt;
 static bool    g_ActionWaits; // for the work before it
 
 enum WorkType
@@ -278,18 +277,17 @@ static void StartWork()
     UseWork();
 }
 
+void Manager_Open()
+{
+    ReadFolder();
+    g_Manager.ActionError = 0;
+    g_Manager.CantSave = false;
+    g_RefreshAt = 0;
+}
+
 Manager& Manager_Update()
 {
-    Manager& m = g_Manager;
     auto& w = g_Work;
-    const u64 now = NowMs();
-    if (g_CalledAt == 0 || now > g_CalledAt + ReopenedMs)
-    {
-        ReadFolder();
-        m.ActionError = 0;
-        m.CantSave = false;
-        g_RefreshAt = now;
-    }
     if (w.IsStarted && w.IsDone)
     {
         threadWaitForExit(&w.Handle);
@@ -297,11 +295,9 @@ Manager& Manager_Update()
         w.IsStarted = false;
         UseWork();
     }
-    if (!w.IsStarted && (g_ActionWaits || now >= g_RefreshAt))
+    if (!w.IsStarted && (g_ActionWaits || NowMs() >= g_RefreshAt))
         StartWork();
-    // the sd card can take a moment
-    g_CalledAt = NowMs();
-    return m;
+    return g_Manager;
 }
 
 void Manager_Run(const HenPluginName& name, HenActionType action)

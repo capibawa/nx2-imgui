@@ -1,17 +1,17 @@
 # FPS
 
-Shows the frame rate of a Switch 2 game while you play, with the load, temperature and battery of the console.
+Shows the frame rate and frame times of a Switch 2 game while you play, with the CPU and GPU load, temperatures and battery.
 
-![The FPS overlay on top of a game](../../docs/fps-overlay.webp)
+![The three layouts of the FPS overlay, and its settings](../../docs/fps.webp)
 
-To install it and open the menu, see [Running a plugin](../../README.md#running-a-plugin).
+To install it and open the menu, see [Installing](../../README.md#installing).
 
 In the menu, choose the layout and what it shows:
 
-- **Lows:** the average of the slowest 1% of the frames, or the slowest and fastest second. Both cover the last 36 seconds.
-- **Graph:** how long each frame took. Slow frames are yellow.
-- **CPU load:** each core, or all of them together.
-- **Temperature:** the chip, or the board and battery too.
+- **Lows:** the 1% low, or the slowest and fastest second. Both cover the last 36 seconds.
+- **Graph:** the frame times. Slow frames are yellow.
+- **CPU load:** each core, or the average of all.
+- **Temperature:** the SoC, or the board and battery too.
 - **Battery:** the icon is green while it charges.
 
-"No FPS" means that kaiHEN is too old, or that its attach module isn't in the game. If anything else is missing, look at `/logs/nx2-imgui-fps.log`.
+It needs kaiHEN's attach module, which is only in Switch 2 games. Without it, or if kaiHEN is too old to count frames, it only says "No FPS". If something else is missing, look at `/logs/nx2-imgui-fps.log`.

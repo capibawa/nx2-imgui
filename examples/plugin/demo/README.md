@@ -1,9 +1,9 @@
 # Demo
 
-Shows the Dear ImGui demo on top of games and the HOME menu. Use it to see what works in a plugin, or as a start for your own.
+Runs `ImGui::ShowDemoWindow()` as a plugin. Use it to see what works, or as a start for your own.
 
-![The demo on top of a game](../../../docs/overlay-demo.webp)
+![Trying out widgets in the demo plugin](../../../docs/demo-plugin.webp)
 
-To install it and open the menu, see [Running a plugin](../../../README.md#running-a-plugin).
+To install it and open the menu, see [Installing](../../../README.md#installing).
 
-"Stop the plugin" closes it. It starts again when kaiHEN restarts.
+"Stop" calls `Overlay_Stop()`. The plugin starts again when kaiHEN restarts.

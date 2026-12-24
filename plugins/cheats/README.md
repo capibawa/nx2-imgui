@@ -1,29 +1,32 @@
 # Cheats
 
-Finds and changes numbers in Switch 2 games, like your money or health.
+Searches the memory of a Switch 2 game for a value, like your money or health, and changes it.
 
-![Finding a number in a game and changing it](../../docs/cheats.webp)
+![Finding a number and changing it](../../docs/cheats.webp)
 
-To install it and open the menu, see [Running a plugin](../../README.md#running-a-plugin).
+To install it and open the menu, see [Installing](../../README.md#installing).
 
 ## First time in a game
 
-The plugin needs a small helper in each game.
+Plugins can't reach a game's heap, so the search runs in a small exefs module inside of the game.
 
 1. Start the game, open the menu and press "Add to this game".
 2. Close the game and start it again.
 
-## Changing a number
+Don't play online while the module is in the game.
+
+## Changing a value
 
 1. Save your game, because a search can crash it in rare cases.
-2. Press "Enter the number" and enter a number you see in the game.
-3. If there are too many results, change the number in the game, like by spending money. Then enter the new number, or press "Went up" or "Went down". Repeat this until you see a list.
-4. Tap a result and enter the number you want. If nothing happens in the game, try the next one.
+2. Choose the type. "Whole number" has 4 bytes, and "Decimal number" is a float.
+3. Press "Enter the number" and enter the value you see in the game.
+4. If there are too many results, change the value in the game, like by spending money. Then enter the new one, or press "Went up" or "Went down". Repeat this until you see a list of addresses.
+5. Tap an address and enter the value you want. If nothing happens in the game, try the next one.
 
-"Freeze" keeps a number from changing until you close the game, even if you stop the plugin.
+"Freeze" writes the value ten times a second until you close the game, even if you stop the plugin.
 
-You can change up to 8 numbers at a time. After you restart the game, you have to search again.
+You can change up to 8 values at a time. The addresses are different after each start of the game, so you have to search again.
 
 ## Removing it
 
-Close the game and press "Remove from all games" in the menu, or the helper stays in your games. Then delete the plugin.
+Close the game and press "Remove from all games" in the menu, or the modules stay in your games. Then delete the plugin.

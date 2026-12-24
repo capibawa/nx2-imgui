@@ -4,14 +4,14 @@ Starts and stops kaiHEN plugins without restarting the console.
 
 ![Stopping, starting and restarting a plugin](../../docs/plugins.webp)
 
-To install it and open the menu, see [Running a plugin](../../README.md#running-a-plugin).
+To install it and open the menu, see [Installing](../../README.md#installing).
 
 - **Stop:** the plugin stays off until you start it, or until kaiHEN or the console restarts.
-- **Restart:** also loads a new version from the SD card.
-- **At boot:** if the plugin starts with the console.
+- **Restart:** also loads a new version of the `.nso` from the SD card.
+- **At boot:** if kaiHEN starts the plugin. Turning it off creates `flags/manual.flag` in the plugin's folder.
 
-All plugins share the free memory. If there isn't enough to start one, stop another.
+All plugins share the same memory. If there isn't enough left to start one, stop another.
 
-If a plugin doesn't start, look at `/logs` and `/kaihen/plugin-status.txt`.
+If a plugin doesn't start, the list says why. Its log is in `/logs`.
 
 `nx2-imgui` and this plugin aren't in the list, because you need both to start plugins again.

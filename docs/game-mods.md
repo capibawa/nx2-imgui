@@ -1,0 +1,62 @@
+# ImGui inside of a game
+
+Shows Dear ImGui windows from a LayeredFS mod, for example to debug it. The mod runs in the game's process, so your code can use the game's memory and functions directly.
+
+This is experimental and was only tested in Mario Kart World.
+
+For windows on top of every game, [make a plugin](../README.md#using-it-in-your-plugin) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
+
+Press both sticks to open or close the menu. The menu only works with a controller. The game keeps running, but gets no buttons or sticks while the menu is open. Touch and motion still reach it.
+
+## How it works
+
+`Overlay_Run` replaces the game's GOT entries for functions like `nvnBootstrapLoader` and `nn::hid::GetNpadStates`. It doesn't patch code. Before each `nvnQueuePresentTexture`, it draws the windows into the game's texture with an NVN queue of its own, so the state of the game's queue stays as it is.
+
+## A new mod
+
+Put a `main.cpp` like the one below into `examples/mod/my-mod/`, and `make mods` builds `mod-my-mod.nso`.
+
+```cpp
+#include "imgui.h"
+#include "nx2-imgui/overlay.h"
+
+static void DrawMenu()
+{
+    ImGui::Begin("My mod");
+    ImGui::Text("Hello");
+    ImGui::End();
+}
+
+int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
+```
+
+Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into the `exefs/` of your mod's folder if you use [the mods plugin](../plugins/mods/README.md). `main` runs from the module's init function, before the game's own.
+
+`make mods` also builds the [demo plugin](../examples/plugin/demo) as a mod, `mod-demo.nso`.
+
+## A mod you already have
+
+1. Copy these, and keep their folder structure: `include/`, `src/common/`, `src/mod/`, and `imgui_impl_nvn.cpp`, `imgui_impl_nvn.h` and `nvn.h` from `backends/`. Add Dear ImGui 1.93.1 or later.
+2. Put `include/` and Dear ImGui on the include path.
+3. Compile all of it, Dear ImGui too, as C++20 or later with `-DIMGUI_USER_CONFIG='"nx2-imgui/mod_config.h"' -ffixed-x18 -fno-threadsafe-statics`.
+4. Call `Overlay_Run` in your mod's init code. It only sets up the hooks and returns.
+
+ImGui needs a heap of 4 MB:
+
+- **exlaunch:** copy the folders right into `source/`, then `include/` is on the include path. Set `HeapSize` in `setting.hpp` to `0x400000`, and include `lib.hpp` before `nx2-imgui/overlay.h`.
+- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and an `svcQueryMemory` that calls `hk::svc::QueryMemory`.
+
+## In your code
+
+- `DrawMenu` and `DrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `DrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
+- `DisplaySize` is always 1280x720.
+- Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
+- newlib has no locks here, so don't use `malloc`, `printf` or `Overlay_Log` on other threads.
+- If nothing shows up, `Mod_GetLog()` from `nx2-imgui/mod.h` says why.
+
+## Limits
+
+- The game has to be a Switch 2 game that uses NVN.
+- As in plugins, only ImGui's own font textures work, draw callbacks are ignored, and the vertices, indices and new glyphs of a frame have to fit into 2 MB.
+- The functions for settings and the SD card don't exist in mods, so using them is a linker error.
+- It takes about 20 MB of the game's memory.

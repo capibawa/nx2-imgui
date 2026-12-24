@@ -10,6 +10,9 @@
 #if IMGUI_VERSION_NUM < 19310
 #error "dear imgui 1.93.1 or later is required"
 #endif
+#ifndef IMGUI_USER_CONFIG
+#error "compile everything, imgui's files too, with -DIMGUI_USER_CONFIG='\"imgui_config.h\"'"
+#endif
 
 static constexpr float StickDeadZone = 0.25f;
 
@@ -18,6 +21,7 @@ static bool g_WasTouching;
 static int  g_LostFocus;    // for how many pictures what had the focus is gone
 static u64  g_Ignored;      // buttons that only brought the highlight back, until they are released
 static ImGuiID g_MovedFrom; // what had the highlight before scrolling moved it on
+static bool g_WasFull;      // the font texture, although all letters were dropped before
 
 void Ui_Init()
 {
@@ -176,6 +180,18 @@ static void RestoreFocus()
     }
 }
 
+// imgui doesn't try a letter again, and only drops sizes that aren't used anymore
+static void DropLettersIfFull()
+{
+    g_WasFull = std::exchange(g_FontTextureFull, false);
+    if (!g_WasFull)
+        return;
+    ImFontAtlas* fonts = ImGui::GetIO().Fonts;
+    ImFontAtlasBuildDiscardBakes(fonts, 0);
+    // or it does that while it draws, and a picture with two new textures is too large to send
+    ImFontAtlasTextureRepack(fonts, fonts->TexData->Width, fonts->TexData->Height);
+}
+
 static void SendInput(const InputState& in)
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -214,6 +230,7 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     g_LastTick = tick;
     KeepScroll();
     SendInput(in);
+    DropLettersIfFull();
     ImGui::NewFrame();
     if (abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
         MoveFocusWithScroll((float)in.StickR.y / JOYSTICK_MAX);
@@ -248,6 +265,8 @@ bool Ui_HasOldSizes()
     return std::any_of(windows.begin(), windows.end(), HasOldSize);
 }
 
+bool Ui_HasMissingLetters() { return g_FontTextureFull && !g_WasFull; }
+
 static bool HasLostFocus()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -264,6 +283,10 @@ static bool HasLostFocus()
 
 void Ui_Render()
 {
+    static bool was_logged;
+    if (g_FontTextureFull && !was_logged)
+        Overlay_Log("letters are missing, they don't all fit into the font texture");
+    was_logged |= g_FontTextureFull;
     g_LostFocus = HasLostFocus() ? g_LostFocus + 1 : 0;
     ImGui::Render();
     for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)

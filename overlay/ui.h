@@ -9,12 +9,14 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status);
 void Ui_Render();
 // a window that fits what is in it is one picture late
 bool Ui_HasOldSizes();
-// all of the above. draws again if a window needs another size, or it would flash
+// the font texture is full, but it gets more space for the next picture
+bool Ui_HasMissingLetters();
+// all of the above. draws again if a window needs another size, or it would flash, and if letters are missing
 template<typename F> void Ui_Draw(const InputState& in, const OverlayStatus& status, F&& draw)
 {
     Ui_NewFrame(in, status);
     draw();
-    if (Ui_HasOldSizes())
+    if (Ui_HasOldSizes() || Ui_HasMissingLetters())
     {
         ImGui::EndFrame();
         Ui_NewFrame(in, status);

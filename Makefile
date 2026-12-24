@@ -25,8 +25,7 @@ DRAKO3D     := -ldrako3d
 NDEBUG      := -DNDEBUG
 endif
 
-# imgui opens links with fork and execvp, which don't exist here
-CPPFLAGS    += -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -I$(IMGUI_DIR) -I$(LIBNX)/include
+CPPFLAGS    += -I$(IMGUI_DIR) -I$(LIBNX)/include
 ARCH        := $(SWITCH2_CPU) -mtp=soft -fPIE
 CXXFLAGS    += -g -O2 -Wall -ffunction-sections -fdata-sections -fno-rtti -fno-exceptions $(ARCH)
 LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -L$(PORTLIBS_SWITCH2)/lib -L$(LIBNX)/lib
@@ -51,6 +50,9 @@ overlay: nx2-imgui.nso $(OVERLAYS:%=nx2-imgui-%.nso)
 
 # ---- homebrew
 
+# imgui opens links with fork and execvp, which don't exist here. overlay/imgui_config.h has it for plugins
+NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
+
 nx2-imgui-%$(DEBUG).nro: build/homebrew$(DEBUG)/%.elf build/homebrew.nacp
 	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/homebrew.nacp
 
@@ -63,9 +65,11 @@ $(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(cal
 
 build/homebrew$(DEBUG)/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
-	$(CXX) -MMD -MP $(CPPFLAGS) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
+	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
 # ---- overlays
+
+USER_CONFIG  = -DIMGUI_USER_CONFIG='"imgui_config.h"'
 
 nx2-imgui.nso: build/overlay/host.elf
 	elf2nso $< $@
@@ -84,7 +88,7 @@ $(OVERLAYS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,
 
 build/overlay/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
-	$(CXX) -MMD -MP $(CPPFLAGS) -Ioverlay $(CXXFLAGS) -std=gnu++20 -c $< -o $@
+	$(CXX) -MMD -MP $(CPPFLAGS) $(USER_CONFIG) -Ioverlay $(CXXFLAGS) -std=gnu++20 -c $< -o $@
 
 # the cheat plugin contains this, and puts it into games. the id is how it finds it again
 HELPER      := examples/overlay/cheats/helper
@@ -143,7 +147,7 @@ $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
 # the backends have a fake console of their own, and the session test uses the real libounce headers
-FAKES        = -std=gnu++20 -Itests/console -Ihost -Ioverlay -Iexamples/overlay/fps -Iexamples/overlay/cheats
+FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Ihost -Ioverlay -Iexamples/overlay/fps -Iexamples/overlay/cheats
 build/check/backends/%.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 build/check/host/session.o build/check/tests/session/%.o: FAKES = -std=gnu++20 -Itests/session -Ihost -I$(LIBNX)/include
 

@@ -13,6 +13,7 @@
 static u64 g_Ns = 1000000000;
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
+void Overlay_Log(const char*, ...) {}
 
 static constexpr int ScreenWidth = 1920, ScreenHeight = 1080, Margin = 12;
 

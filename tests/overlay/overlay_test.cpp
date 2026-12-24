@@ -219,6 +219,51 @@ static void TestScrolling()
     Check(presses == 4, "a window without a highlight gets all presses");
 }
 
+static int  g_DrawCount; // of the last picture
+static bool g_AllSent = true;
+// draws all letters in these sizes, and returns how many of them have no place in the texture
+static int CountMissing(std::initializer_list<float> sizes)
+{
+    std::string text;
+    for (char c = '!'; c <= '~'; c++)
+        text += c;
+    g_DrawCount = DrawPicture({}, [&]
+    {
+        ImGui::SetNextWindowSize(ImVec2(1280, 720));
+        ImGui::Begin("Letters");
+        for (const float size : sizes)
+        {
+            ImGui::PushFont(nullptr, size);
+            ImGui::TextUnformatted(text.c_str());
+            ImGui::PopFont();
+        }
+        ImGui::End();
+    });
+    g_AllSent = g_AllSent && g_DrawCount != 0;
+    int missing = 0;
+    for (const float size : sizes)
+        for (const char c : text)
+            missing += ImGui::GetIO().Fonts->Fonts[0]->GetFontBaked(size)->FindGlyphNoFallback(c) == nullptr;
+    return missing;
+}
+
+static void TestFullTexture()
+{
+    g_Host.Log.clear();
+    bool fits = true;
+    for (float size = 140; size > 130; size--)
+        fits = CountMissing({ size }) == 0 && fits;
+    Check(fits && g_Host.Log.empty(), "all letters are there when a large size changes");
+    const int missing = CountMissing({ 20, 120, 130, 140 });
+    CountMissing({ 20, 120, 130, 141 });
+    const bool draws_once = g_DrawCount == 1;
+    const size_t logged = g_Host.Log.find("letters are missing");
+    Check(missing > 0 && logged != std::string::npos && g_Host.Log.rfind("letters are missing") == logged, "letters that don't fit don't stop it, and it logs that once");
+    Check(draws_once, "it doesn't try again in each picture");
+    Check(CountMissing({ 20 }) == 0, "they are back once there's enough space");
+    Check(g_AllSent, "each of these pictures can be sent");
+}
+
 int main()
 {
     g_Host.HostStartsAt = 12;
@@ -285,6 +330,7 @@ int main()
     Check(lost && again, "it connects again, and sends its textures again");
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
     TestScrolling();
+    TestFullTexture();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

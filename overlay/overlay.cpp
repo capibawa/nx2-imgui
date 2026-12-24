@@ -1,6 +1,5 @@
 #include "overlay.h"
 #include "imgui.h"
-#include "imgui_internal.h"
 #include "link.h"
 #include "log.h"
 #include "picture.h"
@@ -135,9 +134,6 @@ static LinkDone Draw(const LinkRequest& request)
     if (request.Opened)
     {
         AddSystemFonts();
-        // or characters that aren't shown anymore fill it up, and imgui aborts
-        if (ImFontAtlas* fonts = ImGui::GetIO().Fonts; fonts->TexData->Height == fonts->TexMaxHeight)
-            ImFontAtlasBuildDiscardBakes(fonts, 0);
         Ui_Reopen();
     }
     Ui_Draw(request.Input, request.Status, [&]

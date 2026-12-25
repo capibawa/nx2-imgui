@@ -146,8 +146,11 @@ static bool DrawRow(const StateText& state, const char* name, Mark mark, bool is
     ImGui::BeginDisabled(!can_press);
     DrawMark(ImVec2(screen.x, screen.y + (RowHeight - ControlHeight) / 2), mark, state.Color, is_on);
     ImGui::EndDisabled();
+    if (!can_press)
+        ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
     // a game has an arrow at the right
     DrawRowText(screen, Width, NameX, mark == Mark_Dot ? end - 32 : end, state.Color, name, state.Text.c_str());
+    ImGui::PopStyleColor(can_press ? 0 : 1);
     ImGui::SetCursorPos(ImVec2(start.x + end + Gap, start.y + (RowHeight - ControlHeight) / 2));
     return pressed;
 }

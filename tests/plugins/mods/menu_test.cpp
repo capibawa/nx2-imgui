@@ -533,6 +533,7 @@ int main()
     PressMain("Sets");
     PressMain("Save what's on now");
     Check(m.Game.Sets.size() == 1 && m.Game.Sets[0] == ModSet{ "A + 1 more", { "A", "C" } } && Exists(GAME "/mods/A + 1 more.set"), "what is on can be saved as a set");
+    Check(HasFocus("A + 1 more", "row"), "it has the highlight then");
     PressMain("Save what's on now");
     Check(m.Game.Sets.size() == 1, "but not twice");
     PressMain("Back");

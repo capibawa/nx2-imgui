@@ -203,6 +203,8 @@ static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& s
     const ImVec2 start = ImGui::GetCursorPos();
     if (DrawRow(state, set.Name.c_str(), Mark_Choice, is_on, ButtonWidth) && !is_on)
         Manager_UseSet(set);
+    if (g_IsNewPage && g_LastPage == Page_Sets && index == sets.size() - 1) // it was just saved
+        GoBackToItem();
     const bool pressed = ImGui::Button(removing == set.Name ? "Sure?###delete" : "Delete###delete", ImVec2(ButtonWidth, ControlHeight));
     if (index == next)
     {
@@ -431,7 +433,7 @@ static void DrawSets(const Manager& m)
     const std::vector<ModSet> sets = m.Game.Sets; // the buttons change them
     if (!sets.empty())
     {
-        if (g_IsNewPage)
+        if (g_IsNewPage && g_LastPage != Page_Sets)
             ScrollToTop();
         DrawList("sets", sets.size(), ShownRows, [&](size_t i) { DrawSet(m, i, sets); });
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
@@ -440,7 +442,10 @@ static void DrawSets(const Manager& m)
     const bool are_off = CountOn(m.Game.Mods) == 0;
     ImGui::BeginDisabled(are_off || std::any_of(sets.begin(), sets.end(), Manager_IsSetOn));
     if (ImGui::Button("Save what's on now", ImVec2(Width, ControlHeight)))
+    {
         Manager_AddSet();
+        g_HasLostFocus = true; // the button is off now
+    }
     ImGui::EndDisabled();
 }
 

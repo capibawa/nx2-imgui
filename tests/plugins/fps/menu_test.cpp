@@ -161,6 +161,15 @@ int main()
     Frames(12);
     Check(g_AskedGpu && g_AskedSensors, "the console is asked for what is shown");
     Check(g_Log == "can't read every frame: 0x123\n", "it logs once that the thread doesn't run");
+    g_Log.clear();
+    g_Sample.Stats.CoreCount = 0;
+    g_Sample.Stats.CpuError = 0x456;
+    g_Settings.CpuLoad = CpuLoad_Off;
+    Frames(12);
+    Check(g_Log.empty(), "a cpu load that is off isn't missed");
+    g_Settings.CpuLoad = CpuLoad_EachCore;
+    Frames(24);
+    Check(g_Log == "can't read the load of the cpu: 0x456\n", "otherwise it logs once why there's none");
     g_Settings.GpuLoad = g_Settings.Temperature = 0;
     Frames(12);
     Check(!g_AskedGpu && g_AskedSensors, "the battery needs the sensors too");

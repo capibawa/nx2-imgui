@@ -21,6 +21,7 @@ struct GameStats
     int            FrameTimeCount;
     float          FrameTimes[10]; // the last ones in ms, the oldest first
     Result         Error;          // for GameStatsState_NoAccess
+    Result         CpuError;       // why there's no cpu load
 };
 
 GameStats GameStats_Read(u64 pid);

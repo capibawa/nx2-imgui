@@ -71,12 +71,13 @@ Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, siz
         return 1;
     u8* memory = (u8*)g_Console.Memory[info.addr].data() + (address - info.addr);
     memcpy(out, memory, size);
-    if (g_Console.ChangesDuringRead && size > 0x120)
+    if (g_Console.ChangesDuringRead && size > 0x20 && size < 0x200)
     {
         // the frame rate is already the new one, but the sequence before it was still the old one
         const u32 half_written = 999;
-        memcpy((u8*)out + 0x11C, &half_written, sizeof(half_written));
-        *(u32*)(memory + 0x110) += 2;
+        const size_t fps = memcmp(out, "HKFPS001", 8) == 0 ? 0 : 0x100;
+        memcpy((u8*)out + fps + 0x1C, &half_written, sizeof(half_written));
+        *(u32*)(memory + fps + 0x10) += 2;
         g_Console.ChangesDuringRead = false;
     }
     return 0;
@@ -109,6 +110,15 @@ static std::vector<u64> AttachData(u32 fps = 60)
     return words;
 }
 
+// newer versions only have the frame rate
+static std::vector<u64> AttachDataWithoutCpu()
+{
+    std::vector<u64> words = AttachData();
+    words.erase(words.begin(), words.begin() + 0x100 / 8);
+    words.resize(0x1000 / 8);
+    return words;
+}
+
 int main()
 {
     g_Console.Ns = 10000000000;
@@ -128,7 +138,7 @@ int main()
     g_Console.Memory[0x300000] = AttachData();
     GameStats stats = GameStats_Read(300);
     Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && fabsf(stats.FrameMs - 16.6f) < 0.01f, "it finds the counters and reads the frame rate");
-    Check(stats.CoreCount == 2 && stats.CoreLoad[0] == 75 && stats.CoreLoad[1] == 10, "it reads the load of the cores that were measured");
+    Check(stats.CoreCount == 2 && stats.CoreLoad[0] == 75 && stats.CoreLoad[1] == 10 && stats.CpuError == 0, "it reads the load of the cores that were measured");
     u32* ticks = (u32*)((u8*)g_Console.Memory[0x300000].data() + 0x130);
     ticks[2] = 50000000;
     ticks[3] = 0;
@@ -151,6 +161,21 @@ int main()
     g_Console.GamePid = 301;
     g_Console.Memory.clear();
     g_Console.Memory[0x500100] = AttachData();
-    Check(GameStats_Read(301).Fps == 60, "a new game is searched again");
+    stats = GameStats_Read(301);
+    Check(stats.Fps == 60 && stats.CoreCount == 2, "a new game is searched again");
+
+    g_Console.GamePid = 302;
+    g_Console.Memory.clear();
+    g_Console.Memory[0x300000] = AttachDataWithoutCpu();
+    stats = GameStats_Read(302);
+    Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && stats.FrameCount == 1000 && stats.FrameTimeCount == 10, "it finds the frame rate without the cpu load in front of it");
+    Check(stats.CoreCount == 0 && stats.CpuError != 0, "and reports that the cpu load is missing");
+    g_Console.ChangesDuringRead = true;
+    Check(GameStats_Read(302).Fps == 60 && !g_Console.ChangesDuringRead, "it reads that again too if the game changed it at the same time");
+
+    g_Console.GamePid = 303;
+    g_Console.Memory[0x2FF000] = std::vector<u64>(0x1000 / 8, 0x0101010101010101);
+    stats = GameStats_Read(303);
+    Check(stats.Fps == 60 && stats.CoreCount == 0, "what else is in front of it isn't taken for the cpu load");
     return CheckResult();
 }

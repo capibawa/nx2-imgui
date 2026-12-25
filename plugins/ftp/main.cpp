@@ -184,7 +184,9 @@ static void DrawPort(int* value)
     if (!is_active)
         port = *value;
     BeginSetting("Port", Width, ControlWidth);
+    ImGui::PushStyleVarX(ImGuiStyleVar_ItemInnerSpacing, Gap); // or its highlight touches the buttons
     ImGui::InputInt("##port", &port, 1, 100, ImGuiInputTextFlags_CharsDecimal);
+    ImGui::PopStyleVar();
     is_active = ImGui::IsItemActive();
     if (!is_active && port >= 1 && port <= MaxPort)
         *value = port;
@@ -248,6 +250,7 @@ static void DrawState(const StateText& state)
     if (g_IsOn ? ImGui::Button("Turn off###on", size) : MainButton("Turn on###on", size))
         g_IsOn = !g_IsOn;
     EndRow(start);
+    DrawLine(ImVec2(screen.x, screen.y + RowHeight - 2 * GetPixelSize()), Width);
 }
 
 static void DrawMain(const ServerStatus& status)
@@ -317,7 +320,15 @@ static void DrawClients(const ServerStatus& status)
     const bool goes_back = DrawPage(Width, PageButtonWidth, state.Color, state.Name.c_str(), state.Text.c_str(), "Back", [&]
     {
         if (status.Clients.empty())
+        {
+            // as high as one row, or the window would get smaller with the last one
+            const ImVec2 start = ImGui::GetCursorPos();
+            DrawLine(ImGui::GetCursorScreenPos(), Width);
+            ImGui::SetCursorPosY(start.y + (RowHeight - ImGui::GetFontSize()) / 2);
             ImGui::TextDisabled("No connections");
+            ImGui::SetCursorPos(ImVec2(start.x, start.y + (RowHeight + ControlHeight) / 2));
+            ImGui::Dummy(ImVec2(0, 0));
+        }
         else
             DrawList("clients", status.Clients.size(), [&](int i) { DrawClient(status.Clients[i]); });
     });

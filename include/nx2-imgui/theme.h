@@ -150,11 +150,11 @@ static inline void DrawLine(ImVec2 pos, float width)
     ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + 2 * GetPixelSize()), LineColor);
 }
 
-// a name and a smaller text below it, from start to end of a row
+// a name and a smaller text below it if there is one, from start to end of a row
 static inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 name_pos(pos.x + start, pos.y + 9), name_end(pos.x + end, pos.y + RowHeight);
+    const ImVec2 name_pos(pos.x + start, pos.y + (*text != 0 ? 9 : (RowHeight - ImGui::GetFontSize()) / 2)), name_end(pos.x + end, pos.y + RowHeight);
     DrawLine(pos, width);
     ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, name + strlen(name), nullptr); // or it would end at a ##
     ImGui::PushFont(nullptr, SmallText);

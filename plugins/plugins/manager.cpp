@@ -21,7 +21,7 @@ static constexpr size_t StackSize = 0x8000;
 
 static Manager g_Manager;
 static u64     g_RefreshAt;
-static bool    g_ActionWaits; // for the work before it
+static std::atomic<bool> g_ActionWaits; // for the work before it
 
 enum WorkType
 {
@@ -157,7 +157,7 @@ static void ReadStates()
     }
 }
 
-static void RunWork(void*)
+static void Work()
 {
     auto& w = g_Work;
     w.Error = w.Type == Work_CheckAction ? 0 : Link_OpenHen(&w.Hen);
@@ -182,7 +182,24 @@ static void RunWork(void*)
         if (!keep)
             serviceClose(&w.Hen);
     }
-    w.IsDone = true;
+}
+
+static void PrepareAction()
+{
+    g_Work.Type = Work_StartAction;
+    g_Work.Action = { g_Manager.ActionName, g_Manager.Action, 0 };
+}
+
+static void RunWork(void*)
+{
+    Work();
+    // chosen meanwhile. if the menu is closed already, it would only start the next time
+    if (g_ActionWaits.exchange(false))
+    {
+        PrepareAction();
+        Work();
+    }
+    g_Work.IsDone = true;
 }
 
 // ---- in the menu
@@ -248,9 +265,9 @@ static void StartWork()
 {
     Manager& m = g_Manager;
     auto& w = g_Work;
-    w.Type = g_ActionWaits ? Work_StartAction : m.IsBusy ? Work_CheckAction : Work_ReadStates;
-    g_ActionWaits = false;
-    w.Action = { m.ActionName, m.Action, 0 };
+    w.Type = m.IsBusy ? Work_CheckAction : Work_ReadStates;
+    if (g_ActionWaits.exchange(false))
+        PrepareAction();
     w.Count = m.Count;
     for (int i = 0; i < m.Count; i++)
         w.Names[i] = m.Plugins[i].Name;
@@ -306,7 +323,8 @@ void Manager_Run(const HenPluginName& name, HenActionType action)
     m.ActionName = name;
     m.Action = action;
     m.ActionError = 0;
-    m.IsBusy = g_ActionWaits = true;
+    m.IsBusy = true;
+    g_ActionWaits = true; // last, the thread can take it from here
 }
 
 void Manager_SetStartsAtBoot(ListedPlugin& plugin, bool starts)

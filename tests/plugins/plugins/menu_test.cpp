@@ -255,10 +255,10 @@ int main()
     Press("new", "###run");
     Check(changed && m.IsBusy && g_Hen.Asked.empty(), "the menu works while hen takes long to answer");
     Answer();
-    Frames(1);
-    Answer();
-    Check(g_Hen.Asked == "new" && g_Hen.Action == HenActionType_Start && Find("later")->IsKnown, "then hen gets what was chosen");
+    Check(g_Hen.Asked == "new" && g_Hen.Action == HenActionType_Start, "then hen gets what was chosen, even if the menu is closed by now");
     g_Hen.IsSlow = false;
+    Frames(10);
+    Check(Find("later")->IsKnown && m.IsBusy, "and the menu gets the states with the next answer");
     Finish(0, HenState_Stopped);
     Frames(10);
     Check(!m.IsBusy, "and is asked until it's done");

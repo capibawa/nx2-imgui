@@ -38,6 +38,7 @@ Users need `nx2-imgui.nso` too.
 | [`nx2-imgui-clock.nso`](../examples/plugin/clock/main.cpp) | A clock that stays on screen, with a saved setting |
 | [`nx2-imgui-controller-display.nso`](../examples/plugin/controller-display/main.cpp) | A controller on screen that shows the buttons and sticks in use |
 | [`nx2-imgui-game-info.nso`](../examples/plugin/game-info/main.cpp) | The IDs, modules and memory of the running game |
+| [`nx2-imgui-stopwatch.nso`](../examples/plugin/stopwatch/main.cpp) | A stopwatch that a button combination starts, stops and clears during a game |
 
 ## In a project of your own
 
@@ -54,6 +55,7 @@ Users need `nx2-imgui.nso` too.
 - [`theme.h`](../include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `DrawMenu` or `DrawHud`. kaiHEN and all plugins share this setting, so don't use less.
+- For a button combination that works without the menu, read the controllers in a thread, like the stopwatch. The game gets the buttons too.
 
 ## Limits
 

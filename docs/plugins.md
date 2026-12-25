@@ -53,5 +53,5 @@ Users need `nx2-imgui.nso` too.
 - Only ImGui's own font textures work. Draw callbacks are ignored.
 - The vertices, indices and new glyphs of a frame have to fit into 2 MB.
 - The heap has 6 MB, and 2 MB of it are for the draw data. Define `__nx_heap_size` for more, as a multiple of 2 MB.
-- Text fields open a keyboard with ASCII characters. It doesn't open for `InputTextMultiline`.
+- Text fields open a keyboard with ASCII characters and accented Latin letters. Hold a letter to see its accents. It doesn't open for `InputTextMultiline`.
 - Screenshots don't include the overlay.

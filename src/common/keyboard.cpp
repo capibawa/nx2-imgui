@@ -8,10 +8,12 @@
 #include <algorithm>
 #include <limits.h>
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 #include <string>
+#include <utility>
 
-static constexpr int Columns = 11, Rows = 5, LetterRows = 4;
+static constexpr int Columns = 11, Rows = 5, LetterRows = 4, MaxAccents = 10;
 static constexpr float KeyWidth = 84, KeyHeight = 60, KeySpace = 8, Padding = 16, TextHeight = 50, LetterSize = 26, ButtonSize = 14;
 static constexpr float Width = Columns * (KeyWidth + KeySpace) - KeySpace, Height = Rows * (KeyHeight + KeySpace) - KeySpace;
 static constexpr float Left = (1280 - Width) / 2, Top = 720 - 8 - Padding - Height;
@@ -41,7 +43,7 @@ struct Key
 {
     int         X, Y, Width;
     Action      Does;
-    char        Letter;
+    char16_t    Letter;
     const char* Label;
     u64         Button; // does the same
     const char* ButtonName;
@@ -53,6 +55,29 @@ static constexpr const char* LetterKeys[][LetterRows] =
     { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-_" },
     { "1234567890", "QWERTYUIOP", "ASDFGHJKL\"", "ZXCVBNM;:!?" },
     { "1234567890", "!@#$%^&*()", "-_=+[]{}\\|", "/?.`;:'\"<>~" },
+};
+
+// shown above a letter while it's held. each takes two bytes of text
+static constexpr struct { char16_t Letter; const char16_t* Accents; } AccentKeys[] =
+{
+    { 'a', u"áàâäãåæąăā" }, { 'A', u"ÁÀÂÄÃÅÆĄĂĀ" },
+    { 'c', u"çćčċ" },       { 'C', u"ÇĆČĊ" },
+    { 'd', u"ďđð" },        { 'D', u"ĎĐÐ" },
+    { 'e', u"éèêëęěėē" },   { 'E', u"ÉÈÊËĘĚĖĒ" },
+    { 'g', u"ğģġ" },        { 'G', u"ĞĢĠ" },
+    { 'h', u"ħ" },          { 'H', u"Ħ" },
+    { 'i', u"íìîïįīı" },    { 'I', u"ÍÌÎÏĮĪİ" },
+    { 'k', u"ķ" },          { 'K', u"Ķ" },
+    { 'l', u"łľĺļ" },       { 'L', u"ŁĽĹĻ" },
+    { 'n', u"ñńňņ" },       { 'N', u"ÑŃŇŅ" },
+    { 'o', u"óòôöõøœőō" },  { 'O', u"ÓÒÔÖÕØŒŐŌ" },
+    { 'r', u"řŕ" },         { 'R', u"ŘŔ" },
+    { 's', u"ßśšşș" },      { 'S', u"ŚŠŞȘ" },
+    { 't', u"ťțþ" },        { 'T', u"ŤȚÞ" },
+    { 'u', u"úùûüůűųū" },   { 'U', u"ÚÙÛÜŮŰŲŪ" },
+    { 'w', u"ŵ" },          { 'W', u"Ŵ" },
+    { 'y', u"ýÿŷ" },        { 'Y', u"ÝŸŶ" },
+    { 'z', u"żźž" },        { 'Z', u"ŻŹŽ" },
 };
 
 static constexpr Key SpecialKeys[] =
@@ -81,10 +106,21 @@ static struct
     int         X, Y;        // the key that the controller is on
     bool        HighlightShown;
     u64         LastButtons;
-    u64         RepeatAt;
+    u64         RepeatAt;    // or show the accents
     bool        WasTouching;
     int         TouchedX, TouchedY;
+    char16_t    Held;        // the letter that was just typed, if its key can still be down
+    int         HeldX, HeldY;
+    std::u16string Accents;  // of the held letter, instead of the keys above it. empty if they aren't shown
 } g_Keyboard;
+
+static int GetAccentsX() { return std::min(g_Keyboard.HeldX, MaxAccents - (int)g_Keyboard.Accents.size()); }
+
+static bool IsAccent(int x, int y)
+{
+    const auto& k = g_Keyboard;
+    return y == k.HeldY - 1 && x >= GetAccentsX() && x < GetAccentsX() + (int)k.Accents.size();
+}
 
 static bool FindKey(int x, int y, Key* out)
 {
@@ -96,10 +132,15 @@ static bool FindKey(int x, int y, Key* out)
         }
     if (x < 0 || y < 0 || y >= LetterRows)
         return false;
+    if (IsAccent(x, y))
+    {
+        *out = { x, y, 1, Action_Type, g_Keyboard.Accents[x - GetAccentsX()], nullptr, 0, "", false };
+        return true;
+    }
     const char* row = LetterKeys[g_Keyboard.Shown][y];
     if (x >= (int)strlen(row))
         return false;
-    *out = { x, y, 1, Action_Type, row[x], nullptr, 0, "", false };
+    *out = { x, y, 1, Action_Type, (char16_t)row[x], nullptr, 0, "", false };
     return true;
 }
 
@@ -110,10 +151,10 @@ static ImRect GetRect(const Key& key)
 }
 
 // the same as in imgui's InputTextFilterCharacter
-static bool IsAllowed(char c)
+static bool IsAllowed(char16_t c)
 {
     const int flags = g_Keyboard.Flags;
-    const bool is_digit = c >= '0' && c <= '9', is_math = strchr(".-+*/", c) != nullptr;
+    const bool is_digit = c >= '0' && c <= '9', is_math = c == '.' || c == '-' || c == '+' || c == '*' || c == '/';
     if (flags & ImGuiInputTextFlags_CharsDecimal && !is_digit && !is_math)
         return false;
     if (flags & ImGuiInputTextFlags_CharsScientific && !is_digit && !is_math && c != 'e' && c != 'E')
@@ -144,16 +185,60 @@ static void MoveCursor(int dir)
     }
 }
 
-static void Type(char c)
+static void Delete()
 {
     auto& k = g_Keyboard;
-    if (!IsAllowed(c) || (int)k.Text.size() + 1 >= k.MaxSize)
+    const int end = k.Cursor;
+    MoveCursor(-1);
+    k.Text.erase(k.Cursor, end - k.Cursor);
+}
+
+static void Type(const Key& key)
+{
+    auto& k = g_Keyboard;
+    char16_t c = key.Letter;
+    char text[5];
+    if (c >= 'a' && c <= 'z' && k.Flags & ImGuiInputTextFlags_CharsUppercase)
+        c -= 'a' - 'A';
+    const int size = ImTextCharToUtf8(text, c);
+    if (!IsAllowed(c) || (int)k.Text.size() + size >= k.MaxSize)
         return;
-    if (k.Flags & ImGuiInputTextFlags_CharsUppercase)
-        c = ImToUpper(c);
-    k.Text.insert(k.Cursor++, 1, c);
+    k.Text.insert(k.Cursor, text);
+    k.Cursor += size;
+    k.Held = c;
+    k.HeldX = key.X;
+    k.HeldY = key.Y;
     if (k.Shifted == Shift_Once)
         SetLetters(Letters_Small, Shift_Off);
+}
+
+// once the key of a letter was held long enough. only those that the font has
+static void ShowAccents()
+{
+    auto& k = g_Keyboard;
+    const char16_t letter = std::exchange(k.Held, 0);
+    // the letter is in the text already, and an accented one needs another byte
+    if ((int)k.Text.size() + 1 >= k.MaxSize)
+        return;
+    for (const auto& key : AccentKeys)
+        if (key.Letter == letter)
+            for (const char16_t* c = key.Accents; *c != 0; c++)
+                if (IsAllowed(*c) && ImGui::GetDefaultFont()->IsGlyphInFont(*c))
+                    k.Accents += *c;
+    if (k.Accents.empty())
+        return;
+    k.X = k.HeldX;
+    k.Y = k.HeldY - 1;
+}
+
+static void HideAccents()
+{
+    auto& k = g_Keyboard;
+    if (k.Accents.empty())
+        return;
+    k.Accents.clear();
+    k.X = k.HeldX;
+    k.Y = k.HeldY;
 }
 
 // the field is still active, so it takes the text as if it came from a real keyboard
@@ -195,17 +280,18 @@ static void SendText()
 static void Do(const Key& key)
 {
     auto& k = g_Keyboard;
+    const bool is_accent = IsAccent(key.X, key.Y);
+    HideAccents();
+    k.Held = 0;
     switch (key.Does)
     {
     case Action_Type:
-        Type(key.Letter);
+        if (is_accent)
+            Delete(); // the letter that was held
+        Type(key);
         break;
     case Action_Delete:
-        if (const int end = k.Cursor; end > 0)
-        {
-            MoveCursor(-1);
-            k.Text.erase(k.Cursor, end - k.Cursor);
-        }
+        Delete();
         break;
     case Action_Left:
         MoveCursor(-1);
@@ -236,6 +322,11 @@ static void Do(const Key& key)
 static void MoveHighlight(int x, int y)
 {
     auto& k = g_Keyboard;
+    if (const int count = (int)k.Accents.size(); count > 0)
+    {
+        k.X = GetAccentsX() + (k.X - GetAccentsX() + x + count) % count;
+        return;
+    }
     Key key;
     FindKey(k.X, k.Y, &key);
     if (x != 0)
@@ -263,7 +354,12 @@ static void UpdateButtons(u64 buttons, u64 now)
     u64 pressed = buttons & ~k.LastButtons;
     k.LastButtons = buttons;
     if (pressed != 0)
+    {
         k.RepeatAt = now + RepeatDelayNs;
+        k.Held = 0;
+    }
+    else if (buttons & HidNpadButton_A && k.Held != 0 && now >= k.RepeatAt)
+        ShowAccents();
     else if (buttons & repeating && IsRepeated(now))
         pressed = buttons & repeating;
 
@@ -274,6 +370,12 @@ static void UpdateButtons(u64 buttons, u64 now)
     if (pressed & (moves | HidNpadButton_A) && !k.HighlightShown)
     {
         k.HighlightShown = true;
+        return;
+    }
+    if (pressed & HidNpadButton_B && !k.Accents.empty())
+    {
+        HideAccents();
+        k.RepeatAt = UINT64_MAX; // or it deletes text while it's still held
         return;
     }
     if (pressed & moves)
@@ -292,21 +394,35 @@ static void UpdateButtons(u64 buttons, u64 now)
 static void UpdateTouch(const InputState& in, u64 now)
 {
     auto& k = g_Keyboard;
-    const bool pressed = in.Touching && !k.WasTouching;
+    const bool pressed = in.Touching && !k.WasTouching, released = !in.Touching && k.WasTouching;
     k.WasTouching = in.Touching;
+    Key key;
+    // a finger can slide to an accent, or tap it
+    if (released && IsAccent(k.TouchedX, k.TouchedY) && FindKey(k.TouchedX, k.TouchedY, &key))
+        Do(key);
     if (!in.Touching)
         return;
     k.HighlightShown = false;
     // the space between two keys belongs to both
     const int x = (int)floorf((in.TouchX - Left + KeySpace / 2) / (KeyWidth + KeySpace)), y = (int)floorf((in.TouchY - Top + KeySpace / 2) / (KeyHeight + KeySpace));
-    if (pressed)
+    const bool is_choosing = !k.Accents.empty() && (!pressed || IsAccent(x, y));
+    if (pressed || is_choosing)
     {
         k.TouchedX = x;
         k.TouchedY = y;
-        k.RepeatAt = now + RepeatDelayNs;
     }
-    Key key;
-    if (FindKey(k.TouchedX, k.TouchedY, &key) && (pressed || (key.Repeats && x == k.TouchedX && y == k.TouchedY && IsRepeated(now))))
+    if (is_choosing)
+        return;
+    if (pressed)
+    {
+        HideAccents();
+        k.RepeatAt = now + RepeatDelayNs;
+        k.Held = 0;
+    }
+    const bool is_held = !pressed && x == k.TouchedX && y == k.TouchedY;
+    if (is_held && k.Held != 0 && now >= k.RepeatAt)
+        ShowAccents();
+    else if (FindKey(k.TouchedX, k.TouchedY, &key) && (pressed || (key.Repeats && is_held && IsRepeated(now))))
         Do(key);
 }
 
@@ -358,6 +474,8 @@ static void Open(const ImGuiInputTextState& field)
     k.MaxSize = field.Flags & ImGuiInputTextFlags_CallbackResize ? INT_MAX : field.BufCapacity;
     k.Text = field.TextA.Data;
     k.Cursor = (int)k.Text.size();
+    k.Held = 0;
+    k.Accents.clear();
     SetLetters(Letters_Small, Shift_Off);
     k.X = 1;
     k.Y = IsAllowed('w') ? 1 : 0; // or on a digit
@@ -369,16 +487,20 @@ static void DrawKey(const Key& key)
     const auto& k = g_Keyboard;
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const ImRect rect = GetRect(key);
-    const bool is_main = key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
+    const bool is_accent = IsAccent(key.X, key.Y);
+    const bool is_main = is_accent || key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
+    const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
-    ImU32 color = is_main ? MainColor : key.Label != nullptr ? SpecialKeyColor : ButtonColor;
-    if (is_touched)
+    ImU32 color = is_accent ? MainActiveColor : is_main ? MainColor : key.Label != nullptr ? SpecialKeyColor : ButtonColor;
+    // the highlight alone is hard to see on blue
+    if (is_touched || (is_accent && has_highlight))
         color = is_main ? MainHoveredColor : ButtonHoveredColor;
     list->AddRectFilled(rect.Min, rect.Max, color, 6);
-    if (k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width)
+    if (has_highlight)
         list->AddRect(rect.Min - ImVec2(2, 2), rect.Max + ImVec2(2, 2), ImGui::GetColorU32(ImGuiCol_NavCursor), 8, 2);
 
-    const char letter[] = { key.Letter, 0 };
+    char letter[5];
+    ImTextCharToUtf8(letter, key.Letter);
     const char* label = key.Label != nullptr ? key.Label : letter;
     if (key.Does == Action_Symbols && k.Shown == Letters_Symbols)
         label = "abc";

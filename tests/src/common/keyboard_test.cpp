@@ -8,6 +8,7 @@
 #include "ui.h"
 #include <set>
 #include <string.h>
+#include <string>
 #include <utility>
 
 static u64 g_Ns = 1000000000;
@@ -84,6 +85,17 @@ static void Tap(ImVec2 pos, int frames = 3)
 
 static ImVec2 GetKeyPos(int x, int y) { return ImVec2(138 + x * 92 + 42, 364 + y * 68 + 30); }
 static void TapKey(int x, int y) { Tap(GetKeyPos(x, y)); }
+
+static constexpr int HoldFrames = 30;
+
+// holds a letter, and lifts the finger from the accent at the given place
+static void SlideKey(int x, int y, int accent_x)
+{
+    const ImVec2 key = GetKeyPos(x, y);
+    for (int i = 0; i < HoldFrames; i++)
+        Frame({ .Touching = true, .TouchX = key.x, .TouchY = key.y });
+    TapKey(accent_x, y - 1);
+}
 
 static constexpr int DeleteX = 10, ShiftX = 0, SymbolsX = 1, SpaceX = 4, CancelX = 7, DoneX = 9;
 
@@ -230,6 +242,98 @@ static void CheckController()
     Check(!IsOpen() && p.Finished == 2, "a on ok closes it and doesn't open it again");
 }
 
+static void CheckAccents()
+{
+    auto& p = g_Plugin;
+    // each letter that latin-1 adds to ascii
+    std::set<std::string> typed;
+    for (const bool shift : { false, true })
+        for (int y = 1; y < 4; y++)
+            for (int x = 0; x < (y == 1 ? 10 : y == 2 ? 9 : 7); x++)
+                for (int accent_x = 0; accent_x < 10; accent_x++)
+                {
+                    Reset();
+                    TapField(0);
+                    if (shift)
+                        TapKey(ShiftX, 4);
+                    SlideKey(x, y, accent_x);
+                    TapKey(DoneX, 4);
+                    typed.insert(p.Name);
+                }
+    std::string missing;
+    for (int c = 0xC0; c < 0x100; c++)
+        if (const char letter[] = { (char)(0xC0 | c >> 6), (char)(0x80 | (c & 0x3F)), 0 }; c != 0xD7 && c != 0xF7 && typed.count(letter) == 0)
+            missing += letter;
+    Check(missing.empty(), "every accented letter has a place");
+    Check(typed.count("ą") == 0 && typed.count("a") == 1, "not those that the font doesn't have");
+
+    Reset();
+    TapField(0);
+    Type("a");
+    Tap(GetKeyPos(2, 1), HoldFrames);
+    Check(IsOpen(), "the accents stay when the finger is lifted from the letter");
+    TapKey(3, 0);
+    Tap(GetKeyPos(2, 1), HoldFrames);
+    Type("t");
+    Tap(GetKeyPos(2, 1), HoldFrames);
+    TapKey(DeleteX, 0);
+    TapKey(3, 0);
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Name, "aèet4") == 0, "a tap on an accent takes it, one on another key hides them");
+
+    Reset();
+    strcpy(p.Name, "xy");
+    TapField(0);
+    Press(HidNpadButton_Right); // only shows the highlight
+    Press(HidNpadButton_L);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_X);
+    Hold(HidNpadButton_A, HoldFrames);
+    Wait();
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_A);
+    Hold(HidNpadButton_A, HoldFrames);
+    Hold(HidNpadButton_B, 60);
+    Wait();
+    Hold(HidNpadButton_A, HoldFrames);
+    Press(HidNpadButton_Y);
+    Press(HidNpadButton_Plus);
+    Check(strcmp(p.Name, "xËeee y") == 0, "accents with a controller, and b only hides them");
+
+    TapField(0);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_Right);
+    Frame({ .Buttons = HidNpadButton_A | HidNpadButton_L });
+    Hold(HidNpadButton_A, HoldFrames);
+    Wait();
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Plus);
+    Check(strcmp(p.Name, "xËeee yee") == 0, "no accents once the cursor is elsewhere");
+
+    Reset();
+    TapField(3);
+    SlideKey(0, 2, 0);
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Hex, "A") == 0, "no accents in a field for hex");
+    p.ShowsPopup = true;
+    Wait();
+    Tap(ImGui::GetCurrentContext()->NavWindow->Pos + ImVec2(30, 20));
+    Type("b");
+    SlideKey(2, 1, 2);
+    SlideKey(2, 1, 2);
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Small, "bé") == 0, "an accented letter fills the field");
+    Tap(ImGui::GetCurrentContext()->NavWindow->Pos + ImVec2(30, 20));
+    TapKey(DeleteX, 0);
+    Type("c");
+    SlideKey(2, 1, 2);
+    TapKey(DoneX, 4);
+    Check(strcmp(p.Small, "bce") == 0, "no accents when they don't fit");
+    TapField(0); // closes the popup
+}
+
 static void CheckFields()
 {
     auto& p = g_Plugin;
@@ -317,6 +421,7 @@ int main()
     CheckTouch();
     CheckKeys();
     CheckController();
+    CheckAccents();
     CheckFields();
     CheckGone();
     return CheckResult();

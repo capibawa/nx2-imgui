@@ -194,6 +194,14 @@ static void TestScrolling()
     for (int i = 0; i < 20; i++)
         DrawPicture(down, buttons);
     Check(ImGui::GetCurrentContext()->NavCursorVisible && GetWindow()->Scroll.y > 0, "the highlight stays if the right stick is used first");
+    const ImVec2 corner = GetWindow()->InnerRect.Min;
+    for (int i = 0; i < 5; i++)
+        DrawPicture({ .Touching = true, .TouchX = corner.x + 15, .TouchY = corner.y + 100 }, buttons);
+    const bool was_held = ImGui::GetActiveID() != 0;
+    Ui_Reopen();
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, buttons);
+    Check(was_held && ImGui::GetCurrentContext()->NavCursorVisible, "and if a finger was on a button when the menu closed");
 
     bool is_steady = true;
     for (int held = 1; held < 80; held += 3)

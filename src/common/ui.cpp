@@ -343,6 +343,8 @@ void Ui_Reopen()
     g_WasTouching = false;
     g_Ignored = 0;
     g_LastTick = armGetSystemTick();
+    // or what a finger was on when the menu closed hides the highlight again
+    ImGui::ClearActiveID();
     // or a does nothing before the d-pad was used
     ImGui::SetNavCursorVisible(true);
     // or the highlight disappears when the right stick is used first

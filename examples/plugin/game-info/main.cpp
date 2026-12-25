@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 #include <string>
 
@@ -60,12 +61,6 @@ static void DrawModules()
     ImGui::SeparatorText("Modules");
     if (!ImGui::BeginTable("modules", 3, ImGuiTableFlags_SizingStretchSame))
         return;
-    ImGui::TableSetupColumn("Name");
-    ImGui::TableSetupColumn("Address");
-    ImGui::TableSetupColumn("Size");
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    ImGui::TableHeadersRow();
-    ImGui::PopItemFlag();
     for (size_t i = 0; i < g_Info.Modules.size(); i++)
     {
         const GameModule& module = g_Info.Modules[i];
@@ -103,7 +98,8 @@ static void DrawMenu()
     // an error can be gone the next time, other programs use the same services
     if (const u64 pid = Overlay_GetStatus().GamePid; pid != g_Info.Pid || R_FAILED(g_Info.Error))
         ReadInfo(pid);
-    ImGui::Begin("Game info", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    BeginWindow("Game Info");
     if (g_Info.Pid == 0)
         ImGui::Text("No game is running");
     else if (R_FAILED(g_Info.Error))
@@ -117,6 +113,7 @@ static void DrawMenu()
             DrawValue();
     }
     ImGui::End();
+    PopTheme();
 }
 
 int main()

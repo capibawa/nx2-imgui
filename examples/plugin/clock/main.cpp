@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 
 enum Place { Place_Off, Place_TopLeft, Place_TopRight, Place_BottomLeft, Place_BottomRight, Place_COUNT };
@@ -54,8 +55,12 @@ static void DrawHud()
 static void DrawMenu()
 {
     Start();
-    ImGui::Begin("Clock", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    if (ImGui::Combo("Show", &g_Place, "Off\0Top left\0Top right\0Bottom left\0Bottom right\0"))
+    PushTheme();
+    BeginWindow("Clock");
+    static constexpr const char* places[] = { "Off", "Top left", "Top right", "Bottom left", "Bottom right" };
+    const int place = g_Place;
+    ThemeCombo("Show", &g_Place, Place_COUNT, [](int i) { return places[i]; });
+    if (g_Place != place)
     {
         Overlay_SetHudShown(g_Place != Place_Off);
         char text[64];
@@ -64,6 +69,7 @@ static void DrawMenu()
             Overlay_SaveSettings(text);
     }
     ImGui::End();
+    PopTheme();
 }
 
 int main()

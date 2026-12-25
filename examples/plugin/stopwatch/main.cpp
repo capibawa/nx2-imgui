@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 
 // the game gets these too, a plugin can't prevent that. so take some that are hardly ever pressed together
 static constexpr u64 Combination = HidNpadButton_L | HidNpadButton_R | HidNpadButton_Down;
@@ -125,17 +126,21 @@ static void DrawMenu()
 {
     Start();
     const Stopwatch stopwatch = GetStopwatch();
-    ImGui::Begin("Stopwatch", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    BeginWindow("Stopwatch");
+    ImGui::PushFont(nullptr, 48);
     DrawTime(stopwatch);
+    ImGui::PopFont();
     // ### makes it the same button with each name, so it keeps the focus
-    if (ImGui::Button(stopwatch.StartedAt == 0 ? "Start###step" : stopwatch.StoppedAt == 0 ? "Stop###step" : "Clear###step", ImVec2(80, 0)))
+    if (MainButton(stopwatch.StartedAt == 0 ? "Start###step" : stopwatch.StoppedAt == 0 ? "Stop###step" : "Clear###step", ImVec2(100, 0)))
         NextStep();
     ImGui::SameLine();
     if (R_SUCCEEDED(g_Error))
-        ImGui::Text("or press L + R + d-pad down");
+        ImGui::TextDisabled("or press L + R + d-pad down");
     else
         ImGui::Text("Can't read controllers: 0x%x", g_Error);
     ImGui::End();
+    PopTheme();
 }
 
 int main()

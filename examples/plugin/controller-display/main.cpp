@@ -3,6 +3,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <cmath>
 
 static constexpr ImU32 BodyColor = IM_COL32(27, 28, 32, 255), WellColor = IM_COL32(12, 13, 15, 255), NameColor = IM_COL32(217, 219, 224, 255);
@@ -124,11 +125,13 @@ static void DrawHud()
 
 static void DrawMenu()
 {
-    ImGui::Begin("Controller display", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    BeginWindow("Controller Display");
     bool is_shown = Overlay_IsHudShown();
-    if (ImGui::Checkbox("Show the controller", &is_shown))
+    if (ThemeCheckbox("Show the controller", &is_shown))
         Overlay_SetHudShown(is_shown);
     ImGui::End();
+    PopTheme();
 }
 
 int main()

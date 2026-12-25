@@ -221,6 +221,17 @@ int main()
     At<u32>(0x100) = 1;
     Frames(10);
     Check(At<u32>(0x100) == 1 && g_Link.Command.Edits[0].Address == 0, "a removed cheat does nothing");
+    g_HelperPaused = true;
+    PressFirstMatch();
+    Type("34");
+    PressPad("Change");
+    PressFirstMatch();
+    PressPad("Freeze");
+    PressPad("Change");
+    g_HelperPaused = false;
+    Frames(10);
+    Check(At<u32>(0x100) == 34 && g_Link.Command.Edits[0].Frozen, "a new number can be frozen in the list before the helper wrote it");
+    PressCheat("Remove");
 
     At<float>(0x300) = 100000.0625f;
     Find(1, "100000");

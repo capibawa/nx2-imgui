@@ -269,15 +269,17 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
     const CheatMatch& match = cheats.Status.Shown[index];
     const int edit = FindEdit(command, match.Address);
     const bool is_changed = edit >= 0 && command.Edits[edit].Address != 0;
+    // the helper may not have written it yet
+    const u32 current = is_changed && command.Edits[edit].Type == command.Type ? Cheats_GetValue(edit) : match.Value;
     char value[16], address[24], label[16];
-    Cheats_FormatValue(command.Type, match.Value, value, sizeof(value));
+    Cheats_FormatValue(command.Type, current, value, sizeof(value));
     snprintf(address, sizeof(address), "%lX", (unsigned long)match.Address);
     snprintf(label, sizeof(label), "###%d", index);
 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     // not disabled, or the list can't be dragged by it
     if (ImGui::Selectable(label, is_changed, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && edit >= 0 && !WasDragged())
-        OpenEditPad(edit, match.Address, command.Type, match.Value, is_changed && command.Edits[edit].Frozen);
+        OpenEditPad(edit, match.Address, command.Type, current, is_changed && command.Edits[edit].Frozen);
     DragList();
 
     ImDrawList* list = ImGui::GetWindowDrawList();

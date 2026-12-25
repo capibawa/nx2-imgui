@@ -25,8 +25,10 @@ static int g_CodeWrites;
 static Result g_CodeError;
 static bool g_HasBuildId = true;
 static int g_FailedWrites;
-// a jump at 0x400 or 0x404 to code at 0x500 that is all from a cheat
+static u64 g_Updates;
+// a jump at 0x400 or 0x404 to code at 0x500 that isn't all from one cheat, or that was changed right after the jump was gone
 static bool g_WasIncomplete;
+static u64 g_JumpEnd;
 
 void Overlay_Log(const char*, ...) {}
 bool Overlay_OpenSdCard() { return true; }
@@ -60,13 +62,26 @@ Result kaihenWriteCode(Service*, const KaihenCodeWrite* writes, size_t count, co
     const u8* data = (const u8*)payload;
     for (size_t i = 0; i < count && g_CodeError == 0; data += writes[i++].size, g_CodeWrites++)
     {
+        const auto can_jump = [] { return *(u32*)(g_Main + 0x400) == 0x14000040 || *(u32*)(g_Main + 0x404) == 0x1400003F; };
+        const bool could_jump = can_jump();
         memcpy((void*)writes[i].address, data, writes[i].size);
-        bool is_complete = true;
+        const u32 first = *(u32*)(g_Main + 0x500);
+        bool is_complete = first != 0x77777777;
         for (int j = 0; j < 100; j++)
-            is_complete &= *(u32*)(g_Main + 0x500 + j * 8) == 0xD503201F;
-        g_WasIncomplete |= (*(u32*)(g_Main + 0x400) == 0x14000040 || *(u32*)(g_Main + 0x404) == 0x1400003F) && !is_complete;
+            is_complete &= *(u32*)(g_Main + 0x500 + j * 8) == first;
+        if (could_jump && !can_jump())
+            g_JumpEnd = g_Updates;
+        g_WasIncomplete |= (can_jump() && !is_complete) || (writes[i].address >= (u64)g_Main + 0x500 && g_JumpEnd == g_Updates);
     }
     return g_CodeError;
+}
+
+static void UpdateHelper()
+{
+    g_Updates++;
+    Search_Update(&g_Link);
+    // a jump at 0x900, and the instruction behind it
+    g_WasIncomplete |= (*(u32*)(g_Main + 0x900) == 0x77777777) != (*(u32*)(g_Main + 0x904) == 0x77777777);
 }
 
 Result Game::Open(u64 pid) { return pid == Pid ? 0 : 1; }
@@ -80,7 +95,7 @@ bool Game::Write(u64 address, const void* data, size_t size)
         return false;
     memcpy((void*)address, data, size);
     // the helper can look at any time
-    Search_Update(&g_Link);
+    UpdateHelper();
     return true;
 }
 std::vector<GameModule> Game::FindModules() { return { { 0x1000, 0x2000 }, { (u64)g_Main, (u64)g_Main + CodeSize } }; }
@@ -99,7 +114,7 @@ static void Update()
     {
         g_Ns += 3000000000;
         Cheats_Update(Pid);
-        Search_Update(&g_Link);
+        UpdateHelper();
     }
 }
 
@@ -280,15 +295,15 @@ static void TestConditions()
     Update();
     Check(Data<u32>(0) == 1, "and then it runs");
     g_Keys = 0x100000000;
-    Search_Update(&g_Link);
+    UpdateHelper();
     const bool runs = Data<u32>(8) == 1;
     Data<u32>(8) = 0;
-    Search_Update(&g_Link);
+    UpdateHelper();
     const bool runs_again = Data<u32>(8) == 1;
     g_Keys = 0;
-    Search_Update(&g_Link);
+    UpdateHelper();
     g_Keys = 0x100000000;
-    Search_Update(&g_Link);
+    UpdateHelper();
     Check(runs && !runs_again && Data<u32>(8) == 1, "some run once each time a button is pressed");
     g_Keys = 0;
 }
@@ -367,12 +382,54 @@ static void TestCode()
     Check(Code<u32>(0x400) == 0x14000040 && Code<u32>(0x404) == 0x77777777 && Code<u32>(0x500) == 0xD503201F && !g_WasIncomplete, "code that another cheat needs too stays");
     Turn("jump", false);
 
-    WriteCheats("[a]\n02000000 00000100 00001111\n[b]\n02000000 00000102 00002222\n");
+    std::string code2 = code;
+    for (size_t i = 0; (i = code2.find("D503201F", i)) != std::string::npos;)
+        code2.replace(i, 8, "D503203F");
+    WriteCheats(("[x2]\n" + code + jump + "[x4]\n" + code2 + jump).c_str());
+    RestartPlugin();
+    Turn("x2", true);
+    Turn("x4", true);
+    const bool is_changed = Code<u32>(0x400) == 0x14000040 && Code<u32>(0x500) == 0xD503203F;
+    Turn("x4", false);
+    Check(is_changed && Code<u32>(0x400) == 0x14000040 && Code<u32>(0x500) == 0xD503201F && !g_WasIncomplete, "two variants of a cheat can be on at once");
+    Turn("x2", false);
+    Check(Code<u32>(0x400) == 0x77777777 && Code<u32>(0x500) == 0x77777777, "and nothing stays of them");
+
+    WriteCheats("[hold]\n80000001\n04000000 00000A00 D503201F\n08000000 00000900 D503201F 14000040\n20000000\n[other]\n04000000 00000A00 D503201F\n04000000 00000910 1400003C\n"
+                "[x2]\n04000000 00000300 00000002\n[x4]\n04000000 00000300 00000004\n"
+                "[y2]\n04000000 00000A00 D503201F\n08000000 00000900 1400003F 52800041\n[y4]\n04000000 00000A00 D503201F\n08000000 00000900 1400003F 52800081\n");
+    RestartPlugin();
+    Turn("hold", true);
+    const auto press = [] { g_Keys = 1; Update(); g_Keys = 0; Update(); return Code<u32>(0x900) == 0x14000040 && Code<u32>(0xA00) == 0xD503201F; };
+    const bool is_on = press();
+    Turn("other", true);
+    Turn("other", false);
+    Check(is_on && Code<u32>(0x900) == 0x77777777 && Code<u32>(0xA00) == 0x77777777 && press(), "code that is gone with another cheat isn't used anymore, until the button is pressed again");
+    g_CodeWrites = 0;
+    Turn("x2", true);
+    Turn("x4", true);
+    Check(Code<u32>(0x300) == 4 && g_CodeWrites == 2, "a single instruction can change without the other cheats");
+    Turn("x4", false);
+    Turn("x2", false);
+    Turn("hold", false);
+    Turn("y2", true);
+    Turn("y4", true);
+    Turn("y4", false);
+    Turn("y2", false);
+    Check(Code<u32>(0x900) == 0x77777777 && !g_WasIncomplete, "a jump goes together with what is changed next to it");
+
+    WriteCheats("[a]\n02000000 00000100 00001111\n[b]\n02000000 00000102 00002222\n[hold]\n80000001\n04000000 00000300 00000001\n20000000\n[other]\n04000000 00000308 00000001\n");
     RestartPlugin();
     Turn("a", true);
     Turn("b", true);
     Turn("a", false);
     Check(Code<u32>(0x100) == 0x22227777, "two cheats can change parts of the same instruction");
+    Turn("hold", true);
+    press();
+    Turn("other", true);
+    Check(Code<u32>(0x300) == 1, "and the others only start again once");
+    Turn("other", false);
+    Turn("hold", false);
     Turn("b", false);
 
     WriteCheats("[a]\n04000000 00000100 D503201F\n[many]\n04000000 00000200 D503201F\n400E0000 00000000 00000400\n30010000 00000400\nA40E1300\n31010000\n");

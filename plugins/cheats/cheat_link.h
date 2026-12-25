@@ -3,7 +3,7 @@
 #include <switch.h>
 
 static constexpr u64 CheatMagic = 0x315441454843584E; // NXCHEAT1
-static constexpr u32 CheatVersion = 7;
+static constexpr u32 CheatVersion = 8;
 static constexpr int CheatShownCount = 50, CheatEditCount = 8;
 
 enum CheatType : u32

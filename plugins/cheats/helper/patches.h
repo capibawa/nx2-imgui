@@ -4,8 +4,9 @@
 
 // with the result of connecting to ldr:ro
 void Patches_Init(Service ro, Result error);
-// the game's own code is wanted again where the last cheat that changed it is off now. call it before those that are on run again
+// the game's own code is wanted again where the last cheat that changed it is off now, or everywhere if others changed it there too.
+// call it before those that are on run again
 void Patches_Restore(bool (*is_on)(u32 cheat));
 void Patches_Write(u64 address, u64 value, u32 size, u32 cheat);
-// gives the game what was written since the last time, or says why it can't
+// gives the game what was written since the last time, or says why it can't. a part of it can wait until the next time
 Result Patches_Apply();

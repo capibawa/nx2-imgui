@@ -306,7 +306,10 @@ static void DrawMatches(const Cheats& cheats)
 {
     const int count = cheats.Status.KeptCount;
     ImGui::Text("Choose one to change it");
-    SmallHint("If nothing happens in the game, try the next one.");
+    if (FindEdit(cheats.Command, 0) < 0)
+        SmallHint("Remove one of your cheats to change another one.");
+    else
+        SmallHint(count == 1 ? "If nothing happens in the game, start over." : "If nothing happens in the game, try the next one.");
     ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * MatchHeight), ImGuiChildFlags_NavFlattened);
     const float width = Width - GetScrollbarSpace(count, ShownMatches);
     DrawListTop(width);

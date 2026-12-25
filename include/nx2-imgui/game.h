@@ -2,6 +2,15 @@
 #pragma once
 #include <functional>
 #include <switch.h>
+#include <vector>
+
+// a part of the game that was loaded from a file. most games have rtld, main and sdk, in this order, and maybe subsdks
+// between the last two
+struct GameModule
+{
+    u64                     Start, CodeEnd, End; // the data that changes is at the end
+    std::vector<MemoryInfo> Constants;
+};
 
 struct Game
 {
@@ -20,4 +29,7 @@ struct Game
     void   Walk(const std::function<bool(const MemoryInfo&)>& use);
     // looks at the start of the data of each module. 0 if it's not there
     u64    Find(u64 magic);
+    std::vector<GameModule> FindModules();
+    // changes with each version of the game. without zeros at the end, and empty if it wasn't found
+    std::vector<u8> ReadBuildId(const GameModule& module);
 };

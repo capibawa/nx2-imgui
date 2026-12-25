@@ -2,18 +2,16 @@
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
-#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
 static constexpr u64    HeaderSize = 0x100; // offsets in a patch count it, but it isn't in memory
-static constexpr size_t MaxIdSize = 32;
 static constexpr u64    MinGameCode = 0x100000; // what is smaller is from the system or a plugin
 
 struct Module
 {
     u64             Start, End; // of the code
-    std::vector<u8> Id;         // without zeros at the end. empty if it wasn't found
+    std::vector<u8> Id;
 };
 
 struct Range
@@ -30,66 +28,14 @@ struct PatchFile
     std::vector<Range> Changes; // of the code
 };
 
-static void Trim(std::vector<u8>* id)
-{
-    while (!id->empty() && id->back() == 0)
-        id->pop_back();
-}
-
-// the linker leaves a note with it, usually near the end
-static std::vector<u8> FindId(Game& game, const MemoryInfo& region)
-{
-    struct Note
-    {
-        u32  NameSize, Size, Type;
-        char Name[4];
-        u8   Id[MaxIdSize];
-    };
-    static constexpr u64 part_size = 0x10000;
-    std::vector<u8> part(part_size + sizeof(Note));
-    for (u64 end = region.size; end != 0;)
-    {
-        const u64 start = end > part_size ? end - part_size : 0, size = std::min(region.size - start, (u64)part.size());
-        if (!game.Read(region.addr + start, part.data(), size))
-            return {};
-        for (u64 i = 0; i + offsetof(Note, Id) < size; i += 4)
-        {
-            Note note = {};
-            memcpy(&note, &part[i], std::min(size - i, (u64)sizeof(note)));
-            if (note.NameSize != 4 || note.Type != 3 || memcmp(note.Name, "GNU", 4) != 0 || note.Size == 0 || note.Size > MaxIdSize)
-                continue;
-            std::vector<u8> id(note.Id, note.Id + note.Size);
-            Trim(&id);
-            return id;
-        }
-        end = start;
-    }
-    return {};
-}
-
-static std::vector<Module> FindModules(Game& game)
-{
-    std::vector<Module> modules;
-    game.Walk([&](const MemoryInfo& region)
-    {
-        if (region.type != MemType_CodeStatic)
-            return true;
-        if ((region.perm & Perm_X) != 0)
-            modules.push_back({ region.addr, region.addr + region.size, {} });
-        else if (region.perm == Perm_R && !modules.empty() && modules.back().Id.empty())
-            modules.back().Id = FindId(game, region);
-        return true;
-    });
-    return modules;
-}
-
 static std::vector<u8> GetId(const std::string& path)
 {
     std::vector<u8> id;
     unsigned value;
     for (const char* text = path.c_str() + path.rfind('/') + 1; sscanf(text, "%2x", &value) == 1 && text[0] != '.'; text += 2)
         id.push_back(value);
-    Trim(&id);
+    while (!id.empty() && id.back() == 0)
+        id.pop_back();
     return id;
 }
 
@@ -172,7 +118,9 @@ std::vector<PatchUse> Patches_Check(u64 pid, const std::vector<std::vector<std::
         Overlay_Log("can't look for patches in the game: 0x%x", rc);
         return uses;
     }
-    const std::vector<Module> modules = FindModules(game);
+    std::vector<Module> modules;
+    for (const GameModule& module : game.FindModules())
+        modules.push_back({ module.Start, module.CodeEnd, game.ReadBuildId(module) });
     Overlay_Log("looked for patches in the game, it has %zu parts with code", modules.size());
     bool has_large = false, knows_all = true; // the homebrew menu only has a small part
     for (const Module& module : modules)

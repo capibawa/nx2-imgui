@@ -1,5 +1,8 @@
 #include "nx2-imgui/game.h"
+#include <algorithm>
 #include <kaihen.h>
+#include <stddef.h>
+#include <string.h>
 
 Result Game::Open(u64 pid)
 {
@@ -79,4 +82,62 @@ u64 Game::Find(u64 magic)
         return found == 0;
     });
     return found;
+}
+
+std::vector<GameModule> Game::FindModules()
+{
+    std::vector<GameModule> modules;
+    Walk([&](const MemoryInfo& region)
+    {
+        if (region.type == MemType_CodeStatic && (region.perm & Perm_X) != 0)
+            modules.push_back({ region.addr, region.addr + region.size, region.addr + region.size, {} });
+        else if ((region.type == MemType_CodeStatic || region.type == MemType_CodeMutable) && !modules.empty() && modules.back().End == region.addr)
+        {
+            modules.back().End += region.size;
+            if (region.type == MemType_CodeStatic && region.perm == Perm_R)
+                modules.back().Constants.push_back(region);
+        }
+        return true;
+    });
+    return modules;
+}
+
+// the linker leaves a note with it, usually near the end
+static std::vector<u8> FindId(Game& game, const MemoryInfo& region)
+{
+    struct Note
+    {
+        u32  NameSize, Size, Type;
+        char Name[4];
+        u8   Id[32];
+    };
+    static constexpr u64 part_size = 0x10000;
+    std::vector<u8> part(part_size + sizeof(Note));
+    for (u64 end = region.size; end != 0;)
+    {
+        const u64 start = end > part_size ? end - part_size : 0, size = std::min(region.size - start, (u64)part.size());
+        if (!game.Read(region.addr + start, part.data(), size))
+            return {};
+        for (u64 i = 0; i + offsetof(Note, Id) < size; i += 4)
+        {
+            Note note = {};
+            memcpy(&note, &part[i], std::min(size - i, (u64)sizeof(note)));
+            if (note.NameSize != 4 || note.Type != 3 || memcmp(note.Name, "GNU", 4) != 0 || note.Size == 0 || note.Size > sizeof(note.Id))
+                continue;
+            std::vector<u8> id(note.Id, note.Id + note.Size);
+            while (!id.empty() && id.back() == 0)
+                id.pop_back();
+            return id;
+        }
+        end = start;
+    }
+    return {};
+}
+
+std::vector<u8> Game::ReadBuildId(const GameModule& module)
+{
+    for (const MemoryInfo& region : module.Constants)
+        if (std::vector<u8> id = FindId(*this, region); !id.empty())
+            return id;
+    return {};
 }

@@ -36,6 +36,8 @@ int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
 
 Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into the `exefs/` of your mod's folder if you use [the mods plugin](../plugins/mods/README.md). `main` runs from the module's init function, before the game's own.
 
+A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mod already uses `subsdk9`, rename yours to a free one. The cheat helper uses `subsdk8` if it's free.
+
 `make mods` also builds these examples:
 
 | File | What it shows |

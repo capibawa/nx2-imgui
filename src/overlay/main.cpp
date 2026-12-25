@@ -446,7 +446,7 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
         PushTheme();
         ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowContentSize(ImVec2(ListWidth, 0));
-        ImGui::Begin("nx2-imgui", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+        BeginWindow("nx2-imgui", ImGuiWindowFlags_NoMove);
         AlignFirstText();
         if (h.MenuPlugin == nullptr)
             DrawList(h, now);

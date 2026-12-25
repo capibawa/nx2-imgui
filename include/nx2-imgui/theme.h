@@ -59,6 +59,15 @@ static inline void PopTheme()
     ImGui::PopStyleVar(9);
 }
 
+// as large as what is in it, and its title starts where that does
+static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0)
+{
+    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
+    const bool is_shown = ImGui::Begin(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
+    ImGui::PopStyleVar();
+    return is_shown;
+}
+
 // letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
 static inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
 

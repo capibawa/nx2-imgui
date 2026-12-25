@@ -172,7 +172,7 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     // as wide as its text, but even
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
-    if (ImGui::Begin("Plugins", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
+    if (BeginWindow("Plugins", ImGuiWindowFlags_NoMove))
     {
         AlignFirstText();
         if (!m.CanRead)

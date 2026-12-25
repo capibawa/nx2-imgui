@@ -581,7 +581,7 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Once);
     ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, MaxHeight));
-    if (ImGui::Begin("Cheats", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse))
+    if (BeginWindow("Cheats"))
     {
         AlignFirstText();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + Width);

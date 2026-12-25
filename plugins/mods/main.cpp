@@ -523,7 +523,7 @@ static void DrawMenu()
     // as wide as its rows or text, but even
     const auto make_even = [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; };
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * ImGui::GetStyle().WindowPadding.x, 0), ImVec2(FLT_MAX, FLT_MAX), make_even);
-    if (ImGui::Begin("Mods", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
+    if (BeginWindow("Mods", ImGuiWindowFlags_NoMove))
     {
         const auto is_shown = [&](const Mod& mod) { return mod.Name == m.DetailsOf; };
         if (g_Page == Page_Mods && Manager_CanShowDetails())

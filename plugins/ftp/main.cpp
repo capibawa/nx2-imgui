@@ -399,7 +399,7 @@ static void DrawMenu()
     // in the middle, but on whole pixels even if a list makes it wider
     ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - ImGui::GetStyle().WindowPadding.x, 40));
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * ImGui::GetStyle().WindowPadding.x, 0), ImVec2(FLT_MAX, FLT_MAX));
-    if (ImGui::Begin("FTP server", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
+    if (BeginWindow("FTP server", ImGuiWindowFlags_NoMove))
     {
         ResetFocus();
         switch (g_Page)

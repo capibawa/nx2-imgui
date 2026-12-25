@@ -130,7 +130,7 @@ static void DrawMenu()
     // in the middle, but on whole pixels even if a hint makes it higher
     ImGui::SetNextWindowPos(ImVec2(640 - MenuWidth / 2 - ImGui::GetStyle().WindowPadding.x, 40));
     ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
-    if (ImGui::Begin("FPS", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse))
+    if (BeginWindow("FPS", ImGuiWindowFlags_NoMove))
     {
         DrawSettings(g_Settings);
         Overlay_SetHudShown(g_Settings.Shown);

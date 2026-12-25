@@ -29,7 +29,7 @@ static StateText GetErrorText(const char* what, Result rc)
     case HenResult_BadFile:        why = "its .nso file is broken"; break;
     case HenResult_Exited:         why = "it closed right away"; break;
     case HenResult_Busy:           why = "kaiHEN is busy"; break;
-    case HenResult_UnknownProcess: why = "restart the console"; break;
+    case HenResult_UnknownProcess: why = "restart the console instead"; break;
     case HenResult_StillRunning:   why = "it needs longer"; break;
     }
     StateText state = { ErrorColor, {} };
@@ -142,7 +142,7 @@ static void DrawList(Manager& m)
     const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, shows_menu);
     if (rows == 0)
     {
-        ImGui::Text("There are no other plugins in /kaihen/plugins.");
+        ImGui::Text("There are no other plugins in /kaihen/plugins");
         return;
     }
 
@@ -176,11 +176,11 @@ static void DrawMenu()
     {
         AlignFirstText();
         if (!m.CanRead)
-            ImGui::Text("Can't read /kaihen/plugins.");
+            ImGui::TextColored(ImColor(ErrorColor), "Can't read /kaihen/plugins");
         else if (m.Error == HenResult_UnknownCommand)
-            ImGui::Text("This kaiHEN is too old, update it first.");
+            ImGui::TextColored(ImColor(ErrorColor), "This kaiHEN is too old, update it first");
         else if (R_FAILED(m.Error))
-            ImGui::Text("Can't reach kaiHEN: error 0x%x", m.Error);
+            ImGui::TextColored(ImColor(ErrorColor), "Can't reach kaiHEN: error 0x%x", m.Error);
         else
             DrawList(m);
         if (m.CantSave)

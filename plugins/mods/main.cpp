@@ -59,7 +59,7 @@ static StateText GetStateText(const Manager& m, size_t index)
     {
     case ModError_CantMove:   return { ErrorColor, "Can't move its files, see /logs/nx2-imgui-mods.log" };
     case ModError_CantSave:   return { ErrorColor, "Can't save that, see /logs/nx2-imgui-mods.log" };
-    case ModError_Incomplete: return { ErrorColor, "Some of its files were gone. Copy it again" };
+    case ModError_Incomplete: return { ErrorColor, "Some of its files were gone, copy it again" };
     default:                  break;
     }
     if (mod.FileCount == 0)
@@ -436,7 +436,7 @@ static void DrawSets(const Manager& m)
         DrawList("sets", sets.size(), ShownRows, [&](size_t i) { DrawSet(m, i, sets); });
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
     }
-    SmallHint("A set turns on the mods in it, and all others off.");
+    SmallHint("A set turns its mods on and all others off.");
     const bool are_off = CountOn(m.Game.Mods) == 0;
     ImGui::BeginDisabled(are_off || std::any_of(sets.begin(), sets.end(), Manager_IsSetOn));
     if (ImGui::Button("Save what's on now", ImVec2(Width, ControlHeight)))
@@ -476,7 +476,7 @@ static void DrawGames(const Manager& m)
     if (m.Games.empty())
     {
         AlignFirstText();
-        return ImGui::Text("There are no mods in /kaihen/contents.");
+        return ImGui::Text("There are no mods in /kaihen/contents");
     }
     std::vector<size_t> rows(m.Games.size());
     std::iota(rows.begin(), rows.end(), 0);
@@ -542,7 +542,7 @@ static void DrawMenu()
             ImGui::Text("Reading the SD card...");
         else if (!m.CanRead)
         {
-            ImGui::Text("Can't read the mods, see /logs/%s.log", OwnName);
+            ImGui::TextColored(ImColor(ErrorColor), "Can't read the mods, see /logs/%s.log", OwnName);
             if (m.Shown != 0 && BackButton("All games", PageButtonWidth))
                 Manager_Show(0);
         }

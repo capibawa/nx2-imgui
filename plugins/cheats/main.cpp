@@ -175,7 +175,9 @@ static void DrawNoGame()
         g_Menu.HasError = g_Menu.RemovedCount < 0;
         g_Menu.WasRemoved = !g_Menu.HasError;
     }
-    if (g_Menu.WasRemoved)
+    if (g_Menu.WasRemoved && g_Menu.RemovedCount == 0)
+        ImGui::TextDisabled("No game has the helper");
+    else if (g_Menu.WasRemoved)
         ImGui::TextColored(ImColor(GoodColor), g_Menu.RemovedCount == 1 ? "Removed from 1 game" : "Removed from %d games", g_Menu.RemovedCount);
     DrawError();
 }
@@ -208,7 +210,7 @@ static void DrawInstall(const Cheats& cheats)
     else if (cheats.State == CheatsState_OldHelper)
     {
         text = "This game has another version of the helper";
-        hint = "It has to be the one of this plugin. Don't play online with it.";
+        hint = "It has to match this plugin. Don't play online with it.";
         button = "Replace it";
     }
     ImGui::Text("%s", text);
@@ -303,7 +305,7 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 static void DrawMatches(const Cheats& cheats)
 {
     const int count = cheats.Status.KeptCount;
-    ImGui::Text("Tap one to change it");
+    ImGui::Text("Choose one to change it");
     SmallHint("If nothing happens in the game, try the next one.");
     ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * MatchHeight), ImGuiChildFlags_NavFlattened);
     const float width = Width - GetScrollbarSpace(count, ShownMatches);

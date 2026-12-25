@@ -140,7 +140,7 @@ static void DrawMenu()
         if (!g_CanSave || g_HasSaveFailed)
             ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/nx2-imgui-fps.log");
         else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
-            SmallHint("Shows up when a game is running");
+            SmallHint("Shows up when a game is running.");
     }
     ImGui::End();
     PopTheme();

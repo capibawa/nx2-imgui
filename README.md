@@ -54,7 +54,7 @@ docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 
 This builds the overlay, all plugins, and the example apps, plugins and mods.
 
-The apps have drako3d's debug checks. `make homebrew RELEASE=1` builds them without. `make check` runs the tests on the PC, with ASan and UBSan.
+The apps have drako3d's debug checks. `make apps RELEASE=1` builds them without. `make check` runs the tests on the PC, with ASan and UBSan.
 
 ## License
 

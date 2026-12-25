@@ -53,4 +53,4 @@ Extract the zip and copy `kaihen` and `switch` to the SD card. You can leave out
 - **`theme.h`:** `BackButton` and `DrawButtonIcon` show the console's button icons.
 - **`game.h`:** `FindModules` lists the game's modules, and `ReadBuildId` reads their build IDs.
 
-To get these changes in a project of your own, copy `include/`, `src/common/`, and `src/plugin/` or `src/mod/` again. Plugins you built for 0.6.0 still work without that. If you build this repository with Docker, build the image again first.
+To get these changes in a project of your own, copy `include/`, `src/common/`, and `src/plugin/` or `src/mod/` again. Plugins you built for 0.6.0 still work without that. If you build this repository with Docker, build the image again first. `make homebrew` is now `make apps`, and `examples/homebrew` is `examples/app`.

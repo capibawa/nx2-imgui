@@ -5,7 +5,7 @@
 #include <stdio.h>
 
 // in a plugin, the menu's font already has the system fonts for characters that imgui's font doesn't have.
-// this adds them as a font of their own, so that the style editor has the same fonts as in the homebrew demo
+// this adds them as a font of their own, so that the style editor has the same fonts as in the demo app
 static void AddSharedFont()
 {
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;

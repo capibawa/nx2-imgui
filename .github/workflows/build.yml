@@ -22,7 +22,7 @@ jobs:
       - run: docker build -t nx2-imgui .
       - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4
       - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 check
-      - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 homebrew RELEASE=1
+      - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 apps RELEASE=1
       - name: Put the files where they go on the SD card
         run: |
           mkdir -p files/kaihen/plugins files/switch "files/mods/ImGui Demo/exefs"

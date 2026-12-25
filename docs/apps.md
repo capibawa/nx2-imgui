@@ -4,7 +4,7 @@ For homebrew apps that draw with [drako3d](https://github.com/ouncebrew/drako3d)
 
 ## A new app
 
-Put a `main.cpp` like the one below into `examples/homebrew/my-app/`, and [`make`](../README.md#building) builds `nx2-imgui-my-app-debug.nro`.
+Put a `main.cpp` like the one below into `examples/app/my-app/`, and [`make`](../README.md#building) builds `nx2-imgui-my-app-debug.nro`.
 
 ```cpp
 #include "../common/app.h"
@@ -25,19 +25,19 @@ int main()
 }
 ```
 
-[`app.h`](../examples/homebrew/common/app.h) has the setup and the frame loop. Files in the app's `romfs/` folder are at `romfs:/` after `romfsInit()`.
+[`app.h`](../examples/app/common/app.h) has the setup and the frame loop. Files in the app's `romfs/` folder are at `romfs:/` after `romfsInit()`.
 
 `make` also builds these examples:
 
 | Example | What it shows |
 |---|---|
-| [`demo`](../examples/homebrew/demo/main.cpp) | The Dear ImGui demo |
-| [`image`](../examples/homebrew/image/main.cpp) | A picture from a PNG file |
-| [`input`](../examples/homebrew/input/main.cpp) | Sticks, buttons, motion, touch and mouse, shared with ImGui |
-| [`scene`](../examples/homebrew/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
-| [`folder-sizes`](../examples/homebrew/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
-| [`file-picker`](../examples/homebrew/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/homebrew/file-picker/file_picker.h) to copy |
-| [`download`](../examples/homebrew/download/main.cpp) | A picture or a text from the internet, over HTTPS |
+| [`demo`](../examples/app/demo/main.cpp) | The Dear ImGui demo |
+| [`image`](../examples/app/image/main.cpp) | A picture from a PNG file |
+| [`input`](../examples/app/input/main.cpp) | Sticks, buttons, motion, touch and mouse, shared with ImGui |
+| [`scene`](../examples/app/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
+| [`folder-sizes`](../examples/app/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
+| [`file-picker`](../examples/app/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/app/file-picker/file_picker.h) to copy |
+| [`download`](../examples/app/download/main.cpp) | A picture or a text from the internet, over HTTPS |
 
 All but the demo use [`theme.h`](../include/nx2-imgui/theme.h), which has the colors and widgets of our plugins.
 
@@ -61,7 +61,7 @@ ImTextureID id = ImGui_ImplDrako3d_AddTexture(&view);
 ImGui::Image(id, ImVec2(256, 256));
 ```
 
-[`picture.h`](../examples/homebrew/common/picture.h) also copies the pixels to the GPU, for the image and download examples.
+[`picture.h`](../examples/app/common/picture.h) also copies the pixels to the GPU, for the image and download examples.
 
 ## Input
 

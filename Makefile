@@ -1,6 +1,6 @@
-# make             everything. each folder in examples/homebrew with a main.cpp is an app, each in examples/plugin and plugins
+# make             everything. each folder in examples/app with a main.cpp is an app, each in examples/plugin and plugins
 #                  a plugin, and each in examples/mod a mod for games. the demo plugin is built as a mod too
-# make homebrew    only the homebrew apps. RELEASE=1 leaves out drako3d's debug checks
+# make apps        only the apps. RELEASE=1 leaves out drako3d's debug checks
 # make overlay     only the kaihen plugins: the overlay, nx2-imgui.nso, and the plugins that need it
 # make mods        only the mods for games
 # make check       tests, run on the pc
@@ -33,7 +33,7 @@ LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -L$(POR
 HOSTCXX     ?= g++
 HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined
 
-HOMEBREW    := $(patsubst examples/homebrew/%/main.cpp,%,$(wildcard examples/homebrew/*/main.cpp))
+APPS        := $(patsubst examples/app/%/main.cpp,%,$(wildcard examples/app/*/main.cpp))
 PLUGINS     := $(notdir $(patsubst %/main.cpp,%,$(wildcard examples/plugin/*/main.cpp plugins/*/main.cpp)))
 MODS        := demo $(patsubst examples/mod/%/main.cpp,%,$(wildcard examples/mod/*/main.cpp))
 # what more than one of the overlay, plugins and mods use
@@ -42,38 +42,38 @@ IMGUI       := imgui.cpp imgui_demo.cpp imgui_draw.cpp imgui_tables.cpp imgui_wi
 vpath imgui%.cpp $(IMGUI_DIR)
 objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
-.PHONY: all homebrew overlay mods check shaders clean
+.PHONY: all apps overlay mods check shaders clean
 .SECONDARY:
 .SECONDEXPANSION:
 
-all: homebrew overlay mods
-homebrew: $(HOMEBREW:%=nx2-imgui-%$(DEBUG).nro)
+all: apps overlay mods
+apps: $(APPS:%=nx2-imgui-%$(DEBUG).nro)
 overlay: nx2-imgui.nso $(PLUGINS:%=nx2-imgui-%.nso)
 mods: $(MODS:%=mod-%.nso)
 
-# ---- homebrew
+# ---- apps
 
 # imgui opens links with fork and execvp, which don't exist here. include/nx2-imgui/imgui_config.h has it for plugins and mods
 NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 
 # the files in an app's romfs folder are at romfs:/
-nx2-imgui-%$(DEBUG).nro: build/homebrew$(DEBUG)/%.elf build/homebrew/%.nacp $$(shell find examples/homebrew/$$*/romfs 2>/dev/null)
-	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/homebrew/$*.nacp $(addprefix --romfsdir=,$(wildcard examples/homebrew/$*/romfs))
+nx2-imgui-%$(DEBUG).nro: build/app$(DEBUG)/%.elf build/app/%.nacp $$(shell find examples/app/$$*/romfs 2>/dev/null)
+	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/app/$*.nacp $(addprefix --romfsdir=,$(wildcard examples/app/$*/romfs))
 
-# "Dear ImGui File Picker" for examples/homebrew/file-picker
-build/homebrew/%.nacp: Makefile
+# "Dear ImGui File Picker" for examples/app/file-picker
+build/app/%.nacp: Makefile
 	@mkdir -p $(@D)
 	nacptool --create "Dear ImGui $$(echo $* | sed 's/-/ /g; s/\<./\u&/g')" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
-$(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(call objects,homebrew$(DEBUG),$$(wildcard examples/homebrew/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI))
+$(APPS:%=build/app$(DEBUG)/%.elf): build/app$(DEBUG)/%.elf: $$(call objects,app$(DEBUG),$$(wildcard examples/app/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI))
 	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@
 
-build/homebrew$(DEBUG)/%.o: %.cpp Makefile
+build/app$(DEBUG)/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Iinclude -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
 # for stb_image.h
-$(patsubst %,build/homebrew$(DEBUG)/examples/homebrew/%/main.o,image download): CPPFLAGS += -I$(or $(STB_DIR),$(error STB_DIR is not set, build the docker image again))
+$(patsubst %,build/app$(DEBUG)/examples/app/%/main.o,image download): CPPFLAGS += -I$(or $(STB_DIR),$(error STB_DIR is not set, build the docker image again))
 
 # ---- mods for games
 
@@ -206,11 +206,11 @@ define EMBED_SHADERS
 endef
 
 IMGUI_SHADERS := build/shaders/imgui_vsh.dksh build/shaders/imgui_fsh.dksh
-CUBE_SHADERS  := build/examples/homebrew/scene/cube_vsh.dksh build/examples/homebrew/scene/cube_fsh.dksh
+CUBE_SHADERS  := build/examples/app/scene/cube_vsh.dksh build/examples/app/scene/cube_fsh.dksh
 
 shaders: $(IMGUI_SHADERS) $(CUBE_SHADERS)
 	$(call EMBED_SHADERS,backends/imgui_impl_drako3d_shaders.h,$(IMGUI_SHADERS))
-	$(call EMBED_SHADERS,examples/homebrew/scene/shaders.h,$(CUBE_SHADERS))
+	$(call EMBED_SHADERS,examples/app/scene/shaders.h,$(CUBE_SHADERS))
 
 build/%_vsh.dksh: %_vsh.glsl
 	@mkdir -p $(@D)

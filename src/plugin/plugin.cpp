@@ -5,6 +5,7 @@
 #include "../common/picture.h"
 #include "../common/ui.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "log.h"
 #include <kaihen.h>
 #include <kaihen/plugin.h>
@@ -114,6 +115,10 @@ static void AddSystemFonts()
         else
             Overlay_Log("can't get system font %d: 0x%x", type, rc);
     }
+    // the accent is missing in imgui's own
+    static constexpr ImWchar replaced[] = { u'Ó', u'Ó', 0 };
+    if (const ImVector<ImFontConfig*>& fonts = ImGui::GetIO().Fonts->Fonts[0]->Sources; fonts.Size > 1)
+        fonts[0]->GlyphExcludeRanges = (ImWchar*)ImMemdup(replaced, sizeof(replaced));
     // only this, the fonts stay in memory. other plugins and games need a connection too
     serviceClose(plGetServiceSession());
 }

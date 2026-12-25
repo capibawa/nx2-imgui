@@ -373,10 +373,15 @@ static bool DrawRival(const Manager& m, size_t index, size_t other)
 // or the window can get too high
 static std::string ShortenToLines(const std::string& text, int max_lines)
 {
-    const char* const start = text.c_str(), *const end = start + text.size(), *line = start;
+    const char* const start = text.c_str(), *const end = start + text.size(), *line = start, *last = start;
+    const auto find_wrap = [&](const char* from, float width) { return ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), from, end, width); };
     for (int i = 0; i < max_lines && line != end; i++)
-        line = ImTextCalcWordWrapNextLineStart(ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), line, end, Width), end);
-    return line == end ? text : Shorten(text, line - start - strlen("..."));
+    {
+        last = line;
+        line = ImTextCalcWordWrapNextLineStart(find_wrap(line, Width), end);
+    }
+    // whole words, with space for the dots
+    return line == end ? text : std::string(start, find_wrap(last, Width - ImGui::CalcTextSize("...").x)) + "...";
 }
 
 static void DrawDetails(const Manager& m, size_t index)

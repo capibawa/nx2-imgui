@@ -172,6 +172,14 @@ static void KeepScroll()
         g.NavId = from;
 }
 
+// after a tap on the arrow in a title bar, or y, imgui would only leave it with b. a menu bar has its own use for up and down
+static bool IsInTitleBar()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiWindow* window = g.NavWindow;
+    return window != nullptr && g.NavLayer == ImGuiNavLayer_Menu && (window->Flags & ImGuiWindowFlags_MenuBar) == 0 && window->DC.NavLayersActiveMask & (1 << ImGuiNavLayer_Main);
+}
+
 // returns the buttons that imgui gets
 static u64 UpdateFocus(const InputState& in, u64 buttons)
 {
@@ -182,6 +190,14 @@ static u64 UpdateFocus(const InputState& in, u64 buttons)
         return buttons;
     g_Ignored &= buttons;
     const u64 pressed = buttons & ~g_Ignored;
+    if (pressed & (HidNpadButton_Up | HidNpadButton_Down) && IsInTitleBar())
+    {
+        ImGuiWindow* window = g.NavWindow;
+        ImGui::FocusWindow(nullptr);
+        ImGui::FocusWindow(window, ImGuiFocusRequestFlags_RestoreFocusedChild);
+        ImGui::SetNavCursorVisible(true);
+        g_Ignored |= pressed & moves;
+    }
     const bool is_visible = g.NavCursorVisible;
     // a touch hides the highlight, and what has it can be out of view. then a button only shows it
     if (!in.Touching && ((!is_visible && pressed & moves) || (pressed & HidNpadButton_A && (!is_visible || GetShownDirection() != ImGuiDir_None))))

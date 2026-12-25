@@ -147,6 +147,25 @@ static void DrawText(int lines)
         ImGui::Text("line %d", i);
 }
 
+static void TestTitleBar()
+{
+    const auto arrow = []
+    {
+        ImGui::Begin("Arrow", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::Button("first");
+        ImGui::Button("second");
+        ImGui::End();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, arrow);
+    ImGuiWindow* window = ImGui::FindWindowByName("Arrow");
+    const ImVec2 arrow_pos = window->TitleBarRect().GetBL();
+    // closed and opened, and then twice down
+    for (int i = 0; i < 40; i++)
+        DrawPicture({ .Buttons = i >= 20 && i % 10 < 3 ? (u64)HidNpadButton_Down : 0, .Touching = i < 20 && i % 10 < 3, .TouchX = arrow_pos.x + 12, .TouchY = arrow_pos.y - 10 }, arrow);
+    Check(!window->Collapsed && ImGui::GetCurrentContext()->NavId == window->GetID("second"), "after a tap on the arrow of a window, a controller goes on below it");
+}
+
 static void TestScrolling()
 {
     static constexpr InputState down = { .StickR = { 0, -JOYSTICK_MAX } }, up = { .StickR = { 0, JOYSTICK_MAX } };
@@ -451,6 +470,7 @@ int main()
     Check(cleared, "a menu that opens doesn't see what was held before");
     Check(lost && again, "it connects again, and sends its textures again");
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
+    TestTitleBar();
     TestScrolling();
     TestFullTexture();
     TestManySizes();

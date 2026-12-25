@@ -743,8 +743,6 @@ static void DrawMenu()
     {
         AlignFirstText();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + Width);
-        // between a checkbox and its label
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(12, 4));
         // so that a pad that was open doesn't come back in the next game
         ImGui::PushID((int)pid);
         switch (cheats.State)
@@ -759,7 +757,6 @@ static void DrawMenu()
         case CheatsState_Ready:     DrawReady(cheats); break;
         }
         ImGui::PopID();
-        ImGui::PopStyleVar();
         ImGui::PopTextWrapPos();
     }
     ImGui::End();

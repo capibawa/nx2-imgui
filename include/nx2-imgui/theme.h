@@ -32,6 +32,7 @@ static inline void PushTheme()
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 16));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(Gap, 4)); // or a highlight touches the label next to it
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
@@ -57,7 +58,7 @@ static inline void PushTheme()
 static inline void PopTheme()
 {
     ImGui::PopStyleColor(14);
-    ImGui::PopStyleVar(10);
+    ImGui::PopStyleVar(11);
 }
 
 // as large as what is in it, and its title starts where that does

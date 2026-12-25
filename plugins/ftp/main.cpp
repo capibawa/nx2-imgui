@@ -184,9 +184,7 @@ static void DrawPort(int* value)
     if (!is_active)
         port = *value;
     BeginSetting("Port", Width, ControlWidth);
-    ImGui::PushStyleVarX(ImGuiStyleVar_ItemInnerSpacing, Gap); // or its highlight touches the buttons
     ImGui::InputInt("##Port", &port, 1, 100, ImGuiInputTextFlags_CharsDecimal);
-    ImGui::PopStyleVar();
     is_active = ImGui::IsItemActive();
     if (!is_active && port >= 1 && port <= MaxPort)
         *value = port;

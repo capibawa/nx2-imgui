@@ -118,15 +118,12 @@ static void DrawResult(App& app, Viewer& viewer)
 
 static void DrawWindow(App& app, Viewer& viewer)
 {
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(1200, 680));
-    ImGui::Begin("Download", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-
-    static constexpr float ButtonWidth = 120;
+    BeginLargeWindow("Download");
+    static constexpr ImVec2 button_size(120, 0);
     const auto is_running = [&] { return viewer.Current != nullptr && !viewer.Current->IsDone; };
     const bool was_running = is_running();
     ImGui::BeginDisabled(was_running);
-    ImGui::SetNextItemWidth(-ButtonWidth - ImGui::GetStyle().ItemSpacing.x);
+    ImGui::SetNextItemWidth(-button_size.x - ImGui::GetStyle().ItemSpacing.x);
     bool is_start = ImGui::InputText("##Address", viewer.Url, sizeof(viewer.Url), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::EndDisabled();
     // the field is about to be disabled, so the controller goes on to the button
@@ -134,20 +131,17 @@ static void DrawWindow(App& app, Viewer& viewer)
         ImGui::SetKeyboardFocusHere();
     ImGui::SameLine();
     // it stays the same button for imgui, or the controller's highlight would be gone
-    if (ImGui::Button(was_running ? "Cancel###Download" : "Download###Download", ImVec2(ButtonWidth, 0)))
-    {
-        if (was_running)
-            Http_Cancel(&viewer.Current->Http);
-        else
-            is_start = true;
-    }
+    if (was_running && ImGui::Button("Cancel###Download", button_size))
+        Http_Cancel(&viewer.Current->Http);
+    if (!was_running && MainButton("Download###Download", button_size))
+        is_start = true;
     ImGui::SetItemDefaultFocus();
     if (is_start)
         viewer.Start(app);
 
     ImGui::AlignTextToFramePadding();
     if (viewer.Current == nullptr)
-        ImGui::TextDisabled("PNG, JPEG or text, up to %zu MB", HttpDownload::MaxSize >> 20);
+        ImGui::TextDisabled("PNG, JPEG or text, up to %zu MB", HttpDownload::MaxSize / 1000000);
     else if (is_running())
         DrawProgress(viewer.Current->Http);
     else
@@ -166,7 +160,9 @@ int main(int, char**)
     Viewer viewer;
     while (app.BeginFrame())
     {
+        PushTheme();
         DrawWindow(app, viewer);
+        PopTheme();
         app.EndFrame();
     }
 

@@ -1,6 +1,7 @@
 // draws a cube with drako3d, below the windows of imgui
 
 #include "../common/app.h"
+#include "nx2-imgui/theme.h"
 #include "shaders.h" // the .glsl files, compiled with make shaders. see the Dockerfile
 #include <math.h>
 
@@ -65,13 +66,15 @@ int main(int, char**)
     float speed = 1;
     while (app.BeginFrame())
     {
-        ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Once);
-        ImGui::Begin("Cube", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        PushTheme();
+        ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
+        BeginWindow("Scene");
         ImGui::ColorEdit3("Color", &uniforms.Color.x);
         ImGui::SliderFloat("Size", &uniforms.Size, 0.2f, 2);
         ImGui::SliderFloat("Speed", &speed, 0, 5);
         ImGui::SliderAngle("Tilt", &uniforms.Turn.x, -90, 90);
         ImGui::End();
+        PopTheme();
 
         uniforms.Turn.y = fmodf(uniforms.Turn.y + speed * ImGui::GetIO().DeltaTime, 2 * (float)M_PI);
         uniforms.Aspect = (float)app.Chain.Width / app.Chain.Height;

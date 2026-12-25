@@ -70,7 +70,7 @@ $(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(cal
 
 build/homebrew$(DEBUG)/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
-	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
+	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Iinclude -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
 # for stb_image.h
 $(patsubst %,build/homebrew$(DEBUG)/examples/homebrew/%/main.o,image download): CPPFLAGS += -I$(or $(STB_DIR),$(error STB_DIR is not set, build the docker image again))

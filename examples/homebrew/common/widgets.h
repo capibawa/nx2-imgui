@@ -1,25 +1,19 @@
 // what more than one of the examples shows
 #pragma once
-#include "imgui.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
-#include <iterator>
-#include <stdint.h>
-#include <stdio.h>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// like 1.5 MB
-static inline std::string GetSizeText(uint64_t size)
+// the same place and size for all that show a lot
+static inline void BeginLargeWindow(const char* title)
 {
-    static constexpr const char* units[] = { "B", "KB", "MB", "GB", "TB" };
-    double value = size;
-    size_t unit = 0;
-    for (; value >= 1024 && unit + 1 < std::size(units); unit++)
-        value /= 1024;
-    char text[32];
-    snprintf(text, sizeof(text), "%.*f %s", unit == 0 ? 0 : 1, value, units[unit]);
-    return text;
+    ImGui::SetNextWindowPos(ImVec2(160, 40));
+    ImGui::SetNextWindowSize(ImVec2(960, 640));
+    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x); // the title starts where the content does
+    ImGui::Begin(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+    ImGui::PopStyleVar();
 }
 
 // for the window that is being drawn. on its own imgui only scrolls with the bar, which is small for a finger
@@ -43,11 +37,11 @@ struct TextView
         if (IsNew)
         {
             const ImGuiStyle& style = ImGui::GetStyle();
-            Split(text, ImGui::GetContentRegionAvail().x - 2 * style.WindowPadding.x - style.ScrollbarSize);
+            Split(text, ImGui::GetContentRegionAvail().x - 2 * style.FramePadding.x - style.ScrollbarSize);
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
             IsNew = false;
         }
-        ImGui::BeginChild("Text", ImVec2(), ImGuiChildFlags_Borders);
+        ImGui::BeginChild("Text", ImVec2(), ImGuiChildFlags_FrameStyle);
         ImGuiListClipper clipper;
         clipper.Begin(Lines.size());
         while (clipper.Step())

@@ -20,6 +20,8 @@ struct Folder
     u64         Files = 0, Size = 0, Unreadable = 0;
 };
 
+static std::string GetCountText(u64 files) { return std::to_string(files) + (files == 1 ? " file" : " files"); }
+
 struct Scan
 {
     std::thread         Thread;
@@ -29,7 +31,7 @@ struct Scan
     std::mutex          Mutex; // the thread changes the rest while the window shows it
     std::vector<Folder> Folders;
     Result              Error = 0; // from the last folder that can't be read
-    char                Status[80] = "See what takes up space on the SD card";
+    std::string         Status = "See what takes up space on the SD card";
 
     void Start()
     {
@@ -37,7 +39,6 @@ struct Scan
         Folders.clear();
         Used = 0;
         Error = 0;
-        strcpy(Status, "Counting");
         IsCancelled = false;
         IsRunning = true;
         Thread = std::thread([this]
@@ -57,7 +58,7 @@ struct Scan
 
     Folder GetTotal() const
     {
-        Folder total = { "Total" };
+        Folder total;
         for (const Folder& folder : Folders)
         {
             total.Files += folder.Files;
@@ -73,7 +74,7 @@ struct Scan
         if (statvfs("sdmc:/", &card) != 0)
         {
             const std::lock_guard lock(Mutex);
-            snprintf(Status, sizeof(Status), "Can't read the SD card: %s", strerror(errno));
+            Status = std::string("Can't read the SD card: ") + strerror(errno);
             return;
         }
         Used = (card.f_blocks - card.f_bfree) * card.f_frsize;
@@ -100,16 +101,14 @@ struct Scan
         // not earlier, or the rows would move all the time
         const std::lock_guard lock(Mutex);
         std::stable_sort(Folders.begin(), Folders.end(), [](const Folder& a, const Folder& b) { return a.Size > b.Size; });
-        if (IsCancelled)
+        const Folder total = GetTotal();
+        Status = (IsCancelled ? "Cancelled after " : "") + GetCountText(total.Files) + ", " + GetSizeText(total.Size);
+        if (total.Unreadable != 0)
         {
-            strcpy(Status, "Cancelled, the sizes aren't complete");
-            return;
+            char text[80];
+            snprintf(text, sizeof(text), ". %lu folders can't be read: 0x%x", total.Unreadable, Error);
+            Status += text;
         }
-        Used = GetTotal().Size; // files take a bit more space than their size, so the progress would end before 100%
-        if (R_SUCCEEDED(Error))
-            strcpy(Status, "Done");
-        else
-            snprintf(Status, sizeof(Status), "Done, but some folders can't be read: 0x%x", Error);
     }
 
     void AddRow(const std::string& name)
@@ -166,62 +165,68 @@ struct Scan
     }
 };
 
-static void DrawRow(const std::string& name, const std::string& files, const std::string& size)
+static void DrawNumber(const std::string& text)
 {
     ImGui::TableNextColumn();
-    ImGui::TextWrapped("%s", name.c_str());
-    for (const std::string& number : { files, size })
-    {
-        ImGui::TableNextColumn();
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(number.c_str()).x);
-        ImGui::TextUnformatted(number.c_str());
-    }
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text.c_str()).x);
+    ImGui::TextUnformatted(text.c_str());
 }
 
-static void DrawFolder(const Folder& folder)
+static void DrawFolders(const std::vector<Folder>& folders)
 {
-    const std::string unreadable = folder.Unreadable == 0 ? "" : " (" + std::to_string(folder.Unreadable) + " unreadable)";
-    DrawRow(folder.Name + unreadable, std::to_string(folder.Files), GetSizeText(folder.Size));
+    ImGui::BeginChild("Folders", ImVec2(), ImGuiChildFlags_FrameStyle);
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 10));
+    ImGui::PushStyleColor(ImGuiCol_TableBorderLight, LineColor);
+    if (ImGui::BeginTable("Folders", 3, ImGuiTableFlags_BordersInnerH))
+    {
+        ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Files", ImGuiTableColumnFlags_WidthFixed, 120);
+        ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 140);
+        for (const Folder& folder : folders)
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextWrapped("%s", folder.Name.c_str());
+            if (folder.Unreadable != 0)
+                ImGui::TextDisabled("%lu unreadable", folder.Unreadable);
+            DrawNumber(GetCountText(folder.Files));
+            DrawNumber(GetSizeText(folder.Size));
+        }
+        ImGui::EndTable();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    ScrollWithFinger();
+    ImGui::EndChild();
 }
 
 static void DrawWindow(Scan& scan)
 {
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(800, 640));
-    ImGui::Begin("Folder sizes", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-
+    BeginLargeWindow("Folder Sizes");
     // it stays the same button for imgui, or the controller's highlight would be gone
+    static constexpr ImVec2 button_size(120, 0);
     const bool is_running = scan.IsRunning;
-    if (ImGui::Button(is_running ? "Cancel###Start" : "Start###Start", ImVec2(100, 0)))
-    {
-        if (is_running)
-            scan.IsCancelled = true;
-        else
-            scan.Start();
-    }
+    if (is_running && ImGui::Button("Cancel###Start", button_size))
+        scan.IsCancelled = true;
+    if (!is_running && MainButton("Start###Start", button_size))
+        scan.Start();
+    ImGui::SameLine();
 
     const std::lock_guard lock(scan.Mutex);
-    const Folder total = scan.GetTotal();
-    const u64 used = scan.Used;
-    ImGui::SameLine();
-    ImGui::ProgressBar(used == 0 ? 0 : (float)total.Size / used, ImVec2(-FLT_MIN, 0));
-    ImGui::TextUnformatted(scan.Status);
-    ImGui::Spacing();
-
-    if (ImGui::BeginTable("Folders", 3, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter))
+    if (scan.IsRunning)
     {
-        ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Files", ImGuiTableColumnFlags_WidthFixed, 100);
-        ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 120);
-        ImGui::TableSetupScrollFreeze(0, 2);
-        ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-        DrawRow("Folder", "Files", "Size");
-        DrawFolder(total);
-        for (const Folder& folder : scan.Folders)
-            DrawFolder(folder);
-        ScrollWithFinger();
-        ImGui::EndTable();
+        const Folder total = scan.GetTotal();
+        const u64 used = scan.Used;
+        ImGui::ProgressBar(used == 0 ? 0 : (float)total.Size / used, ImVec2(-160, 0), "");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(GetCountText(total.Files).c_str());
     }
+    else
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(scan.Status.c_str());
+    }
+    if (!scan.Folders.empty())
+        DrawFolders(scan.Folders);
     ImGui::End();
 }
 
@@ -234,7 +239,9 @@ int main(int, char**)
     Scan scan;
     while (app.BeginFrame())
     {
+        PushTheme();
         DrawWindow(scan);
+        PopTheme();
         app.EndFrame();
     }
 

@@ -1,6 +1,7 @@
 // shows a picture from a file
 
 #include "../common/picture.h"
+#include "nx2-imgui/theme.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
@@ -20,9 +21,10 @@ static void DrawPicture(const Picture& picture)
 {
     static float zoom = 12;
     static bool is_smooth;
-    ImGui::Begin("Picture", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
+    BeginWindow("Image");
     ImGui::SliderFloat("Zoom", &zoom, 1, 16, "%.1f");
-    ImGui::Checkbox("Smooth", &is_smooth);
+    ThemeCheckbox("Smooth", &is_smooth);
 
     // smooth is the default. this is for everything that is drawn until it's changed back
     ImDrawList* list = ImGui::GetWindowDrawList();
@@ -45,10 +47,12 @@ int main(int, char**)
     const bool is_loaded = LoadPicture(app, "romfs:/duck.png", &picture);
     while (app.BeginFrame())
     {
+        PushTheme();
         if (is_loaded)
             DrawPicture(picture);
         else
             ImGui::Text("Can't read the picture: %s", stbi_failure_reason());
+        PopTheme();
         app.EndFrame();
     }
 

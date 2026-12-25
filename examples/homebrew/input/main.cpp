@@ -1,6 +1,7 @@
 // shares the controller, the touch screen and the mouse between the app and imgui
 
 #include "../common/app.h"
+#include "nx2-imgui/theme.h"
 #include <math.h>
 
 static constexpr float StickDeadZone = 0.15f, Speed = 600, Radius = 30;
@@ -52,9 +53,9 @@ static ImVec2 ReadStick(const PadState& pad, int index)
 static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool* is_imguis)
 {
     const ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Once);
-    ImGui::Begin("Input", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::Checkbox("ImGui uses the controller", is_imguis);
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
+    BeginWindow("Input");
+    ThemeCheckbox("ImGui uses the controller", is_imguis);
     ImGui::TextDisabled("Press - to switch, + to close");
     ImGui::Separator();
     for (const int i : { 0, 1 })
@@ -106,7 +107,9 @@ int main(int, char**)
         list->AddCircleFilled(ball, Radius, IM_COL32(55, 120, 205, 255));
         list->AddLine(ball, ImVec2(ball.x + cosf(angle) * Radius, ball.y - sinf(angle) * Radius), IM_COL32_WHITE, 4);
 
+        PushTheme();
         DrawValues(app, state, &is_imguis);
+        PopTheme();
         if (is_imguis)
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         else

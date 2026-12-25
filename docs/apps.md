@@ -39,6 +39,8 @@ int main()
 | [`file-picker`](../examples/homebrew/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/homebrew/file-picker/file_picker.h) to copy |
 | [`download`](../examples/homebrew/download/main.cpp) | A picture or a text from the internet, over HTTPS |
 
+All but the demo use [`theme.h`](../include/nx2-imgui/theme.h), which has the colors and widgets of our plugins.
+
 ## In a project of your own
 
 1. Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later.

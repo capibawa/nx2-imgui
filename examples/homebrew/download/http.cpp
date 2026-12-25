@@ -76,7 +76,7 @@ struct Connection
 
     bool FailBad() { return Fail("%s sent an answer that isn't valid", To.Host.c_str()); }
     bool FailEarly() { return Fail("%s closed the connection too early", To.Host.c_str()); }
-    bool FailSize() { return Fail("The file is larger than %zu MB", HttpDownload::MaxSize >> 20); }
+    bool FailSize() { return Fail("The file is larger than %zu MB", HttpDownload::MaxSize / 1000000); }
 
     Step CheckSocket(ssize_t result)
     {

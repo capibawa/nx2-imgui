@@ -38,8 +38,11 @@ struct FilePicker
             ImGui::OpenPopup(title);
         const ImGuiViewport* screen = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(screen->GetCenter(), 0, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(screen->Size.x * 0.7f, screen->Size.y * 0.9f));
-        if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
+        ImGui::SetNextWindowSize(ImVec2(screen->Size.x * 0.6f, screen->Size.y * 0.8f));
+        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x); // the title starts where the content does
+        const bool is_open = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+        ImGui::PopStyleVar();
+        if (!is_open)
         {
             ImGui::PopID();
             return false;
@@ -85,8 +88,8 @@ struct FilePicker
         static constexpr const char* units[] = { "B", "KB", "MB", "GB" };
         double value = size;
         size_t unit = 0;
-        for (; value >= 1024 && unit + 1 < std::size(units); unit++)
-            value /= 1024;
+        for (; value >= 1000 && unit + 1 < std::size(units); unit++)
+            value /= 1000;
         char text[32];
         snprintf(text, sizeof(text), "%.*f %s", unit == 0 ? 0 : 1, value, units[unit]);
         return text;
@@ -179,10 +182,11 @@ struct FilePicker
         ImGui::SetNextWindowContentSize(ImVec2(0, Entries.size() * row_height));
         if (NewRow >= 0)
             ImGui::SetNextWindowScroll(ImVec2(0, std::max(0.0f, (NewRow + 0.5f) * row_height - ImGui::GetContentRegionAvail().y / 2)));
-        ImGui::BeginChild("list", ImVec2(), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("list", ImVec2(), ImGuiChildFlags_FrameStyle | ImGuiChildFlags_NavFlattened);
         if (Entries.empty() && R_SUCCEEDED(Error))
             ImGui::TextDisabled("This folder is empty");
         ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
         ImGui::PushID(Folder.c_str()); // or a row of the last folder would pass on its highlight for a frame
         const Entry* pressed = nullptr;
         ImGuiListClipper clipper;
@@ -196,7 +200,7 @@ struct FilePicker
                     pressed = &Entries[i];
             }
         ImGui::PopID();
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(2);
         ImGui::EndChild();
         NewRow = -1;
         return pressed;

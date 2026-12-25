@@ -6,7 +6,7 @@
 
 struct HttpDownload
 {
-    static constexpr size_t MaxSize = 16 * 1024 * 1024;
+    static constexpr size_t MaxSize = 16000000;
 
     std::string Url;   // changes if the server sends us somewhere else
     std::string Type;  // what the server calls it, like image/png. can be empty

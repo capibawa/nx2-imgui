@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static constexpr off_t MaxSize = 4 * 1024 * 1024; // the window stands still while a file is read
+static constexpr off_t MaxSize = 4000000; // the window stands still while a file is read
 
 struct Viewer
 {
@@ -28,7 +28,7 @@ static std::string ReadText(const char* path, std::string* out_size)
         out_size->clear();
         return get_error();
     }
-    *out_size = GetSizeText(info.st_size);
+    *out_size = FilePicker::GetSizeText(info.st_size);
     if (info.st_size > MaxSize)
         return "This file is larger than 4 MB";
 
@@ -63,11 +63,9 @@ static void DrawPathAndSize(const std::string& path, const std::string& size)
 
 static void DrawWindow(Viewer& viewer)
 {
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(1200, 680));
-    ImGui::Begin("File picker", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+    BeginLargeWindow("File Picker");
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    if (ImGui::Button("Open a file (X)"))
+    if (MainButton("Open a file (X)", ImVec2()))
         viewer.Picker.Open();
     ImGui::SameLine();
     if (viewer.Path.empty())
@@ -92,10 +90,13 @@ int main(int, char**)
     App app;
     app.Create();
     App::Check(ImGui_ImplOunce_AddSharedFonts(20)); // names and texts can have letters that imgui's font doesn't have
+    ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f); // the default makes what is behind the dialog lighter
     Viewer viewer;
     while (app.BeginFrame())
     {
+        PushTheme();
         DrawWindow(viewer);
+        PopTheme();
         app.EndFrame();
     }
     app.Destroy();

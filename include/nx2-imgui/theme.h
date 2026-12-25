@@ -1,4 +1,4 @@
-// how the overlay and our plugins look, and what fingers need.
+// how the overlay, our plugins and most examples look, and what fingers need.
 // positions and sizes have to be even, so that they are whole pixels at 1080p
 #pragma once
 #include "imgui.h"

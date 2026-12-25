@@ -46,8 +46,6 @@ Code patches are different: kaiHEN uses those of all mods that are on.
 
 A set turns on some mods and turns off all others. Turn on the mods you want, then open "Sets" and save them.
 
-If the game doesn't start anymore, press "All off". "Turn back on" turns on the same mods again.
-
 ## Updating or deleting a mod
 
 Close the game and turn the mod off first. Then replace, rename or delete its folder.
@@ -56,6 +54,7 @@ If you only copy a new version over the old one, files that it no longer has sta
 
 ## If a mod doesn't work
 
+- If the game doesn't start anymore, press "All off". "Turn back on" turns on the same mods again.
 - Code patches are for one build ID, so for one version of the game. The menu says if yours is a different one.
 - Don't use KaiMods for the same game, because it can delete your mods' files.
 

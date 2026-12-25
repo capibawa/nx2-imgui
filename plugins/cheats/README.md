@@ -8,7 +8,7 @@ To install it and open the menu, see [Installing](../../README.md#installing).
 
 ## First time in a game
 
-Plugins can't reach a game's heap, so the search runs in a small exefs module inside of the game.
+Plugins can't reach a game's heap, so the search runs in the Cheat Helper, a small exefs module in the game.
 
 1. Start the game, open the menu and press "Add to this game".
 2. Close the game and start it again.

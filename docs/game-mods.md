@@ -10,10 +10,7 @@ Press both sticks to open or close the menu. The menu only works with a controll
 
 ## Installing the demo
 
-The zip from [Releases](https://github.com/capibawa/nx2-imgui/releases) has the [demo plugin](../examples/plugin/demo) as a mod, `mods/ImGui Demo`.
-
-- **With [the mods plugin](../plugins/mods/README.md):** copy the `ImGui Demo` folder into `/kaihen/contents/<title id>/mods/`. Turn on "ImGui Demo" in the plugin's menu, then close the game and start it again.
-- **Without it:** copy its `subsdk9` file into `/kaihen/contents/<title id>/exefs/`, then start the game.
+Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) into `/kaihen/contents/<title id>/mods/`, turn it on in [the mods plugin](../plugins/mods/README.md) and restart the game. Without that plugin, copy its `subsdk9` into `/kaihen/contents/<title id>/exefs/` instead.
 
 ## How it works
 
@@ -39,7 +36,7 @@ int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
 
 Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into the `exefs/` of your mod's folder if you use [the mods plugin](../plugins/mods/README.md). `main` runs from the module's init function, before the game's own.
 
-`make mods` also builds the demo, `mod-demo.nso`.
+`make mods` also builds the [demo plugin](../examples/plugin/demo) as a mod, `mod-demo.nso`.
 
 ## A mod you already have
 

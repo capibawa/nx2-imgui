@@ -6,7 +6,8 @@
 
 enum Place { Place_Off, Place_TopLeft, Place_TopRight, Place_BottomLeft, Place_BottomRight, Place_COUNT };
 
-static int g_Place = Place_TopRight;
+static int  g_Place = Place_TopRight;
+static bool g_CanSave; // or it would replace a file that couldn't be read
 
 // not in main, the console can still be starting
 static void Start()
@@ -19,7 +20,8 @@ static void Start()
         Overlay_Log("can't open the clock: 0x%x", rc);
     char text[64];
     int place;
-    if (Overlay_LoadSettings(text, sizeof(text)) && sscanf(text, "place = %d", &place) == 1 && place >= 0 && place < Place_COUNT)
+    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
+    if (g_CanSave && sscanf(text, "place = %d", &place) == 1 && place >= 0 && place < Place_COUNT)
         g_Place = place;
     Overlay_SetHudShown(g_Place != Place_Off);
 }
@@ -58,7 +60,8 @@ static void DrawMenu()
         Overlay_SetHudShown(g_Place != Place_Off);
         char text[64];
         snprintf(text, sizeof(text), "place = %d\n", g_Place);
-        Overlay_SaveSettings(text);
+        if (g_CanSave)
+            Overlay_SaveSettings(text);
     }
     ImGui::End();
 }

@@ -1,9 +1,11 @@
 // turns layeredfs mods on and off
 
+#include "list_search.h"
 #include "manager.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <algorithm>
+#include <numeric>
 #include <stdio.h>
 #include <utility>
 
@@ -35,6 +37,7 @@ static u64         g_Shown;
 static Page        g_LastPage;
 static bool        g_IsNewPage, g_HasLostFocus; // what had it is gone
 static float       g_KeptScroll = -1;
+static ListSearch  g_GameSearch, g_ModSearch;
 
 static int CountOn(const std::vector<Mod>& mods) { return std::count_if(mods.begin(), mods.end(), [](const Mod& mod) { return mod.IsWanted; }); }
 
@@ -243,14 +246,29 @@ static void DrawGame(const GameEntry& game, const char* name)
     ImGui::PopID();
 }
 
-template<typename F> static void DrawList(const char* id, size_t count, float shown_rows, F&& draw_row)
+template<typename F> static void DrawList(const char* id, size_t count, float shown_rows, F&& draw_row, size_t hidden_count = 0)
 {
     if (g_KeptScroll >= 0)
         ImGui::SetNextWindowScroll(ImVec2(0, std::exchange(g_KeptScroll, -1)));
-    BeginList(id, Width + GetScrollbarSpace(count, shown_rows), count, shown_rows);
+    BeginList(id, Width + GetScrollbarSpace(count + hidden_count, shown_rows), count, shown_rows, hidden_count);
     for (size_t i = 0; i < count; i++)
         draw_row(i);
     EndList();
+}
+
+// with a search if it's long
+template<typename N, typename F> static void DrawSearchedList(const char* id, std::vector<size_t> rows, ListSearch& search, const char* hint, float search_width, N&& get_name, F&& draw_row)
+{
+    const size_t count = rows.size();
+    if (count <= SearchedRows)
+        return DrawList(id, count, ShownRows, [&](size_t i) { draw_row(rows[i]); });
+    ListSearch_Draw(search, hint, search_width);
+    std::erase_if(rows, [&](size_t row) { return !ListSearch_Matches(search, get_name(row)); });
+    // one row less, or the window gets too high
+    static constexpr float shown_rows = ShownRows - 1;
+    if (rows.empty())
+        return DrawList(id, 1, shown_rows, [](size_t) { ListSearch_DrawNothing(); }, count - 1);
+    DrawList(id, rows.size(), shown_rows, [&](size_t i) { draw_row(rows[i]); }, count - rows.size());
 }
 
 // the next list. it would start where the last game's was
@@ -279,10 +297,9 @@ static void DrawMods(const Manager& m)
     const std::vector<Mod>& mods = m.Game.Mods;
     if (mods.empty())
         return DrawFolderHint("Add mods as folders in", m.Shown);
-    const std::vector<size_t> sorted = GetSorted(mods);
     if (g_IsNewPage && g_LastPage == Page_Mods)
         ScrollToTop();
-    DrawList("mods", mods.size(), ShownRows, [&](size_t i) { DrawMod(m, sorted[i], true); });
+    DrawSearchedList("mods", GetSorted(mods), g_ModSearch, "Search mods", Width, [&](size_t i) -> const std::string& { return mods[i].Name; }, [&](size_t i) { DrawMod(m, i, true); });
 
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
     if (ImGui::Button("Sets", ImVec2(button_width, ControlHeight)))
@@ -449,11 +466,21 @@ static void DrawGamePage(const Manager& m)
 static void DrawGames(const Manager& m)
 {
     if (m.Games.empty())
+    {
+        AlignFirstText();
         return ImGui::Text("There are no mods in /kaihen/contents.");
+    }
+    std::vector<size_t> rows(m.Games.size());
+    std::iota(rows.begin(), rows.end(), 0);
+    const float start = ImGui::GetCursorPosX();
+    const bool has_search = rows.size() > SearchedRows;
+    has_search ? ImGui::AlignTextToFramePadding() : AlignFirstText();
     ImGui::TextDisabled("Games with mods");
+    if (has_search)
+        ImGui::SameLine(start + Width - SearchWidth);
     if (g_IsNewPage && std::none_of(m.Games.begin(), m.Games.end(), [](const GameEntry& game) { return game.Id == g_LastGame; }))
         ScrollToTop();
-    DrawList("games", m.Games.size(), ShownRows, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str()); });
+    DrawSearchedList("games", rows, g_GameSearch, "Search", SearchWidth, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str()); });
 }
 
 // or it would stay at a button that is gone
@@ -469,6 +496,8 @@ static void ResetFocus(const Manager& m)
         ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
     }
     was_read = m.IsRead;
+    if (m.Shown != g_Shown)
+        g_ModSearch = {};
     g_Shown = m.Shown;
     if (g_LastGame == 0)
         g_LastGame = m.Shown;
@@ -478,6 +507,7 @@ static void ResetFocus(const Manager& m)
 static void OpenMenu()
 {
     Manager_Open();
+    g_GameSearch = g_ModSearch = {};
     g_Page = Page_Mods;
     g_HasLostFocus = true;
 }
@@ -498,7 +528,7 @@ static void DrawMenu()
         if (!m.IsRead || m.Shown != g_Shown || (g_Page == Page_Details && std::none_of(m.Game.Mods.begin(), m.Game.Mods.end(), is_shown)))
             g_Page = Page_Mods;
         ResetFocus(m);
-        if (!m.IsRead || !m.CanRead || m.Shown == 0)
+        if (!m.IsRead || !m.CanRead)
             AlignFirstText();
         if (!m.IsRead)
             ImGui::Text("Reading the SD card...");

@@ -312,8 +312,8 @@ static bool HasLostFocus()
     const ImGuiWindow* window = g.NavWindow;
     if (window == nullptr || !window->Active || window->SkipItems)
         return false;
-    // there can be only text in it
-    if (g.NavId == 0 && (window->DC.NavLayersActiveMaskNext & (1 << g.NavLayer)) == 0)
+    // there can be only text in it, and in the window around it
+    if (g.NavId == 0 && (window->RootWindowForNav->DC.NavLayersActiveMaskNext & (1 << g.NavLayer)) == 0)
         return false;
     // the parts of a list that it's dragged by can't have the focus, but a controller goes on from there
     const bool is_there = g.NavIdIsAlive || (g.NavIdItemFlags & ImGuiItemFlags_NoNav) != 0;

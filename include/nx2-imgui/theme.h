@@ -166,13 +166,13 @@ static inline void KeepFocus() { ImGui::GetCurrentContext()->NavIdIsAlive = true
 // what a list needs in addition to its rows
 static inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Gap + ImGui::GetStyle().ScrollbarSize : 0; }
 
-// for rows of RowHeight
-static inline void BeginList(const char* name, float width, int rows, float shown_rows)
+// for rows of RowHeight. those that a search hides keep their space, so that the window doesn't move
+static inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows = 0)
 {
     // ends at the buttons of the last row, the window has its own space below them
-    const float height = rows * RowHeight - (RowHeight - ControlHeight) / 2;
-    ImGui::SetNextWindowContentSize(ImVec2(0, height));
-    ImGui::BeginChild(name, ImVec2(width, std::min(height, shown_rows * RowHeight)), ImGuiChildFlags_NavFlattened);
+    const auto get_height = [](int count) { return count * RowHeight - (RowHeight - ControlHeight) / 2; };
+    ImGui::SetNextWindowContentSize(ImVec2(0, get_height(rows)));
+    ImGui::BeginChild(name, ImVec2(width, std::min(get_height(rows + hidden_rows), shown_rows * RowHeight)), ImGuiChildFlags_NavFlattened);
     // highlights are a bit wider than the list, and the one of the last row is lower
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     ImGui::PushClipRect(ImVec2(clip.Min.x - RowSpace, clip.Min.y), ImVec2(clip.Max.x + RowSpace, clip.Max.y + RowSpace), false);

@@ -393,6 +393,98 @@ static void TestRivals(const Manager& m)
     Check(GetFactsText(m, m.Game.Mods[0]).ends_with(", by One Two") && m.Details.Description.starts_with("a\na") && GetWindow("Mods")->ScrollMax.y == 0, "a description with many lines fits into the menu");
 }
 
+// on the keyboard, and closes it
+static void Type(const char* text)
+{
+    static constexpr const char* rows[] = { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-_" };
+    const auto tap = [](int x, int y) { Frame({ .Touching = true, .TouchX = 180.0f + x * 92, .TouchY = 394.0f + y * 68 }); Frames(4); };
+    for (; *text != 0; text++)
+    {
+        if (*text == ' ')
+            tap(4, 4);
+        for (int y = 0; y < IM_COUNTOF(rows); y++)
+            if (const char* key = strchr(rows[y], *text))
+                tap(key - rows[y], y);
+    }
+    PressButton(HidNpadButton_Plus);
+}
+
+static void TestSearch(const Manager& m)
+{
+    static constexpr u64 id = 0x0100000000080000;
+#define MANY CONTENTS "0100000000080000/mods/"
+    const auto count_rows = [] { return (GetList()->ContentSize.y + 10) / RowHeight; };
+    const auto in_search = [](const char* hint) { return ImHashStr(hint, 0, GetWindow("Mods")->ID); };
+    const auto at_search = [&] { return ImGui::GetFocusID() == ImHashStr("##search", 0, in_search("Search mods")); };
+    for (int i = 0; i < 10; i++)
+        Write(MANY + std::to_string(i) + "/romfs/" + std::to_string(i));
+    g_Program = 0;
+    Reopen();
+    OpenGame(id);
+    PressButton(HidNpadButton_Up);
+    Check(!at_search(), "a short list has no search");
+    static constexpr char special[] = "Track\u2122 Caf\u00c9\u2019s";
+    Write(MANY + std::string(special) + "/romfs/a");
+    Write(MANY "Track Two/romfs/b");
+    Reopen();
+    OpenGame(id);
+    const float height = GetWindow("Mods")->Size.y;
+    const bool at_first = HasFocus("0", "row");
+    PressButton(HidNpadButton_Up);
+    Check(at_first && at_search(), "in a long one, a controller starts below the search");
+    PressButton(HidNpadButton_A);
+    Type("track");
+    Check(count_rows() == 2 && GetWindow("Mods")->Size.y == height, "it only shows what was searched for, and the menu stays as high");
+    Press(in_search("Search mods"), "##search");
+    Type(" cafe's");
+    PressButton(HidNpadButton_Down);
+    PressButton(HidNpadButton_A);
+    Check(count_rows() == 1 && IsOn(special) && CountOn() == 1, "what was found can be turned on, and plain small letters are enough to find it");
+    PressButton(HidNpadButton_Right);
+    PressButton(HidNpadButton_A);
+    const bool was_open = g_Page == Page_Details;
+    PressButton(HidNpadButton_B);
+    Check(was_open && count_rows() == 1 && HasFocus(special, "Details"), "the search is still there after the details");
+    Press(in_search("Search mods"), "##search");
+    Type("x");
+    PressButton(HidNpadButton_Down);
+    Check(GetWindow("Mods")->Size.y == height && ImGui::GetFocusID() == ImHashStr("Sets", 0, GetWindow("Mods")->ID), "if nothing is found, a controller goes on below the list");
+    for (int i = 0; i < 4 && !at_search(); i++)
+        PressButton(HidNpadButton_Up);
+    PressButton(HidNpadButton_Right);
+    for (int i = 0; i < 20; i++)
+        Frame({ .Buttons = HidNpadButton_A });
+    Frames(4);
+    const bool was_cleared = count_rows() == 12 && at_search() && ImGui::GetActiveID() == 0;
+    PressButton(HidNpadButton_Down);
+    Check(was_cleared && HasFocus("0", "row"), "it can be cleared, and a controller goes on from there");
+
+    Press(in_search("Search mods"), "##search");
+    Type("track");
+    for (int i = 0; i < 6; i++)
+        Write(CONTENTS "010000000009" + std::to_string(i) + "000/mods/a/romfs/a");
+    g_Program = Id;
+    Close();
+    g_Program = 0;
+    Reopen();
+    Press(in_search("Search"), "##search");
+    Type("first");
+    Check(m.Games.size() > SearchedRows && count_rows() == 1, "games can be searched too");
+    PressButton(HidNpadButton_Down);
+    PressButton(HidNpadButton_A);
+    const bool was_shown = m.Shown == Id;
+    PressMain("All games");
+    Check(was_shown && count_rows() == 1, "the one that was found can be opened, and the search is still there after that");
+    Press(in_search("Search"), "##clear");
+    OpenGame(id);
+    Check(count_rows() == 12, "the mods of a game that is opened again are all shown");
+    Press(in_search("Search mods"), "##search");
+    Type("track");
+    Reopen();
+    OpenGame(id);
+    Check(count_rows() == 12, "also after the menu was closed");
+}
+
 int main()
 {
     Log_SetName("test");
@@ -750,6 +842,7 @@ int main()
     TestFocus(m);
     TestUnreadable(m);
     TestRivals(m);
+    TestSearch(m);
     Check(!g_HasFlashed, "the menu always has the size of what is in it");
     ImGui::DestroyContext();
     if (chdir("/") != 0 || system((std::string("rm -r ") + folder).c_str()) != 0)

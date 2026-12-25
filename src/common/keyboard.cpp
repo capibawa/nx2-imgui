@@ -1,5 +1,6 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "keyboard.h"
+#include "accents.h"
 #include "clock.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -56,29 +57,6 @@ static constexpr const char* LetterKeys[][LetterRows] =
     { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-_" },
     { "1234567890", "QWERTYUIOP", "ASDFGHJKL\"", "ZXCVBNM;:!?" },
     { "1234567890", "!@#$%^&*()", "-_=+[]{}\\|", "/?.`;:'\"<>~" },
-};
-
-// shown above a letter while it's held. each takes two bytes of text
-static constexpr struct { char16_t Letter; const char16_t* Accents; } AccentKeys[] =
-{
-    { 'a', u"áàâäãåæąăā" }, { 'A', u"ÁÀÂÄÃÅÆĄĂĀ" },
-    { 'c', u"çćčċ" },       { 'C', u"ÇĆČĊ" },
-    { 'd', u"ďđð" },        { 'D', u"ĎĐÐ" },
-    { 'e', u"éèêëęěėē" },   { 'E', u"ÉÈÊËĘĚĖĒ" },
-    { 'g', u"ğģġ" },        { 'G', u"ĞĢĠ" },
-    { 'h', u"ħ" },          { 'H', u"Ħ" },
-    { 'i', u"íìîïįīı" },    { 'I', u"ÍÌÎÏĮĪİ" },
-    { 'k', u"ķ" },          { 'K', u"Ķ" },
-    { 'l', u"łľĺļ" },       { 'L', u"ŁĽĹĻ" },
-    { 'n', u"ñńňņ" },       { 'N', u"ÑŃŇŅ" },
-    { 'o', u"óòôöõøœőō" },  { 'O', u"ÓÒÔÖÕØŒŐŌ" },
-    { 'r', u"řŕ" },         { 'R', u"ŘŔ" },
-    { 's', u"ßśšşș" },      { 'S', u"ŚŠŞȘ" },
-    { 't', u"ťțþ" },        { 'T', u"ŤȚÞ" },
-    { 'u', u"úùûüůűųū" },   { 'U', u"ÚÙÛÜŮŰŲŪ" },
-    { 'w', u"ŵ" },          { 'W', u"Ŵ" },
-    { 'y', u"ýÿŷ" },        { 'Y', u"ÝŸŶ" },
-    { 'z', u"żźž" },        { 'Z', u"ŻŹŽ" },
 };
 
 static constexpr Key SpecialKeys[] =

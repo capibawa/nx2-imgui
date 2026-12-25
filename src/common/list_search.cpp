@@ -1,0 +1,105 @@
+#include "list_search.h"
+#include "accents.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "nx2-imgui/theme.h"
+
+static void DrawMagnifier(ImVec2 center)
+{
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddCircle(ImVec2(center.x - 2, center.y - 2), 6, DimColor, 0, 2);
+    list->AddLine(ImVec2(center.x + 2, center.y + 2), ImVec2(center.x + 8, center.y + 8), DimColor, 2);
+}
+
+static void DrawCross(ImVec2 center)
+{
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddLine(ImVec2(center.x - 5, center.y - 5), ImVec2(center.x + 5, center.y + 5), IM_COL32_WHITE, 2);
+    list->AddLine(ImVec2(center.x - 5, center.y + 5), ImVec2(center.x + 5, center.y - 5), IM_COL32_WHITE, 2);
+}
+
+bool ListSearch_Draw(ListSearch& search, const char* hint, float width)
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImVec2 start = ImGui::GetCursorPos(), pos = ImGui::GetCursorScreenPos();
+    const float text_width = search.Text[0] != 0 ? width - ControlHeight : width;
+    bool was_cleared = false;
+    // or the keyboard would stay open for the search of another page
+    ImGui::PushID(hint);
+    // a controller should start at the list
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
+    // the cross is in the same frame
+    ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + ControlHeight), ImGui::GetColorU32(ImGuiCol_FrameBg), ImGui::GetStyle().FrameRounding);
+    DrawMagnifier(ImVec2(pos.x + ControlHeight / 2, pos.y + ControlHeight / 2));
+    if (text_width != width)
+    {
+        ImGui::SetCursorPosX(start.x + text_width);
+        ImGui::PushStyleColor(ImGuiCol_Button, 0);
+        was_cleared = ImGui::Button("##clear", ImVec2(ControlHeight, ControlHeight));
+        ImGui::PopStyleColor();
+        DrawCross(ImVec2(pos.x + text_width + ControlHeight / 2, pos.y + ControlHeight / 2));
+        ImGui::SetCursorPos(start);
+        if (was_cleared)
+            search = {};
+    }
+    ImGui::SetNextItemWidth(text_width);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
+    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ControlHeight);
+    const bool has_changed = ImGui::InputTextWithHint("##search", hint, search.Text, sizeof(search.Text)) || was_cleared;
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    if (has_changed)
+        ImGui::SetNextWindowScroll(ImVec2(0, 0));
+    // the cross is gone now. a long press of a on the field would open the keyboard, so not with this one
+    if (was_cleared)
+    {
+        ImGui::FocusItem();
+        ImGui::SetKeyOwner(ImGuiKey_NavGamepadActivate, ImGui::GetItemID(), ImGuiInputFlags_LockUntilRelease);
+    }
+    ImGui::PopItemFlag();
+    ImGui::PopID();
+    return has_changed || ImGui::IsItemDeactivated() || g.NavJustMovedToId == ImGui::GetItemID();
+}
+
+void ListSearch_DrawNothing()
+{
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Nothing found");
+}
+
+static unsigned int GetPlainLetter(unsigned int c)
+{
+    if (c == u'’')
+        return '\'';
+    for (const auto& key : AccentKeys)
+        for (const char16_t* accent = key.Accents; *accent != 0; accent++)
+            if (*accent == c)
+                return key.Letter;
+    return c;
+}
+
+static std::string GetPlainText(const char* text)
+{
+    std::string plain;
+    while (*text != 0)
+    {
+        unsigned int c;
+        text += ImTextCharFromUtf8(&c, text, nullptr);
+        if (c < 0x80)
+            plain += (char)c;
+        else if (c != u'™' && c != u'®')
+        {
+            char letter[5];
+            ImTextCharToUtf8(letter, GetPlainLetter(c));
+            plain += letter;
+        }
+    }
+    for (char& c : plain)
+        c = ImToUpper(c);
+    return plain;
+}
+
+bool ListSearch_Matches(const ListSearch& search, const std::string& name)
+{
+    return search.Text[0] == 0 || GetPlainText(name.c_str()).find(GetPlainText(search.Text)) != std::string::npos;
+}

@@ -137,7 +137,7 @@ build/overlay/src/common/raster.o: CXXFLAGS += -O3
 TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp tests/*/*/*_test.cpp))
 
 # what each one tests. overlay_test includes main.cpp
-UI          := src/common/keyboard.cpp src/common/ui.cpp $(IMGUI)
+UI          := src/common/keyboard.cpp src/common/list_search.cpp src/common/ui.cpp $(IMGUI)
 CHEATS      := plugins/cheats/cheats.cpp plugins/cheats/code_file.cpp plugins/cheats/code_list.cpp $(patsubst %,plugins/cheats/helper/%.cpp,codes patches search)
 PICTURE     := src/overlay/plugin_picture.cpp src/common/picture.cpp src/common/raster.cpp
 build/check/tests/backends/ounce_test:           $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))

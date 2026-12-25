@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "code_list.h"
 #include "install.h"
+#include "list_search.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <algorithm>
@@ -35,6 +36,7 @@ static struct
     int  RemovedCount;
     u64  CodesDrawnAt;
     bool HasTooManyCodes;
+    ListSearch CodeSearch;
     int  NextEdit; // gets the focus of one that was removed. counts from 1
 } g_Menu;
 
@@ -482,14 +484,29 @@ static void DrawCodes(const Cheats& cheats)
         return;
     }
     Separator();
+    const size_t count = shown.size();
+    const float start = ImGui::GetCursorPosX();
+    bool shows_list = false;
+    if (count > SearchedRows)
+        ImGui::AlignTextToFramePadding();
     ImGui::Text("Cheat codes");
+    if (count > SearchedRows)
+    {
+        ImGui::SameLine(start + Width - SearchWidth);
+        shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", SearchWidth);
+        std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
+    }
     const float shown_rows = g_Menu.HasMatches ? 3.5f : 6.5f;
-    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)shown.size(), shown_rows) * MatchHeight), ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, shown_rows) * MatchHeight), ImGuiChildFlags_NavFlattened);
+    if (shown.empty())
+        ListSearch_DrawNothing();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)
         DrawCode(codes.Cheats[i], i, Width - GetScrollbarSpace(shown.size(), shown_rows));
     ImGui::PopStyleVar();
     ImGui::EndChild();
+    if (shows_list)
+        ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     if (g_Menu.HasTooManyCodes)
         ImGui::TextColored(ImColor(ErrorColor), "Too many are on, turn off another one first");
     if (R_FAILED(cheats.Status.CodesError))

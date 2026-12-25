@@ -309,14 +309,37 @@ int main()
         PressButton(HidNpadButton_Down);
     PressButton(HidNpadButton_A);
     Check(CodeList_Get().Cheats[1].IsOn, "a controller can turn them on");
+    static constexpr struct { int X, Y; } o = { 8, 1 }, n = { 5, 3 }, e = { 2, 1 };
+    const auto search_for = [](const auto&... keys)
+    {
+        Press(ImHashStr("##search", 0, InMenu("Search")));
+        for (const auto& [x, y] : { keys... })
+        {
+            Frames(2, { .Touching = true, .TouchX = 180.0f + x * 92, .TouchY = 394.0f + y * 68 });
+            Frames(2);
+        }
+        PressButton(HidNpadButton_Plus);
+    };
+    search_for(o, n, e);
+    PressButton(HidNpadButton_Down);
+    const bool was_found = codes->ContentSize.y == 44 && HasFocus("/codes_", "##code", 1);
+    PressButton(HidNpadButton_A);
+    Check(was_found && !CodeList_Get().Cheats[1].IsOn, "one that was searched for can be turned off");
+    PressCode(1);
+    Press(ImHashStr("##clear", 0, InMenu("Search")));
+    Check(CodeList_Get().Cheats[1].IsOn && codes->ContentSize.y == 2001 * 44, "and all are shown again");
     // together with two changed numbers, it doesn't fit on the screen
     Find(0, "1234");
     PressMatch(0);
     PressPad("Change");
     PressMatch(1);
     PressPad("Change");
-    for (int i = 0; i < 40 && !HasFocus("/codes_", "##code", 1); i++)
-        PressButton(HidNpadButton_Down);
+    // the list is right below what is in view
+    const bool was_at_top = ImGui::FindWindowByName("Cheats")->Scroll.y == 0;
+    Press(ImHashStr("##search", 0, InMenu("Search")));
+    PressButton(HidNpadButton_Minus);
+    PressButton(HidNpadButton_Down);
+    Check(was_at_top && HasFocus("/codes_", "##code", 1), "a controller gets from the search to the list, also if nothing was typed");
     const float window_scroll = ImGui::FindWindowByName("Cheats")->Scroll.y;
     const auto drag = [&](float distance)
     {
@@ -344,6 +367,11 @@ int main()
     PressPad("Change");
     Check(!CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 0, "in the next game, they are off");
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
+    search_for(n, n);
+    const ImVec2 empty = GetList("/codes_")->Pos;
+    Frames(2, { .Touching = true, .TouchX = empty.x + 100, .TouchY = empty.y + 100 });
+    Frames(6);
+    Check(GetList("/codes_")->ContentSize.y < 44 && ImGui::GetFocusID() != 0, "if nothing is found, a tap there doesn't take the focus away");
 
     g_HasHelper = false;
     const int made_mods = g_MadeMods;

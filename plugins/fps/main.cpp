@@ -10,7 +10,7 @@ static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
 static constexpr float MenuWidth = 480, ControlWidth = 216; // moves the slider by 2 per percent
 
 static Settings g_Settings, g_Saved;
-static bool     g_CanSave;
+static bool     g_CanSave, g_HasSaveFailed;
 static HudData  g_Data;
 static Result   g_SamplerError;
 
@@ -39,7 +39,8 @@ static void SaveSettings()
         return;
     char text[1024];
     Settings_Format(g_Settings, text, sizeof(text));
-    g_CanSave = Overlay_SaveSettings(text);
+    // the sd card can be full now, but not at the next change
+    g_HasSaveFailed = !Overlay_SaveSettings(text);
     g_Saved = g_Settings;
 }
 
@@ -134,7 +135,7 @@ static void DrawMenu()
         DrawSettings(g_Settings);
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
-        if (!g_CanSave)
+        if (!g_CanSave || g_HasSaveFailed)
             ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/nx2-imgui-fps.log");
         if (Overlay_GetStatus().GamePid == 0)
             SmallHint("Shows up when a game is running");

@@ -184,7 +184,10 @@ int main()
     TapName(Row_Graph);
     g_Status.GamePid = 0;
     Frames(20);
-    Check(!g_CanSave && GetMenu()->ScrollMax.y == 0 && GetMenu()->Size.y < 720, "it says when it can't save, and that fits");
+    Check(g_HasSaveFailed && GetMenu()->ScrollMax.y == 0 && GetMenu()->Size.y < 720, "it says when it can't save, and that fits");
+    g_CanWrite = true;
+    TapName(Row_Battery);
+    Check(!g_HasSaveFailed && Settings_Parse(g_File.c_str()) == g_Settings, "it tries again at the next change");
     ImGui::DestroyContext();
     return CheckResult();
 }

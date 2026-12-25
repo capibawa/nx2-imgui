@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "nx2-imgui/theme.h"
+#include <string.h>
 
 static void DrawMagnifier(ImVec2 center)
 {
@@ -81,10 +82,12 @@ static unsigned int GetPlainLetter(unsigned int c)
 static std::string GetPlainText(const char* text)
 {
     std::string plain;
-    while (*text != 0)
+    // a letter can be cut off, or in another encoding
+    const char* const end = text + strlen(text);
+    while (text < end)
     {
         unsigned int c;
-        text += ImTextCharFromUtf8(&c, text, nullptr);
+        text += ImTextCharFromUtf8(&c, text, end);
         if (c < 0x80)
             plain += (char)c;
         else if (c != u'™' && c != u'®')

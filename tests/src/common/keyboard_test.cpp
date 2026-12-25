@@ -4,6 +4,7 @@
 #include "../../check.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "list_search.h"
 #include "log.h"
 #include "ui.h"
 #include <set>
@@ -414,6 +415,19 @@ static void CheckGone()
     Check(IsOpen(), "opens again after that");
 }
 
+// the names of cheats come from files that can have any encoding
+static void CheckSearch()
+{
+    static constexpr ListSearch search = { "illimit" };
+    Check(ListSearch_Matches(search, "Énergie ILLIMITÉE") && !ListSearch_Matches(search, "Énergie"), "a search finds large letters and accents");
+    std::string name = "Vies illimit\xE9";
+    // what is in the memory behind it isn't part of the name
+    name += '\0';
+    name += "x illimit";
+    static constexpr ListSearch behind = { "x" };
+    Check(ListSearch_Matches(search, name) && !ListSearch_Matches(behind, name), "and also if the last letter is cut off");
+}
+
 // a font with the console's icons, all of them look like an O
 static void AddIcons()
 {
@@ -458,6 +472,7 @@ int main()
     CheckAccents();
     CheckFields();
     CheckGone();
+    CheckSearch();
     CheckIcons();
     return CheckResult();
 }

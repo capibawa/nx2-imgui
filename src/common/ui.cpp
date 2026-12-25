@@ -127,7 +127,9 @@ static void MoveFocusIntoView()
         return;
     g.NavInputSource = ImGuiInputSource_Gamepad; // or it starts at the old item, out of view
     g_MovedFrom = g.NavId;
-    ImGui::NavMoveRequestForward(dir, dir, ImGuiNavMoveFlags_AlsoScoreVisibleSet, ImGuiScrollFlags_None);
+    // or it cuts off a row at the edge of a list, and its buttons are no longer next to it
+    const ImGuiNavMoveFlags keep_height = dir == ImGuiDir_Right ? ImGuiNavMoveFlags_LoopY : ImGuiNavMoveFlags_None;
+    ImGui::NavMoveRequestForward(dir, dir, ImGuiNavMoveFlags_AlsoScoreVisibleSet | keep_height, ImGuiScrollFlags_None);
 }
 
 // call it after ImGui::NewFrame(). the highlight goes on to the next item before the right stick scrolls it out of view

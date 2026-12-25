@@ -1,6 +1,7 @@
 // runs a plugin on a pc, with a fake overlay
 
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include "../../check.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -259,6 +260,30 @@ static void TestScrolling()
         presses += ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
     }
     Check(presses == 4, "a window without a highlight gets all presses");
+
+    const auto rows = []
+    {
+        ImGui::Begin("Rows", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        BeginList("rows", 300, 4, 2.5f);
+        for (int i = 0; i < 4; i++)
+        {
+            ImGui::PushID(i);
+            const ImVec2 start = ImGui::GetCursorPos();
+            DragArea(200);
+            ImGui::SetCursorPos(ImVec2(start.x + 200 + Gap, start.y + (RowHeight - ControlHeight) / 2));
+            ImGui::Button("on", ImVec2(80, ControlHeight));
+            EndRow(start);
+            ImGui::PopID();
+        }
+        EndList();
+        ImGui::End();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, rows);
+    const ImVec2 list_end = ImGui::FindWindowByName("Rows")->DC.ChildWindows[0]->InnerRect.GetBL();
+    for (int i = 0; i < 20; i++)
+        DrawPicture({ .Buttons = i == 10 ? (u64)HidNpadButton_A : 0, .Touching = i < 3, .TouchX = list_end.x + 50, .TouchY = list_end.y - 10 }, rows);
+    Check(ImGui::GetCurrentContext()->NavCursorVisible && ImGui::GetCurrentContext()->NavIdIsAlive, "after a tap on a row that is cut off, a controller goes on at its button");
 }
 
 static int  g_DrawCount; // of the last picture

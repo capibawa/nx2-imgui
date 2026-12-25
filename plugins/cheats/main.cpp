@@ -263,6 +263,24 @@ static int FindEdit(const CheatCommand& command, u64 address)
     return empty;
 }
 
+// its highlight is like the one of other rows. only one that is marked is blue
+static bool ListRow(const char* label, float width, bool is_marked)
+{
+    if (ImGui::IsRectVisible(ImVec2(width, MatchHeight)))
+        DrawLine(ImGui::GetCursorScreenPos(), width);
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
+    if (!is_marked)
+    {
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
+    }
+    const bool pressed = ImGui::Selectable(label, is_marked, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && !WasDragged();
+    ImGui::PopStyleColor(is_marked ? 0 : 2);
+    ImGui::PopStyleVar();
+    DragList();
+    return pressed;
+}
+
 static void DrawMatch(const Cheats& cheats, int index, float width)
 {
     const CheatCommand& command = cheats.Command;
@@ -278,12 +296,10 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     // not disabled, or the list can't be dragged by it
-    if (ImGui::Selectable(label, is_changed, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && edit >= 0 && !WasDragged())
+    if (ListRow(label, width, is_changed) && edit >= 0)
         OpenEditPad(edit, match.Address, command.Type, current, is_changed && command.Edits[edit].Frozen);
-    DragList();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    DrawLine(pos, width);
     list->AddText(ImVec2(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, SmallText);
     list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Gap, pos.y + (MatchHeight - SmallText) / 2), DimColor, address);
@@ -430,9 +446,8 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushID((int)index);
     // not disabled, or the list can't be dragged by it
-    if (ImGui::Selectable("##code", false, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && cheat.IsValid && !WasDragged())
+    if (ListRow("##code", width, false) && cheat.IsValid)
         g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
-    DragList();
     ImGui::PopID();
     // some files have so many that the picture would get too large
     if (!ImGui::IsItemVisible())
@@ -444,7 +459,6 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     ImGui::PopFont();
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 text(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), control(pos.x + width - Gap - control_width, pos.y + (MatchHeight - MarkSize) / 2);
-    DrawLine(pos, width);
     ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : DimColor);
     ImGui::RenderTextEllipsis(list, text, ImVec2(control.x - Gap, pos.y + MatchHeight), control.x - Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
     ImGui::PopStyleColor();

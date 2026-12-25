@@ -48,6 +48,8 @@ void Ui_Init()
     // text is quicker to blend on top of solid colors
     style.Colors[ImGuiCol_WindowBg].w = 1.0f;
     style.Colors[ImGuiCol_PopupBg].w = 1.0f;
+    // the keyboard has its own cursor, and doesn't replace what is selected in the field
+    style.Colors[ImGuiCol_InputTextCursor].w = style.Colors[ImGuiCol_TextSelectedBg].w = 0.0f;
     Ui_Reopen();
 }
 

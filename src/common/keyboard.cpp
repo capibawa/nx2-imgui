@@ -485,7 +485,9 @@ static void FindName()
             // most are only hidden because their name is somewhere else, and the keyboard covers that too
             if (strncmp(label, "##", 2) == 0)
                 label += strspn(label, "#");
-            k.Name.assign(label, ImGui::FindRenderedTextEnd(label));
+            // several numbers in a row only have an index
+            if (field.DataType == ImGuiDataType_String)
+                k.Name.assign(label, ImGui::FindRenderedTextEnd(label));
             k.NameFrames = 0;
             return;
         }

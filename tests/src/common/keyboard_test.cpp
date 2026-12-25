@@ -21,8 +21,8 @@ void Overlay_Log(const char*, ...) {}
 static struct
 {
     char Name[16], Password[64], Port[8], Hex[8], Small[4], Many[32];
-    int  Number, Presses, Finished;
-    bool HidesName, DisablesName, ShowsPopup, InPopup;
+    int  Number, Pair[2], Presses, Finished;
+    bool HidesName, IsPair, DisablesName, ShowsPopup, InPopup;
     const char* Label = "name";
 } g_Plugin;
 
@@ -33,7 +33,9 @@ static void DrawMenu()
     ImGui::SetNextWindowSize(ImVec2(1280, 720));
     ImGui::Begin("test", nullptr, ImGuiWindowFlags_NoDecoration);
     ImGui::BeginDisabled(p.DisablesName);
-    if (!p.HidesName)
+    if (p.IsPair)
+        ImGui::InputInt2("pair", p.Pair);
+    else if (!p.HidesName)
         ImGui::InputText(p.Label, p.Name, sizeof(p.Name));
     ImGui::EndDisabled();
     p.Finished += ImGui::InputText("password", p.Password, sizeof(p.Password), ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
@@ -417,6 +419,9 @@ static void CheckNames()
     p.Label = "##";
     strcpy(p.Name, "xyz");
     Check(count_letters(0) == 0 && GetLetters(IM_COL32_WHITE).first == 3, "a field without a name");
+    Reset();
+    p.IsPair = true;
+    Check(count_letters(0) == 0 && IsOpen(), "one of two numbers has no name");
     Reset();
     p.Label = "a name that is much too long to fit next to the text";
     strcpy(p.Name, "xyz");

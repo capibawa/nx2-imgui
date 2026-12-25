@@ -2,9 +2,32 @@
 
 For homebrew apps that draw with [drako3d](https://github.com/ouncebrew/drako3d).
 
-Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later, to your project. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-ldrako3d -lnx`.
+## A new app
 
-[`app.h`](../examples/homebrew/common/app.h) has the setup and the frame loop of the examples:
+Put a `main.cpp` like the one below into `examples/homebrew/my-app/`, and [`make`](../README.md#building) builds `nx2-imgui-my-app-debug.nro`.
+
+```cpp
+#include "../common/app.h"
+
+int main()
+{
+    App app;
+    app.Create();
+    while (app.BeginFrame())
+    {
+        ImGui::Begin("My app");
+        ImGui::Text("Hello, press + to close");
+        ImGui::End();
+        app.EndFrame();
+    }
+    app.Destroy();
+    return 0;
+}
+```
+
+[`app.h`](../examples/homebrew/common/app.h) has the setup and the frame loop. Files in the app's `romfs/` folder are at `romfs:/` after `romfsInit()`.
+
+`make` also builds these examples:
 
 | Example | What it shows |
 |---|---|
@@ -13,7 +36,11 @@ Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui
 | [`input`](../examples/homebrew/input/main.cpp) | Sticks, buttons, motion, touch and mouse, shared with ImGui |
 | [`scene`](../examples/homebrew/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
 
-Put a `main.cpp` into `examples/homebrew/my-app/`, and [`make`](../README.md#building) builds `nx2-imgui-my-app-debug.nro`. Files in its `romfs/` folder are at `romfs:/` after `romfsInit()`.
+## In a project of your own
+
+1. Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later.
+2. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS`, and link `-ldrako3d -lnx`.
+3. Copy the setup and the frame loop from `app.h` and `swapchain.h`.
 
 ## Drawing below the windows
 

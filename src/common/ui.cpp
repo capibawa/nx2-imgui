@@ -285,6 +285,9 @@ static void SendInput(const InputState& in)
     // imgui scrolls with the left one, and has no use for the right one
     AddStick(in.StickR, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown);
 
+    // a slider that a controller changes keeps everything else from being touched, until a or b
+    if (in.Touching && !g_WasTouching && ImGui::GetCurrentContext()->ActiveIdSource == ImGuiInputSource_Gamepad)
+        ImGui::ClearActiveID();
     if (in.Touching || g_WasTouching)
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     if (in.Touching)

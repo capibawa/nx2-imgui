@@ -154,6 +154,8 @@ int main()
     Frames(150, { .Buttons = HidNpadButton_A | HidNpadButton_Left });
     Frames(3);
     Check(g_Settings.Background < 30, "holding a and left goes on moving the slider");
+    TapName(Row_Graph);
+    Check(g_Settings.Graph == 0, "a tap on something else works right after that");
     g_Settings = Settings();
 
     g_Status.GamePid = 5;

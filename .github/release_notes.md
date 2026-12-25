@@ -7,7 +7,7 @@ The cheats menu now runs cheat codes from files and shows the memory around a va
 - **Cheat codes:** the cheats menu runs codes in Atmosphère's format and lets you turn them on one by one. Each file is for one version of a Switch 2 game, and the menu shows where to put it. [Here's how to use them](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/plugins/cheats/README.md#cheat-codes).
 - **Memory viewer:** games often keep related values next to each other, like your health and its maximum. In the cheats menu, tap an address and press "View memory" to see the values around it, and to change or freeze them.
 - **Search:** lists of more than 10 cheat codes, mods or games have a search field.
-- **Keyboard:** hold a letter to choose an accented one, like é, ñ or ł. This works by touch and with a controller.
+- **Keyboard:** it shows the name of the field you're typing in. Hold a letter to choose an accented one, like é, ñ or ł, by touch or with a controller.
 - **Button icons:** the keyboard and "Back" buttons show which button to press, with the console's own icons.
 - **Letters:** some letters in plugins and the demo app were larger than the others, like ś or Cyrillic ones in the names of mods. Now they all have the same size, and Ó has its accent.
 - **Touch and controller:** switching between them works better. You can tap right after you change a slider with a controller, and the controller then goes on from the row you tapped. The right stick now also scrolls the window around a list.
@@ -44,7 +44,7 @@ Extract the zip and copy `kaihen` and `switch` to the SD card. You can leave out
 
 - **Examples:** nine new ones show how to use ImGui in [apps](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/apps.md) (a picture, input and a 3D scene), [plugins](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/plugins.md) (a clock, a controller display and game info) and [game mods](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/game-mods.md) (a file log, live values and a graph of frame times). They aren't in the zip, so [build them](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/README.md#building) to try them.
 - **ImGui inside of games:** game mods now also work in games with a newer SDK, where nothing showed up before. They also use the console's fonts, for letters and symbols that ImGui's font doesn't have. To try it in a game, use the demo mod in the zip. With LibHakkun, you now also need an [`svcCloseHandle`](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/game-mods.md#a-mod-you-already-have).
-- **Text fields:** the keyboard types accented letters too. They're UTF-8, so each takes two bytes of your buffer.
+- **Text fields:** the keyboard types accented letters too. They're UTF-8, so each takes two bytes of your buffer. It also shows the field's label. If you hide a label with `##`, like `##Name`, it only shows up on the keyboard.
 - **`links.h`:** in a game mod, `Links_Replace` replaces a function that the game imports from the SDK, and `Links_Find` gets the address of one.
 - **`theme.h`:** `BackButton` and `DrawButtonIcon` show the console's button icons.
 - **`game.h`:** `FindModules` lists the game's modules, and `ReadBuildId` reads their build IDs.

@@ -513,7 +513,7 @@ static void DrawCodes(const Cheats& cheats)
     ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, shown_rows) * MatchHeight), ImGuiChildFlags_NavFlattened);
     if (shown.empty())
         ListSearch_DrawNothing();
-    const float width = Width - GetScrollbarSpace(shown.size(), shown_rows);
+    const float width = Width - GetScrollbarSpace(count, shown_rows); // the same while searching, or the boxes would move
     DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)

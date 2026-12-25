@@ -37,6 +37,7 @@ int main()
 | [`scene`](../examples/homebrew/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
 | [`folder-sizes`](../examples/homebrew/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
 | [`file-picker`](../examples/homebrew/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/homebrew/file-picker/file_picker.h) to copy |
+| [`download`](../examples/homebrew/download/main.cpp) | A picture or a text from the internet, over HTTPS |
 
 ## In a project of your own
 
@@ -58,7 +59,7 @@ ImTextureID id = ImGui_ImplDrako3d_AddTexture(&view);
 ImGui::Image(id, ImVec2(256, 256));
 ```
 
-The image example also loads the file and copies it to the GPU.
+[`picture.h`](../examples/homebrew/common/picture.h) also copies the pixels to the GPU, for the image and download examples.
 
 ## Input
 

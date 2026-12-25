@@ -73,7 +73,7 @@ build/homebrew$(DEBUG)/%.o: %.cpp Makefile
 	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
 # for stb_image.h
-build/homebrew$(DEBUG)/examples/homebrew/image/%.o: CPPFLAGS += -I$(or $(STB_DIR),$(error STB_DIR is not set, build the docker image again))
+$(patsubst %,build/homebrew$(DEBUG)/examples/homebrew/%/main.o,image download): CPPFLAGS += -I$(or $(STB_DIR),$(error STB_DIR is not set, build the docker image again))
 
 # ---- mods for games
 

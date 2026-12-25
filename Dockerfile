@@ -66,7 +66,7 @@ RUN git clone https://github.com/ouncebrew/drako3d /src/drako3d && \
 RUN git clone --depth 1 -b ${IMGUI_VERSION} https://github.com/ocornut/imgui /opt/imgui
 ENV IMGUI_DIR=/opt/imgui
 
-# only for the image example
+# only for the image and download examples
 RUN mkdir /opt/stb && \
     curl -fsSLo /opt/stb/stb_image.h https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h
 ENV STB_DIR=/opt/stb

@@ -10,12 +10,12 @@
 - **Plugins** run in their own process and send their draw data to the overlay, which rasterizes it on the CPU. They can have a menu, and a HUD that stays on screen while you play.
 - **Game mods** run inside of the game as an exefs module, and render on the GPU with its NVN device. This is experimental and was only tested in Mario Kart World.
 
-This is for developers. For an overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay). The two don't work together.
+This is for developers. For an overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay). The two overlays don't work together.
 
 ## Installing
 
 1. Update kaiHEN. You need a version from December 19, 2026 or later. Its last release, 20261201.1, is older, so [build it from source](https://github.com/ouncebrew/kaihen).
-2. Remove Ultrahand (`nx-ovlloader` or `ovll`) from `/kaihen/plugins`, if you have it.
+2. If you have Ultrahand (`nx-ovlloader` or `ovll`), remove it from `/kaihen/plugins`. It only conflicts with our overlay, `nx2-imgui.nso`, so you can keep it if you only use the app or game mods.
 3. Download the zip from [Releases](https://github.com/capibawa/nx2-imgui/releases) and copy its folders to the SD card. You can leave out the plugins you don't want.
 4. Restart kaiHEN.
 5. Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button.

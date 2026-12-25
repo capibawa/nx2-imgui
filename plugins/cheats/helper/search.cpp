@@ -1,4 +1,5 @@
 #include "search.h"
+#include "codes.h"
 #include "matches.h"
 #include <string.h>
 #include <type_traits>
@@ -168,6 +169,7 @@ static void SearchAll(CheatLink* link, CheatType type, u32 wanted)
         if (searched >= edits_at)
         {
             UpdateEdits(link);
+            Codes_Update(link);
             edits_at += EditInterval;
         }
         GetCommand(link);
@@ -230,6 +232,7 @@ static void SearchMatches(CheatLink* link, CheatSearch search, u32 wanted)
 void Search_Update(CheatLink* link)
 {
     UpdateEdits(link);
+    Codes_Update(link);
     const CheatCommand command = g_Search.Command;
     CheatStatus& status = link->Status;
     const bool is_new = command.SearchId != status.DoneId;

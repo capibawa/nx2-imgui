@@ -4,10 +4,17 @@
 #define main RunPlugin
 #include "../../../plugins/cheats/main.cpp"
 #undef main
+#include "helper/keys.h"
 #include "helper/search.h"
 #include "imgui_internal.h"
 #include "nx2-imgui/game.h"
 #include "ui.h"
+#include <kaihen.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define CODES "/kaihen/contents/0400000000001000/cheats/0102030405060708.txt"
 
 alignas(0x1000) static u8 g_Heap[0x10000];
 static CheatLink     g_Link;
@@ -38,6 +45,12 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
     *out = address < heap ? MemoryInfo{ address, heap - address, 0, 0, 0 } : MemoryInfo{ heap, sizeof(g_Heap), MemType_Heap, 0, Perm_Rw };
     return 0;
 }
+
+bool Overlay_OpenSdCard() { return true; }
+u64 Keys_Read() { return 0; }
+Result kaihenWriteCode(Service*, const KaihenCodeWrite*, size_t, const void*, size_t, u32*) { return 0; }
+std::vector<GameModule> Game::FindModules() { return { {}, { (u64)g_Heap, (u64)g_Heap + sizeof(g_Heap) } }; }
+std::vector<u8> Game::ReadBuildId(const GameModule&) { return { 1, 2, 3, 4, 5, 6, 7, 8 }; }
 
 Result Game::Open(u64 pid) { return pid == g_Status.GamePid ? 0 : 1; }
 void Game::Close() {}
@@ -143,8 +156,28 @@ static void Find(int type, const char* number)
     PressPad("Search");
 }
 
+static void PressCode(int index)
+{
+    if (const ImGuiWindow* list = GetList("/codes_"))
+        Press(ImHashStr("##code", 0, ImGui::GetIDWithSeed(index, list->ID)));
+}
+
+static void WriteCodes(const char* text)
+{
+    if (FILE* f = fopen("sdmc:" CODES, "wb"))
+    {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
 int main()
 {
+    char folder[] = "/tmp/menu_test.XXXXXX";
+    if (mkdtemp(folder) == nullptr || chdir(folder) != 0)
+        return 1;
+    for (const char* path : { "sdmc:", "sdmc:/kaihen", "sdmc:/kaihen/contents", "sdmc:/kaihen/contents/0400000000001000", "sdmc:/kaihen/contents/0400000000001000/cheats" })
+        mkdir(path, 0700);
     Ui_Init();
     g_Status.Height = 720;
     StartGame(5);
@@ -249,6 +282,58 @@ int main()
     Check(at_same && was_searching && is_at_same(), "pressing a search twice doesn't start over, and it can be pressed again afterwards");
     Find(1, "100000");
 
+    WriteCodes("{Master}\n04000000 00000500 00000001\n[One]\n04000000 00000504 00000002\n[Two]\n04000000 00000508 1\n");
+    Frames(5);
+    const bool is_early = GetList("/codes_") != nullptr;
+    g_Ns += 5000000000;
+    Ui_Reopen();
+    Frames(5);
+    PressCode(1);
+    Check(!is_early && At<u32>(0x500) == 1 && At<u32>(0x504) == 2, "cheat codes from a file that is new since the menu was closed can be turned on");
+    PressCode(2);
+    PressCode(1);
+    At<u32>(0x504) = 0;
+    Frames(5);
+    Check(!CodeList_Get().Cheats[2].IsOn && At<u32>(0x504) == 0, "and off, but not the ones with a mistake");
+
+    std::string many = "{Master}\n04000000 00000500 00000001\n[One]\n04000000 00000504 00000002\n";
+    for (int i = 0; i < 2000; i++)
+        many += "[Another]\n04000000 0000050C 00000003\n";
+    WriteCodes(many.c_str());
+    g_Ns += 5000000000;
+    Ui_Reopen();
+    Frames(5);
+    const ImGuiWindow* codes = GetList("/codes_");
+    Check(codes->ContentSize.y == 2001 * 44 && ImGui::GetDrawData()->TotalVtxCount < 10000, "a long list only draws what is shown");
+    for (int i = 0; i < 40 && !HasFocus("/codes_", "##code", 1); i++)
+        PressButton(HidNpadButton_Down);
+    PressButton(HidNpadButton_A);
+    Check(CodeList_Get().Cheats[1].IsOn, "a controller can turn them on");
+    // together with two changed numbers, it doesn't fit on the screen
+    Find(0, "1234");
+    PressMatch(0);
+    PressPad("Change");
+    PressMatch(1);
+    PressPad("Change");
+    for (int i = 0; i < 40 && !HasFocus("/codes_", "##code", 1); i++)
+        PressButton(HidNpadButton_Down);
+    const float window_scroll = ImGui::FindWindowByName("Cheats")->Scroll.y;
+    const auto drag = [&](float distance)
+    {
+        const float x = codes->Pos.x + 50, y = codes->Pos.y + 22;
+        for (int i = 0; i <= 10; i++)
+            Frames(1, { .Touching = true, .TouchX = x, .TouchY = y + distance * i / 10 });
+        Frames(5);
+    };
+    drag(-16); // ends on the same one
+    drag(-100);
+    const float list_scroll = codes->Scroll.y;
+    drag(200);
+    Check(list_scroll >= 80 && codes->Scroll.y == 0 && window_scroll > 0 && ImGui::FindWindowByName("Cheats")->Scroll.y < window_scroll, "a drag moves the list, and at its end the menu");
+    const auto& all = CodeList_Get().Cheats;
+    Check(all[1].IsOn && std::count_if(all.begin(), all.end(), [](const ListedCheat& cheat) { return cheat.IsOn; }) == 1, "and doesn't choose one");
+    Find(1, "100000");
+
     PressFirstMatch();
     const bool was_open = IsPadOpen();
     // the overlay closes the menu when a game ends
@@ -257,6 +342,7 @@ int main()
     Frames(10);
     Type("7");
     PressPad("Change");
+    Check(!CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 0, "in the next game, they are off");
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
 
     g_HasHelper = false;

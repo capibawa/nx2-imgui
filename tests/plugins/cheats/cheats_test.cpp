@@ -2,9 +2,11 @@
 
 #include "cheats.h"
 #include "../../check.h"
+#include "helper/keys.h"
 #include "helper/search.h"
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
+#include <kaihen.h>
 #include <string.h>
 #include <vector>
 
@@ -53,6 +55,13 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
     *out = { address, next - address, 0, 0, 0 };
     return next == ~0ull ? 1 : 0;
 }
+
+// codes_test is for the cheat codes
+bool Overlay_OpenSdCard() { return false; }
+u64 Keys_Read() { return 0; }
+Result kaihenWriteCode(Service*, const KaihenCodeWrite*, size_t, const void*, size_t, u32*) { return 0; }
+std::vector<GameModule> Game::FindModules() { return {}; }
+std::vector<u8> Game::ReadBuildId(const GameModule&) { return {}; }
 
 Result Game::Open(u64 pid) { return pid == Pid ? 0 : 1; }
 void Game::Close() {}

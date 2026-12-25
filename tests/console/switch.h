@@ -44,7 +44,7 @@ enum : u64
     HidNpadButton_Right  = 1 << 14,
     HidNpadButton_Down   = 1 << 15,
 };
-enum { MemType_CodeStatic = 3, MemType_CodeMutable = 4, MemType_Heap = 5, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, Perm_Rx = 5 };
+enum { MemType_CodeStatic = 3, MemType_CodeMutable = 4, MemType_Heap = 5, MemType_SharedMem = 6, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, Perm_Rx = 5 };
 enum
 {
     InfoType_AliasRegionAddress = 2,
@@ -53,6 +53,7 @@ enum
     InfoType_HeapRegionSize     = 5,
     InfoType_TotalMemorySize    = 6,
     InfoType_UsedMemorySize     = 7,
+    InfoType_AslrRegionAddress  = 12,
     InfoType_StackRegionAddress = 14,
     InfoType_StackRegionSize    = 15,
     InfoType_ProgramId          = 18,
@@ -65,6 +66,13 @@ struct HidNpadCommonState
     HidAnalogStickState analog_stick_l, analog_stick_r;
     u32                 attributes, reserved;
 };
+struct HidNpadCommonLifo
+{
+    struct { u64 tail, count; } header;
+    struct { HidNpadCommonState state; } storage[17];
+};
+struct HidNpadInternalState { HidNpadCommonLifo full_key_lifo, handheld_lifo, joy_dual_lifo, joy_left_lifo, joy_right_lifo; };
+struct HidSharedMemory { struct { struct { HidNpadInternalState internal_state; } entries[10]; } npad; };
 struct Mutex {};
 struct Thread { Handle handle; };
 typedef void (*ThreadFunc)(void*);

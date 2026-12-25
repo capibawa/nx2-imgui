@@ -121,9 +121,9 @@ HELPER_ID   := 0x6e78322d696d6775692d636865617473
 build/overlay/cheats_helper.nso: build/overlay/cheats_helper.elf
 	elf2nso $< $@
 
-build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_link.h $(MODULE)
+build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_link.h plugins/cheats/code_format.h $(MODULE)
 	@mkdir -p $(@D)
-	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -I$(LIBNX)/include -std=gnu++20 -O3 -Wl,-init=HelperInit -Wl,--build-id=$(HELPER_ID) \
+	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -I$(PORTLIBS_SWITCH2)/include -I$(LIBNX)/include -std=gnu++20 -O3 -Wl,-init=HelperInit -Wl,--build-id=$(HELPER_ID) \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
 
 build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay -DAPP_VERSION='"$(APP_VERSION)"'
@@ -138,11 +138,14 @@ TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp test
 
 # what each one tests. overlay_test includes main.cpp
 UI          := src/common/keyboard.cpp src/common/ui.cpp $(IMGUI)
+CHEATS      := plugins/cheats/cheats.cpp plugins/cheats/code_file.cpp plugins/cheats/code_list.cpp $(patsubst %,plugins/cheats/helper/%.cpp,codes patches search)
 PICTURE     := src/overlay/plugin_picture.cpp src/common/picture.cpp src/common/raster.cpp
 build/check/tests/backends/ounce_test:           $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
-build/check/tests/plugins/cheats/cheats_test:    $(call objects,check,plugins/cheats/cheats.cpp plugins/cheats/helper/search.cpp)
+build/check/tests/plugins/cheats/cheats_test:    $(call objects,check,$(CHEATS))
+build/check/tests/plugins/cheats/codes_test:     $(call objects,check,$(CHEATS))
 build/check/tests/plugins/cheats/install_test:   $(call objects,check,plugins/cheats/install.cpp src/plugin/log.cpp)
-build/check/tests/plugins/cheats/menu_test:      $(call objects,check,plugins/cheats/cheats.cpp plugins/cheats/helper/search.cpp $(UI))
+build/check/tests/plugins/cheats/keys_test:      $(call objects,check,plugins/cheats/helper/keys.cpp)
+build/check/tests/plugins/cheats/menu_test:      $(call objects,check,$(CHEATS) $(UI))
 build/check/tests/plugins/fps/game_stats_test:   $(call objects,check,plugins/fps/game_stats.cpp src/plugin/game.cpp)
 build/check/tests/plugins/fps/hud_test:          $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp $(UI))
 build/check/tests/plugins/fps/menu_test:         $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp plugins/fps/settings.cpp $(UI))

@@ -1,6 +1,6 @@
 # Cheats
 
-Searches the memory of a Switch 2 game for a value, like your money or health, and changes it.
+Searches the memory of a Switch 2 game for a value, like your money or health, and changes it. It also runs cheat codes.
 
 ![Finding a number and changing it](../../docs/cheats.webp)
 
@@ -8,7 +8,7 @@ To install it and open the menu, see [Installing](../../README.md#installing).
 
 ## First time in a game
 
-Plugins can't reach a game's heap, so the search runs in the Cheat Helper, a small exefs module in the game.
+Plugins can't reach a game's heap, so the search runs in the cheat helper, a small exefs module in the game.
 
 1. Start the game, open the menu and press "Add to this game".
 2. Close the game and start it again.
@@ -26,6 +26,16 @@ Don't play online while the module is in the game.
 "Freeze" writes the value ten times a second until you close the game, even if you stop the plugin.
 
 You can change up to 8 values at a time. The addresses are different after each start of the game, so you have to search again.
+
+## Cheat codes
+
+The cheat helper also runs cheat codes in [Atmosphère's format](https://github.com/Atmosphere-NX/Atmosphere/blob/master/docs/features/cheats.md). Each file is for one version of a game, and is named after the first 16 digits of its build ID.
+
+1. Open the menu in the game. It shows the path of the file, with the game's title ID and build ID.
+2. Copy the file to `/kaihen/contents/<title id>/cheats/<build id>.txt`.
+3. Open the menu again and turn on the ones you want. They're off again after you close the game.
+
+A cheat with its name in `{}` runs while any other is on. Codes that pause the game or write a log (`FF0`, `FF1` and `FFF`) do nothing.
 
 ## Removing it
 

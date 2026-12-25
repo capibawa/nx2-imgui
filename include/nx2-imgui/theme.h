@@ -122,8 +122,14 @@ static inline void DrawRowText(ImVec2 pos, float width, float start, float end, 
 // call it after an item, then the list can be dragged by it. imgui itself only has the scrollbar
 static inline void DragList()
 {
-    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-        ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
+    if (!ImGui::IsItemActive() || !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        return;
+    ImGuiWindow* list = ImGui::GetCurrentWindow();
+    const float wanted = list->Scroll.y - ImGui::GetIO().MouseDelta.y, y = ImClamp(wanted, 0.0f, list->ScrollMax.y);
+    ImGui::SetScrollY(list, y);
+    // at its end, the window around it goes on
+    if (ImGuiWindow* window = list->ParentWindow)
+        ImGui::SetScrollY(window, window->Scroll.y + wanted - y);
 }
 
 // the part of a row that isn't a button

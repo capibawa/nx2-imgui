@@ -27,7 +27,7 @@ These are the files in `kaihen/plugins`:
 |---|---|
 | `nx2-imgui.nso` | Draws the windows of all plugins (required) |
 | [`nx2-imgui-fps.nso`](plugins/fps/README.md) | Shows the frame rate, load, temperatures and battery |
-| [`nx2-imgui-cheats.nso`](plugins/cheats/README.md) | Finds, changes and freezes values in a game's memory |
+| [`nx2-imgui-cheats.nso`](plugins/cheats/README.md) | Finds, changes and freezes values in a game's memory, and runs cheat codes |
 | [`nx2-imgui-mods.nso`](plugins/mods/README.md) | Turns LayeredFS mods on and off |
 | [`nx2-imgui-ftp.nso`](plugins/ftp/README.md) | Runs an FTP server for the SD card |
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |

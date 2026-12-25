@@ -1,7 +1,8 @@
-// finds values in the memory of the game, changes and freezes them
+// finds values in the memory of the game, changes and freezes them, and runs cheat codes
 
 #include "cheats.h"
 #include "clock.h"
+#include "code_list.h"
 #include "install.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
@@ -9,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44;
+static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44, MarkSize = 32;
 static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f; // half of one shows that there are more
 // from the left
 static constexpr float RemoveX = Width - ButtonWidth, ChangeX = RemoveX - Gap - ButtonWidth, FreezeX = ChangeX - 70;
@@ -32,6 +33,8 @@ static struct
     InstallState Install;
     bool WasRemoved, HasError;
     int  RemovedCount;
+    u64  CodesDrawnAt;
+    bool HasTooManyCodes;
     int  NextEdit; // gets the focus of one that was removed. counts from 1
 } g_Menu;
 
@@ -419,6 +422,80 @@ static void DrawEdits(Cheats& cheats)
         SmallHint("Remove one to add another.");
 }
 
+static void DrawCode(const ListedCheat& cheat, size_t index, float width)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::PushID((int)index);
+    // not disabled, or the list can't be dragged by it
+    if (ImGui::Selectable("##code", false, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && cheat.IsValid && !WasDragged())
+        g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
+    DragList();
+    ImGui::PopID();
+    // some files have so many that the picture would get too large
+    if (!ImGui::IsItemVisible())
+        return;
+
+    static constexpr char mistake[] = "Has a mistake";
+    ImGui::PushFont(nullptr, SmallText);
+    const float control_width = cheat.IsValid ? MarkSize : ImGui::CalcTextSize(mistake).x;
+    ImGui::PopFont();
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const ImVec2 text(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), control(pos.x + width - Gap - control_width, pos.y + (MatchHeight - MarkSize) / 2);
+    DrawLine(pos, width);
+    ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : DimColor);
+    ImGui::RenderTextEllipsis(list, text, ImVec2(control.x - Gap, pos.y + MatchHeight), control.x - Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
+    ImGui::PopStyleColor();
+    if (!cheat.IsValid)
+        return list->AddText(nullptr, SmallText, ImVec2(control.x, pos.y + (MatchHeight - SmallText) / 2), DimColor, mistake);
+    ImGui::RenderFrame(control, ImVec2(control.x + MarkSize, control.y + MarkSize), ImGui::GetColorU32(cheat.IsOn ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg), true, ImGui::GetStyle().FrameRounding);
+    if (cheat.IsOn)
+        ImGui::RenderCheckMark(list, ImVec2(control.x + 6, control.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), MarkSize - 12);
+}
+
+static void DrawCodes(const Cheats& cheats)
+{
+    const CodeList& codes = CodeList_Get();
+    // the file can change while this menu is closed
+    if (NowNs() > g_Menu.CodesDrawnAt + 1000000000)
+        CodeList_Read();
+    g_Menu.CodesDrawnAt = NowNs();
+    if (codes.HasError)
+    {
+        Separator();
+        ImGui::TextColored(ImColor(ErrorColor), "Can't read the cheat codes, see /logs/nx2-imgui-cheats.log");
+        return;
+    }
+    // the others need a master code, there's nothing to choose
+    std::vector<size_t> shown;
+    for (size_t i = 0; i < codes.Cheats.size(); i++)
+        if (!codes.Cheats[i].IsMaster || !codes.Cheats[i].IsValid)
+            shown.push_back(i);
+    if (shown.empty())
+    {
+        if (codes.Path.empty() || g_Menu.HasMatches)
+            return;
+        Separator();
+        // the path is longer than a line
+        const size_t name = codes.Path.rfind('/') + 1;
+        const std::string text = codes.HasFile ? "There are no cheat codes in\n" : "Cheat codes for this version of the game go into\n";
+        SmallHint((text + codes.Path.substr(0, name) + "\n" + codes.Path.substr(name)).c_str());
+        return;
+    }
+    Separator();
+    ImGui::Text("Cheat codes");
+    const float shown_rows = g_Menu.HasMatches ? 3.5f : 6.5f;
+    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)shown.size(), shown_rows) * MatchHeight), ImGuiChildFlags_NavFlattened);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    for (const size_t i : shown)
+        DrawCode(codes.Cheats[i], i, Width - GetScrollbarSpace(shown.size(), shown_rows));
+    ImGui::PopStyleVar();
+    ImGui::EndChild();
+    if (g_Menu.HasTooManyCodes)
+        ImGui::TextColored(ImColor(ErrorColor), "Too many are on, turn off another one first");
+    if (R_FAILED(cheats.Status.CodesError))
+        ImGui::TextColored(ImColor(ErrorColor), "Some can't change the game's code: 0x%x", cheats.Status.CodesError);
+}
+
 static void DrawReady(Cheats& cheats)
 {
     if (g_Menu.MadeModFor != cheats.ProgramId)
@@ -436,6 +513,7 @@ static void DrawReady(Cheats& cheats)
     else
         DrawNewSearch();
     DrawEdits(cheats);
+    DrawCodes(cheats);
 
     u32 value;
     if (!DrawPad(&value))

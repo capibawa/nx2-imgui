@@ -397,7 +397,10 @@ static void DrawDetails(const Manager& m, size_t index)
         ImGui::PopTextWrapPos();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8);
     }
-    SmallHint(GetFactsText(m, mods[index]).c_str());
+    ImGui::PushFont(nullptr, SmallText);
+    const std::string facts = ShortenToLines(GetFactsText(m, mods[index]), 2);
+    ImGui::PopFont();
+    SmallHint(facts.c_str());
     DrawFolderHint(mods[index].IsByHand ? "Add mods as folders in" : "In", m.Shown);
     if (m.Started.Id == m.Shown && !m.IsOff && R_SUCCEEDED(m.Started.Error))
         SmallHint(GetLoadedText(m.Started).c_str());

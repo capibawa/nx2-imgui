@@ -391,6 +391,11 @@ static void TestRivals(const Manager& m)
     OpenGame(id);
     PressRow("A", "Details");
     Check(GetFactsText(m, m.Game.Mods[0]).ends_with(", by One Two") && m.Details.Description.starts_with("a\na") && GetWindow("Mods")->ScrollMax.y == 0, "a description with many lines fits into the menu");
+    Write(RIVALS "mods/A/mod.ini", ini + "\nauthor=" + std::string(1000, 'W'));
+    Reopen();
+    OpenGame(id);
+    PressRow("A", "Details");
+    Check(m.Details.Author.size() == 1000 && GetWindow("Mods")->ScrollMax.y == 0, "so does a very long author");
 }
 
 // on the keyboard, and closes it

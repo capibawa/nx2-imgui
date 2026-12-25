@@ -94,7 +94,7 @@ static StateText GetGameText(const Manager& m)
         return { DimColor, "No mods yet" };
     const std::string count = std::to_string(CountOn(mods)) + " of " + std::to_string(mods.size()) + " on";
     if (m.Started.Id != m.Shown || R_SUCCEEDED(m.Started.Error))
-        return { DimColor, count };
+        return { CountOn(mods) != 0 ? GoodColor : DimColor, count };
     char text[64];
     snprintf(text, sizeof(text), ", but romfs files didn't load: 0x%x", m.Started.Error);
     return { ErrorColor, count + text };

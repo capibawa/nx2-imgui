@@ -36,6 +36,7 @@ static inline void PushTheme()
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f);
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, DimColor);
     ImGui::PushStyleColor(ImGuiCol_Separator, LineColor);
     ImGui::PushStyleColor(ImGuiCol_Button, ButtonColor);
@@ -56,7 +57,7 @@ static inline void PushTheme()
 static inline void PopTheme()
 {
     ImGui::PopStyleColor(14);
-    ImGui::PopStyleVar(9);
+    ImGui::PopStyleVar(10);
 }
 
 // as large as what is in it, and its title starts where that does

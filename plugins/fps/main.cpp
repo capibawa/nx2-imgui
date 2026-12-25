@@ -136,9 +136,10 @@ static void DrawMenu()
         DrawSettings(g_Settings);
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
+        // not both, the window would get higher than the screen
         if (!g_CanSave || g_HasSaveFailed)
             ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/nx2-imgui-fps.log");
-        if (Overlay_GetStatus().GamePid == 0)
+        else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
             SmallHint("Shows up when a game is running");
     }
     ImGui::End();

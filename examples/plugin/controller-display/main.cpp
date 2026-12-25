@@ -125,7 +125,7 @@ static void DrawMenu()
 {
     ImGui::Begin("Controller display", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     bool is_shown = Overlay_IsHudShown();
-    if (ImGui::Checkbox("Show it", &is_shown))
+    if (ImGui::Checkbox("Show the controller", &is_shown))
         Overlay_SetHudShown(is_shown);
     ImGui::End();
 }

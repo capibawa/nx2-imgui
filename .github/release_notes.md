@@ -1,4 +1,4 @@
-The cheats menu now runs cheat codes from files and shows the memory around a value, long lists have a search, and there are nine new examples for developers.
+The cheats menu now runs cheat codes from files and shows the memory around a value, long lists have a search, and there are 13 new examples for developers.
 
 **Replace `nx2-imgui.nso` and all plugins.** Then press "Replace it" in the cheats menu, once in each game you use cheats in, and restart the game. If you skipped a version, also read the notes of [0.5.0](https://github.com/capibawa/nx2-imgui/releases/tag/v0.5.0) and [0.6.0](https://github.com/capibawa/nx2-imgui/releases/tag/v0.6.0).
 
@@ -42,7 +42,11 @@ Extract the zip and copy `kaihen` and `switch` to the SD card. You can leave out
 
 ## For developers
 
-- **Examples:** nine new ones show how to use ImGui in [apps](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/apps.md) (a picture, input and a 3D scene), [plugins](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/plugins.md) (a clock, a controller display and game info) and [game mods](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/game-mods.md) (a file log, live values and a graph of frame times). They aren't in the zip, so [build them](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/README.md#building) to try them.
+- **Examples:** there are 13 new ones. They aren't in the zip, so [build them](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/README.md#building) to try them.
+  - [Apps](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/apps.md): a picture, input, a 3D scene, long work in a thread, a file picker and a download
+  - [Plugins](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/plugins.md): a clock, a controller display, game info and a stopwatch that you start with a button combination
+  - [Game mods](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/game-mods.md): a file log, live values and a graph of frame times
+- **Your first app:** the app docs now start with a [minimal one](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/apps.md#a-new-app) to copy.
 - **ImGui inside of games:** game mods now also work in games with a newer SDK, where nothing showed up before. They also use the console's fonts, for letters and symbols that ImGui's font doesn't have. To try it in a game, use the demo mod in the zip. With LibHakkun, you now also need an [`svcCloseHandle`](https://github.com/capibawa/nx2-imgui/blob/v0.7.0/docs/game-mods.md#a-mod-you-already-have).
 - **Text fields:** the keyboard types accented letters too. They're UTF-8, so each takes two bytes of your buffer. It also shows the field's label. If you hide a label with `##`, like `##Name`, it only shows up on the keyboard.
 - **`links.h`:** in a game mod, `Links_Replace` replaces a function that the game imports from the SDK, and `Links_Find` gets the address of one.

@@ -420,7 +420,7 @@ static void TestSearch(const Manager& m)
 #define MANY CONTENTS "0100000000080000/mods/"
     const auto count_rows = [] { return (GetList()->ContentSize.y + 10) / RowHeight; };
     const auto in_search = [](const char* hint) { return ImHashStr(hint, 0, GetWindow("Mods")->ID); };
-    const auto at_search = [&] { return ImGui::GetFocusID() == ImHashStr("##search", 0, in_search("Search mods")); };
+    const auto at_search = [&] { return ImGui::GetFocusID() == ImHashStr("##Search", 0, in_search("Search mods")); };
     for (int i = 0; i < 10; i++)
         Write(MANY + std::to_string(i) + "/romfs/" + std::to_string(i));
     g_Program = 0;
@@ -440,7 +440,7 @@ static void TestSearch(const Manager& m)
     PressButton(HidNpadButton_A);
     Type("track");
     Check(count_rows() == 2 && GetWindow("Mods")->Size.y == height, "it only shows what was searched for, and the menu stays as high");
-    Press(in_search("Search mods"), "##search");
+    Press(in_search("Search mods"), "##Search");
     Type(" cafe's");
     PressButton(HidNpadButton_Down);
     PressButton(HidNpadButton_A);
@@ -450,7 +450,7 @@ static void TestSearch(const Manager& m)
     const bool was_open = g_Page == Page_Details;
     PressButton(HidNpadButton_B);
     Check(was_open && count_rows() == 1 && HasFocus(special, "Details"), "the search is still there after the details");
-    Press(in_search("Search mods"), "##search");
+    Press(in_search("Search mods"), "##Search");
     Type("x");
     PressButton(HidNpadButton_Down);
     Check(GetWindow("Mods")->Size.y == height && ImGui::GetFocusID() == ImHashStr("Sets", 0, GetWindow("Mods")->ID), "if nothing is found, a controller goes on below the list");
@@ -464,7 +464,7 @@ static void TestSearch(const Manager& m)
     PressButton(HidNpadButton_Down);
     Check(was_cleared && HasFocus("0", "row"), "it can be cleared, and a controller goes on from there");
 
-    Press(in_search("Search mods"), "##search");
+    Press(in_search("Search mods"), "##Search");
     Type("track");
     for (int i = 0; i < 6; i++)
         Write(CONTENTS "010000000009" + std::to_string(i) + "000/mods/a/romfs/a");
@@ -472,7 +472,7 @@ static void TestSearch(const Manager& m)
     Close();
     g_Program = 0;
     Reopen();
-    Press(in_search("Search"), "##search");
+    Press(in_search("Search"), "##Search");
     Type("first");
     Check(m.Games.size() > SearchedRows && count_rows() == 1, "games can be searched too");
     PressButton(HidNpadButton_Down);
@@ -483,7 +483,7 @@ static void TestSearch(const Manager& m)
     Press(in_search("Search"), "##clear");
     OpenGame(id);
     Check(count_rows() == 12, "the mods of a game that is opened again are all shown");
-    Press(in_search("Search mods"), "##search");
+    Press(in_search("Search mods"), "##Search");
     Type("track");
     Reopen();
     OpenGame(id);

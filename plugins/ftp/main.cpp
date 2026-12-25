@@ -185,7 +185,7 @@ static void DrawPort(int* value)
         port = *value;
     BeginSetting("Port", Width, ControlWidth);
     ImGui::PushStyleVarX(ImGuiStyleVar_ItemInnerSpacing, Gap); // or its highlight touches the buttons
-    ImGui::InputInt("##port", &port, 1, 100, ImGuiInputTextFlags_CharsDecimal);
+    ImGui::InputInt("##Port", &port, 1, 100, ImGuiInputTextFlags_CharsDecimal);
     ImGui::PopStyleVar();
     is_active = ImGui::IsItemActive();
     if (!is_active && port >= 1 && port <= MaxPort)
@@ -263,11 +263,11 @@ static void DrawMain(const ServerStatus& status)
     DrawSwitch("Ask for a login", "##login", &s.NeedsLogin);
     ImGui::BeginDisabled(!s.NeedsLogin);
     BeginSetting("User name", Width, ControlWidth);
-    DrawText("##user", &s.User);
+    DrawText("##User name", &s.User);
     EndSetting(Width);
     BeginSetting("Password", Width, ControlWidth);
     ImGui::SetNextItemWidth(ControlWidth - NewWidth - Gap);
-    DrawText("##password", &s.Password);
+    DrawText("##Password", &s.Password);
     ImGui::SameLine(0, Gap);
     if (ImGui::Button("New", ImVec2(NewWidth, ControlHeight)))
         s.Password = MakePassword();

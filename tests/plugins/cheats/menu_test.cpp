@@ -414,7 +414,7 @@ int main()
     static constexpr struct { int X, Y; } o = { 8, 1 }, n = { 5, 3 }, e = { 2, 1 };
     const auto search_for = [](const auto&... keys)
     {
-        Press(ImHashStr("##search", 0, InMenu("Search")));
+        Press(ImHashStr("##Search", 0, InMenu("Search")));
         for (const auto& [x, y] : { keys... })
         {
             Frames(2, { .Touching = true, .TouchX = 180.0f + x * 92, .TouchY = 394.0f + y * 68 });
@@ -438,7 +438,7 @@ int main()
     PressPad("Change");
     // the list is right below what is in view
     const bool was_at_top = ImGui::FindWindowByName("Cheats")->Scroll.y == 0;
-    Press(ImHashStr("##search", 0, InMenu("Search")));
+    Press(ImHashStr("##Search", 0, InMenu("Search")));
     PressButton(HidNpadButton_Minus);
     PressButton(HidNpadButton_Down);
     Check(was_at_top && HasFocus("/codes_", "##code", 1), "a controller gets from the search to the list, also if nothing was typed");

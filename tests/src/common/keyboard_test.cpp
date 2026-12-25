@@ -6,6 +6,7 @@
 #include "imgui_internal.h"
 #include "list_search.h"
 #include "log.h"
+#include "nx2-imgui/theme.h"
 #include "ui.h"
 #include <set>
 #include <string.h>
@@ -22,6 +23,7 @@ static struct
     char Name[16], Password[64], Port[8], Hex[8], Small[4], Many[32];
     int  Number, Presses, Finished;
     bool HidesName, DisablesName, ShowsPopup, InPopup;
+    const char* Label = "name";
 } g_Plugin;
 
 static void DrawMenu()
@@ -32,7 +34,7 @@ static void DrawMenu()
     ImGui::Begin("test", nullptr, ImGuiWindowFlags_NoDecoration);
     ImGui::BeginDisabled(p.DisablesName);
     if (!p.HidesName)
-        ImGui::InputText("name", p.Name, sizeof(p.Name));
+        ImGui::InputText(p.Label, p.Name, sizeof(p.Name));
     ImGui::EndDisabled();
     p.Finished += ImGui::InputText("password", p.Password, sizeof(p.Password), ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::InputText("port", p.Port, sizeof(p.Port), ImGuiInputTextFlags_CharsDecimal);
@@ -386,6 +388,44 @@ static void CheckFields()
     Check(strcmp(p.Name, "a\U0001F600zb") == 0, "deletes one in the middle");
 }
 
+// what is in the bar above the keys, in the given color
+static std::pair<int, ImRect> GetLetters(ImU32 color)
+{
+    int count = 0;
+    ImRect rect(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    for (const ImDrawVert& vtx : ImGui::GetForegroundDrawList()->VtxBuffer)
+        if (vtx.col == color && vtx.pos.y < GetKeyPos(0, 0).y - 30)
+        {
+            count++;
+            rect.Add(vtx.pos);
+        }
+    return { count / 4, rect };
+}
+
+static void CheckNames()
+{
+    auto& p = g_Plugin;
+    const auto count_letters = [](int field) { TapField(field); return GetLetters(DimColor).first; };
+    Reset();
+    Check(count_letters(0) == 4, "the name of a field");
+    Reset();
+    Check(count_letters(4) == 6, "the name of a number");
+    Reset();
+    p.Label = "##User name###id";
+    Check(count_letters(0) == 8, "a hidden name");
+    Reset();
+    p.Label = "##";
+    strcpy(p.Name, "xyz");
+    Check(count_letters(0) == 0 && GetLetters(IM_COL32_WHITE).first == 3, "a field without a name");
+    Reset();
+    p.Label = "a name that is much too long to fit next to the text";
+    strcpy(p.Name, "xyz");
+    TapField(0);
+    const ImRect name = GetLetters(DimColor).second, text = GetLetters(IM_COL32_WHITE).second;
+    Check(name.GetWidth() <= 300 && name.Max.x < text.Min.x, "a long name leaves space for the text");
+    Reset();
+}
+
 static void CheckGone()
 {
     auto& p = g_Plugin;
@@ -471,6 +511,7 @@ int main()
     CheckController();
     CheckAccents();
     CheckFields();
+    CheckNames();
     CheckGone();
     CheckSearch();
     CheckIcons();

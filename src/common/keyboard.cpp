@@ -16,10 +16,11 @@
 
 static constexpr int Columns = 11, Rows = 5, LetterRows = 4, MaxAccents = 10;
 static constexpr float KeyWidth = 84, KeyHeight = 60, KeySpace = 8, Padding = 16, TextHeight = 50, LetterSize = 26, ButtonSize = 14;
+static constexpr float MaxNameWidth = 300, NameSpace = 20;
 static constexpr float Width = Columns * (KeyWidth + KeySpace) - KeySpace, Height = Rows * (KeyHeight + KeySpace) - KeySpace;
 static constexpr float Left = (1280 - Width) / 2, Top = 720 - 8 - Padding - Height;
 static constexpr u64 RepeatDelayNs = 400000000, RepeatNs = 60000000;
-static constexpr int NoKey = -1;
+static constexpr int NoKey = -1, MaxNameFrames = 4;
 
 static constexpr ImU32 SpecialKeyColor = IM_COL32(48, 51, 59, 255);
 static constexpr ImU32 DisabledColor = IM_COL32(255, 255, 255, 60);
@@ -78,6 +79,8 @@ static struct
     ImGuiID     Field;       // the last one it opened for
     int         Flags;       // ImGuiInputTextFlags
     int         MaxSize;     // in bytes
+    std::string Name;
+    int         NameFrames;  // how long to look for the name
     std::string Text;
     int         Cursor;      // in the text
     Letters     Shown;
@@ -451,6 +454,8 @@ static void Open(const ImGuiInputTextState& field)
     k.Field = field.ID;
     k.Flags = field.Flags;
     k.MaxSize = field.Flags & ImGuiInputTextFlags_CallbackResize ? INT_MAX : field.BufCapacity;
+    k.Name.clear();
+    k.NameFrames = MaxNameFrames;
     k.Text = field.TextA.Data;
     k.Cursor = (int)k.Text.size();
     k.Held = 0;
@@ -459,6 +464,35 @@ static void Open(const ImGuiInputTextState& field)
     k.X = 1;
     k.Y = IsAllowed('w') ? 1 : 0; // or on a digit
     k.HighlightShown = ImGui::GetCurrentContext()->NavCursorVisible;
+}
+
+// imgui doesn't keep the label of a field, but its id stack tool can ask for the one that an id was made from. that takes two
+// more frames: one to see how many ids lead to it, and one for the label
+static void FindName()
+{
+    auto& k = g_Keyboard;
+    if (k.NameFrames == 0)
+        return;
+    k.NameFrames--;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGuiDebugItemPathQuery& query = g.DebugItemPathQuery;
+    if (query.MainID == k.Field && query.Results.Size > 0)
+    {
+        const ImGuiStackLevelInfo& field = query.Results.back();
+        if (field.QuerySuccess)
+        {
+            const char* label = &query.ResultsDescBuf.Buf[field.DescOffset];
+            // most are only hidden because their name is somewhere else, and the keyboard covers that too
+            if (strncmp(label, "##", 2) == 0)
+                label += strspn(label, "#");
+            k.Name.assign(label, ImGui::FindRenderedTextEnd(label));
+            k.NameFrames = 0;
+            return;
+        }
+        query.Step = query.Results.Size - 1; // not the ids that lead to it
+    }
+    g.DebugIDStackTool.LastActiveFrame = g.FrameCount;
+    g.HoveredId = 0; // or it asks for that one
 }
 
 // instead of < and >, there are keys that type those
@@ -519,6 +553,21 @@ static void DrawText(ImVec2 pos)
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const ImVec2 end = pos + ImVec2(Width, TextHeight);
     list->AddRectFilled(pos, end, TextBgColor, 6);
+    // or the text would move once the name is there
+    if (k.NameFrames != 0)
+        return;
+    float left = pos.x + Gap;
+    const float y = pos.y + (TextHeight - LetterSize) / 2;
+    if (!k.Name.empty())
+    {
+        const float bottom = ImGui::GetFont()->GetFontBaked(LetterSize)->Ascent - ImGui::GetFontBaked()->Ascent;
+        const ImVec2 name_pos(left, ImFloor(y + bottom)), name_size = ImGui::CalcTextSize(k.Name.c_str());
+        left += ImMin(name_size.x, MaxNameWidth);
+        ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+        ImGui::RenderTextEllipsis(list, name_pos, ImVec2(left, end.y), left, k.Name.c_str(), nullptr, &name_size);
+        ImGui::PopStyleColor();
+        left += NameSpace;
+    }
     std::string text = k.Text;
     int cursor = k.Cursor;
     if (k.Flags & ImGuiInputTextFlags_Password)
@@ -529,8 +578,8 @@ static void DrawText(ImVec2 pos)
     ImGui::PushFont(nullptr, LetterSize);
     const float before = ImGui::CalcTextSize(text.c_str(), text.c_str() + cursor).x;
     // keeps the cursor in view
-    const float x = ImFloor(pos.x + Gap - ImMax(before - (Width - 2 * Gap), 0.0f)), y = pos.y + (TextHeight - LetterSize) / 2;
-    list->PushClipRect(ImVec2(pos.x + Gap / 2, pos.y), ImVec2(end.x - Gap / 2, end.y), true);
+    const float x = ImFloor(left - ImMax(before - (end.x - Gap - left), 0.0f));
+    list->PushClipRect(ImVec2(left - Gap / 2, pos.y), ImVec2(end.x - Gap / 2, end.y), true);
     list->AddText(ImVec2(x, y), IM_COL32_WHITE, text.c_str());
     // in the space between two letters, on whole pixels
     const float pixel = GetPixelSize(), cursor_x = (ImFloor((x + before) / pixel) - 1) * pixel;
@@ -554,6 +603,7 @@ void Keyboard_Draw()
         Open(*field);
     if (!k.Open)
         return;
+    FindName();
 
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const ImVec2 text_pos(Left, Top - KeySpace - TextHeight), pos = text_pos - ImVec2(Padding, Padding), end(Left + Width + Padding, Top + Height + Padding);

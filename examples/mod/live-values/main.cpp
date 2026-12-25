@@ -59,7 +59,7 @@ static void DrawValue(u64 start, Value& value)
 {
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputText("##offsets", value.Offsets, sizeof(value.Offsets));
+    ImGui::InputText("##Offsets", value.Offsets, sizeof(value.Offsets));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::Combo("##type", &value.Type, [](void*, int i) { return Types[i].Name; }, nullptr, IM_ARRAYSIZE(Types));

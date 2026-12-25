@@ -46,7 +46,7 @@ bool ListSearch_Draw(ListSearch& search, const char* hint, float width)
     ImGui::SetNextItemWidth(text_width);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
     ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ControlHeight);
-    const bool has_changed = ImGui::InputTextWithHint("##search", hint, search.Text, sizeof(search.Text)) || was_cleared;
+    const bool has_changed = ImGui::InputTextWithHint("##Search", hint, search.Text, sizeof(search.Text)) || was_cleared;
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
     if (has_changed)

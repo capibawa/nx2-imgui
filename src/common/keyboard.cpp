@@ -480,8 +480,8 @@ static void DrawKey(const Key& key)
     const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
     ImU32 color = is_accent ? MainActiveColor : is_main ? MainColor : key.Label != nullptr ? SpecialKeyColor : ButtonColor;
-    // the highlight alone is hard to see on blue
-    if (is_touched || (is_accent && has_highlight))
+    // like buttons. the frame alone is hard to see on blue
+    if (is_touched || has_highlight)
         color = is_main ? MainHoveredColor : ButtonHoveredColor;
     list->AddRectFilled(rect.Min, rect.Max, color, 6);
     if (has_highlight)
@@ -503,12 +503,13 @@ static void DrawKey(const Key& key)
     ImGui::PopFont();
     if (key.Button == 0)
         return;
+    const ImU32 button_color = IsEnabled(key) ? DimColor : DisabledColor;
     const bool has_icon = HasButtonIcon(key.ButtonIcon);
     ImGui::PushFont(nullptr, has_icon ? SmallText : ButtonSize);
     if (has_icon)
-        DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, DimColor);
+        DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, button_color);
     else
-        list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), DimColor, key.ButtonName);
+        list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), button_color, key.ButtonName);
     ImGui::PopFont();
 }
 
@@ -531,7 +532,9 @@ static void DrawText(ImVec2 pos)
     const float x = ImFloor(pos.x + Gap - ImMax(before - (Width - 2 * Gap), 0.0f)), y = pos.y + (TextHeight - LetterSize) / 2;
     list->PushClipRect(ImVec2(pos.x + Gap / 2, pos.y), ImVec2(end.x - Gap / 2, end.y), true);
     list->AddText(ImVec2(x, y), IM_COL32_WHITE, text.c_str());
-    list->AddRectFilled(ImVec2(ImFloor(x + before), y), ImVec2(ImFloor(x + before) + 2, y + LetterSize), ImGui::GetColorU32(ImGuiCol_NavCursor));
+    // in the space between two letters, on whole pixels
+    const float pixel = GetPixelSize(), cursor_x = (ImFloor((x + before) / pixel) - 1) * pixel;
+    list->AddRectFilled(ImVec2(cursor_x, y), ImVec2(cursor_x + 2, y + LetterSize), ImGui::GetColorU32(ImGuiCol_NavCursor));
     list->PopClipRect();
     ImGui::PopFont();
 }

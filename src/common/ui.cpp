@@ -323,9 +323,9 @@ static bool HasLostFocus()
     // there can be only text in it, and in the window around it
     if (g.NavId == 0 && (window->RootWindowForNav->DC.NavLayersActiveMaskNext & (1 << g.NavLayer)) == 0)
         return false;
-    // the parts of a list that it's dragged by can't have the focus, but a controller goes on from there
-    const bool is_there = g.NavIdIsAlive || (g.NavIdItemFlags & ImGuiItemFlags_NoNav) != 0;
-    return !is_there && g.NavInitResult.ID == 0 && !g.NavMoveSubmitted;
+    // the parts of a list that it's dragged by can't have the focus, but a controller goes on from there if they aren't gone too
+    const bool is_part = g.NavId != 0 && g.NavIdItemFlags & ImGuiItemFlags_NoNav && window->NavRectRel[g.NavLayer].Min.y < window->ContentSize.y;
+    return !g.NavIdIsAlive && !is_part && g.NavInitResult.ID == 0 && !g.NavMoveSubmitted;
 }
 
 void Ui_Render()

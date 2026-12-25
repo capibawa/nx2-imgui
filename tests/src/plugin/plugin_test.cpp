@@ -261,11 +261,12 @@ static void TestScrolling()
     }
     Check(presses == 4, "a window without a highlight gets all presses");
 
-    const auto rows = []
+    int count = 4;
+    const auto rows = [&]
     {
         ImGui::Begin("Rows", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-        BeginList("rows", 300, 4, 2.5f);
-        for (int i = 0; i < 4; i++)
+        BeginList("rows", 300, count, 2.5f);
+        for (int i = 0; i < count; i++)
         {
             ImGui::PushID(i);
             const ImVec2 start = ImGui::GetCursorPos();
@@ -284,6 +285,26 @@ static void TestScrolling()
     for (int i = 0; i < 20; i++)
         DrawPicture({ .Buttons = i == 10 ? (u64)HidNpadButton_A : 0, .Touching = i < 3, .TouchX = list_end.x + 50, .TouchY = list_end.y - 10 }, rows);
     Check(ImGui::GetCurrentContext()->NavCursorVisible && ImGui::GetCurrentContext()->NavIdIsAlive, "after a tap on a row that is cut off, a controller goes on at its button");
+    // also after one on a row that goes away, or in a menu that then shows something else, first only text
+    const auto draw_later = [&](int picture)
+    {
+        ImGui::Begin("Later");
+        ImGui::Text("Loading");
+        if (picture >= 20)
+            ImGui::Button("done");
+        ImGui::End();
+    };
+    for (const bool is_other : { false, true })
+    {
+        count = 4;
+        for (int i = 0; i < 40; i++)
+        {
+            if (i == 10)
+                count = 1;
+            DrawPicture({ .Buttons = i == 30 ? (u64)HidNpadButton_A : 0, .Touching = i >= 5 && i < 8, .TouchX = list_end.x + 50, .TouchY = list_end.y - 10 }, [&] { is_other && i >= 10 ? draw_later(i) : rows(); });
+        }
+        Check(ImGui::GetCurrentContext()->NavCursorVisible && ImGui::GetCurrentContext()->NavIdIsAlive, is_other ? "and also in a menu that then shows something else" : "and also if the row is gone");
+    }
 }
 
 static int  g_DrawCount; // of the last picture

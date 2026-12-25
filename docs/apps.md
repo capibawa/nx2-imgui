@@ -36,6 +36,7 @@ int main()
 | [`input`](../examples/homebrew/input/main.cpp) | Sticks, buttons, motion, touch and mouse, shared with ImGui |
 | [`scene`](../examples/homebrew/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
 | [`folder-sizes`](../examples/homebrew/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
+| [`file-picker`](../examples/homebrew/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/homebrew/file-picker/file_picker.h) to copy |
 
 ## In a project of your own
 

@@ -290,6 +290,7 @@ static void Read(u64 shown)
         for (const GameEntry& game : m.Games)
             m.GameNames.push_back(GetGameName(game.Id));
     }
+    const bool needs_move = !m.Game.Strays.empty() || std::any_of(m.Plans.begin(), m.Plans.end(), [](const ModPlan& plan) { return plan.NeedsMove(); });
     mutexLock(&g_Lock);
     // opened again meanwhile, it can show another game then
     if (g_Changes.empty() && !g_WasOpened && GetNextShown() == shown)
@@ -300,6 +301,9 @@ static void Read(u64 shown)
             m.HasDetails = g_Manager.HasDetails;
             m.Details = std::move(g_Manager.Details);
         }
+        // mods can change while the menu is open. not with each read, or what fails would be tried forever
+        if (needs_move && (!g_Manager.IsRead || g_Manager.Shown != shown))
+            AddWaiting(shown);
         g_Manager = std::move(m);
         g_Next.reset();
         for (Failure& failure : g_ModErrors)

@@ -676,6 +676,11 @@ int main()
     Switch("Other files");
     Check(GetText("Other files") == "Off" && Exists(GAME "/mods/Other files/romfs/hand") && Exists(GAME "/romfs/c"), "files that were copied by hand can be turned off");
 
+    Write(GAME "/mods/C/romfs/c", "new");
+    PressMain("All games");
+    OpenGame(Id);
+    Check(GetText("C") == "On" && !Exists(GAME "/mods/C/romfs/c"), "a new version of a mod that was copied while the menu is open is used once its game is opened again");
+
     g_Program = Id;
     Reopen();
     const bool was_wanted = m.Game.Mods[0].IsWanted;

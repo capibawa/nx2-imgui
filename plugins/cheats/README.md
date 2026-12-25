@@ -29,9 +29,11 @@ You can change up to 8 values at a time. The addresses are different after each 
 
 ## Memory around a value
 
+![Looking at the memory around a value, and changing one next to it](../../docs/cheat-memory.webp)
+
 Games often keep related values next to each other, like your health and its maximum. To look for them, tap an address and press "View memory".
 
-The page shows 128 bytes, or 64 if the type has 1 byte. "Up" and "Down" show the ones before and after. Tap a value to change or freeze it, it also counts as one of the 8.
+The page shows 128 bytes, or 64 if the type has 1 byte. "Up" and "Down" show the ones before and after. Tap a value to change or freeze it. It also counts as one of the 8.
 
 ## Cheat codes
 

@@ -1,0 +1,57 @@
+# ImGui in a plugin
+
+Shows Dear ImGui windows on top of games and the HOME menu. The plugin runs in its own process, and [`overlay.h`](../include/nx2-imgui/overlay.h) has all functions.
+
+For windows inside of one game, [make a game mod](game-mods.md) instead.
+
+## A new plugin
+
+Put a `main.cpp` like the one below into `examples/plugin/my-plugin/`, and [`make`](../README.md#building) builds `nx2-imgui-my-plugin.nso`.
+
+```cpp
+#include "imgui.h"
+#include "nx2-imgui/overlay.h"
+
+static void DrawMenu()
+{
+    ImGui::Begin("My plugin");
+    ImGui::Text("Hello");
+    ImGui::End();
+}
+
+int main()
+{
+    OverlayInfo info = {};
+    info.Name = "my-plugin";
+    info.DrawMenu = DrawMenu;
+    return Overlay_Run(info);
+}
+```
+
+Users need `nx2-imgui.nso` too.
+
+## In a project of your own
+
+1. Copy `include/`, `src/common/` and `src/plugin/`, and keep their folder structure. Add Dear ImGui 1.93.1 or later.
+2. Put `include/` and Dear ImGui on the include path.
+3. Compile all of it, Dear ImGui too, with `-std=gnu++20 -DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'`.
+4. Link `-lkaihen_plugin -lounce_core`.
+5. Remove your own `__appInit`, `__appExit`, `__nx_applet_type` and `pluginRuntimeInitialize`, if you have them. `Overlay_Run` does that part, and runs until `Overlay_Stop`.
+
+## In your code
+
+- `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](../plugins/fps/main.cpp). It's called every `HudIntervalMs`, 500 by default, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere.
+- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from `DrawMenu` or `DrawHud`, not before `Overlay_Run`.
+- [`theme.h`](../include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
+- [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
+
+## Limits
+
+- `DisplaySize` is always 1280x720, and the overlay draws at 1920x1080.
+- The game keeps running while the menu is open, but gets no input.
+- Large areas that change in each frame are slow, because the CPU draws them.
+- Only ImGui's own font textures work. Draw callbacks are ignored.
+- The vertices, indices and new glyphs of a frame have to fit into 2 MB.
+- The heap has 6 MB, and 2 MB of it are for the draw data. Define `__nx_heap_size` for more, as a multiple of 2 MB.
+- Text fields open a keyboard with ASCII characters. It doesn't open for `InputTextMultiline`.
+- Screenshots don't include the overlay.

@@ -37,81 +37,11 @@ If something doesn't work, look at the logs in `/logs` on the SD card.
 
 To delete the cheat plugin, [remove it from your games](plugins/cheats/README.md#removing-it) first.
 
-## Using it in your app
+## Using it in your code
 
-Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later, to your project. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS` and link `-ldrako3d -lnx`.
-
-[The demo app](examples/homebrew/demo/main.cpp) shows the setup and the frame loop. To draw a texture of your own, register its `dk::ImageView`:
-
-```cpp
-const dk::ImageView view{image};
-ImTextureID id = ImGui_ImplDrako3d_AddTexture(&view);
-ImGui::Image(id, ImVec2(256, 256));
-```
-
-Things to know:
-
-- `DisplaySize` is always 1280x720. `DisplayFramebufferScale` follows the resolution of the window.
-- `ImGui_ImplDrako3d_RenderDrawData` waits for the fence of an earlier frame. Submit, then present or flush before you call it again, or it hangs.
-- Render to a `_Unorm` format. sRGB and HDR formats show the wrong colors.
-- The software keyboard doesn't open for text over 500 characters.
-- USB keyboards and mice don't work.
-
-## Using it in your plugin
-
-Put a `main.cpp` like the one below into `examples/plugin/my-plugin/`, and [`make`](#building) builds `nx2-imgui-my-plugin.nso`.
-
-```cpp
-#include "imgui.h"
-#include "nx2-imgui/overlay.h"
-
-static void DrawMenu()
-{
-    ImGui::Begin("My plugin");
-    ImGui::Text("Hello");
-    ImGui::End();
-}
-
-int main()
-{
-    OverlayInfo info = {};
-    info.Name = "my-plugin";
-    info.DrawMenu = DrawMenu;
-    return Overlay_Run(info);
-}
-```
-
-Users need `nx2-imgui.nso` too.
-
-To use it in a project of your own:
-
-1. Copy `include/`, `src/common/` and `src/plugin/`, and keep their folder structure. Add Dear ImGui 1.93.1 or later.
-2. Put `include/` and Dear ImGui on the include path.
-3. Compile all of it, Dear ImGui too, with `-std=gnu++20 -DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'`.
-4. Link `-lkaihen_plugin -lounce_core`.
-5. Remove your own `__appInit`, `__appExit`, `__nx_applet_type` and `pluginRuntimeInitialize`, if you have them. `Overlay_Run` does that part, and runs until `Overlay_Stop`.
-
-What else there is:
-
-- `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](plugins/fps/main.cpp). It's called every `HudIntervalMs`, 500 by default, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere.
-- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from `DrawMenu` or `DrawHud`, not before `Overlay_Run`.
-- [`theme.h`](include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
-- [`game.h`](include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
-
-Things to know:
-
-- `DisplaySize` is always 1280x720, and the overlay draws at 1920x1080.
-- The game keeps running while the menu is open, but gets no input.
-- Large areas that change in each frame are slow, because the CPU draws them.
-- Only ImGui's own font textures work. Draw callbacks are ignored.
-- The vertices, indices and new glyphs of a frame have to fit into 2 MB.
-- The heap has 6 MB, and 2 MB of it are for the draw data. Define `__nx_heap_size` for more, as a multiple of 2 MB.
-- Text fields open a keyboard with ASCII characters. It doesn't open for `InputTextMultiline`.
-- Screenshots don't include the overlay.
-
-## Using it in your game mod
-
-LayeredFS mods can show windows inside of their game, for example to debug them. The code is the same as for a plugin. See [ImGui inside of a game](docs/game-mods.md).
+- [ImGui in an app](docs/apps.md)
+- [ImGui in a plugin](docs/plugins.md)
+- [ImGui inside of a game](docs/game-mods.md), from a LayeredFS mod
 
 ## Building
 

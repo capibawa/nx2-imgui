@@ -4,7 +4,7 @@ Shows Dear ImGui windows from a LayeredFS mod, for example to debug it. The mod 
 
 This is experimental and was only tested in Mario Kart World.
 
-For windows on top of every game, [make a plugin](../README.md#using-it-in-your-plugin) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
+For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
 
 Press both sticks to open or close the menu. The menu only works with a controller. The game keeps running, but gets no buttons or sticks while the menu is open. Touch and motion still reach it.
 

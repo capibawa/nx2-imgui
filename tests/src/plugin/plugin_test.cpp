@@ -221,6 +221,35 @@ static void TestScrolling()
     }
     Check(is_steady, "scrolling doesn't jump where only text is in view");
 
+    // a list in a window that scrolls too
+    int hidden = 0, shown = 0;
+    const auto list = [&]
+    {
+        const auto draw_button = [&](const char* name)
+        {
+            if (ImGui::Button(name, ImVec2(100, 40)))
+                (ImGui::GetItemRectMax().y > GetWindow()->InnerRect.Min.y ? shown : hidden)++;
+        };
+        BeginWindow();
+        ImGui::BeginChild("list", ImVec2(300, 100), ImGuiChildFlags_NavFlattened);
+        draw_button("in the list");
+        ImGui::EndChild();
+        for (int i = 0; i < 20; i++)
+            draw_button(std::to_string(i).c_str());
+        ImGui::End();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, list);
+    ImGui::NavInitWindow(GetWindow(), true);
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, list);
+    // a finger scrolled it
+    ImGui::SetNavCursorVisible(false);
+    ImGui::SetScrollY(GetWindow(), 150);
+    for (int i = 0; i < 20; i++)
+        DrawPicture({ .Buttons = i % 10 == 5 ? (u64)HidNpadButton_A : 0 }, list);
+    Check(hidden == 0 && shown == 1, "a button doesn't press what was scrolled out of view together with its list");
+
     for (int i = 0; i < 5; i++)
         DrawPicture({}, no_nav);
     int presses = 0;

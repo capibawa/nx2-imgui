@@ -100,15 +100,21 @@ u64 Ui_GetDirection(HidAnalogStickState stick)
 static ImGuiDir GetShownDirection()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
-    ImGuiWindow* window = g.NavWindow;
+    const ImGuiWindow* window = g.NavWindow;
     if (window == nullptr || g.NavId == 0)
         return ImGuiDir_None;
-    const float y = ImGui::WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]).GetCenter().y;
-    // if it can't be scrolled there, the item is only gone for a moment and the window got smaller
-    if (y < window->InnerRect.Min.y && window->Scroll.y > 0)
-        return ImGuiDir_Down;
-    if (y > window->InnerRect.Max.y && window->Scroll.y < window->ScrollMax.y)
-        return ImGuiDir_Up;
+    const float y = ImGui::WindowRectRelToAbs(g.NavWindow, window->NavRectRel[g.NavLayer]).GetCenter().y;
+    // the windows around a list can hide it too
+    for (;; window = window->ParentWindow)
+    {
+        // if it can't be scrolled there, the item is only gone for a moment and the window got smaller
+        if (y < window->InnerRect.Min.y && window->Scroll.y > 0)
+            return ImGuiDir_Down;
+        if (y > window->InnerRect.Max.y && window->Scroll.y < window->ScrollMax.y)
+            return ImGuiDir_Up;
+        if ((window->Flags & ImGuiWindowFlags_ChildWindow) == 0)
+            break;
+    }
     // a finger can press parts of a row that have no highlight. its buttons are at the right
     return g.NavIdItemFlags & ImGuiItemFlags_NoNav ? ImGuiDir_Right : ImGuiDir_None;
 }

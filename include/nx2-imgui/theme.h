@@ -62,6 +62,18 @@ static inline void PopTheme()
 // letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
 static inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
 
+// the console's fonts have the buttons of the controller, like 0xE0E0 for a. false if there's only imgui's font
+static inline bool HasButtonIcon(ImWchar icon) { return ImGui::GetFont()->IsGlyphInFont(icon); }
+
+static inline void DrawButtonIcon(ImDrawList* list, ImVec2 center, ImWchar icon, ImU32 color)
+{
+    // not as text, those fonts have another baseline than imgui's
+    const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(icon);
+    const float pixel = GetPixelSize(), width = glyph->X1 - glyph->X0, height = glyph->Y1 - glyph->Y0;
+    const ImVec2 pos(ImFloor((center.x - width / 2) / pixel) * pixel, ImFloor((center.y - height / 2) / pixel) * pixel);
+    list->AddImage(ImGui::GetIO().Fonts->TexRef, pos, ImVec2(pos.x + width, pos.y + height), ImVec2(glyph->U0, glyph->V0), ImVec2(glyph->U1, glyph->V1), color);
+}
+
 // for what one most likely wants to do
 static inline bool MainButton(const char* label, ImVec2 size)
 {
@@ -210,7 +222,24 @@ static inline void EndRow(ImVec2 start)
     ImGui::Dummy(ImVec2(0, 0));
 }
 
-// the button is drawn after everything else, so that a controller starts below it. b does the same
+// b does the same
+static inline bool BackButton(const char* label, float width)
+{
+    static constexpr ImWchar icon = 0xE0E1;
+    static constexpr float space = 6;
+    const bool has_icon = HasButtonIcon(icon);
+    const float text_width = ImGui::CalcTextSize(label).x, icon_width = has_icon ? ImGui::GetFontSize() + space : 0;
+    // the text moves to the right, so that both together are in the middle
+    ImGui::PushStyleVarX(ImGuiStyleVar_ButtonTextAlign, 0.5f + icon_width / 2 / (width - 2 * ImGui::GetStyle().FramePadding.x - text_width));
+    const bool pressed = ImGui::Button(label, ImVec2(width, ControlHeight));
+    ImGui::PopStyleVar();
+    const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
+    if (has_icon)
+        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, DimColor); // letters are a bit below the middle
+    return pressed || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+}
+
+// the button is drawn after everything else, so that a controller starts below it
 template<typename F> static inline bool DrawPage(float width, float button_width, ImU32 color, const char* title, const char* text, const char* button, F&& draw)
 {
     // the button starts where other pages do
@@ -221,7 +250,7 @@ template<typename F> static inline bool DrawPage(float width, float button_width
     draw();
     const ImVec2 after = ImGui::GetCursorPos();
     ImGui::SetCursorPos(ImVec2(start.x + width - button_width, start.y + (RowHeight - ControlHeight) / 2));
-    const bool pressed = ImGui::Button(button, ImVec2(button_width, ControlHeight)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+    const bool pressed = BackButton(button, button_width);
     ImGui::SetCursorPos(ImVec2(after.x, after.y - ImGui::GetStyle().ItemSpacing.y));
     ImGui::Dummy(ImVec2(0, 0));
     return pressed;

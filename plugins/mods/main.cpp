@@ -11,7 +11,7 @@
 extern "C" { size_t __nx_heap_size = 0xA00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-mods";
-static constexpr float Width = 640, ButtonWidth = 104, PageButtonWidth = 120, ShownRows = 7.5f; // half of one shows that there are more
+static constexpr float Width = 640, ButtonWidth = 104, PageButtonWidth = 144, ShownRows = 7.5f; // half of one shows that there are more
 static constexpr float NameX = ControlHeight + Gap; // from the left
 
 struct StateText
@@ -505,7 +505,7 @@ static void DrawMenu()
         else if (!m.CanRead)
         {
             ImGui::Text("Can't read the mods, see /logs/%s.log", OwnName);
-            if (m.Shown != 0 && (ImGui::Button("All games", ImVec2(PageButtonWidth, ControlHeight)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)))
+            if (m.Shown != 0 && BackButton("All games", PageButtonWidth))
                 Manager_Show(0);
         }
         else if (m.Shown != 0)

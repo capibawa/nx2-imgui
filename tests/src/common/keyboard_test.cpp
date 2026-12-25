@@ -414,6 +414,40 @@ static void CheckGone()
     Check(IsOpen(), "opens again after that");
 }
 
+// a font with the console's icons, all of them look like an O
+static void AddIcons()
+{
+    static ImFontLoader loader = *ImFontAtlasGetFontLoaderForStbTruetype();
+    static const auto find = loader.FontSrcGetGlyphIndexFromCodepoint;
+    loader.FontSrcGetGlyphIndexFromCodepoint = [](ImFontAtlas* fonts, ImFontConfig* font, ImWchar c) { return c >= 0xE0E0 && c <= 0xE0F0 ? find(fonts, font, 'O') : 0; };
+    ImFontConfig config;
+    config.MergeMode = true;
+    config.FontLoader = &loader;
+    ImGui::GetIO().Fonts->AddFontDefaultVector(&config);
+}
+
+// a letter is loaded once it's drawn
+static std::set<ImWchar> GetDrawn(float size, const std::set<ImWchar>& letters)
+{
+    std::set<ImWchar> drawn;
+    for (const ImWchar letter : letters)
+        if (ImGui::GetFont()->GetFontBaked(size)->IsGlyphLoaded(letter))
+            drawn.insert(letter);
+    return drawn;
+}
+
+static void CheckIcons()
+{
+    const std::set<ImWchar> names = { 'B', 'L', 'R', 'X', 'Y', '-', '+' }, icons = { 0xE0E1, 0xE0E2, 0xE0E3, 0xE0E4, 0xE0E5, 0xE0EF, 0xE0F0 };
+    const float name_size = 14, icon_size = 16;
+    Reset();
+    TapField(0);
+    Check(IsOpen() && GetDrawn(name_size, names) == names, "shows the names of the buttons without the console's fonts");
+    AddIcons();
+    Wait();
+    Check(GetDrawn(icon_size, icons) == icons && GetDrawn(name_size, names).empty(), "and their icons with them");
+}
+
 int main()
 {
     Ui_Init();
@@ -424,5 +458,6 @@ int main()
     CheckAccents();
     CheckFields();
     CheckGone();
+    CheckIcons();
     return CheckResult();
 }

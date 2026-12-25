@@ -46,7 +46,8 @@ struct Key
     char16_t    Letter;
     const char* Label;
     u64         Button; // does the same
-    const char* ButtonName;
+    const char* ButtonName; // if there's no icon for it
+    ImWchar     ButtonIcon;
     bool        Repeats;
 };
 
@@ -82,14 +83,14 @@ static constexpr struct { char16_t Letter; const char16_t* Accents; } AccentKeys
 
 static constexpr Key SpecialKeys[] =
 {
-    { 10, 0, 1, Action_Delete,  0,   "Del",    HidNpadButton_B,     "B", true },
-    { 10, 1, 1, Action_Left,    0,   "<",      HidNpadButton_L,     "L", true },
-    { 10, 2, 1, Action_Right,   0,   ">",      HidNpadButton_R,     "R", true },
-    { 0,  4, 1, Action_Shift,   0,   "Shift",  HidNpadButton_X,     "X", false },
-    { 1,  4, 1, Action_Symbols, 0,   "#+=",    0,                   "",  false },
-    { 2,  4, 5, Action_Type,    ' ', "Space",  HidNpadButton_Y,     "Y", false },
-    { 7,  4, 2, Action_Cancel,  0,   "Cancel", HidNpadButton_Minus, "-", false },
-    { 9,  4, 2, Action_Done,    0,   "OK",     HidNpadButton_Plus,  "+", false },
+    { 10, 0, 1, Action_Delete,  0,   "Del",    HidNpadButton_B,     "B", 0xE0E1, true },
+    { 10, 1, 1, Action_Left,    0,   "<",      HidNpadButton_L,     "L", 0xE0E4, true },
+    { 10, 2, 1, Action_Right,   0,   ">",      HidNpadButton_R,     "R", 0xE0E5, true },
+    { 0,  4, 1, Action_Shift,   0,   "Shift",  HidNpadButton_X,     "X", 0xE0E2, false },
+    { 1,  4, 1, Action_Symbols, 0,   "#+=",    0,                   "",  0,      false },
+    { 2,  4, 5, Action_Type,    ' ', "Space",  HidNpadButton_Y,     "Y", 0xE0E3, false },
+    { 7,  4, 2, Action_Cancel,  0,   "Cancel", HidNpadButton_Minus, "-", 0xE0F0, false },
+    { 9,  4, 2, Action_Done,    0,   "OK",     HidNpadButton_Plus,  "+", 0xE0EF, false },
 };
 
 static struct
@@ -134,13 +135,13 @@ static bool FindKey(int x, int y, Key* out)
         return false;
     if (IsAccent(x, y))
     {
-        *out = { x, y, 1, Action_Type, g_Keyboard.Accents[x - GetAccentsX()], nullptr, 0, "", false };
+        *out = { x, y, 1, Action_Type, g_Keyboard.Accents[x - GetAccentsX()], nullptr, 0, "", 0, false };
         return true;
     }
     const char* row = LetterKeys[g_Keyboard.Shown][y];
     if (x >= (int)strlen(row))
         return false;
-    *out = { x, y, 1, Action_Type, (char16_t)row[x], nullptr, 0, "", false };
+    *out = { x, y, 1, Action_Type, (char16_t)row[x], nullptr, 0, "", 0, false };
     return true;
 }
 
@@ -510,8 +511,14 @@ static void DrawKey(const Key& key)
     const ImVec2 pos = rect.GetCenter() - ImGui::CalcTextSize(label) * 0.5f;
     list->AddText(ImFloor(pos), IsEnabled(key) ? IM_COL32_WHITE : DisabledColor, label);
     ImGui::PopFont();
-    ImGui::PushFont(nullptr, ButtonSize);
-    list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), DimColor, key.ButtonName);
+    if (key.Button == 0)
+        return;
+    const bool has_icon = HasButtonIcon(key.ButtonIcon);
+    ImGui::PushFont(nullptr, has_icon ? SmallText : ButtonSize);
+    if (has_icon)
+        DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, DimColor);
+    else
+        list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), DimColor, key.ButtonName);
     ImGui::PopFont();
 }
 

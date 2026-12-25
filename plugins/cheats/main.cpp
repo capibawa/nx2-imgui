@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44, MarkSize = 32, AddressWidth = 100, ValuePadding = 8;
+static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44, MarkSize = 32, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
@@ -514,7 +514,7 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
     const ImVec2 pos = ImGui::GetCursorScreenPos(), end(pos.x + size.x, pos.y + size.y);
     const bool is_viewed = g_Menu.Viewed - address < type_size;
     if (is_viewed)
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, pos.y + 2 * GetPixelSize()), end, ButtonColor, ImGui::GetStyle().FrameRounding);
+        ImGui::GetWindowDrawList()->AddRectFilled(pos, end, ButtonColor, ImGui::GetStyle().FrameRounding);
     ImGui::PushID(index);
     // not disabled, or a controller can't get past it
     if (ListItem("##value", size, is_changed) && is_known && edit >= 0)
@@ -537,7 +537,8 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
     ImGui::PushStyleColor(ImGuiCol_Text, edit < 0 || (!is_likely && !is_changed) ? DimColor : IM_COL32_WHITE);
     if (ImGui::CalcTextSize(text).x > size.x - 2 * ValuePadding)
         Cheats_FormatValue(type, value, text, sizeof(text), 4);
-    ImGui::RenderTextClipped(pos, ImVec2(end.x - ValuePadding, end.y), text, nullptr, nullptr, ImVec2(1, 0.5f));
+    // level with the address
+    ImGui::RenderTextClipped(ImVec2(pos.x, pos.y - ValueSpace), ImVec2(end.x - ValuePadding, end.y), text, nullptr, nullptr, ImVec2(1, 0.5f));
     ImGui::PopStyleColor();
     ImGui::PopFont();
 }
@@ -564,12 +565,13 @@ static void DrawValues(Cheats& cheats)
         snprintf(address, sizeof(address), "%lX", (unsigned long)(g_Menu.Page + i * row_size));
         DrawLine(pos, Width);
         ImGui::GetWindowDrawList()->AddText(nullptr, SmallText, ImVec2(pos.x, pos.y + (MatchHeight - SmallText) / 2), DimColor, address);
-        ImGui::SetCursorPosX(start + AddressWidth);
+        // next to each other, those that were changed would look like one
+        ImGui::SetCursorPos(ImVec2(start + AddressWidth + ValueSpace, ImGui::GetCursorPosY() + ValueSpace));
         for (int j = 0; j < columns; j++)
         {
             if (j > 0)
-                ImGui::SameLine();
-            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns, MatchHeight));
+                ImGui::SameLine(0, ValueSpace);
+            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns - ValueSpace, MatchHeight - ValueSpace));
         }
     }
     ImGui::PopStyleVar();

@@ -14,6 +14,7 @@ The cheats menu now runs cheat codes from files, long lists have a search, and t
 - **Cheats:** a number you just changed no longer goes back to its old value when you tap it again in the results.
 - **Mods:** if you copy files of a mod while the menu is open, open its game in the menu again to use them. It used to stay on "Updating...".
 - **Plugin manager:** a plugin also stops or starts if you close the menu right after pressing the button.
+- **Look of the menus:** many small fixes, like a clearer highlight in the cheats menu and on the keyboard, and larger rows in drop-down lists.
 
 ## Download
 

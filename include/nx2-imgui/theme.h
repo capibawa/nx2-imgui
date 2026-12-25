@@ -141,13 +141,17 @@ static inline void SmallHint(const char* text)
     ImGui::PopFont();
 }
 
-// imgui's own is at least 1 high, which would move everything below it by half a pixel
-static inline void Separator() { ImGui::SeparatorEx(ImGuiSeparatorFlags_Horizontal, GetPixelSize()); }
-
 // two pixels thick, from pos down
 static inline void DrawLine(ImVec2 pos, float width)
 {
     ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + 2 * GetPixelSize()), LineColor);
+}
+
+// imgui's own is thinner than those between rows, and at least 1 high, which would move everything below it by half a pixel
+static inline void Separator()
+{
+    DrawLine(ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x);
+    ImGui::Dummy(ImVec2(0, 0));
 }
 
 // a name and a smaller text below it if there is one, from start to end of a row

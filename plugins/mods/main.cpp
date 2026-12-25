@@ -339,18 +339,15 @@ static StateText GetRivalText(const Manager& m, size_t index, size_t other)
     const auto count_used = [&](size_t mod) { return GetCommon(common, m.Plans[mod].Used).size(); };
     // the upper one's, unless a third mod has them too or it's blocked
     const size_t upper = std::min(index, other), winner = count_used(upper) != 0 ? upper : std::max(index, other), used = count_used(winner);
-    const bool wins = winner == index, are_on = mods[index].IsWanted && mods[other].IsWanted;
-    const std::string count = std::to_string(common.size());
     std::string text;
     if (used == 0)
-        text = common.size() == 1 ? "Neither mod's file is used" : "Neither mod's files are used";
-    else if (used == common.size())
-        text = (wins ? "This mod's " : "Its ") + (used == 1 ? "file is used" : count + " files are used");
+        text = common.size() == 1 ? "neither mod's file is used" : "neither mod's files are used";
     else
-        text = std::to_string(used) + " of " + (wins ? "this mod's " : "its ") + count + (used == 1 ? " files is used" : " files are used");
-    if (!are_on)
-        return { DimColor, text + " if both are on" };
-    return used != 0 && wins ? StateText{ GoodColor, text } : StateText{ BusyColor, text + (used != 0 ? " instead" : "") };
+        text = (used == common.size() ? "" : std::to_string(used) + " of ") + std::to_string(common.size()) + (common.size() == 1 ? " file" : " files") + (used == 1 ? " comes from " : " come from ") + mods[winner].Name;
+    if (!mods[index].IsWanted || !mods[other].IsWanted)
+        return { DimColor, "If both are on, " + text };
+    text[0] = ImToUpper(text[0]);
+    return { used != 0 && winner == index ? GoodColor : BusyColor, text };
 }
 
 // a mod that has some of the same files. true if they should be swapped

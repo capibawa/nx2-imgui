@@ -356,20 +356,20 @@ static void TestRivals(const Manager& m)
         const auto find = [&](const char* wanted) { return std::find_if(m.Game.Mods.begin(), m.Game.Mods.end(), [&](const Mod& mod) { return mod.Name == wanted; }) - m.Game.Mods.begin(); };
         return GetRivalText(m, find(name), find(other)).Text;
     };
-    Check(get("B", "C") == "This mod's 2 files are used if both are on" && get("C", "B") == "Its 2 files are used if both are on", "it says whose files are used if both are on");
+    Check(get("B", "C") == "If both are on, 2 files come from B" && get("C", "B") == "If both are on, 2 files come from B", "it says whose files are used if both are on");
     Switch("A");
-    Check(get("A", "C") == "This mod's file is used if both are on" && get("C", "B") == "1 of its 2 files is used if both are on", "also if a third mod has some of them");
+    Check(get("A", "C") == "If both are on, 1 file comes from A" && get("C", "B") == "If both are on, 1 of 2 files comes from B", "also if a third mod has some of them");
     Switch("B");
     Switch("C");
-    Check(GetText("C") == "On, but all of its files come from other mods" && get("A", "B") == "This mod's file is used" && get("B", "A") == "Its file is used instead", "and if they are on");
-    Check(get("B", "C") == "1 of this mod's 2 files is used" && get("C", "B") == "1 of its 2 files is used instead", "without those of the third one");
+    Check(GetText("C") == "On, but all of its files come from other mods" && get("A", "B") == "1 file comes from A" && get("B", "A") == "1 file comes from A", "and if they are on");
+    Check(get("B", "C") == "1 of 2 files comes from B" && get("C", "B") == "1 of 2 files comes from B", "without those of the third one");
     Write(RIVALS "mods/A/romfs/y");
     Reopen();
     OpenGame(id);
     Check(GetText("C") == "On, but all of its files come from A" && get("B", "C") == "Neither mod's files are used" && get("C", "B") == "Neither mod's files are used", "or that all are from the third one");
     Switch("L");
-    Check(get("K", "L") == "Its file is used instead" && get("L", "K") == "This mod's file is used", "a mod that kaimods is in the way of has no files there");
-    Check(get("K", "M") == "Neither mod's files are used if both are on", "nor have two of them");
+    Check(get("K", "L") == "1 file comes from L" && get("L", "K") == "1 file comes from L", "a mod that kaimods is in the way of has no files there");
+    Check(get("K", "M") == "If both are on, neither mod's files are used", "nor have two of them");
 
     // the details of files without a folder say where mods go
     Write(RIVALS "romfs/hand");

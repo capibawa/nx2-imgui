@@ -55,7 +55,7 @@ static void DrawHud()
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(16, 200), ImGuiCond_Once);
-    ImGui::Begin("Frame times", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("Frame Times", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     bool is_shown = Overlay_IsHudShown();
     if (ImGui::Checkbox("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);

@@ -88,7 +88,7 @@ static void DrawValue(u64 start, Value& value)
 static void DrawMenu()
 {
     static const u64 start = FindMain();
-    ImGui::Begin("Live values", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("Live Values", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (ImGui::BeginTable("values", 3)) // not if the window is collapsed
     {
         ImGui::TableSetupColumn("Offsets from main", ImGuiTableColumnFlags_WidthFixed, 260);

@@ -65,7 +65,7 @@ static void DrawFiles()
 static void DrawMenu()
 {
     ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_Once);
-    ImGui::Begin("File log");
+    ImGui::Begin("File Log");
     ReadPaths();
     static constexpr float button_width = 100;
     ImGui::SetNextItemWidth(-button_width - ImGui::GetStyle().ItemSpacing.x);

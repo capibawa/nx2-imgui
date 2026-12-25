@@ -72,12 +72,12 @@ static u32 GetId(const CodeCheat& cheat)
     return std::hash<std::string>()(cheat.Name + std::string(words));
 }
 
-static bool IsRunning(u32 id)
+static std::vector<u32> GetRunning()
 {
+    std::vector<u32> ids;
     for (u32 i = 0; i < g_Codes.WordCount; i += 2 + g_Codes.Words[i + 1])
-        if (g_Codes.Words[i] == id)
-            return true;
-    return false;
+        ids.push_back(g_Codes.Words[i]);
+    return ids;
 }
 
 // those that are on. false if they don't fit
@@ -117,11 +117,16 @@ void CodeList_Read()
         return;
     g_List.HasFile = !text.empty();
     g_List.Cheats.clear();
+    // the plugin may have been restarted. one that was changed in the file is off
+    std::vector<u32> running = GetRunning();
     for (CodeCheat& cheat : CodeFile_Parse(text))
     {
         const u32 id = GetId(cheat);
-        // the plugin may have been restarted. one that was changed in the file is off
-        const bool is_on = !cheat.IsMaster && IsRunning(id);
+        const auto found = std::find(running.begin(), running.end(), id);
+        const bool is_on = !cheat.IsMaster && found != running.end();
+        // some files have the same one twice, then the other one isn't on too
+        if (found != running.end())
+            running.erase(found);
         g_List.Cheats.push_back({ std::move(cheat), id, is_on });
     }
     PackCodes();

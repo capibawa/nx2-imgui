@@ -137,6 +137,7 @@ static void ReadFolder()
             if (strcmp(m.Plugins[i].Name.name, old.Plugins[k].Name.name) == 0)
             {
                 m.Plugins[i].IsKnown = old.Plugins[k].IsKnown;
+                m.Plugins[i].IsSelf = old.Plugins[k].IsSelf;
                 m.Plugins[i].State = old.Plugins[k].State;
                 m.Plugins[i].WasRunning = old.Plugins[k].WasRunning;
             }

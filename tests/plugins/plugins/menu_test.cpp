@@ -246,6 +246,8 @@ int main()
     Reopen();
     Press("later", "###run");
     Check(!Find("later")->IsKnown && !m.IsBusy, "a plugin can't be started before hen said if it runs");
+    Press("renamed", "###run");
+    Check(Find("renamed")->IsSelf && !m.IsBusy, "and this plugin can't be stopped meanwhile");
     const bool at_boot = Find("new")->StartsAtBoot;
     Press("new", "##boot");
     const bool changed = Find("new")->StartsAtBoot != at_boot;

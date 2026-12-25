@@ -8,7 +8,7 @@
 
 - **Apps** render on the GPU with drako3d. They get input from controllers, touch, the Joy-Con 2 mouse and the software keyboard.
 - **Plugins** run in their own process and send their draw data to the overlay, which rasterizes it on the CPU. They can have a menu, and a HUD that stays on screen while you play.
-- **Game mods** run inside of the game as an exefs module, and render on the GPU with its NVN device. This is experimental and was only tested in Mario Kart World.
+- **Game mods** run inside of the game as an exefs module, and render on the GPU with its NVN device. This is experimental and was only tested in a few games.
 
 This is for developers. For an overlay menu with themes and packages, use [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay). The two overlays don't work together.
 

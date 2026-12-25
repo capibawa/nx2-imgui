@@ -284,10 +284,10 @@ static Result ReplaceLinks()
     g_Links[Link_OperationMode] = { "_ZN2nn2oe16GetOperationModeEv", (void*)GetOperationMode };
     g_Links[Link_HdrStatus] = { "_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE", (void*)QueryDisplayHdrStatus };
     g_Links[Link_HdrPaperWhite] = { "_ZN2nn2vi25QueryDisplayHdrPaperWhiteEPtPKNS0_7DisplayE", (void*)QueryDisplayHdrPaperWhite };
-    const Result rc = Links_Replace(g_Links, Link_Count, true);
-    if (R_FAILED(rc) || g_Links[Link_NvnBootstrapLoader].Original != nullptr)
-        return rc;
-    Overlay_Log("the game doesn't use nvn");
+    Links_Replace(g_Links, Link_Count, true);
+    if (g_Links[Link_NvnBootstrapLoader].Original != nullptr)
+        return 0;
+    Overlay_Log("the game has no link to nvn that can be changed");
     return MAKERESULT(Module_Libnx, LibnxError_NotFound);
 }
 

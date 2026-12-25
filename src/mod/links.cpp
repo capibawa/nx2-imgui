@@ -1,5 +1,4 @@
 #include "links.h"
-#include "nx2-imgui/overlay.h"
 #include <elf.h>
 #include <string.h>
 
@@ -116,7 +115,7 @@ static Link* FindLink(Link* links, int count, const char* name)
     return nullptr;
 }
 
-Result Links_Replace(Link* links, int count, bool own_functions)
+void Links_Replace(Link* links, int count, bool own_functions)
 {
     for (Module module = {}; NextModule(&module);)
         for (int i = 0; i < 2; i++)
@@ -139,14 +138,11 @@ Result Links_Replace(Link* links, int count, bool own_functions)
                 // the game can go on without some functions
                 if (function == nullptr)
                     continue;
+                // the sdk locks its own before we run, also against svcSetMemoryPermission. the game doesn't use those
                 if ((Query((u64)slot).perm & Perm_W) == 0)
-                {
-                    Overlay_Log("the game's links are read-only");
-                    return MAKERESULT(Module_Libnx, LibnxError_BadInput);
-                }
+                    continue;
                 link->Original = function;
                 *slot = link->Replacement;
             }
         }
-    return 0;
 }

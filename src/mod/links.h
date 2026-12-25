@@ -7,8 +7,8 @@ struct Link
 {
     const char* Name;
     void*       Replacement;
-    void*       Original; // where it pointed to. null if no module has it
+    void*       Original; // where it pointed to. null if no module has one that can be changed
 };
 
 // in all modules. own_functions is for links to a function that is in the same module
-Result Links_Replace(Link* links, int count, bool own_functions);
+void Links_Replace(Link* links, int count, bool own_functions);

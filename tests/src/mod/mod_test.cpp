@@ -606,7 +606,10 @@ struct Library
         Elf64_Sym Symbols[3];
         char      Names[256];
         u32       Hash[16];
-        Elf64_Dyn Dynamic[4];
+        // to its own function, and locked before the mod runs, as the sdk does it
+        Elf64_Rela LockedLink;
+        void*     Locked;
+        Elf64_Dyn Dynamic[6];
     } Constants;
 };
 
@@ -654,6 +657,10 @@ static void BuildLibrary(Library& library, u64 hash_tag, std::initializer_list<u
     c.Dynamic[0] = { DT_SYMTAB, { offset(c.Symbols) } };
     c.Dynamic[1] = { DT_STRTAB, { offset(c.Names) } };
     c.Dynamic[2] = { (s64)hash_tag, { offset(c.Hash) } };
+    c.LockedLink = { offset(&c.Locked), ELF64_R_INFO(2ull, R_AARCH64_JUMP_SLOT), 0 };
+    c.Locked = functions[1];
+    c.Dynamic[3] = { DT_JMPREL, { offset(&c.LockedLink) } };
+    c.Dynamic[4] = { DT_PLTRELSZ, { sizeof(c.LockedLink) } };
 }
 
 static void BuildModule()
@@ -981,6 +988,7 @@ int main()
     Check(g_Module.Data.Slots[Import_Unrelated] == (void*)Unrelated && g_Module.Data.Slots[Import_Missing] == nullptr && g_Module.Data.Relative == 0x123,
           "leaves other links alone");
     Check(g_Module.Data.Slots[Import_Own] == &g_Module.Code, "and those of the module that reads the controllers");
+    Check(g_Module.OldLibrary.Constants.Locked == (void*)BootstrapLoader, "and those that can't be changed");
 
     StartGame();
     MakeWindow(1920, 1080, NvnFormat_RGBA8);

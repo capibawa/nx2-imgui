@@ -37,7 +37,7 @@ Extract the zip and copy its folders to the SD card. You can leave out what you 
 
 ## For developers
 
-- **ImGui inside of games:** a LayeredFS mod can now show ImGui windows, for example to debug it. They are drawn on the GPU with the game's NVN device. This is experimental and was only tested in Mario Kart World. [Here's how to use it](https://github.com/capibawa/nx2-imgui/blob/v0.6.0/docs/game-mods.md).
+- **ImGui inside of games:** a LayeredFS mod can now show ImGui windows, for example to debug it. They are drawn on the GPU with the game's NVN device. This is experimental and was only tested in a few games. [Here's how to use it](https://github.com/capibawa/nx2-imgui/blob/v0.6.0/docs/game-mods.md).
 - **New folders:** `overlay/` is gone. To update your plugin, copy `include/`, `src/common/` and `src/plugin/` instead, and put only `include/` and Dear ImGui on the include path. Plugins in this repository go into `examples/plugin/` instead of `examples/overlay/`.
 - **New includes:** use `nx2-imgui/overlay.h` instead of `overlay.h`, the same for `theme.h` and `game.h`, and compile everything with `-DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'`.
 - **Text fields:** `ImGui::InputText` opens the keyboard by itself. It only has ASCII characters, and doesn't open for `InputTextMultiline`. ImGui also turns a slider into a text field while A is held, and `ImGuiSliderFlags_NoInput` prevents that.

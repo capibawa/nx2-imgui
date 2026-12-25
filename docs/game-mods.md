@@ -2,7 +2,7 @@
 
 Shows Dear ImGui windows from a LayeredFS mod, for example to debug it. The mod runs in the game's process, so your code can use the game's memory and functions directly.
 
-This is experimental and was only tested in Mario Kart World.
+This is experimental and was only tested in a few games.
 
 For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
 

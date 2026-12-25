@@ -95,9 +95,9 @@ Result Input_Init()
 {
     [&]<int... I>(std::integer_sequence<int, I...>) { ((g_Links[I] = { Names[I], GetReplacement<I>() }), ...); }(std::make_integer_sequence<int, LinkCount>());
     // one of these can call another one, which would hide the buttons from us too
-    const Result rc = Links_Replace(g_Links, LinkCount, false);
-    if (R_FAILED(rc) || std::any_of(g_Links, g_Links + LinkCount, [](const Link& link) { return link.Original != nullptr; }))
-        return rc;
+    Links_Replace(g_Links, LinkCount, false);
+    if (std::any_of(g_Links, g_Links + LinkCount, [](const Link& link) { return link.Original != nullptr; }))
+        return 0;
     Overlay_Log("the game doesn't read controllers in a known way");
     return MAKERESULT(Module_Libnx, LibnxError_NotFound);
 }

@@ -88,6 +88,19 @@ static void Disconnect()
     tmemClose(&g_Shared);
 }
 
+// the system's letters are larger than imgui's and a bit higher, so that a small ś looks like a capital one
+static void AddSystemLetters(const PlFontData& font, ImFontConfig config)
+{
+    static constexpr ImWchar symbols[] = { 0x2000, 0xFFFF, 0 }, wrong[] = { u'Ó', u'Ó', 0 };
+    const ImVector<ImFontConfig*>& sources = ImGui::GetIO().Fonts->Fonts[0]->Sources;
+    config.GlyphExcludeRanges = symbols;
+    config.ExtraSizeScale = 0.8f;
+    config.GlyphOffset = sources[0]->GlyphOffset;
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(font.address, font.size, sources[0]->SizePixels, &config);
+    // imgui's doesn't have the accent
+    sources[0]->GlyphExcludeRanges = (ImWchar*)ImMemdup(wrong, sizeof(wrong));
+}
+
 // for characters that imgui's font doesn't have, like in the names of games. not earlier, the console can still be starting
 static void AddSystemFonts()
 {
@@ -110,15 +123,13 @@ static void AddSystemFonts()
     {
         PlFontData font;
         rc = plGetSharedFontByType(&font, type);
+        if (R_SUCCEEDED(rc) && type == PlSharedFontType_Standard)
+            AddSystemLetters(font, config);
         if (R_SUCCEEDED(rc))
             ImGui::GetIO().Fonts->AddFontFromMemoryTTF(font.address, font.size, 0.0f, &config);
         else
             Overlay_Log("can't get system font %d: 0x%x", type, rc);
     }
-    // the accent is missing in imgui's own
-    static constexpr ImWchar replaced[] = { u'Ó', u'Ó', 0 };
-    if (const ImVector<ImFontConfig*>& fonts = ImGui::GetIO().Fonts->Fonts[0]->Sources; fonts.Size > 1)
-        fonts[0]->GlyphExcludeRanges = (ImWchar*)ImMemdup(replaced, sizeof(replaced));
     // only this, the fonts stay in memory. other plugins and games need a connection too
     serviceClose(plGetServiceSession());
 }

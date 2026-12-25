@@ -329,9 +329,11 @@ int main()
     Check(drew, "it draws the hud");
     Check(check, "it draws nothing when it's only asked for changes");
     Check(hud_off, "it draws the menu, and can turn off the hud");
-    Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 6 && g_Host.Log.find("system font 4: 0x77") != std::string::npos, "the menu adds the system fonts once, and says which it can't get");
+    Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 7 && g_Host.Log.find("system font 4: 0x77") != std::string::npos, "the menu adds the system fonts once, and says which it can't get");
     ImFontBaked* letters = ImGui::GetIO().Fonts->Fonts[0]->GetFontBaked(20);
-    Check(letters->FindGlyph(u'Ó')->SourceIdx == 1 && letters->FindGlyph(u'Ò')->SourceIdx == 0, "one letter comes from the system font, imgui's is wrong");
+    const ImFontGlyph system_letter = *letters->FindGlyph(u'Ó'), letter = *letters->FindGlyph('O');
+    Check(system_letter.SourceIdx == 1 && letters->FindGlyph(u'Ò')->SourceIdx == 0, "one letter comes from the system font, imgui's is wrong");
+    Check(system_letter.Y1 - system_letter.Y0 < letter.Y1 - letter.Y0, "letters of the system font are made smaller");
     Check(g_MenusAtOpen == std::vector<int>{ 0, 1 }, "a plugin is told each time its menu opens, before it's drawn");
     Check(cleared, "a menu that opens doesn't see what was held before");
     Check(lost && again, "it connects again, and sends its textures again");

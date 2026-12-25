@@ -73,8 +73,9 @@ static void DrawButton(ImDrawList* list, ImVec2 center, ImVec2 half_size, const 
     // centers the letter and not its line, on a pixel of the screen. rounded up, because its top pixels are often faint
     ImGui::PushFont(nullptr, radius * 1.6f);
     const float scale = ImGui::GetIO().DisplayFramebufferScale.y;
+    const float width = ImGui::CalcTextSize(name).x; // first, because a letter that is new to the font moves the others in memory
     const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(name[0]);
-    const ImVec2 pos = center - ImVec2(ImGui::CalcTextSize(name).x, glyph->Y0 + glyph->Y1) / 2;
+    const ImVec2 pos = center - ImVec2(width, glyph->Y0 + glyph->Y1) / 2;
     list->PushDrawFlag(ImDrawFlags_TextNoPixelSnap, true);
     list->AddText(ImVec2(std::round(pos.x * scale), std::floor(pos.y * scale)) / scale, is_down ? BodyColor : NameColor, name);
     list->PopDrawFlag();

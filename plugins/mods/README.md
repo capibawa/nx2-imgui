@@ -18,7 +18,7 @@ Mods can also have `romfs.bin`, `romfs.replace`, `exefs.nsp`, `exefs_patches` an
 The list can also have:
 
 - **Other files:** mods that you added without this plugin.
-- **Cheat helper:** the module of the cheats plugin. Leave it on if you use cheats.
+- **Cheat Helper:** the module of the cheats plugin. Leave it on if you use cheats.
 
 ## How it works
 

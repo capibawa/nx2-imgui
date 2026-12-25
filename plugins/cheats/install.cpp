@@ -32,7 +32,7 @@ struct Paths
         snprintf(CodeFolder, sizeof(CodeFolder), "%.45s/exefs", Folder);
         // not next to the others, kaihen would load it
         snprintf(Temporary, sizeof(Temporary), "%.45s/helper.tmp", Folder);
-        snprintf(ModFolder, sizeof(ModFolder), "%.45s/mods/Cheat helper", Folder);
+        snprintf(ModFolder, sizeof(ModFolder), "%.45s/mods/Cheat Helper", Folder);
         snprintf(ModCodeFolder, sizeof(ModCodeFolder), "%.80s/exefs", ModFolder);
     }
 };
@@ -194,7 +194,7 @@ static bool IsListed(const Paths& paths, int slot)
 static void AddModFolder(const Paths& paths, const char* version, int slot)
 {
     char path[128], ini[256], list[32];
-    const int length = snprintf(ini, sizeof(ini), "name=Cheat helper\nauthor=capibawa\nsummary=Lets the cheat plugin find and change numbers in this game.\n");
+    const int length = snprintf(ini, sizeof(ini), "name=Cheat Helper\nauthor=capibawa\nsummary=Lets the cheat plugin find and change numbers in this game.\n");
     if (version != nullptr)
         snprintf(ini + length, sizeof(ini) - length, "version=%s\n", version);
     GetListLine(slot, list);

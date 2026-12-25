@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 #define FOLDER "sdmc:/kaihen/contents/0400f2c0115b6000"
-#define MOD FOLDER "/mods/Cheat helper"
+#define MOD FOLDER "/mods/Cheat Helper"
 
 static constexpr const char* Flag = MOD "/on.flag", *List = MOD "/moved.txt", *Ini = MOD "/mod.ini";
 
@@ -133,7 +133,7 @@ int main()
     WriteHelper(FOLDER "/exefs/subsdk9", helper);
     data[0xA0] = 3;
     Install_MakeMod(program_id, helper);
-    Check(ReadFile(List) == "exefs/subsdk9\n" && Exists(Flag) && ReadFile(Ini).starts_with("name=Cheat helper\n") && ReadFile(Ini).find("version") == std::string::npos,
+    Check(ReadFile(List) == "exefs/subsdk9\n" && Exists(Flag) && ReadFile(Ini).starts_with("name=Cheat Helper\n") && ReadFile(Ini).find("version") == std::string::npos,
         "one of another build becomes a mod too, without a version");
     Install_RemoveAll(helper);
 

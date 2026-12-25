@@ -678,15 +678,18 @@ static void TestCheats()
     std::string data(0x200, 0);
     data.replace(0, 4, "NSO0").replace(0x40, 16, "nx2-imgui-cheats");
     const HelperFile helper = { data.data(), data.size(), "1.2" };
-    Check(Install_Add(Id, helper) && Read().Mods.size() == 2 && Find(Read(), "Cheat helper")->IsWanted && !GetPlan("Cheat helper").NeedsMove() && Read().Cheats.empty(), "the helper of the cheat plugin is a mod that is on");
+    Check(Install_Add(Id, helper) && Read().Mods.size() == 2 && Find(Read(), "Cheat Helper")->IsWanted && !GetPlan("Cheat Helper").NeedsMove() && Read().Cheats.empty(), "the helper of the cheat plugin is a mod that is on");
     ModDetails details;
-    Check(Mods_ReadDetails(Id, *Find(Read(), "Cheat helper"), &details) && details.Version == "1.2" && Find(Read(), "Cheat helper")->Size == data.size() && !details.Description.empty(), "it has details");
-    Check(Set("Cheat helper", false) == ModError_None && Install_GetState(Id, helper) == Install_Off && !List().contains("exefs/subsdk8"), "it can be turned off");
-    Check(Set("Cheat helper", true) == ModError_None && Install_GetState(Id, helper) == Install_Added, "and on");
-    Set("Cheat helper", false);
-    Check(Install_Add(Id, helper) && Install_GetState(Id, helper) == Install_Added && Find(Read(), "Cheat helper")->Own.empty() && !GetPlan("Cheat helper").NeedsMove(), "the cheat plugin can add it again");
-    Set("Cheat helper", false);
-    Check(Install_RemoveAll(helper) == 1 && Find(Read(), "Cheat helper") == nullptr && List() == Files{ { "exefs/subsdk7", "hand" } }, "and remove it while it's off");
+    Check(Mods_ReadDetails(Id, *Find(Read(), "Cheat Helper"), &details) && details.Version == "1.2" && Find(Read(), "Cheat Helper")->Size == data.size() && !details.Description.empty(), "it has details");
+    Check(Set("Cheat Helper", false) == ModError_None && Install_GetState(Id, helper) == Install_Off && !List().contains("exefs/subsdk8"), "it can be turned off");
+    Check(Set("Cheat Helper", true) == ModError_None && Install_GetState(Id, helper) == Install_Added, "and on");
+    Set("Cheat Helper", false);
+    Check(Install_Add(Id, helper) && Install_GetState(Id, helper) == Install_Added && Find(Read(), "Cheat Helper")->Own.empty() && !GetPlan("Cheat Helper").NeedsMove(), "the cheat plugin can add it again");
+    // 0.6.0 and older called it that
+    Write({ { "mods/order.txt", "Cheat helper\nOther files\n" } });
+    Check(Read().Mods[0].Name == "Cheat Helper", "it keeps its place in the list");
+    Set("Cheat Helper", false);
+    Check(Install_RemoveAll(helper) == 1 && Find(Read(), "Cheat Helper") == nullptr && List() == Files{ { "exefs/subsdk7", "hand" } }, "and remove it while it's off");
 }
 
 static void TestChanges()

@@ -60,10 +60,10 @@ NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 nx2-imgui-%$(DEBUG).nro: build/homebrew$(DEBUG)/%.elf build/homebrew/%.nacp $$(shell find examples/homebrew/$$*/romfs 2>/dev/null)
 	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/homebrew/$*.nacp $(addprefix --romfsdir=,$(wildcard examples/homebrew/$*/romfs))
 
-# "Dear ImGui Demo" for examples/homebrew/demo
+# "Dear ImGui File Picker" for examples/homebrew/file-picker
 build/homebrew/%.nacp: Makefile
 	@mkdir -p $(@D)
-	nacptool --create "Dear ImGui $$(echo $* | sed 's/./\u&/')" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
+	nacptool --create "Dear ImGui $$(echo $* | sed 's/-/ /g; s/\<./\u&/g')" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
 $(HOMEBREW:%=build/homebrew$(DEBUG)/%.elf): build/homebrew$(DEBUG)/%.elf: $$(call objects,homebrew$(DEBUG),$$(wildcard examples/homebrew/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI))
 	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@

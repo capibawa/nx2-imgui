@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
 #include <stdlib.h>
+#include <string.h>
 
 static constexpr struct { const char* Name; ImGuiDataType Type; u64 Size; } Types[] =
 {
@@ -73,9 +74,14 @@ static void DrawValue(u64 start, Value& value)
         return ImGui::TextDisabled("Nothing there");
     // imgui writes the text back when the field closes, so it needs all digits
     const char* format = type.Type == ImGuiDataType_Float ? "%.9g" : nullptr;
-    ImGui::BeginDisabled(!CanUse(address, type.Size, Perm_Rw));
+    const bool can_change = CanUse(address, type.Size, Perm_Rw);
+    u32 copy = 0;
+    memcpy(&copy, (const void*)address, type.Size);
+    ImGui::BeginDisabled(!can_change);
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputScalar("##Value", type.Type, (void*)address, nullptr, nullptr, format);
+    // it also closes, and imgui writes, if a pointer led to constants in the meantime. the game would stop at that
+    if (ImGui::InputScalar("##Value", type.Type, &copy, nullptr, nullptr, format) && can_change)
+        memcpy((void*)address, &copy, type.Size);
     ImGui::EndDisabled();
 }
 

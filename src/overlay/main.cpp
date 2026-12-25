@@ -451,7 +451,7 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
         if (h.MenuPlugin == nullptr)
             DrawList(h, now);
         else
-            ImGui::Text("Waiting for %s", h.MenuPlugin->Info.Name);
+            ImGui::TextWrapped("Waiting for %s", h.MenuPlugin->Info.Name);
         ImGui::End();
         PopTheme();
     });

@@ -237,8 +237,8 @@ static void StartSearch(Cheats& cheats, CheatSearch search, u32 value)
 static void DrawNewSearch()
 {
     ImGui::Text("Which number do you see in the game?");
-    SmallHint("Like your money or health.");
-    SmallHint("Save your game before you search for a number.");
+    // one text, or the keyboard covers a part of the search field below
+    SmallHint("Like your money or health.\nSave your game before you search for a number.");
     ImGui::SetNextItemWidth(Width);
     ThemeCombo("##type", &g_Menu.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
     if (MainButton("Enter the number", ImVec2(Width, ControlHeight)))

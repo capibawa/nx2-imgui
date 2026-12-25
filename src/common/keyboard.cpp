@@ -62,8 +62,8 @@ static constexpr const char* LetterKeys[][LetterRows] =
 static constexpr Key SpecialKeys[] =
 {
     { 10, 0, 1, Action_Delete,  0,   "Del",    HidNpadButton_B,     "B", 0xE0E1, true },
-    { 10, 1, 1, Action_Left,    0,   "<",      HidNpadButton_L,     "L", 0xE0E4, true },
-    { 10, 2, 1, Action_Right,   0,   ">",      HidNpadButton_R,     "R", 0xE0E5, true },
+    { 10, 1, 1, Action_Left,    0,   "",       HidNpadButton_L,     "L", 0xE0E4, true },
+    { 10, 2, 1, Action_Right,   0,   "",       HidNpadButton_R,     "R", 0xE0E5, true },
     { 0,  4, 1, Action_Shift,   0,   "Shift",  HidNpadButton_X,     "X", 0xE0E2, false },
     { 1,  4, 1, Action_Symbols, 0,   "#+=",    0,                   "",  0,      false },
     { 2,  4, 5, Action_Type,    ' ', "Space",  HidNpadButton_Y,     "Y", 0xE0E3, false },
@@ -461,6 +461,15 @@ static void Open(const ImGuiInputTextState& field)
     k.HighlightShown = ImGui::GetCurrentContext()->NavCursorVisible;
 }
 
+// instead of < and >, there are keys that type those
+static void DrawArrow(ImDrawList* list, ImVec2 center, float dir)
+{
+    const float half = GetPixelSize();
+    const ImVec2 tip = center + ImVec2(10 * dir, 0), head[] = { tip + ImVec2(-7 * dir, -7), tip, tip + ImVec2(-7 * dir, 7) };
+    list->AddPolyline(head, IM_COUNTOF(head), IM_COL32_WHITE, 2);
+    list->AddRectFilled(center - ImVec2(10, half), center + ImVec2(10, half), IM_COL32_WHITE);
+}
+
 static void DrawKey(const Key& key)
 {
     const auto& k = g_Keyboard;
@@ -487,7 +496,10 @@ static void DrawKey(const Key& key)
         label = "Caps";
     ImGui::PushFont(nullptr, key.Label != nullptr ? 0 : LetterSize);
     const ImVec2 pos = rect.GetCenter() - ImGui::CalcTextSize(label) * 0.5f;
-    list->AddText(ImFloor(pos), IsEnabled(key) ? IM_COL32_WHITE : DisabledColor, label);
+    if (key.Does == Action_Left || key.Does == Action_Right)
+        DrawArrow(list, rect.GetCenter(), key.Does == Action_Left ? -1 : 1);
+    else
+        list->AddText(ImFloor(pos), IsEnabled(key) ? IM_COL32_WHITE : DisabledColor, label);
     ImGui::PopFont();
     if (key.Button == 0)
         return;

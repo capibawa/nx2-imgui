@@ -29,6 +29,8 @@ You can change up to 8 values at a time. The addresses are different after each 
 
 ## Cheat codes
 
+![Turning on cheat codes from a file, and searching for one](../../docs/cheat-codes.webp)
+
 The cheat helper also runs cheat codes in [Atmosphère's format](https://github.com/Atmosphere-NX/Atmosphere/blob/master/docs/features/cheats.md). Each file is for one version of a game, and is named after the first 16 digits of its build ID.
 
 1. Open the menu in the game. It shows the path of the file, with the game's title ID and build ID.

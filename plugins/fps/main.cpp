@@ -4,6 +4,7 @@
 #include "hud.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
+#include <initializer_list>
 #include <stdio.h>
 
 static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
@@ -95,10 +96,10 @@ static void DrawSwitch(const char* name, const char* id, int* value)
     EndSetting(MenuWidth);
 }
 
-static void DrawChoice(const char* name, const char* id, int* value, const char* choices)
+static void DrawChoice(const char* name, const char* id, int* value, std::initializer_list<const char*> choices)
 {
     BeginSetting(name, MenuWidth, ControlWidth);
-    ImGui::Combo(id, value, choices);
+    ThemeCombo(id, value, (int)choices.size(), [&](int i) { return choices.begin()[i]; });
     EndSetting(MenuWidth);
 }
 
@@ -106,15 +107,15 @@ static void DrawSettings(Settings& s)
 {
     DrawSwitch("Show", "##shown", &s.Shown);
     ImGui::BeginDisabled(!s.Shown);
-    DrawChoice("Layout", "##layout", &s.Layout, "Panel\0Bar\0Compact\0");
-    DrawChoice("Lows", "##lows", &s.Lows, "Off\0" "1% low\0Min and max\0");
+    DrawChoice("Layout", "##layout", &s.Layout, { "Panel", "Bar", "Compact" });
+    DrawChoice("Lows", "##lows", &s.Lows, { "Off", "1% low", "Min and max" });
     DrawSwitch("Graph", "##graph", &s.Graph);
-    DrawChoice("CPU load", "##cpu", &s.CpuLoad, "Off\0Each core\0Overall\0");
+    DrawChoice("CPU load", "##cpu", &s.CpuLoad, { "Off", "Each core", "Overall" });
     DrawSwitch("GPU load", "##gpu", &s.GpuLoad);
-    DrawChoice("Temperature", "##temperature", &s.Temperature, "Off\0Chip\0All\0");
+    DrawChoice("Temperature", "##temperature", &s.Temperature, { "Off", "Chip", "All" });
     DrawSwitch("Battery", "##battery", &s.Battery);
-    DrawChoice("Corner", "##corner", &s.Corner, "Top left\0Top right\0Bottom left\0Bottom right\0");
-    DrawChoice("Size", "##size", &s.TextSize, "Small\0Medium\0Large\0");
+    DrawChoice("Corner", "##corner", &s.Corner, { "Top left", "Top right", "Bottom left", "Bottom right" });
+    DrawChoice("Size", "##size", &s.TextSize, { "Small", "Medium", "Large" });
     BeginSetting("Background", MenuWidth, ControlWidth);
     ImGui::SliderInt("##background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
     EndSetting(MenuWidth);

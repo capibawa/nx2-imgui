@@ -238,13 +238,7 @@ static void DrawNewSearch()
     SmallHint("Like your money or health.");
     SmallHint("Save your game before you search for a number.");
     ImGui::SetNextItemWidth(Width);
-    if (ImGui::BeginCombo("##type", Types[g_Menu.Type].Name))
-    {
-        for (int i = 0; i < IM_COUNTOF(Types); i++)
-            if (ImGui::Selectable(Types[i].Name, i == g_Menu.Type))
-                g_Menu.Type = i;
-        ImGui::EndCombo();
-    }
+    ThemeCombo("##type", &g_Menu.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
     if (MainButton("Enter the number", ImVec2(Width, ControlHeight)))
         OpenSearchPad();
 }

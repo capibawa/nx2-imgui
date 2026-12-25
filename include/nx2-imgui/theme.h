@@ -109,6 +109,29 @@ static inline bool ThemeCheckbox(const char* label, bool* value)
     return pressed;
 }
 
+// imgui's Combo(), but its rows are as high as other controls, with the same space on all sides
+template<typename F> static inline void ThemeCombo(const char* id, int* value, int count, F&& get_name)
+{
+    static constexpr float space = 4;
+    const float row_space = ControlHeight - ImGui::GetFontSize(); // half of it is above the text
+    ImGui::PushStyleVarY(ImGuiStyleVar_WindowPadding, space + row_space / 2);
+    const bool is_open = ImGui::BeginCombo(id, get_name(*value));
+    ImGui::PopStyleVar();
+    if (!is_open)
+        return;
+    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, row_space);
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().PopupRounding - space);
+    for (int i = 0; i < count; i++)
+    {
+        if (ImGui::Selectable(get_name(i), i == *value))
+            *value = i;
+        if (i == *value)
+            ImGui::SetItemDefaultFocus();
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::EndCombo();
+}
+
 static inline void SmallHint(const char* text)
 {
     ImGui::PushFont(nullptr, SmallText);

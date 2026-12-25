@@ -156,6 +156,15 @@ static void Find(int type, const char* number)
     PressPad("Search");
 }
 
+// of the ones around another one
+static ImGuiID InMemory(int index) { return ImHashStr("##value", 0, ImGui::GetIDWithSeed(index, GetMenuId())); }
+
+static void ChooseType(int index)
+{
+    Press(InMenu("##type"));
+    Press(ImHashStr(Types[index].Name, 0, ImGui::GetCurrentContext()->OpenPopupStack[0].Window->ID));
+}
+
 static void PressCode(int index)
 {
     if (const ImGuiWindow* list = GetList("/codes_"))
@@ -260,6 +269,66 @@ int main()
     Frames(5);
     Check(IsPadOpen(), "and so can a tap");
     PressPad("Change");
+
+    At<u32>(0x10C4) = 1500;
+    At<u32>(0x10D8) = 77;
+    At<float>(0x10DC) = 0.5f;
+    Find(0, "1500");
+    PressFirstMatch();
+    PressPad("View memory");
+    const auto is_at = [](ImGuiID id) { return ImGui::GetCurrentContext()->NavId == id; };
+    // it's in the fifth of eight lines
+    Check(!IsPadOpen() && g_Menu.Page == (u64)&At<u32>(0x1080) && is_at(InMemory(17)), "the memory around a number can be shown");
+    PressButton(HidNpadButton_Down); // only shows the highlight again
+    PressButton(HidNpadButton_Down);
+    PressButton(HidNpadButton_Right);
+    PressButton(HidNpadButton_A);
+    Type("78");
+    PressPad("Change");
+    Check(At<u32>(0x10D8) == 78 && At<u32>(0x10C4) == 1500 && is_at(InMemory(22)), "and changed");
+    PressButton(HidNpadButton_A);
+    const bool was_shown = IsPadOpen();
+    PressButton(HidNpadButton_B);
+    Check(was_shown && !IsPadOpen() && g_Menu.Viewed != 0, "b closes the pad first");
+    Press(InMemory(23));
+    PressPad("View memory");
+    Check(g_Menu.Page == (u64)&At<u32>(0x1090) && is_at(InMemory(19)), "one of them can become the middle");
+    g_HelperPaused = true;
+    Press(InMenu("Down"));
+    Press(InMemory(0));
+    Check(IsPadOpen(), "the numbers after them are there at once");
+    PressButton(HidNpadButton_B);
+    Press(InMenu("Up"));
+    g_HelperPaused = false;
+    Press(InMenu("Down"));
+    Check(g_Menu.Page == (u64)&At<u32>(0x1110) && Cheats_Update(5).View.Address == g_Link.Command.ViewAddress && g_Link.Command.ViewAddress == (u64)&At<u32>(0x1090), "it can go further");
+    ChooseType(3);
+    const bool is_middle = g_Menu.Page == (u64)&At<u32>(0x1130);
+    ChooseType(1);
+    Check(is_middle && g_Menu.Page == (u64)&At<u32>(0x1110) && g_Menu.ViewType == 1, "and stays there with another type");
+    Press(InMenu("Up"));
+    Press(InMemory(18));
+    Type("2.5");
+    PressPad("Freeze");
+    PressPad("Change");
+    At<float>(0x10D8) = 0;
+    Frames(5);
+    Check(At<float>(0x10D8) == 2.5f, "one that was changed already can get another type");
+    PressButton(HidNpadButton_B);
+    Check(g_Menu.Viewed == 0 && g_Link.Command.ViewAddress == 0 && GetList("/matches_") != nullptr, "then b goes back");
+    At<u32>(0x1200) = 1500;
+    Find(0, "1500");
+    PressMatch(1);
+    PressPad("View memory");
+    Press(InMemory(18));
+    PressPad("View memory");
+    PressButton(HidNpadButton_B);
+    Check(HasFocus("/matches_", "###1"), "to the number that it came from");
+    PressCheat("Change");
+    PressPad("View memory");
+    Check(is_at(InMemory(16)) && Types[g_Menu.ViewType].Type == CheatType_Float, "a changed number can be shown too, with its type");
+    PressButton(HidNpadButton_B);
+    PressCheat("Remove");
 
     // the last find left the focus at a button that isn't there anymore
     Find(0, "1234");

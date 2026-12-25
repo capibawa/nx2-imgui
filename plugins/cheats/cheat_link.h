@@ -3,8 +3,8 @@
 #include <switch.h>
 
 static constexpr u64 CheatMagic = 0x315441454843584E; // NXCHEAT1
-static constexpr u32 CheatVersion = 8;
-static constexpr int CheatShownCount = 50, CheatEditCount = 8;
+static constexpr u32 CheatVersion = 10;
+static constexpr int CheatShownCount = 50, CheatEditCount = 8, CheatViewSize = 384, CheatViewPart = 16;
 
 enum CheatType : u32
 {
@@ -14,6 +14,8 @@ enum CheatType : u32
     CheatType_Float,
     CheatType_COUNT,
 };
+
+static constexpr u32 GetTypeSize(CheatType type) { return type == CheatType_Byte ? 1 : type == CheatType_Short ? 2 : 4; }
 
 enum CheatSearch : u32
 {
@@ -44,6 +46,7 @@ struct CheatCommand
     u32         Value;
     u32         Reserved;
     CheatEdit   Edits[CheatEditCount];
+    u64         ViewAddress; // show what's there. a multiple of CheatViewPart, or 0 for nothing
 };
 
 struct CheatMatch
@@ -66,6 +69,15 @@ struct CheatStatus
     u32        EditValues[CheatEditCount];   // what's there now
 };
 
+// from the helper
+struct CheatView
+{
+    u64 Address;  // the ViewAddress that this is for. the plugin has to read it before the rest
+    u32 Readable; // a bit for each CheatViewPart
+    u32 Reserved;
+    u8  Bytes[CheatViewSize];
+};
+
 static constexpr int CheatWordCount = 0x2000; // for all cheats that are on
 
 // from the plugin, codes in the format of atmosphère
@@ -85,4 +97,5 @@ struct CheatLink
     CheatStatus  Status;
     CheatCommand Command;
     CheatCodes   Codes;
+    CheatView    View;
 };

@@ -27,6 +27,12 @@ Don't play online while the module is in the game.
 
 You can change up to 8 values at a time. The addresses are different after each start of the game, so you have to search again.
 
+## Memory around a value
+
+Games often keep related values next to each other, like your health and its maximum. To look for them, tap an address and press "View memory".
+
+The page shows 128 bytes, or 64 if the type has 1 byte. "Up" and "Down" show the ones before and after. Tap a value to change or freeze it, it also counts as one of the 8.
+
 ## Cheat codes
 
 ![Turning on cheat codes from a file, and searching for one](../../docs/cheat-codes.webp)

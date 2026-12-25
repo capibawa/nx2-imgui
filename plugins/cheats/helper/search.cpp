@@ -23,8 +23,6 @@ static struct
     Matches      Lists[2]; // one is read while the other one is written
 } g_Search;
 
-static constexpr u32 SizeOf(CheatType type) { return type == CheatType_Byte ? 1 : type == CheatType_Short ? 2 : 4; }
-
 // the next region, or false at the end. it's empty if the game doesn't keep values there
 static bool GetRegion(const CheatLink* link, u64 address, Region* out)
 {
@@ -44,7 +42,7 @@ static bool GetRegion(const CheatLink* link, u64 address, Region* out)
 static u32 Read(const CheatLink* link, u64 address, CheatType type)
 {
     Region region;
-    const u32 size = SizeOf(type);
+    const u32 size = GetTypeSize(type);
     u32 value = 0;
     if (GetRegion(link, address, &region) && region.Contains(address, size))
         memcpy(&value, (const void*)address, size);
@@ -54,7 +52,7 @@ static u32 Read(const CheatLink* link, u64 address, CheatType type)
 static void Write(const CheatLink* link, const CheatEdit& edit)
 {
     Region region;
-    const u32 size = SizeOf(edit.Type);
+    const u32 size = GetTypeSize(edit.Type);
     if (edit.Address % size != 0 || !GetRegion(link, edit.Address, &region) || !region.Contains(edit.Address, size))
         return;
     // the game must not see half of it
@@ -96,11 +94,37 @@ static void UpdateEdits(CheatLink* link)
     }
 }
 
+static void UpdateView(CheatLink* link)
+{
+    const u64 address = g_Search.Command.ViewAddress;
+    CheatView& view = link->View;
+    if (view.Address != address)
+    {
+        // the plugin may want the last ones again while they are replaced
+        __atomic_store_n(&view.Address, 0, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_RELEASE);
+    }
+    if (address == 0)
+        return;
+    Region region;
+    u32 readable = 0;
+    for (int i = 0; i < CheatViewSize / CheatViewPart; i++)
+    {
+        const u64 part = address + i * CheatViewPart;
+        if (!GetRegion(link, part, &region) || !region.Contains(part, CheatViewPart))
+            continue;
+        memcpy(&view.Bytes[i * CheatViewPart], (const void*)part, CheatViewPart);
+        readable |= 1 << i;
+    }
+    view.Readable = readable;
+    __atomic_store_n(&view.Address, address, __ATOMIC_RELEASE);
+}
+
 static MatchWriter Start(bool has_values, u32 value)
 {
     g_Search.Current ^= 1;
     Matches& list = g_Search.Lists[g_Search.Current];
-    list.Reset(SizeOf(g_Search.Type), has_values, value);
+    list.Reset(GetTypeSize(g_Search.Type), has_values, value);
     return { list };
 }
 
@@ -169,6 +193,7 @@ static void SearchAll(CheatLink* link, CheatType type, u32 wanted)
         if (searched >= edits_at)
         {
             UpdateEdits(link);
+            UpdateView(link);
             Codes_Update(link);
             edits_at += EditInterval;
         }
@@ -208,7 +233,7 @@ static bool IsMatch(CheatSearch search, CheatType type, u32 value, u32 old, u32 
 
 static void SearchMatches(CheatLink* link, CheatSearch search, u32 wanted)
 {
-    const u32 size = SizeOf(g_Search.Type);
+    const u32 size = GetTypeSize(g_Search.Type);
     if (size < 4)
         wanted &= (1 << size * 8) - 1;
     MatchReader in = { g_Search.Lists[g_Search.Current] };
@@ -232,6 +257,7 @@ static void SearchMatches(CheatLink* link, CheatSearch search, u32 wanted)
 void Search_Update(CheatLink* link)
 {
     UpdateEdits(link);
+    UpdateView(link);
     Codes_Update(link);
     const CheatCommand command = g_Search.Command;
     CheatStatus& status = link->Status;

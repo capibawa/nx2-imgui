@@ -8,11 +8,15 @@
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44, MarkSize = 32;
-static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f; // half of one shows that there are more
+static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44, MarkSize = 32, AddressWidth = 100, ValuePadding = 8;
+static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
+static constexpr int ViewRows = 8;
+static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
 // from the left
 static constexpr float RemoveX = Width - ButtonWidth, ChangeX = RemoveX - Gap - ButtonWidth, FreezeX = ChangeX - 70;
 
@@ -38,6 +42,12 @@ static struct
     bool HasTooManyCodes;
     ListSearch CodeSearch;
     int  NextEdit; // gets the focus of one that was removed. counts from 1
+    // the page with the memory around a value
+    u64  Viewed; // its address, 0 while the page is closed
+    int  ViewType; // in the list above
+    u64  Page; // the first address that is shown
+    bool GoToViewed, HadPopup;
+    u64  LastViewed; // the one that opened the page. gets the focus again
 } g_Menu;
 
 // for a search, or to change a value
@@ -93,8 +103,28 @@ static void DeleteKey()
     g_Pad.IsNew = false;
 }
 
+// 16 bytes are too many for a line
+static u32 GetViewRowSize() { return Types[g_Menu.ViewType].Type == CheatType_Byte ? 8 : 16; }
+
+static void GoToPage(Cheats& cheats, u64 address)
+{
+    g_Menu.Page = address;
+    cheats.Command.ViewAddress = address - ViewMargin;
+    Cheats_Send();
+}
+
+static void ViewMemory(Cheats& cheats, u64 address, CheatType type)
+{
+    if (g_Menu.Viewed == 0)
+        g_Menu.LastViewed = address;
+    g_Menu.Viewed = address;
+    g_Menu.ViewType = (int)(std::find_if(std::begin(Types), std::end(Types), [=](const auto& t) { return t.Type == type; }) - Types);
+    g_Menu.GoToViewed = true;
+    GoToPage(cheats, address / CheatViewPart * CheatViewPart - ViewRows / 2 * GetViewRowSize());
+}
+
 // text fields don't work in overlays
-static bool DrawPad(u32* out)
+static bool DrawPad(Cheats& cheats, u32* out)
 {
     if (g_Pad.Open)
         ImGui::OpenPopup("pad");
@@ -112,7 +142,12 @@ static bool DrawPad(u32* out)
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const ImVec2 key_size(76, 52), wide((key_size.x * 3 + gap) / 2, 52);
     AlignFirstText();
-    SmallHint(g_Pad.Edit < 0 ? "Search for" : "Change to");
+    char hint[40] = "Change to";
+    if (g_Pad.Edit < 0)
+        strcpy(hint, "Search for");
+    else if (g_Menu.Viewed != 0)
+        snprintf(hint, sizeof(hint), "Change %lX to", (unsigned long)g_Pad.Address); // only the lines have one there
+    SmallHint(hint);
     ImGui::PushFont(nullptr, 30.0f);
     if (g_Pad.IsNew)
         ImGui::TextDisabled("%s", g_Pad.Text);
@@ -147,6 +182,11 @@ static bool DrawPad(u32* out)
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();
+    if (g_Pad.Edit >= 0 && ImGui::Button("View memory", ImVec2(key_size.x * 3 + 2 * gap, ControlHeight)))
+    {
+        ViewMemory(cheats, g_Pad.Address, g_Pad.Type);
+        ImGui::CloseCurrentPopup();
+    }
     if (!is_valid && g_Pad.Text[0] != 0 && strcmp(g_Pad.Text, "-") != 0)
     {
         ImGui::PushFont(nullptr, SmallText);
@@ -234,13 +274,20 @@ static void StartSearch(Cheats& cheats, CheatSearch search, u32 value)
     Cheats_Send();
 }
 
+static bool DrawTypes(int* type, float width)
+{
+    const int last = *type;
+    ImGui::SetNextItemWidth(width);
+    ThemeCombo("##type", type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
+    return *type != last;
+}
+
 static void DrawNewSearch()
 {
     ImGui::Text("Which number do you see in the game?");
     // one text, or the keyboard covers a part of the search field below
     SmallHint("Like your money or health.\nSave your game before you search for a number.");
-    ImGui::SetNextItemWidth(Width);
-    ThemeCombo("##type", &g_Menu.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
+    DrawTypes(&g_Menu.Type, Width);
     if (MainButton("Enter the number", ImVec2(Width, ControlHeight)))
         OpenSearchPad();
 }
@@ -260,21 +307,26 @@ static int FindEdit(const CheatCommand& command, u64 address)
 }
 
 // its highlight is like the one of other rows. only one that is marked is blue
-static bool ListRow(const char* label, float width, bool is_marked)
+static bool ListItem(const char* label, ImVec2 size, bool is_marked)
 {
-    if (ImGui::IsRectVisible(ImVec2(width, MatchHeight)))
-        DrawLine(ImGui::GetCursorScreenPos(), width);
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
     if (!is_marked)
     {
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
     }
-    const bool pressed = ImGui::Selectable(label, is_marked, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && !WasDragged();
+    const bool pressed = ImGui::Selectable(label, is_marked, ImGuiSelectableFlags_None, size) && !WasDragged();
     ImGui::PopStyleColor(is_marked ? 0 : 2);
     ImGui::PopStyleVar();
     DragList();
     return pressed;
+}
+
+static bool ListRow(const char* label, float width, bool is_marked)
+{
+    if (ImGui::IsRectVisible(ImVec2(width, MatchHeight)))
+        DrawLine(ImGui::GetCursorScreenPos(), width);
+    return ListItem(label, ImVec2(width, MatchHeight), is_marked);
 }
 
 static void DrawMatch(const Cheats& cheats, int index, float width)
@@ -294,6 +346,8 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
     // not disabled, or the list can't be dragged by it
     if (ListRow(label, width, is_changed) && edit >= 0)
         OpenEditPad(edit, match.Address, command.Type, current, is_changed && command.Edits[edit].Frozen);
+    if (match.Address == g_Menu.LastViewed)
+        ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddText(ImVec2(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : IM_COL32_WHITE, value);
@@ -415,20 +469,20 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
     ImGui::PopID();
 }
 
-static void DrawEdits(Cheats& cheats)
+static void DrawEdits(Cheats& cheats, float shown)
 {
     CheatEdit* edits = cheats.Command.Edits;
     const int count = (int)std::count_if(edits, edits + CheatEditCount, [](const CheatEdit& edit) { return edit.Address != 0; });
     if (count == 0)
         return;
-    const float width = Width - GetScrollbarSpace(count, ShownEdits), start = ImGui::GetCursorPosX();
+    const float width = Width - GetScrollbarSpace(count, shown), start = ImGui::GetCursorPosX();
     Separator();
     ImGui::Text("Your cheats");
     ImGui::SameLine(start + FreezeX + width - Width + (ControlHeight - ImGui::CalcTextSize("Freeze").x) / 2);
     ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
     ImGui::Text("Freeze");
     ImGui::PopStyleColor();
-    BeginList("cheats", Width, count, ShownEdits);
+    BeginList("cheats", Width, count, shown);
     for (int i = 0, last = -1; i < CheatEditCount; i++)
     {
         if (edits[i].Address == 0)
@@ -440,6 +494,100 @@ static void DrawEdits(Cheats& cheats)
     EndList();
     if (count == CheatEditCount)
         SmallHint("Remove one to add another.");
+}
+
+static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
+{
+    const CheatView& view = cheats.View;
+    const CheatType type = Types[g_Menu.ViewType].Type;
+    const u32 type_size = GetTypeSize(type);
+    const u64 address = g_Menu.Page + index * type_size, offset = address - view.Address;
+    const bool is_known = offset < CheatViewSize && (view.Readable >> offset / CheatViewPart & 1) != 0;
+    const int edit = FindEdit(cheats.Command, address);
+    const bool is_changed = edit >= 0 && cheats.Command.Edits[edit].Address != 0;
+    u32 value = 0;
+    if (is_known)
+        memcpy(&value, &view.Bytes[offset], type_size);
+    if (is_changed && cheats.Command.Edits[edit].Type == type)
+        value = Cheats_GetValue(edit);
+
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), end(pos.x + size.x, pos.y + size.y);
+    const bool is_viewed = g_Menu.Viewed - address < type_size;
+    if (is_viewed)
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, pos.y + 2 * GetPixelSize()), end, ButtonColor, ImGui::GetStyle().FrameRounding);
+    ImGui::PushID(index);
+    // not disabled, or a controller can't get past it
+    if (ListItem("##value", size, is_changed) && is_known && edit >= 0)
+        OpenEditPad(edit, address, type, value, is_changed && cheats.Command.Edits[edit].Frozen);
+    ImGui::PopID();
+    if (is_viewed && g_Menu.GoToViewed)
+    {
+        ImGui::GetCurrentContext()->NavId = 0; // or a button in the list below keeps it
+        ImGui::FocusItem();
+        ImGui::SetScrollY(0);
+        g_Menu.GoToViewed = false;
+    }
+    if (!is_known)
+        return;
+    // the others would be hard to find between zeros and what isn't a decimal number
+    const bool is_likely = type == CheatType_Float ? std::isnormal(std::bit_cast<float>(value)) : value != 0;
+    char text[16];
+    Cheats_FormatValue(type, value, text, sizeof(text));
+    ImGui::PushFont(nullptr, SmallText);
+    ImGui::PushStyleColor(ImGuiCol_Text, edit < 0 || (!is_likely && !is_changed) ? DimColor : IM_COL32_WHITE);
+    if (ImGui::CalcTextSize(text).x > size.x - 2 * ValuePadding)
+        Cheats_FormatValue(type, value, text, sizeof(text), 4);
+    ImGui::RenderTextClipped(pos, ImVec2(end.x - ValuePadding, end.y), text, nullptr, nullptr, ImVec2(1, 0.5f));
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
+
+static void DrawValues(Cheats& cheats)
+{
+    const s64 last_size = GetViewRowSize();
+    if (DrawTypes(&g_Menu.ViewType, Width - 2 * (ButtonWidth + Gap)))
+        GoToPage(cheats, g_Menu.Page + ViewRows / 2 * (last_size - GetViewRowSize())); // the middle stays there
+    const u32 row_size = GetViewRowSize();
+    for (const char* button : { "Up", "Down" })
+    {
+        ImGui::SameLine();
+        if (ImGui::Button(button, ImVec2(ButtonWidth, ControlHeight)))
+            GoToPage(cheats, g_Menu.Page + (button[0] == 'U' ? -1 : 1) * ViewRows * (s64)row_size);
+    }
+    const int columns = row_size / GetTypeSize(Types[g_Menu.ViewType].Type);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    const float start = ImGui::GetCursorPosX();
+    for (int i = 0; i < ViewRows; i++)
+    {
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        char address[24];
+        snprintf(address, sizeof(address), "%lX", (unsigned long)(g_Menu.Page + i * row_size));
+        DrawLine(pos, Width);
+        ImGui::GetWindowDrawList()->AddText(nullptr, SmallText, ImVec2(pos.x, pos.y + (MatchHeight - SmallText) / 2), DimColor, address);
+        ImGui::SetCursorPosX(start + AddressWidth);
+        for (int j = 0; j < columns; j++)
+        {
+            if (j > 0)
+                ImGui::SameLine();
+            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns, MatchHeight));
+        }
+    }
+    ImGui::PopStyleVar();
+    ImGui::Dummy(ImVec2(0, 0)); // the space below it
+}
+
+static void DrawMemory(Cheats& cheats)
+{
+    char text[40];
+    snprintf(text, sizeof(text), "Around %lX", (unsigned long)g_Menu.Viewed);
+    const bool goes_back = DrawPage(Width, ButtonWidth, DimColor, "Memory", text, "Back", [&] { DrawValues(cheats); });
+    // b also closes these, and that already happened
+    const bool had_popup = g_Menu.HadPopup;
+    g_Menu.HadPopup = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+    if (!goes_back || had_popup)
+        return;
+    g_Menu.Viewed = cheats.Command.ViewAddress = 0;
+    Cheats_Send();
 }
 
 static void DrawCode(const ListedCheat& cheat, size_t index, float width)
@@ -543,15 +691,24 @@ static void DrawReady(Cheats& cheats)
         ImGui::TextColored(ImColor(ErrorColor), "The helper can't run in this game: 0x%x", cheats.Status.Error);
         return;
     }
-    if (g_Menu.HasMatches)
-        DrawResults(cheats);
+    if (g_Menu.Viewed != 0)
+    {
+        DrawMemory(cheats);
+        DrawEdits(cheats, ShownEditsInMemory);
+    }
     else
-        DrawNewSearch();
-    DrawEdits(cheats);
-    DrawCodes(cheats);
+    {
+        if (g_Menu.HasMatches)
+            DrawResults(cheats);
+        else
+            DrawNewSearch();
+        g_Menu.LastViewed = 0;
+        DrawEdits(cheats, ShownEdits);
+        DrawCodes(cheats);
+    }
 
     u32 value;
-    if (!DrawPad(&value))
+    if (!DrawPad(cheats, &value))
         return;
     if (g_Pad.Edit < 0)
     {

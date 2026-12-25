@@ -64,7 +64,11 @@ static CheatsState UpdateGame(Game& game)
     if (g_NeedsSend && WriteCommand(game))
         g_NeedsSend = false;
     // the game may have just closed
-    return game.Read(g_Address + offsetof(CheatLink, Status), &g_Cheats.Status, sizeof(g_Cheats.Status)) ? CheatsState_Ready : CheatsState_NoHelper;
+    if (!game.Read(g_Address + offsetof(CheatLink, Status), &g_Cheats.Status, sizeof(g_Cheats.Status)))
+        return CheatsState_NoHelper;
+    if (g_Cheats.Command.ViewAddress != 0 && !game.Read(g_Address + offsetof(CheatLink, View), &g_Cheats.View, sizeof(g_Cheats.View)))
+        return CheatsState_NoHelper;
+    return CheatsState_Ready;
 }
 
 Cheats& Cheats_Update(u64 pid)
@@ -131,13 +135,13 @@ bool Cheats_ParseValue(CheatType type, const char* text, u32* out)
     return end != text && *end == 0 && errno == 0 && value >= lowest[type] && value <= highest[type];
 }
 
-void Cheats_FormatValue(CheatType type, u32 value, char* out, size_t size)
+void Cheats_FormatValue(CheatType type, u32 value, char* out, size_t size, int digits)
 {
     if (type == CheatType_Float)
     {
         float number;
         memcpy(&number, &value, sizeof(number));
-        snprintf(out, size, "%.7g", number);
+        snprintf(out, size, "%.*g", digits, number);
     }
     else if (type == CheatType_Int)
         snprintf(out, size, "%d", (s32)value);

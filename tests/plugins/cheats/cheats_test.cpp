@@ -204,6 +204,29 @@ static void TestEdits()
     Check(Update().Command.Edits[2].Frozen, "after a restart of the plugin, it knows what's frozen");
 }
 
+static void TestView()
+{
+    At<u32>(0) = 11;
+    At<u32>(0x5C) = 22;
+    Cheats& cheats = Update();
+    const auto view = [&](u64 address) -> const CheatView&
+    {
+        cheats.Command.ViewAddress = address;
+        Cheats_Send();
+        return Update().View;
+    };
+    const u64 start = (u64)g_Heap - 0x20;
+    Check(view(start).Address == start && cheats.View.Readable == 0xFFFFFC && memcmp(&cheats.View.Bytes[0x20], g_Heap, 0x60) == 0, "it shows what's around a number, but not what isn't the game's");
+    At<u32>(0x5C) = 23;
+    Check(memcmp(&Update().View.Bytes[0x7C], &At<u32>(0x5C), 4) == 0, "and what changes there");
+    Check(view((u64)g_ReadOnly).Readable == 0, "nothing where the game can't write");
+    view(start);
+    view(0);
+    At<u32>(0) = 12;
+    Update();
+    Check(memcmp(&g_Link.View.Bytes[0x20], g_Heap, 4) != 0 && g_Link.View.Address != start, "it stops when nobody looks");
+}
+
 static void TestFailures()
 {
     CheatEdit& edit = Update().Command.Edits[3];
@@ -251,6 +274,7 @@ int main()
     TestSearch();
     TestStartOver();
     TestEdits();
+    TestView();
     TestFailures();
     TestValues();
     return CheckResult();

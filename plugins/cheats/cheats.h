@@ -16,6 +16,7 @@ struct Cheats
     CheatsState  State;
     u64          ProgramId;
     CheatStatus  Status;
+    CheatView    View;
     CheatCommand Command; // call Cheats_Send() after a change
 };
 
@@ -28,4 +29,4 @@ u32     Cheats_GetValue(int edit);
 
 // "-12", "3.5". false if it's not a number, or not possible for the type. 1 and 2 bytes can't be negative
 bool Cheats_ParseValue(CheatType type, const char* text, u32* out);
-void Cheats_FormatValue(CheatType type, u32 value, char* out, size_t size);
+void Cheats_FormatValue(CheatType type, u32 value, char* out, size_t size, int digits = 7); // of a decimal number

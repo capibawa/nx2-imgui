@@ -191,6 +191,13 @@ static void KeepScroll()
         g.NavId = from;
 }
 
+static void ShowHighlight()
+{
+    ImGui::SetNavCursorVisible(true);
+    // or it's only a frame until the d-pad is used, and what is in it doesn't get lighter
+    ImGui::GetCurrentContext()->NavHighlightItemUnderNav = true;
+}
+
 // after a tap on the arrow in a title bar, or y, imgui would only leave it with b. a menu bar has its own use for up and down
 static bool IsInTitleBar()
 {
@@ -214,7 +221,7 @@ static u64 UpdateFocus(const InputState& in, u64 buttons)
         ImGuiWindow* window = g.NavWindow;
         ImGui::FocusWindow(nullptr);
         ImGui::FocusWindow(window, ImGuiFocusRequestFlags_RestoreFocusedChild);
-        ImGui::SetNavCursorVisible(true);
+        ShowHighlight();
         g_Ignored |= pressed & moves;
     }
     const bool is_visible = g.NavCursorVisible;
@@ -222,7 +229,7 @@ static u64 UpdateFocus(const InputState& in, u64 buttons)
     if (!in.Touching && ((!is_visible && pressed & moves) || (pressed & HidNpadButton_A && (!is_visible || GetShownDirection() != ImGuiDir_None))))
     {
         g_Ignored |= pressed & (moves | HidNpadButton_A);
-        ImGui::SetNavCursorVisible(true);
+        ShowHighlight();
         MoveFocusIntoView();
     }
     else if (is_visible && abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
@@ -395,7 +402,7 @@ void Ui_Reopen()
     // or what a finger was on when the menu closed hides the highlight again
     ImGui::ClearActiveID();
     // or a does nothing before the d-pad was used
-    ImGui::SetNavCursorVisible(true);
+    ShowHighlight();
     // or the highlight disappears when the right stick is used first
     ImGui::GetCurrentContext()->NavInputSource = ImGuiInputSource_Gamepad;
 }

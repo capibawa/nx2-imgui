@@ -345,7 +345,7 @@ static bool DrawFolderRow(const char* name, bool gets_focus)
         ImGui::FocusItem();
     DragList();
     DrawLine(screen, Width);
-    const ImVec2 pos(screen.x, screen.y + (RowHeight - ImGui::GetFontSize()) / 2), end(screen.x + Width, screen.y + RowHeight);
+    const ImVec2 pos(screen.x + Gap, screen.y + (RowHeight - ImGui::GetFontSize()) / 2), end(screen.x + Width - Gap, screen.y + RowHeight);
     ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), pos, end, end.x, name, name + strlen(name), nullptr);
     EndRow(start);
     ImGui::PopID();

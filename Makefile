@@ -17,7 +17,7 @@ include $(DEVKITPRO)/libounce/switch2_rules
 
 APP_TITLE   := Dear ImGui Demo
 APP_AUTHOR  := capibawa
-APP_VERSION := 0.6.0
+APP_VERSION := 0.7.0
 
 ifeq ($(strip $(RELEASE)),)
 DEBUG       := -debug

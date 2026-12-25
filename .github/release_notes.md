@@ -10,6 +10,10 @@ The cheats menu now runs cheat codes from files, long lists have a search, and t
 - **Button icons:** the keyboard and "Back" buttons show which button to press, with the console's own icons.
 - **Letters:** some letters in plugins and the demo app were larger than the others, like ś or Cyrillic ones in the names of mods. Now they all have the same size, and Ó has its accent.
 - **FPS:** the frame rate keeps working with [a change to kaiHEN](https://github.com/ouncebrew/kaihen/pull/85) that isn't merged yet. It removes the CPU load, so the overlay will hide that.
+- **Touch and controller:** switching between them works better. You can tap right after you change a slider with a controller, and the controller then goes on from the row you tapped. The right stick now also scrolls the window around a list.
+- **Cheats:** a number you just changed no longer goes back to its old value when you tap it again in the results.
+- **Mods:** if you copy files of a mod while the menu is open, open its game in the menu again to use them. It used to stay on "Updating...".
+- **Plugin manager:** a plugin also stops or starts if you close the menu right after pressing the button.
 
 ## Download
 

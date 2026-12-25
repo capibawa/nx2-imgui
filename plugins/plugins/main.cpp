@@ -75,6 +75,11 @@ static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (m.IsBusy ? ImGui::GetStyle().DisabledAlpha : 1));
     const bool had_restart = ImGui::GetCurrentContext()->NavId == ImGui::GetID("Restart");
     const auto run = [&](HenActionType action) { if (!m.IsBusy) Manager_Run(plugin.Name, action); };
+    // a finger that is still on the button didn't choose what it says now
+    int* last_state = ImGui::GetStateStorage()->GetIntRef(ImGui::GetID("state"), plugin.State);
+    if (*last_state != (int)plugin.State && ImGui::GetActiveID() == ImGui::GetID("###run"))
+        ImGui::ClearActiveID();
+    *last_state = plugin.State;
     if (plugin.State == HenState_Running)
     {
         ImGui::SetCursorPos(ImVec2(pos.x + RestartX, pos.y));

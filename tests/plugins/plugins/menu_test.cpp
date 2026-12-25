@@ -320,6 +320,24 @@ int main()
     g_Hen.States.erase(m.Plugins[1].Name.name);
     g_Hen.Asked.clear();
 
+    // the first button at the right is the one of A
+    const InputState finger = { .Touching = true, .TouchX = GetList()->Pos.x + StopX + 50, .TouchY = GetList()->Pos.y + 30 };
+    g_Hen.States["A"] = HenState_Running;
+    Frames(30);
+    Frame(finger);
+    g_Hen.States.erase("A");
+    for (int i = 0; i < 30; i++)
+        Frame(finger);
+    Frames(3);
+    Check(Find("A")->State == HenState_Stopped && g_Hen.Asked.empty(), "a finger that is on stop when the plugin has stopped doesn't start it");
+    Frame(finger);
+    Frames(3);
+    Check(g_Hen.Asked == "A" && g_Hen.Action == HenActionType_Start, "the next tap does");
+    Finish(0, HenState_Stopped);
+    Frames(10);
+    g_Hen.States.erase("A");
+    g_Hen.Asked.clear();
+
     Check(!m.HasMore, "all of them fit");
     for (int i = 0; i < MaxListed; i++)
         mkdir((FOLDER "/many" + std::to_string(i)).c_str(), 0700);

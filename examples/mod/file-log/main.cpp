@@ -69,7 +69,7 @@ static void DrawMenu()
     ReadPaths();
     static constexpr float button_width = 100;
     ImGui::SetNextItemWidth(-button_width - ImGui::GetStyle().ItemSpacing.x);
-    if (g_Filter.DrawWithHint("##filter", "Filter, such as sound or -.bin"))
+    if (g_Filter.DrawWithHint("##Filter", "Filter, such as sound or -.bin"))
     {
         g_Shown.clear();
         for (const char* path : g_Files)

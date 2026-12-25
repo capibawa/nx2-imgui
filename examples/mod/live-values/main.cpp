@@ -59,7 +59,7 @@ static void DrawValue(u64 start, Value& value)
 {
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputText("##Offsets", value.Offsets, sizeof(value.Offsets));
+    ImGui::InputText("##Offsets from main", value.Offsets, sizeof(value.Offsets));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::Combo("##type", &value.Type, [](void*, int i) { return Types[i].Name; }, nullptr, IM_ARRAYSIZE(Types));
@@ -75,7 +75,7 @@ static void DrawValue(u64 start, Value& value)
     const char* format = type.Type == ImGuiDataType_Float ? "%.9g" : nullptr;
     ImGui::BeginDisabled(!CanUse(address, type.Size, Perm_Rw));
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputScalar("##value", type.Type, (void*)address, nullptr, nullptr, format);
+    ImGui::InputScalar("##Value", type.Type, (void*)address, nullptr, nullptr, format);
     ImGui::EndDisabled();
 }
 

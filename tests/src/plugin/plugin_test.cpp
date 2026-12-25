@@ -9,9 +9,11 @@
 #include "picture.h"
 #include "plugin_picture.h"
 #include "ui.h"
+#include <algorithm>
 #include <functional>
 #include <kaihen.h>
 #include <kaihen/plugin.h>
+#include <malloc.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -267,8 +269,36 @@ static void TestFullTexture()
     Check(g_AllSent, "each of these pictures can be sent");
 }
 
+static size_t g_Memory, g_MaxMemory; // of imgui
+static void* Allocate(size_t size, void*)
+{
+    void* data = malloc(size);
+    g_MaxMemory = std::max(g_MaxMemory, g_Memory += malloc_usable_size(data));
+    return data;
+}
+static void Free(void* data, void*)
+{
+    g_Memory -= malloc_usable_size(data);
+    free(data);
+}
+
+// as a slider does it
+static void TestManySizes()
+{
+    const size_t before = g_MaxMemory = g_Memory;
+    for (int size = 12; size < 52; size++)
+        DrawPicture({}, [&]
+        {
+            ImGui::PushFont(nullptr, (float)size);
+            ImGui::TextUnformatted("\uE0E0");
+            ImGui::PopFont();
+        });
+    Check(g_MaxMemory - before < 0x300000, "old sizes of the font don't fill the memory");
+}
+
 int main()
 {
+    ImGui::SetAllocatorFunctions(Allocate, Free);
     g_Host.HostStartsAt = 12;
     bool nothing_early = false, drew = false, check = false, hud_off = false, cleared = false, lost = false, again = false;
     g_Host.Next = [&](int count, DrawRequest* out)
@@ -340,6 +370,7 @@ int main()
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
     TestScrolling();
     TestFullTexture();
+    TestManySizes();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

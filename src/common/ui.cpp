@@ -15,6 +15,7 @@
 #endif
 
 static constexpr float StickDeadZone = 0.25f;
+static constexpr int   MaxOldSizes = 4;
 
 static u64  g_LastTick;
 static bool g_WasTouching;
@@ -48,6 +49,30 @@ void Ui_Init()
     style.Colors[ImGuiCol_WindowBg].w = 1.0f;
     style.Colors[ImGuiCol_PopupBg].w = 1.0f;
     Ui_Reopen();
+}
+
+// the system's letters are larger than imgui's and a bit higher, so that a small ś looks like a capital one
+static void AddSystemLetters(void* data, int size, ImFontConfig config)
+{
+    static constexpr ImWchar symbols[] = { 0x2000, 0xFFFF, 0 }, wrong[] = { u'Ó', u'Ó', 0 };
+    const ImVector<ImFontConfig*>& sources = ImGui::GetIO().Fonts->Fonts[0]->Sources;
+    config.GlyphExcludeRanges = symbols;
+    config.ExtraSizeScale = 0.8f;
+    config.GlyphOffset = sources[0]->GlyphOffset;
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, size, sources[0]->SizePixels, &config);
+    // imgui's doesn't have the accent
+    sources[0]->GlyphExcludeRanges = (ImWchar*)ImMemdup(wrong, sizeof(wrong));
+}
+
+void Ui_AddSystemFont(SystemFont type, void* data, int size)
+{
+    ImFontConfig config;
+    config.DstFont = ImGui::GetIO().Fonts->Fonts[0];
+    config.MergeMode = config.PixelSnapH = true;
+    config.FontDataOwnedByAtlas = false;
+    if (type == SystemFont_Standard)
+        AddSystemLetters(data, size, config);
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, size, 0.0f, &config);
 }
 
 static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, ImGuiKey up, ImGuiKey down)
@@ -191,6 +216,14 @@ static void DropLettersIfFull()
     ImFontAtlasTextureRepack(fonts, fonts->TexData->Width, fonts->TexData->Height);
 }
 
+// each size with an icon or a korean character takes 400 KB, and imgui keeps old ones until the texture is full
+static void DropOldSizes()
+{
+    ImFontAtlas* fonts = ImGui::GetIO().Fonts;
+    if (fonts->Builder->BakedPool.Size - fonts->Builder->BakedDiscardedCount > MaxOldSizes)
+        ImFontAtlasBuildDiscardBakes(fonts, 1);
+}
+
 static void SendInput(const InputState& in)
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -229,6 +262,7 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     g_LastTick = tick;
     KeepScroll();
     SendInput(in);
+    DropOldSizes();
     DropLettersIfFull();
     ImGui::NewFrame();
     if (abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)

@@ -99,7 +99,7 @@ static const Elf64_Sym* FindSymbol(const Module& module, const char* name)
     return nullptr;
 }
 
-static void* FindFunction(const char* name)
+void* Links_Find(const char* name)
 {
     for (Module module = {}; NextModule(&module);)
         if (const Elf64_Sym* symbol = FindSymbol(module, name))
@@ -134,7 +134,7 @@ void Links_Replace(Link* links, int count, bool own_functions)
                 void* function = *slot;
                 // games look up most functions at their first call. until then the link leads to code of the module that does that
                 if ((u64)function - module.Address < module.Size)
-                    function = FindFunction(link->Name);
+                    function = Links_Find(link->Name);
                 // the game can go on without some functions
                 if (function == nullptr)
                     continue;

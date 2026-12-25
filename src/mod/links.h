@@ -10,5 +10,7 @@ struct Link
     void*       Original; // where it pointed to. null if no module has one that can be changed
 };
 
+// a function of any module, or null
+void* Links_Find(const char* name);
 // in all modules. own_functions is for links to a function that is in the same module
 void Links_Replace(Link* links, int count, bool own_functions);

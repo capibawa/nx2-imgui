@@ -16,6 +16,8 @@
 #include <string.h>
 #include <string>
 #include <switch.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <vector>
 
 static constexpr u32 Background = 0xFF204060, WindowColor = 0xFF3264C8; // the red byte is the lowest
@@ -578,6 +580,34 @@ static int g_OperationMode;
 static int GetOperationMode() { return g_OperationMode; }
 static void Unrelated() {}
 
+// the sdk's fonts, all of them are imgui's
+static struct
+{
+    bool   IsLoaded;
+    Result OpenError;
+    int    Users, Handles; // that aren't given back
+} g_Sdk;
+
+static const ImFontConfig& GetFont()
+{
+    static ImFontAtlas* fonts = [] { ImFontAtlas* f = new ImFontAtlas; f->AddFontDefaultVector(); return f; }();
+    return fonts->Sources[0];
+}
+
+static Result SmInitialize() { g_Sdk.Users++; return 0; }
+static Result SmFinalize() { g_Sdk.Users--; return 0; }
+static Result SmGetServiceHandle(Handle* out, const char* name, size_t size)
+{
+    Check(g_Sdk.Users == 1 && std::string(name, size) == "pl:u", "asks if the game can open the fonts");
+    g_Sdk.Handles += g_Sdk.OpenError == 0;
+    *out = 7;
+    return g_Sdk.OpenError;
+}
+Result svcCloseHandle(Handle handle) { g_Sdk.Handles -= handle == 7; return 0; }
+static int GetSharedFontLoadState(int) { return g_Sdk.IsLoaded; }
+static const void* GetSharedFontAddress(int) { return g_Sdk.OpenError == 0 ? GetFont().FontData : nullptr; }
+static size_t GetSharedFontSize(int) { return GetFont().FontDataSize; }
+
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
 void Stack_Call(void (*function)(), void*) { function(); }
@@ -603,8 +633,8 @@ struct Library
     {
         char      Magic[4];
         s32       DynamicOffset;
-        Elf64_Sym Symbols[3];
-        char      Names[256];
+        Elf64_Sym Symbols[7];
+        char      Names[512];
         u32       Hash[16];
         // to its own function, and locked before the mod runs, as the sdk does it
         Elf64_Rela LockedLink;
@@ -634,12 +664,12 @@ alignas(0x1000) static struct
         u64       Relative;
     } Data;
     alignas(0x1000) char NotAModule[0x1000];
-    Library OldLibrary, NewLibrary;
+    Library OldLibrary, NewLibrary, Sdk;
 } g_Module;
 
 static u64 OffsetOf(const void* p) { return (const char*)p - (const char*)&g_Module; }
 
-static void BuildLibrary(Library& library, u64 hash_tag, std::initializer_list<u32> hash, const char* const (&names)[2], void* const (&functions)[2])
+static void BuildLibrary(Library& library, u64 hash_tag, std::initializer_list<u32> hash, std::initializer_list<std::pair<const char*, void*>> functions)
 {
     const auto offset = [&](const void* p) { return (u64)((const char*)p - (const char*)&library); };
     auto& c = library.Constants;
@@ -647,18 +677,19 @@ static void BuildLibrary(Library& library, u64 hash_tag, std::initializer_list<u
     memcpy(c.Magic, "MOD0", 4);
     c.DynamicOffset = (s32)(offset(c.Dynamic) - offset(&c));
     size_t name = 1;
-    for (int i = 0; i < 2; i++)
+    Elf64_Sym* symbol = c.Symbols + 1;
+    for (const auto& [function_name, function] : functions)
     {
-        c.Symbols[i + 1] = { .st_name = (u32)name, .st_shndx = 1, .st_value = offset(functions[i]) };
-        strcpy(c.Names + name, names[i]);
-        name += strlen(names[i]) + 1;
+        *symbol++ = { .st_name = (u32)name, .st_shndx = 1, .st_value = offset(function) };
+        strcpy(c.Names + name, function_name);
+        name += strlen(function_name) + 1;
     }
     std::copy(hash.begin(), hash.end(), c.Hash);
     c.Dynamic[0] = { DT_SYMTAB, { offset(c.Symbols) } };
     c.Dynamic[1] = { DT_STRTAB, { offset(c.Names) } };
     c.Dynamic[2] = { (s64)hash_tag, { offset(c.Hash) } };
     c.LockedLink = { offset(&c.Locked), ELF64_R_INFO(2ull, R_AARCH64_JUMP_SLOT), 0 };
-    c.Locked = functions[1];
+    c.Locked = functions.begin()[1].second;
     c.Dynamic[3] = { DT_JMPREL, { offset(&c.LockedLink) } };
     c.Dynamic[4] = { DT_PLTRELSZ, { sizeof(c.LockedLink) } };
 }
@@ -705,10 +736,18 @@ static void BuildModule()
     m.Data.Slots[Import_Own] = &m.Code;
     m.Data.Relative = 0x123;
     // how many lists there are, the number of symbols, then the lists
-    BuildLibrary(m.OldLibrary, DT_HASH, { 1, 3, 1, 0, 2, 0 }, { ImportNames[Import_Unrelated], ImportNames[Import_Bootstrap] }, { (void*)Unrelated, (void*)BootstrapLoader });
+    BuildLibrary(m.OldLibrary, DT_HASH, { 1, 3, 1, 0, 2, 0 }, { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Bootstrap], (void*)BootstrapLoader } });
     // one list that starts at symbol 1, a filter of one word, then the hashes of the names, as `readelf` and the linker have them
     BuildLibrary(m.NewLibrary, DT_GNU_HASH, { 1, 1, 1, 0, 0, 0, 1, 0x1274B242, 0x227F067B },
-        { ImportNames[Import_Unrelated], ImportNames[Import_Late] }, { (void*)Unrelated, (void*)GetNpadStates });
+        { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Late], (void*)GetNpadStates } });
+    BuildLibrary(m.Sdk, DT_HASH, { 1, 7 },
+    {
+        { "_ZN2nn2sm10InitializeEv", (void*)SmInitialize }, { "_ZN2nn2sm8FinalizeEv", (void*)SmFinalize },
+        { "_ZN2nn2sm16GetServiceHandleEPNS_3svc6HandleEPKcm", (void*)SmGetServiceHandle },
+        { "_ZN2nn2pl22GetSharedFontLoadStateENS0_14SharedFontTypeE", (void*)GetSharedFontLoadState },
+        { "_ZN2nn2pl20GetSharedFontAddressENS0_14SharedFontTypeE", (void*)GetSharedFontAddress },
+        { "_ZN2nn2pl17GetSharedFontSizeENS0_14SharedFontTypeE", (void*)GetSharedFontSize },
+    });
 }
 
 Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
@@ -725,6 +764,8 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
         { (u64)&g_Module.OldLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { (u64)&g_Module.NewLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
         { (u64)&g_Module.NewLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
+        { (u64)&g_Module.Sdk.Code, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)&g_Module.Sdk.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { base + sizeof(g_Module), -(base + sizeof(g_Module)), 0x10, 0, Perm_None },
     };
     for (const MemoryInfo& region : regions)
@@ -942,6 +983,37 @@ static std::vector<u64> PlayChanges(bool is_slow)
     return shown;
 }
 
+// in a process of its own, as the mod only looks for them once
+static bool ShowsMenuWithoutFonts(void (*change)(), const char* log)
+{
+    const pid_t child = fork();
+    if (child == 0)
+    {
+        change();
+        PressSticks();
+        const bool has_menu = At(PlayFrame(), 1000, 550) == WindowColor && ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 1;
+        _exit(has_menu && strstr(Mod_GetLog(), log) != nullptr && g_Sdk.Users == 0 && g_Sdk.Handles == 0 ? 0 : 1);
+    }
+    int status = 1;
+    waitpid(child, &status, 0);
+    return status == 0;
+}
+
+static void TestFonts()
+{
+    Check(ShowsMenuWithoutFonts([] { g_Sdk.OpenError = 0x1234; }, "0x1234"), "keeps imgui's font if the game can't open the system fonts");
+    Check(ShowsMenuWithoutFonts([] { g_Module.Sdk.Constants.Names[1] = 0; }, "nn2sm10Init"), "or if its sdk doesn't have them");
+    const auto get_source = [](ImWchar letter) { return ImGui::GetIO().Fonts->Fonts[0]->GetFontBaked(20)->FindGlyph(letter)->SourceIdx; };
+    PressSticks();
+    Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 1 && get_source(u'Ó') == 0, "opens before the system fonts are loaded");
+    g_Sdk.IsLoaded = true;
+    PlayFrames(3);
+    Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 8, "adds them once they are");
+    Check(get_source(u'Ó') == 1 && get_source('O') == 0, "and uses their letters");
+    Check(g_Sdk.Users == 0 && g_Sdk.Handles == 0 && Mod_GetLog()[0] == 0, "without leaving anything open");
+    PressSticks();
+}
+
 static void TestHud()
 {
     const NvnRect hud = { 60, 30, 150, 75 };
@@ -992,6 +1064,8 @@ int main()
 
     StartGame();
     MakeWindow(1920, 1080, NvnFormat_RGBA8);
+    TestFonts();
+    g_Fake.Presented = 0;
     g_Pad.buttons = HidNpadButton_A;
     g_Pad.analog_stick_l = { 1000, -2000 };
     Check(IsUntouched(PlayFrames(3)), "shows nothing until the menu opens");

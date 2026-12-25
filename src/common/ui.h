@@ -5,7 +5,17 @@
 #include "input.h"
 #include "nx2-imgui/overlay.h"
 
+// the console's fonts, with its numbers
+enum SystemFont { SystemFont_Standard, SystemFont_ChineseSimplified, SystemFont_ExtChineseSimplified, SystemFont_ChineseTraditional, SystemFont_Korean, SystemFont_Nintendo };
+// a character comes from the first one that has it
+static constexpr SystemFont SystemFonts[] =
+{
+    SystemFont_Standard, SystemFont_Nintendo, SystemFont_ChineseSimplified, SystemFont_ExtChineseSimplified, SystemFont_ChineseTraditional, SystemFont_Korean,
+};
+
 void Ui_Init();
+// for characters that imgui's font doesn't have, like in the names of games. add them in the order of SystemFonts. the data isn't copied
+void Ui_AddSystemFont(SystemFont type, void* data, int size);
 void Ui_NewFrame(const InputState& in, const OverlayStatus& status);
 // instead of ImGui::Render()
 void Ui_Render();

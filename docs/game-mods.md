@@ -48,13 +48,14 @@ Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into t
 ImGui needs a heap of 4 MB:
 
 - **exlaunch:** copy the folders right into `source/`, then `include/` is on the include path. Set `HeapSize` in `setting.hpp` to `0x400000`, and include `lib.hpp` before `nx2-imgui/overlay.h`.
-- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and an `svcQueryMemory` that calls `hk::svc::QueryMemory`.
+- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and an `svcQueryMemory` and `svcCloseHandle` that call `hk::svc::QueryMemory` and `hk::svc::CloseHandle`.
 
 ## In your code
 
 - `DrawMenu` and `DrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `DrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
+- Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.
 - newlib has no locks here, so don't use `malloc`, `printf` or `Overlay_Log` on other threads.
 - If nothing shows up, `Mod_GetLog()` from `nx2-imgui/mod.h` says why.
 

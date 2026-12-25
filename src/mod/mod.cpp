@@ -7,6 +7,7 @@
 #include "../common/input.h"
 #include "../common/timing.h"
 #include "../common/ui.h"
+#include "fonts.h"
 #include "imgui.h"
 #include "links.h"
 #include "stack.h"
@@ -69,8 +70,10 @@ static void DrawWindows()
 {
     auto& g = g_Mod;
     const u64 start = NowNs();
+    Fonts_Update();
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
+    Fonts_AddNew();
     Overlay_Draw(g.Request);
     const u64 ui_done = NowNs();
     if (const char* error = ImGui_ImplNvn_RenderDrawData(ImGui::GetDrawData()))

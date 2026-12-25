@@ -545,10 +545,11 @@ static void DrawMenu()
             DrawGamePage(m);
         else
             DrawGames(m);
-        if (m.IsRead && m.IsOff)
-            ImGui::TextColored(ImColor(ErrorColor), "kaiHEN loads no mods now, see /kaihen/layeredfs/status.txt");
-        else if (m.IsRead && m.HasTooManyPatches)
-            ImGui::TextColored(ImColor(ErrorColor), "Too many files in /kaihen/exefs_patches, kaiHEN uses none");
+        if (m.IsRead && (m.IsOff || m.HasTooManyPatches))
+        {
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
+            ImGui::TextColored(ImColor(ErrorColor), m.IsOff ? "kaiHEN loads no mods now, see /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches, kaiHEN uses none");
+        }
     }
     ImGui::End();
     PopTheme();

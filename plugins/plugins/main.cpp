@@ -159,7 +159,10 @@ static void DrawList(Manager& m)
             DrawPlugin(m, m.Plugins[i]);
     EndList();
     if (m.HasMore)
+    {
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
         ImGui::TextDisabled("There are more plugins than fit in this list");
+    }
 }
 
 static void DrawMenu()
@@ -181,7 +184,10 @@ static void DrawMenu()
         else
             DrawList(m);
         if (m.CantSave)
+        {
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
             ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/%s.log", OwnName);
+        }
     }
     ImGui::End();
     PopTheme();

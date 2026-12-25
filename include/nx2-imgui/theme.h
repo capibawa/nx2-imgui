@@ -166,6 +166,13 @@ static inline void KeepFocus() { ImGui::GetCurrentContext()->NavIdIsAlive = true
 // what a list needs in addition to its rows
 static inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Gap + ImGui::GetStyle().ScrollbarSize : 0; }
 
+// call it at the start of a list. once it's scrolled, the line of its first row is gone, and rows would touch what is above it
+static inline void DrawListTop(float width)
+{
+    if (ImGui::GetScrollY() > 0)
+        DrawLine(ImGui::GetWindowPos(), width);
+}
+
 // for rows of RowHeight. those that a search hides keep their space, so that the window doesn't move
 static inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows = 0)
 {
@@ -173,9 +180,14 @@ static inline void BeginList(const char* name, float width, int rows, float show
     const auto get_height = [](int count) { return count * RowHeight - (RowHeight - ControlHeight) / 2; };
     ImGui::SetNextWindowContentSize(ImVec2(0, get_height(rows)));
     ImGui::BeginChild(name, ImVec2(width, std::min(get_height(rows + hidden_rows), shown_rows * RowHeight)), ImGuiChildFlags_NavFlattened);
-    // highlights are a bit wider than the list, and the one of the last row is lower
+    // imgui scrolls up to the buttons of the first row, but not to its top
+    if (ImGui::GetCurrentContext()->NavJustMovedToId != 0 && ImGui::GetScrollY() < (RowHeight - ControlHeight) / 2)
+        ImGui::SetScrollY(0);
+    DrawListTop(width - GetScrollbarSpace(rows + hidden_rows, shown_rows));
+    // highlights are a bit wider than the list, and the last row is a bit lower
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
-    ImGui::PushClipRect(ImVec2(clip.Min.x - RowSpace, clip.Min.y), ImVec2(clip.Max.x + RowSpace, clip.Max.y + RowSpace), false);
+    const bool is_at_end = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+    ImGui::PushClipRect(ImVec2(clip.Min.x - RowSpace, clip.Min.y), ImVec2(clip.Max.x + RowSpace, clip.Max.y + (is_at_end ? RowSpace : 0)), false);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 }
 
@@ -191,9 +203,9 @@ static inline void DrawHighlight(const ImRect& row, ImGuiID id, bool is_filled)
     static constexpr float inset = (RowHeight - ControlHeight) / 2 - RowSpace;
     const ImRect box(row.Min.x - RowSpace, row.Min.y + inset, row.Max.x + RowSpace, row.Max.y - inset);
     const float rounding = ImGui::GetStyle().WindowRounding;
-    // imgui scrolls to the button in a row, so the highlight of the first one shown starts above the list
+    // imgui scrolls to the button in a row, so the highlight can start above the list, or end below it
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
-    ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowSpace), clip.Max, false);
+    ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowSpace), ImVec2(clip.Max.x, clip.Max.y + RowSpace), false);
     if (is_filled)
         ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImGuiCol_FrameBgHovered), rounding);
     ImGui::RenderNavCursor(box, id, ImGuiNavRenderCursorFlags_Compact, rounding);

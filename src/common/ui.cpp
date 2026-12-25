@@ -153,6 +153,25 @@ static void MoveFocusWithScroll(float stick)
     ImGui::NavMoveRequestSubmit(dir, dir, ImGuiNavMoveFlags_None, ImGuiScrollFlags_None);
 }
 
+// call it after ImGui::NewFrame(). at the end of a list, the right stick goes on with the window around it, like a finger
+static void ScrollAround(float stick)
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGuiWindow* window = g.NavWindow;
+    // those that imgui doesn't scroll either
+    if (window == nullptr || window->Flags & ImGuiWindowFlags_NoNavInputs || g.NavWindowingTarget != nullptr)
+        return;
+    const auto is_at_end = [&](const ImGuiWindow* window) { return stick > 0 ? window->Scroll.y <= 0 : window->Scroll.y >= window->ScrollMax.y; };
+    while (window->Flags & ImGuiWindowFlags_ChildWindow && is_at_end(window))
+    {
+        // or imgui scrolls it past its end once it's out of view
+        ImGui::SetScrollY(window, stick > 0 ? 0 : window->ScrollMax.y);
+        window = window->ParentWindow;
+    }
+    if (window != g.NavWindow && !is_at_end(window))
+        ImGui::SetScrollY(window, ImTrunc(window->Scroll.y - window->FontRefSize * 100 * g.IO.DeltaTime * stick));
+}
+
 // call it before the next picture. between items that are far apart, imgui would scroll to the next one, or to the top
 static void KeepScroll()
 {
@@ -290,7 +309,10 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     DropLettersIfFull();
     ImGui::NewFrame();
     if (abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
+    {
         MoveFocusWithScroll((float)in.StickR.y / JOYSTICK_MAX);
+        ScrollAround((float)in.StickR.y / JOYSTICK_MAX);
+    }
     RestoreFocus();
 }
 

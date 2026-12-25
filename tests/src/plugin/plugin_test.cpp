@@ -384,6 +384,33 @@ static void Free(void* data, void*)
     free(data);
 }
 
+static void TestScrollingAround()
+{
+    const auto list = []
+    {
+        ImGui::SetNextWindowSize(ImVec2(400, 300));
+        ImGui::Begin("Around");
+        DrawText(5);
+        ImGui::BeginChild("list", ImVec2(300, 100), ImGuiChildFlags_NavFlattened);
+        for (int i = 0; i < 5; i++)
+            ImGui::Button(std::to_string(i).c_str(), ImVec2(100, 40));
+        ImGui::EndChild();
+        DrawText(20);
+        ImGui::End();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, list);
+    const ImGuiWindow* window = ImGui::FindWindowByName("Around");
+    ImGui::SetNavCursorVisible(false); // as after a touch
+    const auto scroll = [&](int y)
+    {
+        for (int i = 0; i < 100; i++)
+            DrawPicture({ .StickR = { 0, y } }, list);
+        return window->Scroll.y;
+    };
+    Check(scroll(-JOYSTICK_MAX) == window->ScrollMax.y && window->ScrollMax.y > 0 && scroll(JOYSTICK_MAX) == 0, "at the end of a list, the right stick goes on with the window around it");
+}
+
 // as a slider does it
 static void TestManySizes()
 {
@@ -474,6 +501,7 @@ int main()
     TestScrolling();
     TestFullTexture();
     TestManySizes();
+    TestScrollingAround();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

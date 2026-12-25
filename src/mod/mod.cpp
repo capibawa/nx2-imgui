@@ -9,7 +9,7 @@
 #include "../common/ui.h"
 #include "fonts.h"
 #include "imgui.h"
-#include "links.h"
+#include "nx2-imgui/links.h"
 #include "stack.h"
 #include <algorithm>
 #include <stdarg.h>

@@ -1,0 +1,66 @@
+// a graph of how long the game's frames take
+
+#include "imgui.h"
+#include "nx2-imgui/overlay.h"
+#include <algorithm>
+
+static constexpr int Count = 240;
+static float g_Times[Count]; // in ms, a ring
+static int   g_Next;
+static float g_Highest = 50; // in the graph
+
+// a line in the graph, which is the last item, and its text next to it
+static void DrawMark(float ms, const char* text)
+{
+    if (ms >= g_Highest)
+        return;
+    const float space = ImGui::GetStyle().FramePadding.y;
+    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    const float y = max.y - space - (max.y - min.y - 2 * space) * ms / g_Highest;
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), IM_COL32(110, 210, 130, 120));
+    list->AddText(ImVec2(max.x + 6, y - ImGui::GetFontSize() / 2), IM_COL32(110, 210, 130, 255), text);
+}
+
+static void DrawHud()
+{
+    // this runs for each frame. the time is shorter than one if imgui draws the same picture again, or if the menu just opened
+    if (const float ms = ImGui::GetIO().DeltaTime * 1000; ms > 4)
+    {
+        g_Times[g_Next] = ms;
+        g_Next = (g_Next + 1) % Count;
+    }
+    float sum = 0;
+    int count = 0;
+    for (const float ms : g_Times)
+    {
+        sum += ms;
+        count += ms > 0;
+    }
+    const float average = sum / std::max(count, 1), longest = *std::max_element(g_Times, g_Times + Count);
+
+    ImGui::SetNextWindowPos(ImVec2(16, 16));
+    ImGui::SetNextWindowBgAlpha(0.6f);
+    ImGui::Begin("Frame times hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+                                             ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Text("Average %5.1f ms   Longest %5.1f ms", average, longest);
+    ImGui::PlotLines("##times", g_Times, Count, g_Next, nullptr, 0, g_Highest, ImVec2(480, 120));
+    DrawMark(1000 / 60.0f, "60 fps");
+    DrawMark(1000 / 30.0f, "30 fps");
+    ImGui::SameLine(0, 6);
+    ImGui::Dummy(ImGui::CalcTextSize("60 fps"));
+    ImGui::End();
+}
+
+static void DrawMenu()
+{
+    ImGui::SetNextWindowPos(ImVec2(16, 200), ImGuiCond_Once);
+    ImGui::Begin("Frame times", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    bool is_shown = Overlay_IsHudShown();
+    if (ImGui::Checkbox("Show the graph", &is_shown))
+        Overlay_SetHudShown(is_shown);
+    ImGui::SliderFloat("Highest time", &g_Highest, 20, 100, "%.0f ms");
+    ImGui::End();
+}
+
+int main() { return Overlay_Run({ .DrawMenu = DrawMenu, .DrawHud = DrawHud, .HudIntervalMs = 1 }); }

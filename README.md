@@ -52,9 +52,9 @@ docker build -t nx2-imgui .
 docker run --rm -v "${PWD}:/work" nx2-imgui make -j
 ```
 
-This builds the overlay, all plugins, the app and [`mod-demo.nso`](docs/game-mods.md), a game mod with the Dear ImGui demo.
+This builds the overlay, all plugins, and the example apps, plugins and mods.
 
-The app has drako3d's debug checks. `make homebrew RELEASE=1` builds it without them. `make check` runs the tests on the PC, with ASan and UBSan.
+The apps have drako3d's debug checks. `make homebrew RELEASE=1` builds them without. `make check` runs the tests on the PC, with ASan and UBSan.
 
 ## License
 

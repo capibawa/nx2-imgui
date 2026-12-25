@@ -1,4 +1,4 @@
-#include "links.h"
+#include "nx2-imgui/links.h"
 #include <elf.h>
 #include <string.h>
 

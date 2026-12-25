@@ -1,6 +1,6 @@
 // the controllers, as the game reads them
 #include "../common/input.h"
-#include "links.h"
+#include "nx2-imgui/links.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <atomic>

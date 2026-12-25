@@ -1,6 +1,6 @@
 #include "fonts.h"
 #include "../common/ui.h"
-#include "links.h"
+#include "nx2-imgui/links.h"
 
 static struct
 {

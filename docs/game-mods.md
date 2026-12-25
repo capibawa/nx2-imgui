@@ -36,7 +36,14 @@ int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
 
 Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into the `exefs/` of your mod's folder if you use [the mods plugin](../plugins/mods/README.md). `main` runs from the module's init function, before the game's own.
 
-`make mods` also builds the [demo plugin](../examples/plugin/demo) as a mod, `mod-demo.nso`.
+`make mods` also builds these examples:
+
+| File | What it shows |
+|---|---|
+| [`mod-demo.nso`](../examples/plugin/demo/main.cpp) | The Dear ImGui demo, from the same code as the plugin |
+| [`mod-file-log.nso`](../examples/mod/file-log/main.cpp) | The files that the game opens |
+| [`mod-live-values.nso`](../examples/mod/live-values/main.cpp) | Values in the game's memory, by their offset from `main` |
+| [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
 
 ## A mod you already have
 
@@ -56,6 +63,8 @@ ImGui needs a heap of 4 MB:
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.
+- `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) replaces a function that the game imports from the SDK, like `nn::fs::OpenFile` in the file log.
+- The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory`, like the live values example.
 - newlib has no locks here, so don't use `malloc`, `printf` or `Overlay_Log` on other threads.
 - If nothing shows up, `Mod_GetLog()` from `nx2-imgui/mod.h` says why.
 

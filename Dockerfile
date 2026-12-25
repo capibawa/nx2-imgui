@@ -35,6 +35,7 @@ ARG OUNCEVK_VERSION=20261123.1-1
 ARG OUNCE_DEVKIT_COMMIT=707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
 ARG DRAKO3D_COMMIT=7ee3311e7ae37d00ce0a40429d74455b90400a3a
 ARG IMGUI_VERSION=v1.93.1
+ARG STB_COMMIT=21866938dc8288aec83f31bb02e655a0d3847cd7
 COPY --from=drakotools /opt/ounce-tools /opt/ounce-tools
 ENV PATH=/opt/ounce-tools/bin:$PATH
 
@@ -64,6 +65,11 @@ RUN git clone https://github.com/ouncebrew/drako3d /src/drako3d && \
 
 RUN git clone --depth 1 -b ${IMGUI_VERSION} https://github.com/ocornut/imgui /opt/imgui
 ENV IMGUI_DIR=/opt/imgui
+
+# only for the image example
+RUN mkdir /opt/stb && \
+    curl -fsSLo /opt/stb/stb_image.h https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h
+ENV STB_DIR=/opt/stb
 
 WORKDIR /work
 

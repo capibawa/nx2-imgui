@@ -26,7 +26,8 @@ jobs:
       - name: Put the files where they go on the SD card
         run: |
           mkdir -p files/kaihen/plugins files/switch "files/mods/ImGui Demo/exefs"
-          cp nx2-imgui*.nso files/kaihen/plugins
+          cp nx2-imgui.nso nx2-imgui-demo.nso files/kaihen/plugins
+          for plugin in plugins/*; do cp "nx2-imgui-$(basename "$plugin").nso" files/kaihen/plugins; done
           cp nx2-imgui-demo.nro files/switch
           # its place is /kaihen/contents/<title id>/mods, which depends on the game
           cp mod-demo.nso "files/mods/ImGui Demo/exefs/subsdk9"

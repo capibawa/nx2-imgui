@@ -30,6 +30,15 @@ int main()
 
 Users need `nx2-imgui.nso` too.
 
+`make` also builds these examples:
+
+| File | What it shows |
+|---|---|
+| [`nx2-imgui-demo.nso`](../examples/plugin/demo/main.cpp) | The Dear ImGui demo |
+| [`nx2-imgui-clock.nso`](../examples/plugin/clock/main.cpp) | A clock that stays on screen, with a saved setting |
+| [`nx2-imgui-controller-display.nso`](../examples/plugin/controller-display/main.cpp) | A controller on screen that shows the buttons and sticks in use |
+| [`nx2-imgui-game-info.nso`](../examples/plugin/game-info/main.cpp) | The IDs, modules and memory of the running game |
+
 ## In a project of your own
 
 1. Copy `include/`, `src/common/` and `src/plugin/`, and keep their folder structure. Add Dear ImGui 1.93.1 or later.
@@ -40,10 +49,11 @@ Users need `nx2-imgui.nso` too.
 
 ## In your code
 
-- `DrawHud` draws windows that stay on screen in games, like in [the FPS plugin](../plugins/fps/main.cpp). It's called every `HudIntervalMs`, 500 by default, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere.
+- `DrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and at least 33, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from `DrawMenu` or `DrawHud`, not before `Overlay_Run`.
 - [`theme.h`](../include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
+- To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `DrawMenu` or `DrawHud`. kaiHEN and all plugins share this setting, so don't use less.
 
 ## Limits
 

@@ -8,6 +8,13 @@ For windows on top of every game, [make a plugin](plugins.md) instead. Both use 
 
 Press both sticks to open or close the menu. The menu only works with a controller. The game keeps running, but gets no buttons or sticks while the menu is open. Touch and motion still reach it.
 
+## Installing the demo
+
+The zip from [Releases](https://github.com/capibawa/nx2-imgui/releases) has the [demo plugin](../examples/plugin/demo) as a mod, `mods/ImGui Demo`.
+
+- **With [the mods plugin](../plugins/mods/README.md):** copy the `ImGui Demo` folder into `/kaihen/contents/<title id>/mods/`. Turn on "ImGui Demo" in the plugin's menu, then close the game and start it again.
+- **Without it:** copy its `subsdk9` file into `/kaihen/contents/<title id>/exefs/`, then start the game.
+
 ## How it works
 
 `Overlay_Run` replaces the game's GOT entries for functions like `nvnBootstrapLoader` and `nn::hid::GetNpadStates`. It doesn't patch code. Before each `nvnQueuePresentTexture`, it draws the windows into the game's texture with an NVN queue of its own, so the state of the game's queue stays as it is.
@@ -32,7 +39,7 @@ int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
 
 Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into the `exefs/` of your mod's folder if you use [the mods plugin](../plugins/mods/README.md). `main` runs from the module's init function, before the game's own.
 
-`make mods` also builds the [demo plugin](../examples/plugin/demo) as a mod, `mod-demo.nso`.
+`make mods` also builds the demo, `mod-demo.nso`.
 
 ## A mod you already have
 

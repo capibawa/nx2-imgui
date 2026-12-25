@@ -25,9 +25,12 @@ jobs:
       - run: docker run --rm -v "$PWD:/work" nx2-imgui make -j4 homebrew RELEASE=1
       - name: Put the files where they go on the SD card
         run: |
-          mkdir -p files/kaihen/plugins files/switch
+          mkdir -p files/kaihen/plugins files/switch "files/mods/ImGui Demo/exefs"
           cp nx2-imgui*.nso files/kaihen/plugins
           cp nx2-imgui-demo.nro files/switch
+          # its place is /kaihen/contents/<title id>/mods, which depends on the game
+          cp mod-demo.nso "files/mods/ImGui Demo/exefs/subsdk9"
+          cp examples/plugin/demo/mod.ini "files/mods/ImGui Demo"
           cp licenses.txt files
       - uses: actions/upload-artifact@v7
         with:

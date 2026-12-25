@@ -16,7 +16,7 @@ This is for developers. For an overlay menu with themes and packages, use [Ultra
 
 1. Update kaiHEN. You need a version from December 19, 2026 or later. Its last release, 20261201.1, is older, so [build it from source](https://github.com/ouncebrew/kaihen).
 2. If you have Ultrahand (`nx-ovlloader` or `ovll`), remove it from `/kaihen/plugins`. It only conflicts with our overlay, `nx2-imgui.nso`, so you can keep it if you only use the app or game mods.
-3. Download the zip from [Releases](https://github.com/capibawa/nx2-imgui/releases) and copy its folders to the SD card. You can leave out the plugins you don't want.
+3. Download the zip from [Releases](https://github.com/capibawa/nx2-imgui/releases) and copy its `kaihen` and `switch` folders to the SD card. You can leave out the plugins you don't want.
 4. Restart kaiHEN.
 5. Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button.
 
@@ -30,6 +30,7 @@ This is for developers. For an overlay menu with themes and packages, use [Ultra
 | [`nx2-imgui-mods.nso`](plugins/mods/README.md) | Turns LayeredFS mods on and off |
 | [`nx2-imgui-ftp.nso`](plugins/ftp/README.md) | FTP server for the SD card |
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
+| [`mods/ImGui Demo`](docs/game-mods.md#installing-the-demo) | Game mod with the Dear ImGui demo. It goes into the folder of a game |
 
 The FPS and cheat plugins need kaiHEN's attach module, which is only in Switch 2 games.
 

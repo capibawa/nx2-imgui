@@ -280,6 +280,28 @@ int main()
     g_HelperPaused = false;
     Frames(10);
     Check(at_same && was_searching && is_at_same(), "pressing a search twice doesn't start over, and it can be pressed again afterwards");
+    for (int i = 0; i < 9; i++)
+        At<u32>(0x800 + i * 0x40) = 4321, At<u32>(0xC00 + i * 0x40) = 8765;
+    Find(0, "4321");
+    CheatEdit before[CheatEditCount];
+    memcpy(before, g_Link.Command.Edits, sizeof(before));
+    for (int i = 0; i < 9; i++)
+    {
+        PressMatch(i);
+        PressPad("Change");
+    }
+    Find(0, "8765");
+    PressMatch(0);
+    const bool is_full = !IsPadOpen() && std::none_of(g_Link.Command.Edits, g_Link.Command.Edits + CheatEditCount, [](const CheatEdit& edit) { return edit.Address == 0; });
+    list = GetList("/matches_");
+    const float scroll = list->Scroll.y;
+    for (int i = 0; i <= 10; i++)
+        Frames(1, { .Touching = true, .TouchX = list->Pos.x + 50, .TouchY = list->Pos.y + 50 + i * 10 });
+    Frames(5);
+    Check(is_full && list->Scroll.y <= scroll - 80, "the list can also be dragged if no more numbers can be changed");
+    for (int i = 0; i < CheatEditCount; i++)
+        if (before[i].Address == 0)
+            Press(ImHashStr("Remove", 0, ImGui::GetIDWithSeed(i, GetList("/cheats_")->ID)));
     Find(1, "100000");
 
     WriteCodes("{Master}\n04000000 00000500 00000001\n[One]\n04000000 00000504 00000002\n[Two]\n04000000 00000508 1\n");

@@ -275,10 +275,9 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
     snprintf(label, sizeof(label), "###%d", index);
 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(edit < 0);
-    if (ImGui::Selectable(label, is_changed, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && !WasDragged())
+    // not disabled, or the list can't be dragged by it
+    if (ImGui::Selectable(label, is_changed, ImGuiSelectableFlags_None, ImVec2(width, MatchHeight)) && edit >= 0 && !WasDragged())
         OpenEditPad(edit, match.Address, command.Type, match.Value, is_changed && command.Edits[edit].Frozen);
-    ImGui::EndDisabled();
     DragList();
 
     ImDrawList* list = ImGui::GetWindowDrawList();

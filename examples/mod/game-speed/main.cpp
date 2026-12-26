@@ -11,7 +11,9 @@
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float MaxFrameSeconds = 0.2f; // longer ones would make the menu too slow to use
+// in pictures of the screen, 60 per second
+static constexpr int MaxInterval = 10; // for a frame. longer ones would make the menu too slow to use
+static constexpr int MaxNvnInterval = 4; // no game needs more, so who knows
 
 // each frame starts a new line where the last one ended, so the time never jumps when the speed changes.
 // the game reads the time on many threads, and none of them may wait for another one here
@@ -83,7 +85,7 @@ static Link g_Links[] =
 // the normal one is in the middle of the slider
 static constexpr int Percents[] = { 10, 25, 50, 75, 100, 150, 200, 300, 400 }, Normal = 4;
 static int  g_Speed = Normal;
-static bool g_IsPaused, g_SlowFrames;
+static bool g_IsPaused, g_ChangeFrames = true;
 
 // some games hang if no time at all passes between two frames
 static float GetSpeed() { return g_IsPaused ? 0.001f : Percents[g_Speed] / 100.0f; }
@@ -111,40 +113,37 @@ static u64 GetNvnTime(u64 ns) { return armTicksToNs(g_Tick.GetTime(armNsToTicks(
 static u64 OnDeviceGetTimestampInNanoseconds(const NvnDevice* device, const void* counter) { return GetNvnTime(g_Nvn.DeviceGetTimestampInNanoseconds(device, counter)); }
 static u64 OnDeviceGetCurrentTimestampInNanoseconds(const NvnDevice* device) { return GetNvnTime(g_Nvn.DeviceGetCurrentTimestampInNanoseconds(device)); }
 
-// at 200%, a game that wants two pictures of the screen for each of its own gets one
-static int GetScreenInterval(int interval, float speed)
+// many games move everything by the same amount in each frame, and don't ask for the time. for those, each frame has to stay
+// on the screen for longer or shorter. returns for how many pictures of the screen
+static int PaceFrame(int interval, float speed)
 {
-    static float left; // of the last ones, so that 150% is right on average. below 0 if they took too long
-    if (speed <= 1 || interval == 0)
-        return interval;
-    left += interval / speed;
-    const int real = std::max((int)left, 1);
-    left = std::max(left - real, -1.0f);
-    return real;
-}
-
-// many games move everything by the same amount in each frame, and don't ask for the time. for those, the frames have to be
-// slower too. this can't make them faster than the screen
-static void SlowFrame(int interval, float speed)
-{
-    static float normal = 1 / 60.0f; // seconds per picture of the screen, when nothing is changed
-    static u64 next, last;
+    static float left; // of the last frames, so that 75% is right on average
+    static u64 next;
     const u64 now = armGetSystemTick();
-    if (const float seconds = armTicksToNs(now - last) / 1e9f; speed == 1 && seconds < 0.05f)
-        normal += (seconds / interval - normal) * 0.1f;
-    next += (u64)(std::min(normal * interval / speed, MaxFrameSeconds) * armGetSystemTickFreq());
-    if (g_SlowFrames && speed < 1 && next > now)
+    if (!g_ChangeFrames || speed == 1)
+    {
+        left = 0;
+        next = now;
+        return interval;
+    }
+    const float wanted = std::min(std::max(interval, 1) / speed, (float)MaxInterval);
+    next += (u64)(wanted * armGetSystemTickFreq() / 60);
+    // more frames than the screen can show: with 0, the game doesn't wait for it, and the newest one is visible
+    left = wanted < 1 ? 0 : left + wanted;
+    const int real = (int)(left + 0.001f);
+    left -= real;
+    const bool screen_waits = real >= 1 && real <= MaxNvnInterval;
+    if (!screen_waits && next > now)
         svcSleepThread(armTicksToNs(next - now));
     else
         next = now;
-    last = armGetSystemTick();
+    return std::min(real, MaxNvnInterval);
 }
 
 static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)
 {
     const float speed = GetSpeed();
-    const int interval = g_Nvn.WindowGetPresentInterval(window), screen_interval = GetScreenInterval(interval, speed);
-    SlowFrame(std::max(interval, 1), speed);
+    const int interval = g_Nvn.WindowGetPresentInterval(window), screen_interval = PaceFrame(interval, speed);
     g_Tick.SetSpeed(speed);
     // it may not work yet when the game starts
     if (g_Steady.Last != 0)
@@ -232,17 +231,17 @@ static void DrawMenu()
     }
     ImGui::Spacing();
     // its name and the hint are together as high as the box
-    ThemeCheckbox("##frames", &g_SlowFrames);
+    ThemeCheckbox("##frames", &g_ChangeFrames);
     ImGui::SameLine();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().FramePadding.y - 2); // letters are a bit below the middle
     ImGui::BeginGroup();
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 4);
-    ImGui::TextUnformatted("Lower the frame rate too");
-    SmallHint("For games that ignore the speed. Only below 100%.");
+    ImGui::TextUnformatted("Change the frame rate too");
+    SmallHint("Some games are smoother without it");
     ImGui::PopStyleVar();
     ImGui::EndGroup();
     if (ImGui::IsItemClicked())
-        g_SlowFrames = !g_SlowFrames;
+        g_ChangeFrames = !g_ChangeFrames;
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
     {
         ImGui::Spacing();

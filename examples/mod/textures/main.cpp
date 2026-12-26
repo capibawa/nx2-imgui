@@ -177,18 +177,21 @@ static void GetLabel(char (&out)[64], const Texture& texture)
 
 static void UpdateShown()
 {
+    static int sizes[IM_ARRAYSIZE(g_Textures)]; // the game can change them while this sorts
     g_Shown.clear();
     for (int i = 0; i < g_End; i++)
     {
         char label[64];
         GetLabel(label, g_Textures[i]);
         if (g_Textures[i].Object != nullptr && g_Filter.PassFilter(label))
+        {
             g_Shown.push_back(i);
+            sizes[i] = g_Textures[i].Width * g_Textures[i].Height;
+        }
     }
     std::sort(g_Shown.begin(), g_Shown.end(), [](int a, int b)
     {
-        const int size_a = g_Textures[a].Width * g_Textures[a].Height, size_b = g_Textures[b].Width * g_Textures[b].Height;
-        return size_a != size_b ? size_a > size_b : a < b;
+        return sizes[a] != sizes[b] ? sizes[a] > sizes[b] : a < b;
     });
 }
 

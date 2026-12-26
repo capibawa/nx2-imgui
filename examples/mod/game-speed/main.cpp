@@ -209,9 +209,37 @@ static void* OnBootstrapLoader(const char* name)
 
 // ----
 
+static bool g_CanSave; // or it would replace a file that couldn't be read
+static bool g_HasSaveFailed;
+
+static void LoadSettings()
+{
+    static bool was_loaded;
+    if (was_loaded)
+        return;
+    was_loaded = true;
+    char text[64];
+    int is_shown, change_frames;
+    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
+    if (g_CanSave && sscanf(text, "shown = %d change_frames = %d", &is_shown, &change_frames) == 2)
+    {
+        Overlay_SetHudShown(is_shown != 0);
+        g_ChangeFrames = change_frames != 0;
+    }
+}
+
+// not the speed, or the next game would start with it
+static void SaveSettings()
+{
+    char text[64];
+    snprintf(text, sizeof(text), "shown = %d\nchange_frames = %d\n", Overlay_IsHudShown(), g_ChangeFrames);
+    g_HasSaveFailed = !g_CanSave || !Overlay_SaveSettings(text);
+}
+
 static void DrawHud()
 {
-    if (GetSpeed() == 1)
+    LoadSettings();
+    if (!Overlay_IsHudShown() || GetSpeed() == 1)
         return;
     // behind the menu, which shows it too
     BeginHud("Speed hud", 0, 0);
@@ -224,6 +252,7 @@ static void DrawHud()
 
 static void DrawMenu()
 {
+    LoadSettings();
     static constexpr float width = 500, button_width = (width - Gap) / 2;
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
     PushTheme();
@@ -242,6 +271,7 @@ static void DrawMenu()
     }
     ImGui::Spacing();
     // its name and the hint are together as high as the box
+    const bool changed_frames = g_ChangeFrames;
     ThemeCheckbox("##frames", &g_ChangeFrames);
     ImGui::SameLine();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().FramePadding.y - 2); // letters are a bit below the middle
@@ -253,6 +283,20 @@ static void DrawMenu()
     ImGui::EndGroup();
     if (ImGui::IsItemClicked())
         g_ChangeFrames = !g_ChangeFrames;
+    bool is_shown = Overlay_IsHudShown();
+    if (ThemeCheckbox("Show the speed during the game", &is_shown))
+    {
+        Overlay_SetHudShown(is_shown);
+        SaveSettings();
+    }
+    if (g_ChangeFrames != changed_frames)
+        SaveSettings();
+    if (g_HasSaveFailed)
+    {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextColored(ImColor(ErrorColor), "%s", Mod_GetLog());
+        ImGui::PopTextWrapPos();
+    }
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
     {
         ImGui::Spacing();
@@ -270,5 +314,5 @@ int main()
     g_Steady.PerSecond = 1000000000;
     Links_Replace(g_Links, IM_COUNTOF(g_Links), false);
     Links_Replace(&g_BootstrapLoader, 1, true);
-    return Overlay_Run({ .DrawMenu = DrawMenu, .DrawHud = DrawHud });
+    return Overlay_Run({ .Name = "nx2-imgui-game-speed", .DrawMenu = DrawMenu, .DrawHud = DrawHud });
 }

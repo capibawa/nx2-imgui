@@ -1,5 +1,6 @@
 // sets up drako3d, imgui and its backends, and shows a picture for each frame
 #pragma once
+#include "fonts.h"
 #include "imgui.h"
 #include "imgui_impl_drako3d.h"
 #include "imgui_impl_ounce.h"
@@ -53,6 +54,7 @@ struct App
         ounce_info.EnableJoyConMouse = true;
         ounce_info.EnableSoftwareKeyboard = true;
         Check(ImGui_ImplOunce_Init(&ounce_info));
+        Check(AddFonts());
 
         ImGui_ImplDrako3d_InitInfo dk_info = {};
         dk_info.Device = Device;

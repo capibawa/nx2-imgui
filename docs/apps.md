@@ -45,7 +45,7 @@ All but the demo use [`theme.h`](../include/nx2-imgui/theme.h), which has the co
 
 1. Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later.
 2. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS`, and link `-ldrako3d -lnx`.
-3. Copy the setup and the frame loop from `app.h` and `swapchain.h`.
+3. Copy the setup and the frame loop from `app.h`, `fonts.h` and `swapchain.h`.
 
 ## Drawing below the windows
 

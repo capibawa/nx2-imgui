@@ -89,7 +89,6 @@ int main(int, char**)
 {
     App app;
     app.Create();
-    App::Check(ImGui_ImplOunce_AddSharedFonts(20)); // names and texts can have letters that imgui's font doesn't have
     ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f); // the default makes what is behind the dialog lighter
     Viewer viewer;
     while (app.BeginFrame())

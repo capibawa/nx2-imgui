@@ -234,7 +234,6 @@ int main(int, char**)
 {
     App app;
     app.Create();
-    App::Check(ImGui_ImplOunce_AddSharedFonts(20)); // folder names can have letters that imgui's font doesn't have
 
     Scan scan;
     while (app.BeginFrame())

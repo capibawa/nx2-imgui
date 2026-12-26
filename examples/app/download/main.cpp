@@ -153,7 +153,6 @@ int main(int, char**)
 {
     App app;
     app.Create();
-    App::Check(ImGui_ImplOunce_AddSharedFonts(20)); // a text can have letters that imgui's font doesn't have
     App::Check(socketInitializeDefault());
     App::Check(sslInitialize(1)); // for one thread
 

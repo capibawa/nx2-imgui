@@ -6,7 +6,7 @@ For windows inside of one game, [make a game mod](game-mods.md) instead.
 
 ## A new plugin
 
-Put a `main.cpp` like the one below into `examples/plugin/my-plugin/`, and [`make`](../README.md#building) builds `nx2-imgui-my-plugin.nso`.
+Copy the [starter](https://github.com/capibawa/nx2-imgui-starter), which builds without more setup. A small `plugin/main.cpp` looks like this:
 
 ```cpp
 #include "imgui.h"
@@ -30,7 +30,7 @@ int main()
 
 Users need `nx2-imgui.nso` too.
 
-`make` also builds these [examples](../examples/README.md#plugins):
+[`make`](../README.md#building) builds these [examples](../examples/README.md#plugins):
 
 | File | What it shows |
 |---|---|
@@ -40,7 +40,7 @@ Users need `nx2-imgui.nso` too.
 | [`nx2-imgui-game-info.nso`](../examples/plugin/game-info/main.cpp) | The IDs, modules and memory of the running game |
 | [`nx2-imgui-stopwatch.nso`](../examples/plugin/stopwatch/main.cpp) | A stopwatch that a button combination starts, stops and clears during a game |
 
-## In a project of your own
+## A plugin you already have
 
 1. Copy `include/`, `src/common/` and `src/plugin/`, and keep their folder structure. Add Dear ImGui 1.93.1 or later.
 2. Put `include/` and Dear ImGui on the include path.

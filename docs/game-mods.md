@@ -10,7 +10,7 @@ Press both sticks to open or close the menu. The menu only works with a controll
 
 ## Installing the demo
 
-Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) into `/kaihen/contents/<title id>/mods/`, turn it on in [the mods plugin](../plugins/mods/README.md) and restart the game. Without that plugin, copy its `subsdk9` into `/kaihen/contents/<title id>/exefs/` instead.
+Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) into `/kaihen/contents/<title id>/mods/`, turn it on in [the mods plugin](../plugins/mods/README.md) and restart the game. Without that plugin, copy the demo's `subsdk9` into `/kaihen/contents/<title id>/exefs/` instead.
 
 ## How it works
 
@@ -18,7 +18,7 @@ Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2
 
 ## A new mod
 
-Put a `main.cpp` like the one below into `examples/mod/my-mod/`, and `make mods` builds `mod-my-mod.nso`.
+Copy the [starter](https://github.com/capibawa/nx2-imgui-starter), which builds without more setup. A small `mod/main.cpp` looks like this:
 
 ```cpp
 #include "imgui.h"
@@ -34,11 +34,11 @@ static void DrawMenu()
 int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
 ```
 
-Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into the `exefs/` of your mod's folder if you use [the mods plugin](../plugins/mods/README.md). `main` runs from the module's init function, before the game's own.
+`main` runs from the module's init function, before the game's own.
 
 A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mod already uses `subsdk9`, rename yours to a free one. The cheat helper uses `subsdk8` if it's free.
 
-`make mods` also builds these [examples](../examples/README.md#game-mods):
+[`make mods`](../README.md#building) builds these [examples](../examples/README.md#game-mods):
 
 | File | What it shows |
 |---|---|

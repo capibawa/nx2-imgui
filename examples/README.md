@@ -1,6 +1,6 @@
 # Examples
 
-Small programs to learn from, or to start your own with. [`make`](../README.md#building) builds all of them, and they aren't in the releases, except for the demo.
+Small programs to learn from and to copy code from. [`make`](../README.md#building) builds all of them, and they aren't in the releases, except for the demo.
 
 - [Apps](#apps) for hbmenu
 - [Plugins](#plugins) for kaiHEN, which draw on top of games

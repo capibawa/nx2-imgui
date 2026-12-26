@@ -39,6 +39,8 @@ The FPS and cheat plugins only work in Switch 2 games. If something doesn't work
 
 ## Using it in your code
 
+To start your own app, plugin or game mod, copy the [starter](https://github.com/capibawa/nx2-imgui-starter). It has one of each, ready to build.
+
 - [ImGui in an app](docs/apps.md)
 - [ImGui in a plugin](docs/plugins.md)
 - [ImGui inside of a game](docs/game-mods.md), from a LayeredFS mod

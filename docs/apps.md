@@ -4,10 +4,10 @@ For homebrew apps that draw with [drako3d](https://github.com/ouncebrew/drako3d)
 
 ## A new app
 
-Put a `main.cpp` like the one below into `examples/app/my-app/`, and [`make`](../README.md#building) builds `nx2-imgui-my-app-debug.nro`.
+Copy the [starter](https://github.com/capibawa/nx2-imgui-starter), which builds without more setup. A small `app/main.cpp` looks like this:
 
 ```cpp
-#include "../common/app.h"
+#include "app.h"
 
 int main()
 {
@@ -27,7 +27,7 @@ int main()
 
 [`app.h`](../examples/app/common/app.h) has the setup and the frame loop. Files in the app's `romfs/` folder are at `romfs:/` after `romfsInit()`.
 
-`make` also builds these [examples](../examples/README.md#apps):
+[`make`](../README.md#building) builds these [examples](../examples/README.md#apps):
 
 | Example | What it shows |
 |---|---|
@@ -43,7 +43,7 @@ int main()
 
 All but the demo use [`theme.h`](../include/nx2-imgui/theme.h), which has the colors and widgets of our plugins.
 
-## In a project of your own
+## An app you already have
 
 1. Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later.
 2. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS`, and link `-ldrako3d -lnx`.

@@ -46,7 +46,7 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 | [`mod-log.nso`](../examples/mod/log/main.cpp) | The log window, with how long the game takes to open its files |
 | [`mod-live-values.nso`](../examples/mod/live-values/main.cpp) | Values in the game's memory, by their offset from `main` |
 | [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
-| [`mod-game-speed.nso`](../examples/mod/game-speed/main.cpp) | A slider for the game's speed, which replaces the SDK's clocks |
+| [`mod-game-speed.nso`](../examples/mod/game-speed/main.cpp) | A slider for the game's speed, which replaces the SDK's and NVN's clocks |
 | [`mod-function-calls.nso`](../examples/mod/function-calls/main.cpp) | How often the game calls a function, and what calls it |
 | [`mod-textures.nso`](../examples/mod/textures/main.cpp) | The game's textures, with a list to choose from |
 | [`mod-notes.nso`](../examples/mod/notes/main.cpp) | Notes for each game, saved on the SD card |

@@ -94,7 +94,7 @@ L + R + d-pad down starts, stops and clears it, also during a game. The controll
 
 ### [Game Speed](mod/game-speed/main.cpp)
 
-Slows a game down, speeds it up or pauses it, by replacing the SDK's clocks. Games that move by a fixed step in each frame can only be slowed down, with "Lower the frame rate too".
+Slows a game down, speeds it up or pauses it, by replacing the SDK's and NVN's clocks. Games that move by a fixed step in each frame only get slower with "Lower the frame rate too", and can't get faster than one step per picture of the screen.
 
 ![A bouncing ball that gets slower, stops and gets faster](../docs/examples/game-speed.webp)
 

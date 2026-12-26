@@ -4,11 +4,13 @@
 #include <initializer_list>
 
 static constexpr int MaxPrograms = 32;
+static constexpr float ScreenWidth = 1280, ScreenHeight = 720; // everything here is in this
+static constexpr s32 TouchWidth = 1920, TouchHeight = 1080;
 
 static u64 g_Blocked[MaxPrograms];
 static int g_BlockedCount;
 
-static Result g_ChatResult;
+static Result g_ChatResult, g_TouchResult;
 
 static Result InitPads()
 {
@@ -57,6 +59,8 @@ static bool HasChat()
 
 void Input_LogProblems()
 {
+    if (R_FAILED(g_TouchResult))
+        Overlay_Log("touches may be in the wrong place: 0x%x", g_TouchResult);
     if (R_FAILED(g_ChatResult) || !HasChat())
         Overlay_Log("holding c may not work. 0x%x, %s", g_ChatResult, HasChat() ? "found" : "this firmware keeps it somewhere else");
 }
@@ -87,6 +91,7 @@ Result Input_Init()
         Input_Exit();
         return rc;
     }
+    g_TouchResult = hidSetTouchScreenOutputRanges(TouchWidth, TouchHeight);
     hidInitializeTouchScreen();
     g_ChatResult = ActivateChatButton();
     return 0;
@@ -113,10 +118,9 @@ InputState Input_Read()
     HidTouchScreenState touch;
     if (hidGetTouchScreenStates(&touch, 1) == 1 && touch.count > 0)
     {
-        // hid reports 1920x1080, but everything here is in 1280x720
         in.Touching = true;
-        in.TouchX = touch.touches[0].x / 1.5f;
-        in.TouchY = touch.touches[0].y / 1.5f;
+        in.TouchX = touch.touches[0].x * (ScreenWidth / TouchWidth);
+        in.TouchY = touch.touches[0].y * (ScreenHeight / TouchHeight);
     }
 
     HidHomeButtonState home;
@@ -155,7 +159,11 @@ static void FindPrograms()
 void Input_Block(bool block)
 {
     if (block && g_BlockedCount == 0)
+    {
         FindPrograms();
+        // other programs without an applet, like hen and its plugins, can have changed it for all of them
+        g_TouchResult = hidSetTouchScreenOutputRanges(TouchWidth, TouchHeight);
+    }
     for (int i = 0; i < g_BlockedCount; i++)
         AllowInput(g_Blocked[i], !block);
     if (block)

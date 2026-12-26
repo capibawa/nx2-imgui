@@ -272,10 +272,9 @@ static inline void EndRow(ImVec2 start)
     ImGui::Dummy(ImVec2(0, 0));
 }
 
-// b does the same
-static inline bool BackButton(const char* label, float width)
+// shows the button of the controller that does the same
+static inline bool IconButton(const char* label, float width, ImWchar icon)
 {
-    static constexpr ImWchar icon = 0xE0E1;
     static constexpr float space = 6;
     const bool has_icon = HasButtonIcon(icon);
     const float text_width = ImGui::CalcTextSize(label).x, icon_width = has_icon ? ImGui::GetFontSize() + space : 0;
@@ -286,6 +285,13 @@ static inline bool BackButton(const char* label, float width)
     const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
     if (has_icon)
         DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, DimColor); // letters are a bit below the middle
+    return pressed;
+}
+
+// b does the same
+static inline bool BackButton(const char* label, float width)
+{
+    const bool pressed = IconButton(label, width, 0xE0E1);
     return pressed || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
 }
 

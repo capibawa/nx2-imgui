@@ -96,8 +96,18 @@ static int RemoveFrom(const char* folder, const HelperFile& helper)
 {
     char path[128];
     int count = 0;
-    while (FindSlot(folder, helper, Slot_Helper, path) >= 0 || FindSlot(folder, helper, Slot_OldHelper, path) >= 0)
+    bool can_read = true;
+    for (int slot = 0; slot < 10; slot++)
     {
+        snprintf(path, sizeof(path), "%s/subsdk%d", folder, slot);
+        const Slot found = ReadSlot(path, helper);
+        if (found == Slot_Unreadable)
+        {
+            Overlay_Log("can't read %s: 0x%x", path, fsdevGetLastResult());
+            can_read = false;
+        }
+        if (found != Slot_Helper && found != Slot_OldHelper)
+            continue;
         Result commit = 0;
         if (remove(path) != 0 || R_FAILED(commit = fsdevCommitDevice("sdmc")))
         {
@@ -106,12 +116,7 @@ static int RemoveFrom(const char* folder, const HelperFile& helper)
         }
         count++;
     }
-    if (FindSlot(folder, helper, Slot_Unreadable, path) >= 0)
-    {
-        Overlay_Log("can't read %s: 0x%x", path, fsdevGetLastResult());
-        return -1;
-    }
-    return count;
+    return can_read ? count : -1;
 }
 
 // a folder stays if there is something else in it

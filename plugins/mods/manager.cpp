@@ -322,7 +322,8 @@ static void ReadDetails()
     const std::string name = g_Manager.DetailsOf;
     const auto mod = std::find_if(g_Manager.Game.Mods.begin(), g_Manager.Game.Mods.end(), [&](const Mod& mod) { return mod.Name == name; });
     const bool is_needed = g_Manager.IsRead && !g_Manager.HasDetails && g_Changes.empty() && mod != g_Manager.Game.Mods.end();
-    const Mod copy = is_needed ? *mod : Mod();
+    // the rest can be large
+    const Mod copy = is_needed ? Mod{ .Name = mod->Name, .IsByHand = mod->IsByHand } : Mod();
     mutexUnlock(&g_Lock);
     if (!is_needed)
         return;

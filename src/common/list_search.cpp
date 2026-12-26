@@ -86,6 +86,8 @@ static unsigned int GetPlainLetter(unsigned int c)
 {
     if (c == u'’')
         return '\'';
+    if (c >= 0x250) // latin letters end here, and there are none of the others below
+        return c;
     for (const auto& key : AccentKeys)
         for (const char16_t* accent = key.Accents; *accent != 0; accent++)
             if (*accent == c)

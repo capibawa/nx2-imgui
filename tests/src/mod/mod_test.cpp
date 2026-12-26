@@ -31,6 +31,7 @@ struct FakeTexture
     int              Format, Width, Height;
     std::vector<u64> Pixels;
     int              Swizzle[4] = { 2, 3, 4, 5 };
+    ptrdiff_t        Offset;
     bool             IsShown; // after the game drew it
     int              Target = NvnTextureTarget_2D;
 };
@@ -51,10 +52,13 @@ struct FakeDescriptor
 };
 static_assert(sizeof(FakeDescriptor) <= 32);
 
+// from its start to its end
+using FakeMemory = std::pair<ptrdiff_t, ptrdiff_t>;
+
 struct FakeCommands
 {
     std::vector<std::function<void()>> Recorded;
-    ptrdiff_t Memory;
+    FakeMemory Memory;
 };
 
 // work of the gpu. some has to wait until other work is done
@@ -79,7 +83,10 @@ static struct
     const NvnQueue* OurQueue;
     std::deque<FakeWork> Work[Queue_Count], NotFlushed[Queue_Count];
     std::deque<bool>     IsDone; // for each fence
-    std::set<ptrdiff_t>  BusyMemory; // of commands that the gpu still has to run
+    std::multiset<FakeMemory> BusyMemory; // of commands that the gpu still has to run
+    std::set<const FakeTexture*> Textures; // ours
+    FakeMemory           PoolMemory;
+    size_t               QueueSize = 0x57123;
 } g_Fake;
 
 static void UseDevice(NvnDevice* device, int count)
@@ -88,6 +95,11 @@ static void UseDevice(NvnDevice* device, int count)
         Check(false, "all nvn objects have the same device");
     g_Fake.Device = device;
     g_Fake.Objects += count;
+}
+
+template <typename C> static bool IsFree(const C& used, FakeMemory memory)
+{
+    return std::none_of(used.begin(), used.end(), [&](const FakeMemory& other) { return memory.first < other.second && other.first < memory.second; });
 }
 
 static bool IsIdle() { return g_Fake.Work[Queue_Game].empty() && g_Fake.Work[Queue_Ours].empty(); }
@@ -131,10 +143,12 @@ static void WindowGetCrop(const NvnWindow*, NvnRect* out) { *out = g_Fake.Crop; 
 static void QueueBuilderSetDevice(NvnQueueBuilder* builder, NvnDevice* device) { ((NvnDevice**)builder)[1] = device; }
 static void QueueBuilderSetDefaults(NvnQueueBuilder* builder) { *builder = {}; }
 static void QueueBuilderSetFlags(NvnQueueBuilder*, int) {}
-static size_t QueueBuilderGetQueueMemorySize(const NvnQueueBuilder*) { return 0x60000; }
+static size_t QueueBuilderGetQueueMemorySize(const NvnQueueBuilder*) { return g_Fake.QueueSize; }
 static void QueueBuilderSetQueueMemory(NvnQueueBuilder*, void* memory, size_t size)
 {
-    Check((uintptr_t)memory % 0x1000 == 0 && size == 0x60000, "gives the queue the memory it needs");
+    const ptrdiff_t start = (ptrdiff_t)memory;
+    Check(start % 0x1000 == 0 && size == g_Fake.QueueSize, "gives the queue the memory it needs");
+    Check(IsFree(std::vector{ g_Fake.PoolMemory }, { start, start + size }), "and nothing else uses it");
 }
 static uint8_t QueueInitialize(NvnQueue* queue, const NvnQueueBuilder* builder)
 {
@@ -163,9 +177,9 @@ static void QueueSubmitCommands(NvnQueue* queue, int, const uint64_t* commands)
         Check(false, "the game's queue stays as it is");
     for (const auto& command : ((FakeCommands*)commands[0])->Recorded)
         AddWork(Queue_Ours, command);
-    const ptrdiff_t memory = ((FakeCommands*)commands[0])->Memory;
+    const FakeMemory memory = ((FakeCommands*)commands[0])->Memory;
     g_Fake.BusyMemory.insert(memory);
-    AddWork(Queue_Ours, [=] { g_Fake.BusyMemory.erase(memory); });
+    AddWork(Queue_Ours, [=] { g_Fake.BusyMemory.erase(g_Fake.BusyMemory.find(memory)); });
 }
 // a sync has the number of its last fence, from 1
 static void QueueFenceSync(NvnQueue* queue, NvnSync* sync, int, int)
@@ -202,6 +216,7 @@ static void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilder* builder, void* mem
 {
     Check((uintptr_t)memory % 0x1000 == 0 && size % 0x1000 == 0, "gives nvn whole pages");
     Get<char>(builder) = (char*)memory;
+    g_Fake.PoolMemory = { (ptrdiff_t)memory, (ptrdiff_t)memory + size };
 }
 static uint8_t MemoryPoolInitialize(NvnMemoryPool* pool, const NvnMemoryPoolBuilder* builder)
 {
@@ -252,14 +267,17 @@ static void TextureBuilderSetSwizzle(NvnTextureBuilder* builder, int r, int g, i
     const int swizzle[] = { r, g, b, a };
     std::copy_n(swizzle, 4, Get<FakeTexture>(builder)->Swizzle);
 }
+static size_t GetStorageSize(const FakeTexture* tex) { return (size_t)tex->Width * ((tex->Height + 127) & ~127); }
 static size_t TextureBuilderGetStorageSize(const NvnTextureBuilder* builder)
 {
     const FakeTexture* tex = Get<FakeTexture>(builder);
     Check(tex->Format == NvnFormat_R8, "the font only has alpha");
-    return (size_t)tex->Width * ((tex->Height + 127) & ~127);
+    return GetStorageSize(tex);
 }
-static void TextureBuilderSetStorage(NvnTextureBuilder*, NvnMemoryPool*, ptrdiff_t offset)
+static FakeMemory GetMemory(const FakeTexture* tex) { return { tex->Offset, tex->Offset + (ptrdiff_t)GetStorageSize(tex) }; }
+static void TextureBuilderSetStorage(NvnTextureBuilder* builder, NvnMemoryPool*, ptrdiff_t offset)
 {
+    Get<FakeTexture>(builder)->Offset = offset;
     if (offset % 0x200 != 0)
         Check(false, "textures have the right alignment");
 }
@@ -267,11 +285,22 @@ static uint8_t TextureInitialize(NvnTexture* tex, const NvnTextureBuilder* build
 {
     UseDevice(((NvnDevice* const*)builder)[1], 1);
     FakeTexture* fake = Get<FakeTexture>(builder);
+    std::vector<FakeMemory> used;
+    for (const FakeTexture* other : g_Fake.Textures)
+        used.push_back(GetMemory(other));
+    if (!IsFree(used, GetMemory(fake)))
+        Check(false, "textures have memory of their own");
+    g_Fake.Textures.insert(fake);
     fake->Pixels.assign((size_t)fake->Width * fake->Height, 0);
     Get<FakeTexture>(tex) = fake;
     return 1;
 }
-static void TextureFinalize(NvnTexture* tex) { delete Get<FakeTexture>(tex); g_Fake.Objects--; }
+static void TextureFinalize(NvnTexture* tex)
+{
+    g_Fake.Textures.erase(Get<FakeTexture>(tex));
+    delete Get<FakeTexture>(tex);
+    g_Fake.Objects--;
+}
 static int TextureGetWidth(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Width; }
 static int TextureGetHeight(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Height; }
 static int TextureGetFormat(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Format; }
@@ -349,11 +378,12 @@ static uint8_t CommandBufferInitialize(NvnCommandBuffer* commands, NvnDevice* de
     return 1;
 }
 static void CommandBufferFinalize(NvnCommandBuffer* commands) { delete Get<FakeCommands>(commands); g_Fake.Objects--; }
-static void CommandBufferAddCommandMemory(NvnCommandBuffer* commands, const NvnMemoryPool*, ptrdiff_t offset, size_t)
+static void CommandBufferAddCommandMemory(NvnCommandBuffer* commands, const NvnMemoryPool*, ptrdiff_t offset, size_t size)
 {
-    if (g_Fake.BusyMemory.count(offset) != 0)
+    const FakeMemory memory = { offset, offset + size };
+    if (!IsFree(g_Fake.BusyMemory, memory))
         Check(false, "commands stay as they are until the gpu is done with them");
-    Get<FakeCommands>(commands)->Memory = offset;
+    Get<FakeCommands>(commands)->Memory = memory;
 }
 static void CommandBufferAddControlMemory(NvnCommandBuffer*, void*, size_t) {}
 static void CommandBufferBeginRecording(NvnCommandBuffer* commands) { Get<FakeCommands>(commands)->Recorded.clear(); }
@@ -1340,6 +1370,12 @@ int main()
     Check(g_Clicks == 2, "and no press gets lost");
     const std::vector<u64> shown = PlayChanges(false);
     Check(std::set(shown.begin(), shown.end()).size() == 21 && PlayChanges(true) == shown, "a slow gpu shows the same pictures");
+    g_Boxes = 3700; // 0.9 MB, so the gpu has to be done with some of the last four
+    Check(PlayChanges(false) == PlayChanges(true), "and those that need much memory");
+    g_Boxes = 10700; // 2.6 MB
+    PlayFrame();
+    Check(Mod_GetLog()[0] == 0, "one alone can have most of the memory");
+    g_Boxes = 0;
     g_Fake.IsSlow = true;
     for (g_LetterSize = 20; g_LetterSize < 180; g_LetterSize += 8)
         PlayFrame();
@@ -1397,6 +1433,7 @@ int main()
 
     // after a video
     g_Game.Device = (NvnDevice*)0x5000;
+    g_Fake.QueueSize = 0x123456; // our drawings get less then
     MakeWindow(1920, 1080, NvnFormat_RGBA8);
     CheckWindow(PlayFrames(3), { 480, 270, 600, 300 }, WindowColor, "another device");
     g_Game.ExitDevice(g_Game.Device);

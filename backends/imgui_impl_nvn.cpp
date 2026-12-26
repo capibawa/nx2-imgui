@@ -4,25 +4,26 @@
 #include "imgui_impl_drako3d_shaders.h"
 #include "imgui_impl_nvn_shaders.h"
 #include "imgui_internal.h"
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 
 static constexpr int    FrameCount = 4;           // that the gpu can be behind. a window can't have more pictures
 static constexpr int    MaxTextures = 3;          // when the font needs a larger one, the last one is still in use
-static constexpr int    MaxCommands = 1000;       // that fit into CommandSize
+static constexpr int    MaxCommands = 1000;
 static constexpr int    FirstId = 256;            // of textures and samplers. nvn keeps those before for itself
 static constexpr int    FirstImageId = FirstId + MaxTextures; // each command of the drawings has one, for a texture of the game
 static constexpr size_t DescriptorSize = 32;      // of a texture or sampler
-static constexpr size_t TextureSize = RasterMaxTextureSize * RasterMaxTextureSize;
-static constexpr size_t DrawingSize = TextureSize + 0x100000; // a new texture, and what is drawn with it
-static constexpr size_t CommandSize = 0x80000, ControlSize = 0x4000;
-static constexpr size_t QueueMemorySize = 0x200000;
-static constexpr size_t Alignment = 0x100;        // enough for everything in Memory
+static constexpr size_t TextureSize = RasterMaxTextureSize * RasterMaxTextureSize; // of the largest
+static constexpr size_t MinDrawingsSize = TextureSize + 0x100000; // a new texture, and what is drawn with it
+static constexpr size_t FirstCommandSize = 0x8000, CommandSize = 0x200, ControlSize = 0x4000;
+static constexpr size_t PageSize = 0x1000;
+static constexpr size_t Alignment = 0x100;        // enough for everything in Memory but textures
 
 static_assert(sizeof(ImDrawIdx) == 2);
 
 // what the gpu can reach
-struct alignas(0x1000) Memory
+struct alignas(PageSize) Memory
 {
     // first, as nvn can't have shaders at the end of its memory
     alignas(Alignment) char VertexShader[sizeof(imgui_vsh_dksh)];
@@ -30,9 +31,25 @@ struct alignas(0x1000) Memory
     alignas(Alignment) char ImageShader[sizeof(image_fsh_dksh)];
     alignas(Alignment) char TextureIds[(FirstImageId + FrameCount * MaxCommands) * DescriptorSize];
     alignas(Alignment) char SamplerIds[(FirstId + 1) * DescriptorSize];
-    alignas(0x1000) char    Textures[MaxTextures][TextureSize];
-    char                    Drawings[FrameCount][DrawingSize];
-    char                    Commands[FrameCount][CommandSize];
+    alignas(PageSize) char  Textures[2 * TextureSize]; // the last one is still in use when the font needs another
+    char                    Commands[0x90000];
+    char                    Drawings[0x380000]; // the end is for our queue, only nvn knows how much that needs
+};
+static_assert(FirstCommandSize + MaxCommands * CommandSize <= sizeof(Memory::Commands));
+
+struct Space
+{
+    char*  Start;
+    size_t Size;
+    bool   Overlaps(const Space& other) const { return Start < other.Start + other.Size && other.Start < Start + Size; }
+};
+
+// what the gpu needs until it's done with a frame. each part comes after the last one
+struct Ring
+{
+    struct Part { Space At; uint32_t LastFrame; };
+    Space Memory;
+    Part  Parts[FrameCount];
 };
 
 struct Vertex
@@ -40,6 +57,8 @@ struct Vertex
     ImVec2   Pos, Uv; // in pixels of s.Size, and from 0 to 1
     uint16_t Color[4]; // half floats, in the format of the game's picture
 };
+
+struct Projection { ImVec2 Scale, Move; };
 
 struct DrawCommand
 {
@@ -56,6 +75,7 @@ struct Encoding { float Gamma, Scale, IsPq; };
 struct Texture
 {
     NvnTexture    Object;
+    Space         Memory;
     bool          Exists;
     uint64_t      Upload; // new pixels, or 0
     NvnCopyRegion UploadTo;
@@ -108,16 +128,15 @@ static struct
     bool             HasUploads, IsEmpty, HasImages;
     ImVector<DrawCommand> DrawCommands;
     uint64_t         Projection, ImageUniforms, LinearImageUniforms;
+    Ring             Recordings, Drawings;
     uint32_t         LastDrawing;
-    uint32_t         ShownBy[FrameCount]; // the last frame of each drawing
-    char*            Free;    // of the current drawing's memory
-    size_t           FreeSize;
+    Space            Free; // of the current drawing's memory
 } g_State;
 
 static Memory g_Memory;
 static constexpr const char* BrokenError = "the gpu can't draw our windows";
-alignas(0x1000) static char g_QueueMemory[QueueMemorySize];
 
+static size_t Align(size_t size, size_t alignment) { return (size + alignment - 1) & ~(alignment - 1); }
 static ptrdiff_t OffsetOf(const void* p) { return (const char*)p - (const char*)&g_Memory; }
 static uint64_t AddressOf(const void* p) { return g_State.Nvn.MemoryPoolGetBufferAddress(&g_State.Pool) + OffsetOf(p); }
 
@@ -173,23 +192,27 @@ const char* ImGui_ImplNvn_Init(NvnDevice* device, NvnGetProcAddress get_function
 #undef LOAD
     s.Device = device;
 
-    NvnMemoryPoolBuilder memory;
-    nvn.MemoryPoolBuilderSetDefaults(&memory); // also forgets the device
-    nvn.MemoryPoolBuilderSetDevice(&memory, device);
-    nvn.MemoryPoolBuilderSetFlags(&memory, NvnMemoryPoolFlags_CpuUncached | NvnMemoryPoolFlags_GpuCached | NvnMemoryPoolFlags_ShaderCode);
-    nvn.MemoryPoolBuilderSetStorage(&memory, &g_Memory, sizeof(g_Memory));
-    s.HasPool = nvn.MemoryPoolInitialize(&s.Pool, &memory);
-    if (!s.HasPool)
-        return "nvn can't use our memory";
-
     NvnQueueBuilder queue;
     nvn.QueueBuilderSetDefaults(&queue);
     nvn.QueueBuilderSetDevice(&queue, device);
     nvn.QueueBuilderSetFlags(&queue, NvnQueueFlags_NoInterlock | NvnQueueFlags_NoZcull); // needs less memory
-    const size_t queue_size = nvn.QueueBuilderGetQueueMemorySize(&queue);
-    if (queue_size > sizeof(g_QueueMemory))
+    const size_t queue_size = nvn.QueueBuilderGetQueueMemorySize(&queue), queue_pages = Align(queue_size, PageSize);
+    if (queue_pages > sizeof(g_Memory.Drawings) - MinDrawingsSize)
         return "our queue needs more memory than expected";
-    nvn.QueueBuilderSetQueueMemory(&queue, g_QueueMemory, queue_size);
+    const size_t pool_size = sizeof(g_Memory) - queue_pages;
+    s.Recordings = { { g_Memory.Commands, sizeof(g_Memory.Commands) } };
+    s.Drawings = { { g_Memory.Drawings, sizeof(g_Memory.Drawings) - queue_pages } };
+
+    NvnMemoryPoolBuilder memory;
+    nvn.MemoryPoolBuilderSetDefaults(&memory); // also forgets the device
+    nvn.MemoryPoolBuilderSetDevice(&memory, device);
+    nvn.MemoryPoolBuilderSetFlags(&memory, NvnMemoryPoolFlags_CpuUncached | NvnMemoryPoolFlags_GpuCached | NvnMemoryPoolFlags_ShaderCode);
+    nvn.MemoryPoolBuilderSetStorage(&memory, &g_Memory, pool_size);
+    s.HasPool = nvn.MemoryPoolInitialize(&s.Pool, &memory);
+    if (!s.HasPool)
+        return "nvn can't use our memory";
+
+    nvn.QueueBuilderSetQueueMemory(&queue, (char*)&g_Memory + pool_size, queue_size);
     s.HasQueue = nvn.QueueInitialize(&s.Queue, &queue);
     if (!s.HasQueue)
         return "nvn can't make a queue";
@@ -232,6 +255,21 @@ static void WaitForFrame(uint32_t number)
         return;
     g_State.Nvn.SyncWait(&frame.Done, UINT64_MAX);
     frame.IsBusy = false;
+}
+
+// waits until the gpu is done with what was there before
+static Space Reserve(Ring& ring, uint32_t index, size_t size)
+{
+    const Space& last = ring.Parts[(index - 1) % FrameCount].At;
+    Space space = { last.Size == 0 ? ring.Memory.Start : last.Start + last.Size, size };
+    if (space.Start + size > ring.Memory.Start + ring.Memory.Size)
+        space.Start = ring.Memory.Start;
+    Ring::Part& part = ring.Parts[index % FrameCount];
+    for (const Ring::Part& other : ring.Parts)
+        if (&other == &part || space.Overlaps(other.At))
+            WaitForFrame(other.LastFrame);
+    part = { space, 0 };
+    return space;
 }
 
 static void DestroyTexture(ImTextureData* tex)
@@ -411,16 +449,44 @@ bool ImGui_ImplNvn_IsOutdated() { return g_State.IsEmpty || g_State.HasImages; }
 
 // ---- what imgui drew
 
+static ImTextureRect GetChanges(const ImTextureData* tex)
+{
+    if (tex->Status == ImTextureStatus_WantCreate)
+        return { 0, 0, (unsigned short)tex->Width, (unsigned short)tex->Height };
+    return tex->Status == ImTextureStatus_WantUpdates ? tex->UpdateRect : ImTextureRect{};
+}
+
+// what a drawing allocates
+static size_t GetDrawingSize(const ImDrawData* draw_data)
+{
+    size_t size = Align(sizeof(Projection), Alignment) + 2 * Align(sizeof(Encoding), Alignment);
+    for (const ImTextureData* tex : *draw_data->Textures)
+        size += Align((size_t)GetChanges(tex).w * GetChanges(tex).h, Alignment);
+    for (const ImDrawList* list : draw_data->CmdLists)
+        size += Align(list->VtxBuffer.Size * sizeof(Vertex), Alignment) + Align(list->IdxBuffer.size_in_bytes(), Alignment);
+    return size;
+}
+
 // of the current drawing's memory. null if there isn't enough left
 static char* Allocate(size_t size)
 {
-    auto& s = g_State;
-    size = (size + Alignment - 1) & ~(Alignment - 1);
-    if (size > s.FreeSize)
+    Space& free = g_State.Free;
+    size = Align(size, Alignment);
+    if (size > free.Size)
         return nullptr;
-    s.FreeSize -= size;
-    s.Free += size;
-    return s.Free - size;
+    free = { free.Start + size, free.Size - size };
+    return free.Start - size;
+}
+
+// null if there isn't enough left
+static char* FindTextureMemory(size_t size)
+{
+    const auto& textures = g_State.Textures;
+    Space space = { g_Memory.Textures, size };
+    const auto is_there = [&](const Texture& texture) { return texture.Exists && space.Overlaps(texture.Memory); };
+    for (const Texture* other; (other = std::find_if(textures, textures + MaxTextures, is_there)) != textures + MaxTextures;)
+        space.Start = other->Memory.Start + other->Memory.Size;
+    return space.Start + size <= g_Memory.Textures + sizeof(g_Memory.Textures) ? space.Start : nullptr;
 }
 
 static uint64_t AddUniforms(const Encoding& encoding)
@@ -447,10 +513,13 @@ static const char* MakeTexture(ImTextureData* tex)
     nvn.TextureBuilderSetFormat(&builder, NvnFormat_R8);
     nvn.TextureBuilderSetSize2D(&builder, tex->Width, tex->Height);
     nvn.TextureBuilderSetSwizzle(&builder, NvnSwizzle_One, NvnSwizzle_One, NvnSwizzle_One, NvnSwizzle_Red);
-    if (nvn.TextureBuilderGetStorageSize(&builder) > TextureSize)
-        return "the font's texture needs more memory than expected";
-    nvn.TextureBuilderSetStorage(&builder, &s.Pool, OffsetOf(g_Memory.Textures[index]));
+    const size_t size = Align(nvn.TextureBuilderGetStorageSize(&builder), PageSize);
+    char* memory = FindTextureMemory(size);
+    if (memory == nullptr)
+        return "the font's textures need more memory than expected";
+    nvn.TextureBuilderSetStorage(&builder, &s.Pool, OffsetOf(memory));
     Texture& texture = s.Textures[index];
+    texture.Memory = { memory, size };
     texture.Exists = nvn.TextureInitialize(&texture.Object, &builder);
     if (!texture.Exists)
         return "nvn can't make the font's texture";
@@ -463,7 +532,7 @@ static const char* UpdateTexture(ImTextureData* tex)
 {
     auto& s = g_State;
     const bool is_new = tex->Status == ImTextureStatus_WantCreate;
-    const ImTextureRect rect = is_new ? ImTextureRect{ 0, 0, (unsigned short)tex->Width, (unsigned short)tex->Height } : tex->UpdateRect;
+    const ImTextureRect rect = GetChanges(tex);
     char* pixels = Allocate((size_t)rect.w * rect.h);
     if (pixels == nullptr)
         return "the font changed too much at once";
@@ -567,14 +636,10 @@ const char* ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data)
     s.IsEmpty = s.HasImages = false;
     s.DrawCommands.resize(0);
     const uint32_t index = ++s.LastDrawing % FrameCount;
-    // the game can't be that far ahead, so this doesn't take long
-    WaitForFrame(s.ShownBy[index]);
-    s.Free = g_Memory.Drawings[index];
-    s.FreeSize = DrawingSize;
+    s.Free = Reserve(s.Drawings, index, ImMin(GetDrawingSize(draw_data), s.Drawings.Memory.Size));
     // to -1 to 1, with 1 at the top
-    ImVec2* projection = (ImVec2*)Allocate(2 * sizeof(ImVec2));
-    projection[0] = ImVec2(2 / s.Size.x, -2 / s.Size.y);
-    projection[1] = ImVec2(-1, 1);
+    Projection* projection = (Projection*)Allocate(sizeof(Projection));
+    *projection = { ImVec2(2 / s.Size.x, -2 / s.Size.y), ImVec2(-1, 1) };
     s.Projection = AddressOf(projection);
     s.ImageUniforms = AddUniforms(s.ImageEncoding);
     s.LinearImageUniforms = AddUniforms({ s.ImageEncoding.Gamma / 2.2f, s.ImageEncoding.Scale, s.ImageEncoding.IsPq });
@@ -706,7 +771,9 @@ const char* ImGui_ImplNvn_Show(NvnQueue* game_queue)
     const uint32_t number = ++s.LastFrame;
     WaitForFrame(number - FrameCount);
     Frame& frame = s.Frames[number % FrameCount];
-    nvn.CommandBufferAddCommandMemory(&s.Commands, &s.Pool, OffsetOf(g_Memory.Commands[number % FrameCount]), CommandSize);
+    const Space memory = Reserve(s.Recordings, number, FirstCommandSize + s.DrawCommands.Size * CommandSize);
+    s.Recordings.Parts[number % FrameCount].LastFrame = number;
+    nvn.CommandBufferAddCommandMemory(&s.Commands, &s.Pool, OffsetOf(memory.Start), memory.Size);
     nvn.CommandBufferAddControlMemory(&s.Commands, frame.Control, sizeof(frame.Control));
     nvn.CommandBufferBeginRecording(&s.Commands);
     RecordUploads();
@@ -737,6 +804,6 @@ const char* ImGui_ImplNvn_Show(NvnQueue* game_queue)
     nvn.QueueWaitSync(game_queue, &frame.Done);
     frame.Number = number;
     frame.IsBusy = true;
-    s.ShownBy[s.LastDrawing % FrameCount] = number;
+    s.Drawings.Parts[s.LastDrawing % FrameCount].LastFrame = number;
     return nullptr;
 }

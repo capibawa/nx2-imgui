@@ -76,6 +76,6 @@ ImGui needs a heap of 4 MB:
 
 - The game has to be a Switch 2 game that uses NVN.
 - `ImGui::Image` can show 2D textures, and the first layer of arrays and cubemaps. Formats with integers aren't supported.
-- As in plugins, draw callbacks are ignored, and the vertices, indices and new glyphs of a frame have to fit into 2 MB.
+- As in plugins, draw callbacks are ignored, and the vertices, indices and new glyphs of a frame have to fit into about 3 MB.
 - The functions for settings and the SD card don't exist in mods, so using them is a linker error.
-- It takes about 20 MB of the game's memory.
+- It takes about 11 MB of the game's memory.

@@ -64,7 +64,7 @@ static void Add(void* code, const char* name)
     if (R_SUCCEEDED(Hooks_Install(&function.Changed, 1)))
         g_Count++;
     else
-        snprintf(g_Error, sizeof(g_Error), "%s", Mod_GetLog());
+        strlcpy(g_Error, Mod_GetLog(), sizeof(g_Error)); // main calls this too, so no printf
 }
 
 // functions with calls in them lower sp at their start, some of them twice
@@ -194,6 +194,11 @@ static void AddText(const char* text)
     const u64 offset = strtoull(text, &end, 16);
     g_Next = *end == 0 ? Code_At(offset, 0) : Code_Find(text);
     snprintf(g_Error, sizeof(g_Error), "%s", g_Next == nullptr ? Mod_GetLog() : "");
+    if (g_Next != nullptr && FindFunction(g_Next) != nullptr)
+    {
+        snprintf(g_Error, sizeof(g_Error), "main + %lX is in the list already", (unsigned long)offset);
+        g_Next = nullptr;
+    }
 }
 
 static void DrawMenu()
@@ -201,7 +206,10 @@ static void DrawMenu()
     static const MemoryInfo main = Code_GetMain();
     // this uses the game's functions, so it comes before imgui's
     if (g_Next != nullptr)
+    {
         Add(g_Next, nullptr);
+        OpenMenu(); // its first second starts now
+    }
     g_Next = nullptr;
     Update(main);
     PushTheme();

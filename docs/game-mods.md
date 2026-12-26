@@ -49,6 +49,7 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 | [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
 | [`mod-textures.nso`](../examples/mod/textures/main.cpp) | The game's textures, with a list to choose from |
 | [`mod-notes.nso`](../examples/mod/notes/main.cpp) | Notes for each game, saved on the SD card |
+| [`mod-memory-viewer.nso`](../examples/mod/memory-viewer/main.cpp) | The memory viewer below, opened at a struct of the mod |
 
 ## A mod you already have
 
@@ -77,6 +78,25 @@ ImGui needs a heap of 4 MB:
 - For other files there are `Mod_ReadFile` and `Mod_AppendFile` in [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h), and `Overlay_ReplaceFile`. `fopen` doesn't work. Games can't open the SD card, so this uses the access that kaiHEN gives to homebrew.
 - Writing a file takes a moment. Do it when something changes, not in each frame.
 - If nothing shows up, `Mod_GetLog()` from `nx2-imgui/mod.h` says why.
+
+## Memory viewer
+
+`MemoryViewer_Draw` from [`nx2-imgui/memory_viewer.h`](../include/nx2-imgui/memory_viewer.h) shows a window to browse and change the game's memory, including its heap:
+
+```cpp
+static void DrawMenu()
+{
+    MemoryViewer_Draw();
+}
+```
+
+- `MemoryViewer_GoTo(address)` shows an address, for example of an object of the game.
+- Choose a module or the heap at the top, and enter an offset from its start. "Address" takes an absolute address.
+- L and R go to the page before and after.
+- A changes a value. With the type "Pointer", A goes to where it points, and B goes back.
+- To get to another window, hold Y and press L or R.
+
+It checks each address before it reads or writes. The game can still crash if it unmaps the memory at that moment, or if it can't handle the new value.
 
 ## Limits
 

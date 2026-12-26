@@ -106,9 +106,22 @@ static inline bool ThemeCheckbox(const char* label, bool* value)
         ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, MainHoveredColor);
         ImGui::PushStyleColor(ImGuiCol_FrameBgActive, MainActiveColor);
     }
+    // without a border, an empty one is hard to see
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, *value ? 0 : 2 * GetPixelSize());
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 70));
     const bool pressed = ImGui::Checkbox(label, value);
-    ImGui::PopStyleColor(colors);
+    ImGui::PopStyleColor(1 + colors);
+    ImGui::PopStyleVar();
     return pressed;
+}
+
+// the value is next to it, as the handle would cover it
+static inline void ThemeSlider(const char* name, float* value, float min, float max, const char* format)
+{
+    char number[32], label[128];
+    snprintf(number, sizeof(number), format, *value);
+    snprintf(label, sizeof(label), "%s  %s###%s", number, name, name);
+    ImGui::SliderFloat(label, value, min, max, "", ImGuiSliderFlags_NoInput);
 }
 
 // imgui's Combo(), but its rows are as high as other controls, with the same space on all sides

@@ -4,6 +4,7 @@
 #include "nx2-imgui/hooks.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -94,7 +95,9 @@ static void DrawMenu()
         ImGui::EndTable();
     }
     ImGui::PopStyleVar();
-    ImGui::TextDisabled("main is at %lx", start);
+    char text[64];
+    snprintf(text, sizeof(text), "main is at %lx", start);
+    SmallHint(text);
     ImGui::End();
     PopTheme();
 }

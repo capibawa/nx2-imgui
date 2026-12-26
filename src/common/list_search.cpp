@@ -62,6 +62,20 @@ bool ListSearch_Draw(ListSearch& search, const char* hint, float width)
     return has_changed || ImGui::IsItemDeactivated() || g.NavJustMovedToId == ImGui::GetItemID();
 }
 
+bool ListSearch_DrawFilter(ImGuiTextFilter& filter, const char* hint, float width)
+{
+    ListSearch search;
+    ImStrncpy(search.Text, filter.InputBuf, sizeof(search.Text));
+    ImGui::BeginGroup(); // or SameLine() continues before the cross
+    ListSearch_Draw(search, hint, width);
+    ImGui::EndGroup();
+    if (strcmp(search.Text, filter.InputBuf) == 0)
+        return false;
+    ImStrncpy(filter.InputBuf, search.Text, sizeof(filter.InputBuf));
+    filter.Build();
+    return true;
+}
+
 void ListSearch_DrawNothing()
 {
     ImGui::AlignTextToFramePadding();

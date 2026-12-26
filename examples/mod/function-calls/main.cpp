@@ -24,7 +24,7 @@ struct Function
     u64         LastCalls;
 };
 
-enum { MaxFunctions = 16 };
+enum { MaxFunctions = 12 };
 extern "C" { __attribute__((visibility("hidden"))) Function g_Functions[MaxFunctions]; }
 static int    g_Count;
 static void*  g_Next; // to add before the next picture
@@ -39,7 +39,7 @@ asm(R"(
     .hidden OnCall
 OnCall:
     .set i, 0
-    .rept 16
+    .rept 12
     adrp x16, g_Functions + i * 80
     add  x16, x16, :lo12:g_Functions + i * 80
     str  x30, [x16, #8]
@@ -203,8 +203,8 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
     BeginWindow("Function Calls");
     static float width;
-    ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 4); // or a full list is higher than the screen
-    ImGui::PushStyleVarX(ImGuiStyleVar_CellPadding, Gap / 2);
+    ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 6); // or a full list is higher than the screen
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Gap / 2, 4));
     if (ImGui::BeginTable("functions", 4))
     {
         ImGui::TableSetupColumn("Function", ImGuiTableColumnFlags_WidthFixed, 190);

@@ -61,7 +61,7 @@ static void DrawMenu()
     bool is_shown = Overlay_IsHudShown();
     if (ThemeCheckbox("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);
-    ImGui::SliderFloat("Highest time", &g_Highest, 20, 100, "%.0f ms");
+    ThemeSlider("Highest time", &g_Highest, 20, 100, "%3.0f ms");
     ImGui::End();
     PopTheme();
 }

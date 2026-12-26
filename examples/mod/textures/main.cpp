@@ -1,5 +1,6 @@
 // lists the game's textures, and shows the selected one
 
+#include "../../../src/common/list_search.h"
 #include "imgui.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
@@ -230,11 +231,15 @@ static const Texture* GetSelected()
 }
 
 // as large as it fits
-static void DrawTexture(const Texture& texture, ImVec2 space)
+static ImVec2 GetShownSize(const Texture& texture, ImVec2 space)
 {
     const float scale = std::min(space.x / texture.Width, space.y / texture.Height);
-    ImGui::Image(g_HasAlpha ? g_SelectedObject : Mod_WithoutAlpha(g_SelectedObject), ImVec2(texture.Width * scale, texture.Height * scale),
-                 ImVec2(0, g_IsFlipped), ImVec2(1, !g_IsFlipped));
+    return ImVec2(texture.Width * scale, texture.Height * scale);
+}
+
+static void DrawTexture(ImVec2 size)
+{
+    ImGui::Image(g_HasAlpha ? g_SelectedObject : Mod_WithoutAlpha(g_SelectedObject), size, ImVec2(0, g_IsFlipped), ImVec2(1, !g_IsFlipped));
 }
 
 static void DrawMenu()
@@ -243,9 +248,8 @@ static void DrawMenu()
     PushTheme();
     BeginWindow("Textures");
     static constexpr float list_width = 380, height = 400;
-    ImGui::SetNextItemWidth(list_width);
     static int changes = -1;
-    if (g_Filter.DrawWithHint("##Filter", "Filter, such as 1920 or depth") || changes != g_Changes)
+    if (ListSearch_DrawFilter(g_Filter, "Filter, such as 1920 or depth", list_width) || changes != g_Changes)
     {
         changes = g_Changes;
         UpdateShown();
@@ -261,15 +265,24 @@ static void DrawMenu()
 
     ImGui::BeginChild("list", ImVec2(list_width, height), ImGuiChildFlags_FrameStyle);
     DrawList();
+    if (g_Shown.empty())
+        ImGui::TextDisabled(g_Filter.IsActive() ? "Nothing found" : "No textures yet");
     ImGui::EndChild();
+    ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
-    ImGui::BeginChild("texture", ImVec2(560, height));
+    ImGui::BeginChild("texture", ImVec2(580, height), ImGuiChildFlags_FrameStyle);
     if (const Texture* texture = GetSelected())
-        DrawTexture(*texture, ImGui::GetContentRegionAvail());
+    {
+        const ImVec2 pos = ImGui::GetCursorPos(), space = ImGui::GetContentRegionAvail(), size = GetShownSize(*texture, space);
+        ImGui::SetCursorPos(ImVec2(pos.x + (space.x - size.x) / 2, pos.y + (space.y - size.y) / 2));
+        DrawTexture(size);
+    }
     else
         ImGui::TextDisabled(g_Selected < 0 ? "Select a texture in the list" : "The game deleted this texture");
     ImGui::EndChild();
-    ImGui::TextDisabled(g_IsFull ? "%d textures, no space for more" : "%d textures", g_Shown.Size);
+    char text[64];
+    snprintf(text, sizeof(text), g_IsFull ? "%d textures, no space for more" : "%d textures", g_Shown.Size);
+    SmallHint(text);
     ImGui::End();
     PopTheme();
 }
@@ -282,7 +295,7 @@ static void DrawHud()
     ImGui::SetNextWindowPos(ImVec2(1264, 704), 0, ImVec2(1, 1)); // in the lower right corner
     ImGui::Begin("Texture hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
                                          ImGuiWindowFlags_AlwaysAutoResize);
-    DrawTexture(*texture, ImVec2(320, 180));
+    DrawTexture(GetShownSize(*texture, ImVec2(320, 180)));
     ImGui::End();
 }
 

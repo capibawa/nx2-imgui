@@ -1,10 +1,12 @@
 // lists the files that the game opens. a mod replaces rom:/a/b with its own file romfs/a/b
 
+#include "../../../src/common/list_search.h"
 #include "imgui.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <atomic>
+#include <stdio.h>
 #include <string.h>
 
 // the game opens files on many threads. these can't use malloc or wait for each other, so each only adds its path here.
@@ -69,8 +71,7 @@ static void DrawMenu()
     BeginWindow("File Log");
     ReadPaths();
     static constexpr float width = 800, button_width = 100;
-    ImGui::SetNextItemWidth(width - button_width - Gap);
-    if (g_Filter.DrawWithHint("##Filter", "Filter, such as sound or -.bin"))
+    if (ListSearch_DrawFilter(g_Filter, "Filter, such as sound or -.bin", width - button_width - Gap))
     {
         g_Shown.clear();
         for (const char* path : g_Files)
@@ -86,11 +87,14 @@ static void DrawMenu()
     }
     ImGui::BeginChild("files", ImVec2(width, 400), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_HorizontalScrollbar);
     DrawFiles();
+    if (g_Shown.empty())
+        ImGui::TextDisabled(g_Files.empty() ? "No files yet" : "Nothing found");
     ImGui::EndChild();
-    if (g_OpenFile.Original == nullptr)
-        ImGui::TextDisabled("The game doesn't open files in a known way");
-    else
-        ImGui::TextDisabled(g_Used > sizeof(g_Paths) ? "%d files, no space for more" : "%d files", g_Files.Size);
+    ImGui::SetItemDefaultFocus();
+    char text[64] = "The game doesn't open files in a known way";
+    if (g_OpenFile.Original != nullptr)
+        snprintf(text, sizeof(text), g_Used > sizeof(g_Paths) ? "%d files, no space for more" : "%d files", g_Files.Size);
+    SmallHint(text);
     ImGui::End();
     PopTheme();
 }

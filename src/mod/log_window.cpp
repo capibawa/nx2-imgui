@@ -7,7 +7,6 @@
 
 static u64             g_Position, g_Cleared; // of the last line that was read, and when the log was cleared
 static ImVector<u64>   g_Shown;               // positions of the lines that the filter lets through
-static ListSearch      g_Search;
 static ImGuiTextFilter g_Filter;
 static bool            g_AutoScroll = true;
 static float           g_LastScroll;
@@ -52,11 +51,8 @@ static void DrawTools(float width)
     static constexpr float clear_width = 100;
     const float check_width = ControlHeight + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Auto-scroll").x;
     const float x = ImGui::GetCursorPosX(), search_width = width - check_width - clear_width - 2 * Gap;
-    ListSearch_Draw(g_Search, "Filter, such as open or -.bin", search_width);
-    if (strcmp(g_Search.Text, g_Filter.InputBuf) != 0)
+    if (ListSearch_DrawFilter(g_Filter, "Filter, such as open or -.bin", search_width))
     {
-        strcpy(g_Filter.InputBuf, g_Search.Text);
-        g_Filter.Build();
         g_Shown.clear();
         g_Position = g_Cleared;
         g_LastScroll = 0; // it goes to the top, but nobody scrolled up
@@ -125,7 +121,7 @@ void Mod_ShowLogWindow(bool* open)
     PushTheme();
     ImGui::SetNextWindowSize(ImVec2(900, 516), ImGuiCond_FirstUseEver);
     ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
-    const bool is_shown = ImGui::Begin("Log", open, ImGuiWindowFlags_NoCollapse);
+    const bool is_shown = ImGui::Begin("Log", open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
     ImGui::PopStyleVar();
     if (is_shown)
     {

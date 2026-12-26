@@ -345,8 +345,8 @@ static void DrawMenu()
     PushTheme();
     BeginWindow("Vignette");
     ThemeCheckbox("Darken the edges", &g_IsShown);
-    ImGui::SliderFloat("Strength", &g_Settings.Strength, 0, 1, "%.2f");
-    ImGui::SliderFloat("Clear area", &g_Settings.Start, 0, 1, "%.2f");
+    ThemeSlider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
+    ThemeSlider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
     if (g_State.Error != nullptr)
         ImGui::Text("This doesn't work here: %s", g_State.Error);
     ImGui::End();

@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <atomic>
 #include <string.h>
 
@@ -64,11 +65,11 @@ static void DrawFiles()
 
 static void DrawMenu()
 {
-    ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_Once);
-    ImGui::Begin("File Log");
+    PushTheme();
+    BeginWindow("File Log");
     ReadPaths();
-    static constexpr float button_width = 100;
-    ImGui::SetNextItemWidth(-button_width - ImGui::GetStyle().ItemSpacing.x);
+    static constexpr float width = 800, button_width = 100;
+    ImGui::SetNextItemWidth(width - button_width - Gap);
     if (g_Filter.DrawWithHint("##Filter", "Filter, such as sound or -.bin"))
     {
         g_Shown.clear();
@@ -83,7 +84,7 @@ static void DrawMenu()
         g_Shown.clear();
         g_Known.Clear();
     }
-    ImGui::BeginChild("files", ImVec2(0, -ImGui::GetTextLineHeightWithSpacing()), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::BeginChild("files", ImVec2(width, 400), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_HorizontalScrollbar);
     DrawFiles();
     ImGui::EndChild();
     if (g_OpenFile.Original == nullptr)
@@ -91,6 +92,7 @@ static void DrawMenu()
     else
         ImGui::TextDisabled(g_Used > sizeof(g_Paths) ? "%d files, no space for more" : "%d files", g_Files.Size);
     ImGui::End();
+    PopTheme();
 }
 
 int main()

@@ -7,6 +7,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/nvn_shader.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include "shaders.h"
 #include <algorithm>
 #include <string.h>
@@ -341,13 +342,15 @@ static void* OnBootstrapLoader(const char* name) { return Replace(name, ((declty
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    ImGui::Begin("Vignette", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::Checkbox("Darken the edges", &g_IsShown);
+    PushTheme();
+    BeginWindow("Vignette");
+    ThemeCheckbox("Darken the edges", &g_IsShown);
     ImGui::SliderFloat("Strength", &g_Settings.Strength, 0, 1, "%.2f");
     ImGui::SliderFloat("Clear area", &g_Settings.Start, 0, 1, "%.2f");
     if (g_State.Error != nullptr)
         ImGui::Text("This doesn't work here: %s", g_State.Error);
     ImGui::End();
+    PopTheme();
 }
 
 int main()

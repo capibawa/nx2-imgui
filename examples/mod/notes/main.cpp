@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -83,7 +84,8 @@ static void DrawMenu()
 {
     Start();
     ImGui::SetNextWindowPos(ImVec2(440, 200), ImGuiCond_Once);
-    ImGui::Begin("Notes", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    BeginWindow("Notes");
     static Note note;
     ImGui::BeginDisabled(g_Notes.Size >= MaxNotes);
     ImGui::SetNextItemWidth(400);
@@ -109,7 +111,7 @@ static void DrawMenu()
         g_Notes.erase(g_Notes.Data + removed);
         SaveNotes();
     }
-    if (ImGui::Checkbox("Show during the game", &g_IsShown))
+    if (ThemeCheckbox("Show during the game", &g_IsShown))
     {
         Overlay_SetHudShown(g_IsShown);
         if (g_CanSaveSettings)
@@ -118,6 +120,7 @@ static void DrawMenu()
     if (Mod_GetLog()[0] != 0)
         ImGui::TextDisabled("%s", Mod_GetLog());
     ImGui::End();
+    PopTheme();
 }
 
 int main() { return Overlay_Run({ .Name = "nx2-imgui-notes", .DrawMenu = DrawMenu, .DrawHud = DrawHud }); }

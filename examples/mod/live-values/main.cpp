@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/hooks.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -48,7 +49,7 @@ static void DrawValue(u64 start, Value& value)
     ImGui::InputText("##Offsets from main", value.Offsets, sizeof(value.Offsets));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::Combo("##type", &value.Type, [](void*, int i) { return Types[i].Name; }, nullptr, IM_ARRAYSIZE(Types));
+    ThemeCombo("##type", &value.Type, IM_ARRAYSIZE(Types), [](int i) { return Types[i].Name; });
 
     ImGui::TableNextColumn();
     if (value.Offsets[0] == 0)
@@ -73,11 +74,13 @@ static void DrawValue(u64 start, Value& value)
 static void DrawMenu()
 {
     static const u64 start = Code_GetMain().addr;
-    ImGui::Begin("Live Values", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    if (ImGui::BeginTable("values", 3)) // not if the window is collapsed
+    PushTheme();
+    BeginWindow("Live Values");
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Gap / 2, 4));
+    if (ImGui::BeginTable("values", 3))
     {
         ImGui::TableSetupColumn("Offsets from main", ImGuiTableColumnFlags_WidthFixed, 260);
-        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 120);
+        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 140);
         ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 200);
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
         ImGui::TableHeadersRow();
@@ -90,8 +93,10 @@ static void DrawMenu()
         }
         ImGui::EndTable();
     }
+    ImGui::PopStyleVar();
     ImGui::TextDisabled("main is at %lx", start);
     ImGui::End();
+    PopTheme();
 }
 
 int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }

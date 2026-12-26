@@ -4,6 +4,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <atomic>
 #include <stdio.h>
@@ -239,9 +240,10 @@ static void DrawTexture(const Texture& texture, ImVec2 space)
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
-    ImGui::SetNextWindowSize(ImVec2(1000, 480), ImGuiCond_Once);
-    ImGui::Begin("Textures");
-    ImGui::SetNextItemWidth(360);
+    PushTheme();
+    BeginWindow("Textures");
+    static constexpr float list_width = 380, height = 400;
+    ImGui::SetNextItemWidth(list_width);
     static int changes = -1;
     if (g_Filter.DrawWithHint("##Filter", "Filter, such as 1920 or depth") || changes != g_Changes)
     {
@@ -249,20 +251,19 @@ static void DrawMenu()
         UpdateShown();
     }
     ImGui::SameLine();
-    ImGui::Checkbox("Alpha", &g_HasAlpha);
+    ThemeCheckbox("Alpha", &g_HasAlpha);
     ImGui::SameLine();
-    ImGui::Checkbox("Upside down", &g_IsFlipped);
+    ThemeCheckbox("Upside down", &g_IsFlipped);
     ImGui::SameLine();
     bool is_shown = Overlay_IsHudShown();
-    if (ImGui::Checkbox("Keep on screen", &is_shown))
+    if (ThemeCheckbox("Keep on screen", &is_shown))
         Overlay_SetHudShown(is_shown);
 
-    const float height = -ImGui::GetTextLineHeightWithSpacing();
-    ImGui::BeginChild("list", ImVec2(360, height), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("list", ImVec2(list_width, height), ImGuiChildFlags_FrameStyle);
     DrawList();
     ImGui::EndChild();
     ImGui::SameLine();
-    ImGui::BeginChild("texture", ImVec2(0, height));
+    ImGui::BeginChild("texture", ImVec2(560, height));
     if (const Texture* texture = GetSelected())
         DrawTexture(*texture, ImGui::GetContentRegionAvail());
     else
@@ -270,6 +271,7 @@ static void DrawMenu()
     ImGui::EndChild();
     ImGui::TextDisabled(g_IsFull ? "%d textures, no space for more" : "%d textures", g_Shown.Size);
     ImGui::End();
+    PopTheme();
 }
 
 static void DrawHud()

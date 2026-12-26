@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 
 static constexpr int Count = 240;
@@ -55,12 +56,14 @@ static void DrawHud()
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(16, 200), ImGuiCond_Once);
-    ImGui::Begin("Frame Times", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    BeginWindow("Frame Times");
     bool is_shown = Overlay_IsHudShown();
-    if (ImGui::Checkbox("Show the graph", &is_shown))
+    if (ThemeCheckbox("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);
     ImGui::SliderFloat("Highest time", &g_Highest, 20, 100, "%.0f ms");
     ImGui::End();
+    PopTheme();
 }
 
 int main() { return Overlay_Run({ .DrawMenu = DrawMenu, .DrawHud = DrawHud, .HudIntervalMs = 1 }); }

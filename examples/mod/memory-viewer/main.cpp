@@ -3,6 +3,7 @@
 #include "nx2-imgui/memory_viewer.h"
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 
 // in your mod, this could be an object of the game
 struct Player { int Money; float Speed; const char* Name; };
@@ -12,7 +13,8 @@ static void DrawMenu()
 {
     static bool shows_memory;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    ImGui::Begin("Player", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    BeginWindow("Player");
     ImGui::Text("Money  %d", g_Player.Money);
     ImGui::Text("Speed  %g", g_Player.Speed);
     ImGui::Text("Name   %s", g_Player.Name);
@@ -22,6 +24,7 @@ static void DrawMenu()
         shows_memory = true;
     }
     ImGui::End();
+    PopTheme();
 
     if (!shows_memory)
         return;

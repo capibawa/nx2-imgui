@@ -5,6 +5,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -198,9 +199,13 @@ static void DrawMenu()
         Add(g_Next, nullptr);
     g_Next = nullptr;
     Update(main);
-    ImGui::Begin("Function Calls", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    PushTheme();
+    ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
+    BeginWindow("Function Calls");
     static float width;
-    if (ImGui::BeginTable("functions", 4)) // not if the window is collapsed
+    ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 4); // or a full list is higher than the screen
+    ImGui::PushStyleVarX(ImGuiStyleVar_CellPadding, Gap / 2);
+    if (ImGui::BeginTable("functions", 4))
     {
         ImGui::TableSetupColumn("Function", ImGuiTableColumnFlags_WidthFixed, 190);
         ImGui::TableSetupColumn("First bytes", ImGuiTableColumnFlags_WidthFixed, 400);
@@ -218,6 +223,7 @@ static void DrawMenu()
         ImGui::EndTable();
         width = ImGui::GetItemRectSize().x;
     }
+    ImGui::PopStyleVar(2);
     ImGui::Spacing();
     static char text[128];
     ImGui::BeginDisabled(g_Count == MaxFunctions);
@@ -232,6 +238,7 @@ static void DrawMenu()
     if (g_Error[0] != 0)
         ImGui::TextUnformatted(g_Error);
     ImGui::End();
+    PopTheme();
 }
 
 int main()

@@ -125,17 +125,14 @@ void Mod_ShowLogWindow(bool* open)
     PushTheme();
     ImGui::SetNextWindowSize(ImVec2(900, 516), ImGuiCond_FirstUseEver);
     ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
-    const bool is_shown = ImGui::Begin("Log", open);
+    const bool is_shown = ImGui::Begin("Log", open, ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
     if (is_shown)
     {
         DrawTools(ImGui::GetContentRegionAvail().x);
         AddNewLines();
         RemoveOldLines();
-        // above the first line, there is only the space below the one before it
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Gap, ImGui::GetStyle().ItemSpacing.y));
-        ImGui::BeginChild("lines", ImVec2(0, -SmallText - ImGui::GetStyle().ItemSpacing.y), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
-        ImGui::PopStyleVar();
+        ImGui::BeginChild("lines", ImVec2(0, -SmallText - ImGui::GetStyle().ItemSpacing.y), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_HorizontalScrollbar);
         g_List = ImGui::GetCurrentWindow();
         UpdateAutoScroll();
         DrawLines();

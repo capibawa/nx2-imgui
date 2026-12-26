@@ -53,11 +53,12 @@ static inline void PushTheme()
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, MainActiveColor);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, MainColor);
+    ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, 0); // a gray bar looks like a control
 }
 
 static inline void PopTheme()
 {
-    ImGui::PopStyleColor(14);
+    ImGui::PopStyleColor(15);
     ImGui::PopStyleVar(11);
 }
 

@@ -22,6 +22,7 @@ static struct
 {
     char Name[16], Password[64], Port[8], Hex[8], Small[4], Many[32];
     int  Number, Pair[2], Presses, Finished;
+    float Float;
     bool HidesName, IsPair, DisablesName, ShowsPopup, InPopup;
     const char* Label = "name";
 } g_Plugin;
@@ -42,6 +43,8 @@ static void DrawMenu()
     ImGui::InputText("port", p.Port, sizeof(p.Port), ImGuiInputTextFlags_CharsDecimal);
     ImGui::InputText("hex", p.Hex, sizeof(p.Hex), ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
     ImGui::InputInt("number", &p.Number, 0);
+    ImGui::InputInt("integer", &p.Number, 0, 0, ImGuiInputTextFlags_CharsDecimal);
+    ImGui::InputFloat("float", &p.Float, 0, 0, "%g", ImGuiInputTextFlags_CharsScientific);
     ImGui::InputTextMultiline("many", p.Many, sizeof(p.Many), ImVec2(200, 60));
     if (std::exchange(p.ShowsPopup, false))
         ImGui::OpenPopup("popup");
@@ -113,6 +116,23 @@ static void Type(const char* text)
             if (const char* key = strchr(rows[y], *text))
                 TapKey(key - rows[y], y);
 }
+
+// the ones for numbers. their rows are the same, but those for hex have one more column
+static ImVec2 GetPadPos(int x, int y, int columns = 5) { return ImVec2(640 - (columns * 92 - 8) / 2.0f + x * 92 + 42, 432 + y * 68 + 30); }
+static void TapPad(int x, int y, int columns = 5) { Tap(GetPadPos(x, y, columns)); }
+
+static constexpr int HexColumns = 6, PadMoreX = 3, PadLastX = 4, PadCancelX = 2;
+
+static void TypeNumber(const char* text, int columns = 5)
+{
+    static constexpr const char* decimal[] = { "789-", "456.", "123", "0" };
+    static constexpr const char* hex[] = { "789ab", "456cd", "123ef", "0" };
+    for (; *text != 0; text++)
+        for (int y = 0; y < 4; y++)
+            if (const char* row = columns == HexColumns ? hex[y] : decimal[y]; const char* key = strchr(row, *text))
+                TapPad(key - row, y, columns);
+}
+static void FinishNumber(int columns = 5) { TapPad(columns - 1, 3, columns); }
 
 static bool IsOpen() { return ImGui::GetForegroundDrawList()->VtxBuffer.Size > 0; }
 
@@ -319,8 +339,8 @@ static void CheckAccents()
 
     Reset();
     TapField(3);
-    SlideKey(0, 2, 0);
-    TapKey(DoneX, 4);
+    Tap(GetPadPos(3, 0, HexColumns), HoldFrames);
+    FinishNumber(HexColumns);
     Check(strcmp(p.Hex, "A") == 0, "no accents in a field for hex");
     p.ShowsPopup = true;
     Wait();
@@ -343,21 +363,7 @@ static void CheckFields()
 {
     auto& p = g_Plugin;
     Reset();
-    TapField(2);
-    Type("q2a1");
-    TapKey(SpaceX, 4);
-    TapKey(DoneX, 4);
-    Check(strcmp(p.Port, "21") == 0, "only digits in a field for numbers");
-    TapField(3);
-    Type("xf0a");
-    TapKey(DoneX, 4);
-    Check(strcmp(p.Hex, "F0A") == 0, "a field for hex in capitals");
-    TapField(4);
-    TapKey(DeleteX, 0);
-    Type("5000");
-    TapKey(DoneX, 4);
-    Check(p.Number == 5000, "a number");
-    TapField(5);
+    TapField(7);
     Check(!IsOpen(), "not for more than one line");
 
     Reset();
@@ -390,13 +396,123 @@ static void CheckFields()
     Check(strcmp(p.Name, "a\U0001F600zb") == 0, "deletes one in the middle");
 }
 
+static void CheckNumbers()
+{
+    auto& p = g_Plugin;
+    Reset();
+    TapField(3);
+    TypeNumber("f0a", HexColumns);
+    FinishNumber(HexColumns);
+    Check(strcmp(p.Hex, "F0A") == 0, "a field for hex in capitals");
+    std::string typed;
+    for (const char c : std::string("0123456789abcdef"))
+    {
+        TapField(3);
+        for (int i = 0; i < 4; i++)
+            TapPad(HexColumns - 1, 0, HexColumns);
+        TypeNumber(std::string(1, c).c_str(), HexColumns);
+        FinishNumber(HexColumns);
+        typed += p.Hex;
+    }
+    Check(typed == "0123456789ABCDEF", "every digit of hex has a key");
+
+    p.Number = 21;
+    TapField(5);
+    TypeNumber("-50.");
+    TapPad(PadLastX, 0);
+    FinishNumber();
+    Check(p.Number == -50, "what is typed replaces an old number");
+    TapField(5);
+    TapPad(PadLastX, 2);
+    TypeNumber("7");
+    FinishNumber();
+    Check(p.Number == -507, "but not after the cursor was moved to the end");
+    TapField(5);
+    TapPad(PadLastX, 1);
+    TapPad(PadLastX, 2);
+    TapPad(PadLastX, 0);
+    FinishNumber();
+    Check(p.Number == 507, "or to the start");
+    TapField(5);
+    TapPad(PadLastX, 0);
+    TypeNumber("8");
+    FinishNumber();
+    Check(p.Number == 8, "delete removes all of the old number");
+    TapField(5);
+    TypeNumber("9");
+    TapPad(PadCancelX, 3);
+    Check(!IsOpen() && p.Number == 8, "cancel keeps it");
+    TapField(5);
+    FinishNumber();
+    Check(p.Number == 8, "and so does ok when nothing was typed");
+    TapField(6);
+    TypeNumber("1.5");
+    TapPad(PadMoreX, 2);
+    Type("e3");
+    TapKey(DoneX, 4);
+    Check(p.Float == 1500, "an exponent");
+
+    // imgui doesn't say what a field without a filter takes
+    TapField(4);
+    TypeNumber("4");
+    TapPad(PadMoreX, 2);
+    Type("2a");
+    TapKey(SymbolsX, 4);
+    TapKey(SymbolsX, 4);
+    TypeNumber("6");
+    FinishNumber();
+    Check(p.Number == 42, "letters and symbols are on other pages, and the last one goes back to the digits");
+    // text that isn't one number
+    TapField(2);
+    TypeNumber("24");
+    TapPad(PadMoreX, 2);
+    TapKey(3, 1); // $
+    TapKey(0, 3); // /
+    TapKey(SymbolsX, 4);
+    TypeNumber("12");
+    FinishNumber();
+    Check(strcmp(p.Port, "24/12") == 0, "the other characters that a field for decimals takes");
+
+    // from 5 to the wide 0, around the sides, and to e
+    Reset();
+    TapField(3);
+    Press(HidNpadButton_Down); // only shows the highlight
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_X);
+    Press(HidNpadButton_Y);
+    Press(HidNpadButton_Plus);
+    Check(strcmp(p.Hex, "500E") == 0, "hex with a controller");
+    TapField(4);
+    Press(HidNpadButton_Down); // only shows the highlight
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Plus);
+    Check(!IsOpen() && p.Number == 2, "the page with letters with a controller");
+    Reset();
+}
+
 // what is in the bar above the keys, in the given color
-static std::pair<int, ImRect> GetLetters(ImU32 color)
+static std::pair<int, ImRect> GetLetters(ImU32 color, float bottom)
 {
     int count = 0;
     ImRect rect(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
     for (const ImDrawVert& vtx : ImGui::GetForegroundDrawList()->VtxBuffer)
-        if (vtx.col == color && vtx.pos.y < GetKeyPos(0, 0).y - 30)
+        if (vtx.col == color && vtx.pos.y < bottom)
         {
             count++;
             rect.Add(vtx.pos);
@@ -407,18 +523,20 @@ static std::pair<int, ImRect> GetLetters(ImU32 color)
 static void CheckNames()
 {
     auto& p = g_Plugin;
-    const auto count_letters = [](int field) { TapField(field); return GetLetters(DimColor).first; };
+    const float bottom = GetKeyPos(0, 0).y - 30;
+    const auto count_letters = [=](int field) { TapField(field); return GetLetters(DimColor, bottom).first; };
     Reset();
     Check(count_letters(0) == 4, "the name of a field");
     Reset();
-    Check(count_letters(4) == 6, "the name of a number");
+    TapField(4);
+    Check(GetLetters(DimColor, GetPadPos(0, 0).y - 30).first == 6, "the name of a number");
     Reset();
     p.Label = "##User name###id";
     Check(count_letters(0) == 8, "a hidden name");
     Reset();
     p.Label = "##";
     strcpy(p.Name, "xyz");
-    Check(count_letters(0) == 0 && GetLetters(IM_COL32_WHITE).first == 3, "a field without a name");
+    Check(count_letters(0) == 0 && GetLetters(IM_COL32_WHITE, bottom).first == 3, "a field without a name");
     Reset();
     p.IsPair = true;
     Check(count_letters(0) == 0 && IsOpen(), "one of two numbers has no name");
@@ -426,7 +544,7 @@ static void CheckNames()
     p.Label = "a name that is much too long to fit next to the text";
     strcpy(p.Name, "xyz");
     TapField(0);
-    const ImRect name = GetLetters(DimColor).second, text = GetLetters(IM_COL32_WHITE).second;
+    const ImRect name = GetLetters(DimColor, bottom).second, text = GetLetters(IM_COL32_WHITE, bottom).second;
     Check(name.GetWidth() <= 300 && name.Max.x < text.Min.x, "a long name leaves space for the text");
     Reset();
 }
@@ -516,6 +634,7 @@ int main()
     CheckController();
     CheckAccents();
     CheckFields();
+    CheckNumbers();
     CheckNames();
     CheckGone();
     CheckSearch();

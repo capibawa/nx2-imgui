@@ -61,14 +61,16 @@ static void DrawValue(u64 start, Value& value)
     if (!CanUse(address, type.Size, Perm_R))
         return ImGui::TextDisabled("Nothing there");
     // imgui writes the text back when the field closes, so it needs all digits
-    const char* format = type.Type == ImGuiDataType_Float ? "%.9g" : nullptr;
+    const bool is_float = type.Type == ImGuiDataType_Float;
+    const char* format = is_float ? "%.9g" : nullptr;
+    const ImGuiInputTextFlags flags = is_float ? ImGuiInputTextFlags_CharsScientific : ImGuiInputTextFlags_CharsDecimal;
     const bool can_change = CanUse(address, type.Size, Perm_Rw);
     u32 copy = 0;
     memcpy(&copy, (const void*)address, type.Size);
     ImGui::BeginDisabled(!can_change);
     ImGui::SetNextItemWidth(-FLT_MIN);
     // it also closes, and imgui writes, if a pointer led to constants in the meantime. the game would stop at that
-    if (ImGui::InputScalar("##Value", type.Type, &copy, nullptr, nullptr, format) && can_change)
+    if (ImGui::InputScalar("##Value", type.Type, &copy, nullptr, nullptr, format, flags) && can_change)
         memcpy((void*)address, &copy, type.Size);
     ImGui::EndDisabled();
 }

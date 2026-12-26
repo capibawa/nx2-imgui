@@ -90,12 +90,18 @@ static void Press(u64 button, int count = 1)
 
 static bool IsTyping() { return ImGui::GetForegroundDrawList()->VtxBuffer.Size > 0; }
 
+enum { Type_Hex, Type_Byte, Type_Short, Type_Int, Type_Float, Type_Pointer };
+static int g_Type = Type_Hex;
+
 // on the open keyboard, instead of the old text. from the key it starts on
-static void Type(const char* text)
+static void Type(const char* text, bool is_hex)
 {
-    static constexpr const char* rows[] = { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-_" };
-    Press(HidNpadButton_B, 20);
-    int x = 1, y = 0;
+    static constexpr const char* decimal[] = { "789-", "456.", "123", "0" };
+    static constexpr const char* hex[] = { "789ab", "456cd", "123ef", "0" };
+    const auto& rows = is_hex ? hex : decimal;
+    if (*text == 0)
+        Press(HidNpadButton_B);
+    int x = 1, y = 1;
     for (; *text != 0; text++)
         for (int row = 0; row < 4; row++)
             if (const char* key = strchr(rows[row], *text))
@@ -112,7 +118,7 @@ static void Change(const char* text)
 {
     Press(HidNpadButton_A);
     Check(IsTyping(), "a opens the keyboard");
-    Type(text);
+    Type(text, g_Type == Type_Hex);
     Press(HidNpadButton_Plus);
     Check(!IsTyping(), "and it closes again");
 }
@@ -122,9 +128,6 @@ static void GoTo(const void* address)
     MemoryViewer_GoTo(address);
     Press(0, 2);
 }
-
-enum { Type_Hex, Type_Byte, Type_Short, Type_Int, Type_Float, Type_Pointer };
-static int g_Type = Type_Hex;
 
 // with the list, from the first value of the page
 static void ChooseType(int type)
@@ -154,7 +157,7 @@ static void CheckChanges()
     Press(HidNpadButton_Minus);
     Check(!IsTyping() && values[1] == 7, "cancel doesn't write the old value back");
     Press(HidNpadButton_A);
-    Type("");
+    Type("", false);
     Press(HidNpadButton_Plus);
     Check(values[1] == 7, "no text changes nothing");
 
@@ -211,7 +214,7 @@ static void CheckReadOnly()
     {
         GoTo(&At<u32>(Page_OtherHeap));
         Press(HidNpadButton_A);
-        Type("5");
+        Type("5", false);
         region.Perm = perm;
         Protect(region);
         Press(HidNpadButton_Plus);
@@ -229,7 +232,7 @@ static void TypePlace(const char* text)
     Press(HidNpadButton_Right);
     Press(HidNpadButton_A);
     Check(IsTyping(), "the place can be typed");
-    Type(text);
+    Type(text, true);
     Press(HidNpadButton_Plus);
     Press(0, 2);
 }

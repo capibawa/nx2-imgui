@@ -94,6 +94,18 @@ static void Delete(int count)
 }
 static void PressOk() { TapKey(9, 4); }
 
+// on the one for numbers, the first digit replaces the old port
+static void TapPortKey(int x, int y) { Tap(414 + x * 92 + 42, 432 + y * 68 + 30); }
+static void TypePort(const char* text)
+{
+    static constexpr const char* rows[] = { "789-", "456.", "123", "0" };
+    for (; *text != 0; text++)
+        for (int y = 0; y < 4; y++)
+            if (const char* key = strchr(rows[y], *text))
+                TapPortKey(key - rows[y], y);
+}
+static void PressPortOk() { TapPortKey(4, 3); }
+
 static void CheckSettings()
 {
     const std::string password = g_Set.Password;
@@ -109,18 +121,16 @@ static void CheckSettings()
     Check(g_Set.IsReadOnly, "it can be read-only");
 
     TapRow(Row_Port, 200);
-    Delete(4);
     int count = g_SetCount;
-    TypeDigits("2121");
+    TypePort("2121");
     Check(g_Set.Port == 5000 && g_SetCount == count, "a port isn't used before all of it was typed");
-    PressOk();
+    PressPortOk();
     Check(g_Set.Port == 2121, "then it is");
     TapRow(Row_Port, 20);
     Check(g_Set.Port == 2122, "it can be changed with its buttons too");
     TapRow(Row_Port, 200);
-    Delete(4);
-    TypeDigits("70000");
-    PressOk();
+    TypePort("70000");
+    PressPortOk();
     Check(g_Set.Port == 2122, "one that doesn't exist is refused");
 
     TapRow(Row_Password, 200);

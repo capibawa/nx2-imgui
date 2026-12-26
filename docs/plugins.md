@@ -66,4 +66,5 @@ Users need `nx2-imgui.nso` too.
 - The vertices, indices and new glyphs of a frame have to fit into 2 MB.
 - The heap starts with 2 MB and grows up to 6 MB. The draw data is in there too. Define `__nx_heap_size` for another maximum, as a multiple of 2 MB.
 - Text fields open a keyboard with ASCII characters and accented Latin letters. Hold a letter to see its accents. The keyboard also shows the field's label, even one that is hidden with `##`. It doesn't open for `InputTextMultiline`.
+- Number fields open a number pad instead, and what you type replaces the old number. Set `ImGuiInputTextFlags_CharsHexadecimal` for hexadecimal ones, so that the pad has A to F. `InputText` gets the pad with this flag, `CharsDecimal` or `CharsScientific`, and only replaces the old text with `AutoSelectAll`.
 - Screenshots don't include the overlay.

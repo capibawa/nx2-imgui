@@ -214,8 +214,9 @@ static void DrawPlace(bool has_focus)
     snprintf(text, sizeof(text), "%lX", (unsigned long)(g.Page - start));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(Width - AreaWidth - ButtonWidth - 2 * Gap);
+    const ImGuiInputTextFlags flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue;
     // its name is shown by the keyboard
-    if (ImGui::InputText(g.AreaIndex == 0 ? "##Address" : "##Offset", text, sizeof(text), ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_EnterReturnsTrue) && text[0] != 0)
+    if (ImGui::InputText(g.AreaIndex == 0 ? "##Address" : "##Offset", text, sizeof(text), flags) && text[0] != 0)
     {
         GoTo(start + strtoull(text, nullptr, 16));
         g.FocusTarget = true;

@@ -19,8 +19,8 @@ IMGUI_IMPL_API ImVec2       ImGui_ImplNvn_GetSize();
 IMGUI_IMPL_API bool         ImGui_ImplNvn_IsOutdated();
 
 // imgui has to be set up as in Ui_Init. after an error, only a part is drawn.
-// the ImTextureID of a texture that isn't imgui's is its NvnTexture*, plus 1 to ignore its alpha. it's read right here, and the
-// gpu uses it in the next ImGui_ImplNvn_Show
+// the ImTextureID of a texture that isn't imgui's is its NvnTexture*, plus 1 to ignore its alpha. it's read right here. the
+// gpu uses its memory for what the next ImGui_ImplNvn_Show draws, which can be a few pictures behind
 IMGUI_IMPL_API const char*  ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data);
 // call it for each of the game's pictures, and always after ImGui_ImplNvn_RenderDrawData. don't go on after an error
 IMGUI_IMPL_API const char*  ImGui_ImplNvn_Show(NvnQueue* game_queue);

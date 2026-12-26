@@ -14,8 +14,9 @@ const char* Mod_GetLog();
 // a window with the last 2048 lines that were logged. call it in DrawMenu, like ImGui::ShowDemoWindow
 void Mod_ShowLogWindow(bool* open = nullptr);
 
-// ImGui::Image takes the game's textures, as an NvnTexture*. the game has to keep them until the next picture, so what shows
-// them is drawn again for each, DrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:
+// ImGui::Image takes the game's textures, as an NvnTexture*. the game has to keep them until the next picture, and
+// their memory until the gpu has drawn this one, which can be a few pictures later. what shows them is drawn again for each
+// picture, DrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:
 //
 //   ImGui::Image(Mod_WithoutAlpha(texture), ImVec2(320, 180));
 inline void* Mod_WithoutAlpha(void* texture) { return (char*)texture + 1; }

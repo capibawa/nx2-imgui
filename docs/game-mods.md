@@ -91,8 +91,8 @@ int main()
 
 ImGui needs a heap of 4 MB:
 
-- **exlaunch:** copy the folders right into `source/`, then `include/` is on the include path. Set `HeapSize` in `setting.hpp` to `0x400000`, and include `lib.hpp` before `nx2-imgui/overlay.h`.
-- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and `svcQueryMemory`, `svcCloseHandle`, `svcSendSyncRequest`, `svcGetInfo`, `svcSleepThread`, `svcCreateThread`, `svcStartThread` and `svcSetThreadCoreMask` that call the functions with these names in `hk::svc`.
+- **exlaunch:** copy the folders right into `source/`, then `include/` is on the include path. Set `HeapSize` in `setting.hpp` to `0x400000`, and include `lib.hpp` before the headers of nx2-imgui.
+- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and `svcQueryMemory`, `svcCloseHandle`, `svcSendSyncRequest`, `svcGetInfo`, `svcSleepThread`, `svcCreateThread`, `svcStartThread` and `svcSetThreadCoreMask` that call the same ones in `hk::svc`, like `hk::svc::QueryMemory`.
 
 ## In your code
 
@@ -100,13 +100,13 @@ ImGui needs a heap of 4 MB:
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.
-- `ImGui::Image` takes the game's textures as an `NvnTexture*`. If one looks empty, its alpha may not be meant for blending, so use `Mod_WithoutAlpha(texture)` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h). The game must not delete the texture before its next frame. `DrawHud` is called for each frame while it shows one.
+- `ImGui::Image` takes the game's textures as an `NvnTexture*`. If one looks empty, its alpha may not be meant for blending, so use `Mod_WithoutAlpha(texture)` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h). The game has to keep the texture until its next frame, and the texture's memory until the GPU has drawn that, which can be a few frames later. `DrawHud` is called for each frame while it shows one.
 - The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory`, like the live values example.
 - `Overlay_Log` works on any thread, also in hooks. It never waits for another thread, keeps the last 2048 lines and cuts them off after 239 bytes. Call `Mod_ShowLogWindow()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) in `DrawMenu` to show them in a window with a filter.
-- If `OverlayInfo` has a `Name`, the log is also in `/logs/<name>.log`, as in plugins. Another thread writes it a moment later, so the last lines before a crash can be missing.
+- If `OverlayInfo` has a `Name`, the log is also in `/logs/<name>.log`, as in plugins. Another thread writes it a moment later, so the last lines before a crash can be missing. The file has no size limit, so don't log thousands of lines per second.
 - newlib has no locks here, so don't use `malloc` or `printf` on other threads.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, as in plugins. Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`.
-- For other files there are `Mod_ReadFile` and `Mod_AppendFile` in [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h), and `Overlay_ReplaceFile`. `fopen` doesn't work. Games can't open the SD card, so this uses the access that kaiHEN gives to homebrew.
+- For other files there are `Mod_ReadFile` and `Mod_AppendFile` in [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h), and `Overlay_ReplaceFile`. They need a `Name` too, or call `Overlay_OpenSdCard` first. `fopen` doesn't work. Games can't open the SD card, so this uses the access that kaiHEN gives to homebrew.
 - Writing a file takes a moment. Do it when something changes, not in each frame.
 - If nothing shows up, the log says why. If there's no log file, only `Mod_GetLog()` from `nx2-imgui/mod.h` does.
 
@@ -162,4 +162,4 @@ if (const char* error = LoadNvnShader(&control, memory, glow_fsh_dksh))
 - The game has to be a Switch 2 game that uses NVN.
 - `ImGui::Image` can show 2D textures, and the first layer of arrays and cubemaps. Formats with integers aren't supported.
 - As in plugins, draw callbacks are ignored, and the vertices, indices and new glyphs of a frame have to fit into about 3 MB.
-- It takes about 11 MB of the game's memory.
+- It takes about 12 MB of the game's memory.

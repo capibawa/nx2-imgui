@@ -22,5 +22,6 @@ void* Code_Find(const char* pattern);
 
 // best in main, as the game doesn't use its functions yet. in DrawMenu, call it before imgui's functions, see mod.h.
 // it replaces none of them if one wasn't found or can't be replaced. not for functions that jump back to their first
-// instruction, like very short loops. when a function here fails, Mod_GetLog() says why
+// instruction, like very short loops. if kaihen refuses one of them, those with an Original stay replaced. when a function
+// here fails, Mod_GetLog() says why
 Result Hooks_Install(Hook* hooks, int count);

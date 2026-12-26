@@ -24,6 +24,8 @@ inline void Input_Add(InputState& in, u64 buttons, HidAnalogStickState left, Hid
 
 Result     Input_Init();
 InputState Input_Read();
+// only in src/mod, for when the game doesn't read them. false if none is connected, as far as the game has looked
+bool       Input_Refresh();
 // takes the input from other programs, or gives it back. a program that comes to the front
 // gets it back by itself, so call it regularly
 void       Input_Block(bool block);

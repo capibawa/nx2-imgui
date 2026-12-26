@@ -14,6 +14,10 @@ const char* Mod_GetLog();
 // a window with the last 2048 lines that were logged. call it in DrawMenu, like ImGui::ShowDemoWindow
 void Mod_ShowLogWindow(bool* open = nullptr);
 
+// for a mod that pauses the game by keeping it in nvnQueuePresentTexture, after the picture was shown. true if the windows
+// need another picture, so the game has to make one. until then, call it for each picture of the screen
+bool Mod_NeedsPicture();
+
 // ImGui::Image takes the game's textures, as an NvnTexture*. the game has to keep them until the next picture, and
 // their memory until the gpu has drawn this one, which can be a few pictures later. what shows them is drawn again for each
 // picture, DrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:

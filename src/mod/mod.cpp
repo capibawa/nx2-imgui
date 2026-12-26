@@ -15,9 +15,13 @@
 #include "stack.h"
 #include <algorithm>
 #include <string.h>
+#include <utility>
 
 static constexpr u64 MenuCombo = HidNpadButton_StickL | HidNpadButton_StickR;
 static constexpr u16 DefaultPaperWhite = 203; // nits
+// for Mod_NeedsPicture
+static constexpr int PicturesPerChange = 3; // until the windows show all that a button did
+static constexpr u64 HeldButtonMs = 100, NoControllerMs = 1000;
 
 struct GameWindow
 {
@@ -43,6 +47,9 @@ static struct
     Timing           Time;    // of the last picture
     TimingSecond     Second;
     u64              HudAt;   // when it's drawn again
+
+    u64              Buttons, ShownAt; // of the game's last picture
+    int              PicturesLeft;     // that a button still needs
 } g_Mod;
 
 alignas(16) static char g_Stack[0x10000];
@@ -170,6 +177,8 @@ static void CloseAfter(const char* error)
     g_Mod.Request = {};
 }
 
+static u64 GetButtons(const InputState& in) { return in.Buttons | Ui_GetDirection(in.StickL); }
+
 static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
 {
     auto& g = g_Mod;
@@ -177,6 +186,9 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
     if (o.Info.DrawMenu != nullptr)
     {
         InputState in = Input_Read();
+        const u64 last_buttons = std::exchange(g.Buttons, GetButtons(in));
+        g.PicturesLeft = g.Buttons != last_buttons ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
+        g.ShownAt = NowMs();
         g.Menu.Update({ .Combo = !o.StopRequested && (in.Buttons & MenuCombo) == MenuCombo, .Any = in.Buttons != 0 });
         if (o.StopRequested)
             g.Menu.Close();
@@ -216,6 +228,24 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         g.Time.Present = (NowNs() - draw_done) / 1e6f;
         g.Second.Sum.Add(g.Time);
     }
+}
+
+bool Mod_NeedsPicture()
+{
+    auto& g = g_Mod;
+    // or nobody could open the menu to go on
+    if (g_Error != nullptr)
+        return true;
+    const u64 passed = NowMs() - g.ShownAt;
+    // only the game can look for another one
+    if (!Input_Refresh() && passed >= NoControllerMs)
+        return true;
+    const InputState in = Input_Read();
+    const u64 buttons = GetButtons(in);
+    if (g.Menu.BlockGame || (in.Buttons & MenuCombo) == MenuCombo)
+        if (buttons != g.Buttons || (buttons != 0 && passed >= HeldButtonMs))
+            return true;
+    return g.PicturesLeft > 0;
 }
 
 static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)

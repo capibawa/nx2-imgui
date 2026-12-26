@@ -4,6 +4,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/links.h"
+#include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <algorithm>
@@ -120,7 +121,7 @@ static int PaceFrame(int interval, float speed)
     static float left; // of the last frames, so that 75% is right on average
     static u64 next;
     const u64 now = armGetSystemTick();
-    if (!g_ChangeFrames || speed == 1)
+    if (!g_ChangeFrames || g_IsPaused || speed == 1)
     {
         left = 0;
         next = now;
@@ -140,20 +141,30 @@ static int PaceFrame(int interval, float speed)
     return std::min(real, MaxNvnInterval);
 }
 
-static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)
+static void SetClocks()
 {
-    const float speed = GetSpeed();
-    const int interval = g_Nvn.WindowGetPresentInterval(window), screen_interval = PaceFrame(interval, speed);
-    g_Tick.SetSpeed(speed);
+    g_Tick.SetSpeed(GetSpeed());
     // it may not work yet when the game starts
     if (g_Steady.Last != 0)
-        g_Steady.SetSpeed(speed);
+        g_Steady.SetSpeed(GetSpeed());
+}
+
+static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)
+{
+    const int interval = g_Nvn.WindowGetPresentInterval(window), screen_interval = PaceFrame(interval, GetSpeed());
+    SetClocks();
     // only for this picture. what the game wants can change, and it can ask for it
     if (screen_interval != interval)
         g_Nvn.WindowSetPresentInterval(window, screen_interval);
     g_Nvn.QueuePresentTexture(queue, window, index);
     if (screen_interval != interval)
         g_Nvn.WindowSetPresentInterval(window, interval);
+    // the game can't make another frame before this returns
+    while (g_IsPaused && g_ChangeFrames && !Mod_NeedsPicture())
+    {
+        svcSleepThread(1000000000 / 60);
+        SetClocks();
+    }
 }
 
 static void* OnDeviceGetProcAddress(const NvnDevice* device, const char* name);

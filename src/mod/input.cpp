@@ -115,4 +115,34 @@ InputState Input_Read()
     return in;
 }
 
+static bool ReadAgain(int link, u32 id)
+{
+    HidNpadCommonState state;
+    int count;
+    void* function = g_Links[link].Replacement;
+    if (link < KindCount)
+        ((decltype(&GetNpadStates<0>))function)(&state, 1, id);
+    else if (link < 2 * KindCount)
+        ((decltype(&GetNpadStatesDetail<0>))function)(&count, &state, 1, id);
+    else
+        ((decltype(&GetNpadState<0>))function)(&state, id);
+    return (state.attributes & HidNpadAttribute_IsConnected) != 0;
+}
+
+bool Input_Refresh()
+{
+    bool is_connected = false;
+    for (int kind = 0; kind < KindCount; kind++)
+    {
+        int link = kind;
+        while (link < LinkCount && g_Links[link].Original == nullptr)
+            link += KindCount;
+        // only what the game has read before. the sdk stops it if it asks for others
+        for (u32 i = 0; i <= PlayerCount && link < LinkCount; i++)
+            if (g_Controllers[kind][i].ReadAt != 0)
+                is_connected |= ReadAgain(link, i == PlayerCount ? (u32)HidNpadIdType_Handheld : i);
+    }
+    return is_connected;
+}
+
 void Input_Block(bool block) { g_Blocked = block; }

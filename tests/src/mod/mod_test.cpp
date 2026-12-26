@@ -1300,6 +1300,49 @@ static void TestHud()
     Check(IsUntouched(PlayFrame()), "the hud can be turned off");
 }
 
+// a mod keeps the game in its present. returns how many pictures the game could make
+static int PauseGame(int ms)
+{
+    int pictures = 0;
+    for (const u64 end = g_Ns + ms * 1000000ull; g_Ns < end; g_Ns += 16000000)
+        if (Mod_NeedsPicture())
+        {
+            PlayFrame();
+            pictures++;
+        }
+    return pictures;
+}
+
+static void TestPause()
+{
+    PlayFrames(3);
+    Check(PauseGame(10000) == 0, "a paused game makes no pictures");
+    g_Pad.buttons = HidNpadButton_A;
+    Check(PauseGame(1000) == 0, "also not for buttons without the menu");
+    g_Pad.buttons = BothSticks;
+    PauseGame(50);
+    g_Pad.buttons = 0;
+    PauseGame(500);
+    CheckWindow(PlayFrame(), { 480, 270, 600, 300 }, WindowColor, "the menu opens while the game doesn't read the controllers");
+    PlayFrames(3);
+    Check(PauseGame(10000) == 0, "and needs no pictures while nothing changes");
+    g_Pad.buttons = HidNpadButton_Down;
+    Check(PauseGame(100) == 3, "a button needs a few");
+    const int held = PauseGame(1000);
+    Check(held >= 5 && held <= 10, "and some more while it's held");
+    g_Pad.buttons = 0;
+    PauseGame(100);
+    const bool had_controller = g_Game.HasController;
+    g_Pad.attributes = 0;
+    const int searched = PauseGame(10000);
+    Check(searched >= 8 && searched <= 20, "the game can look for another controller");
+    g_Pad.attributes = HidNpadAttribute_IsConnected;
+    PlayFrames(3);
+    g_Game.HasController = had_controller;
+    PressSticks();
+    Check(IsUntouched(PlayFrame()), "and the menu closes again");
+}
+
 int main()
 {
     BuildModule();
@@ -1480,6 +1523,7 @@ int main()
     PlayFrame();
 
     TestHud();
+    TestPause();
     TestBrokenImages();
     TestImages();
 

@@ -32,10 +32,7 @@ ARG BINUTILS_VERSION=2.46.0-1
 ARG LIBOUNCE_VERSION=20261127-1
 ARG LIBKAIHEN_VERSION=20261201.1-1
 ARG OUNCEVK_VERSION=20261123.1-1
-ARG OUNCE_DEVKIT_COMMIT=707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
-ARG DRAKO3D_COMMIT=7ee3311e7ae37d00ce0a40429d74455b90400a3a
-ARG IMGUI_VERSION=v1.93.1
-ARG STB_COMMIT=21866938dc8288aec83f31bb02e655a0d3847cd7
+ARG OUNCE_FINGERPRINT=DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29
 COPY --from=drakotools /opt/ounce-tools /opt/ounce-tools
 ENV PATH=/opt/ounce-tools/bin:$PATH
 
@@ -46,16 +43,19 @@ RUN packages=https://pkg.devkitpro.org/packages && arch=$(uname -m) && \
         ${packages}/linux/${arch}/devkita64-gcc-${GCC_VERSION}-${arch}.pkg.tar.zst \
         ${packages}/devkitA64-${DEVKITA64_VERSION}-any.pkg.tar.zst
 
-# install.sh adds the signing key, but it always takes the newest packages
+# ounce-devkit's install.sh also gets devkitPro's package lists, which their server often refuses on GitHub
 RUN packages=https://pkg.ouncebrew.org && \
-    curl -fsSLo /tmp/install.sh https://raw.githubusercontent.com/ouncebrew/ounce-devkit/${OUNCE_DEVKIT_COMMIT}/install.sh && \
-    sh /tmp/install.sh && \
-    rm /tmp/install.sh && \
+    curl -fsSLo /tmp/ounce.gpg ${packages}/ounce.gpg && \
+    dkp-pacman-key --add /tmp/ounce.gpg && \
+    dkp-pacman-key --lsign-key ${OUNCE_FINGERPRINT} && \
+    rm /tmp/ounce.gpg && \
     dkp-pacman -U --noconfirm \
         ${packages}/libounce-${LIBOUNCE_VERSION}-any.pkg.tar.zst \
         ${packages}/libkaihen-${LIBKAIHEN_VERSION}-any.pkg.tar.zst \
         ${packages}/ouncevk-${OUNCEVK_VERSION}-any.pkg.tar.zst
 
+# the versions from here on aren't at the top, or a new one would build the toolchain above again
+ARG DRAKO3D_COMMIT=7ee3311e7ae37d00ce0a40429d74455b90400a3a
 RUN git clone https://github.com/ouncebrew/drako3d /src/drako3d && \
     cd /src/drako3d && \
     git checkout ${DRAKO3D_COMMIT} && \
@@ -63,10 +63,12 @@ RUN git clone https://github.com/ouncebrew/drako3d /src/drako3d && \
     make install && \
     rm -rf /src/drako3d
 
+ARG IMGUI_VERSION=v1.93.1
 RUN git clone --depth 1 -b ${IMGUI_VERSION} https://github.com/ocornut/imgui /opt/imgui
 ENV IMGUI_DIR=/opt/imgui
 
 # only for the image and download examples
+ARG STB_COMMIT=21866938dc8288aec83f31bb02e655a0d3847cd7
 RUN mkdir /opt/stb && \
     curl -fsSLo /opt/stb/stb_image.h https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h
 ENV STB_DIR=/opt/stb

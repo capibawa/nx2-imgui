@@ -5,6 +5,7 @@
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <cmath>
+#include <stdio.h>
 
 static constexpr ImU32 BodyColor = IM_COL32(27, 28, 32, 255), WellColor = IM_COL32(12, 13, 15, 255), NameColor = IM_COL32(217, 219, 224, 255);
 static constexpr ImU32 UpColor = IM_COL32(58, 60, 68, 255), DownColor = IM_COL32(240, 241, 244, 255);
@@ -30,8 +31,23 @@ static constexpr struct { u64 Button; ImVec2 Pos; } Arms[] =
 static constexpr struct { u64 Button; ImVec2 Pos; } Sticks[] = { { HidNpadButton_StickL, { -74, -14 } }, { HidNpadButton_StickR, { 38, 24 } } };
 
 static PadState g_Pad;
+static bool     g_CanSave; // or it would replace a file that couldn't be read
+static bool     g_HasSaveFailed;
 
 // not in main, the console can still be starting
+static void LoadSettings()
+{
+    static bool was_loaded;
+    if (was_loaded)
+        return;
+    was_loaded = true;
+    char text[64];
+    int is_shown;
+    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
+    if (g_CanSave && sscanf(text, "shown = %d", &is_shown) == 1)
+        Overlay_SetHudShown(is_shown != 0);
+}
+
 static bool Start()
 {
     static bool was_started;
@@ -113,7 +129,8 @@ static void DrawController()
 
 static void DrawHud()
 {
-    if (!Start())
+    LoadSettings();
+    if (!Overlay_IsHudShown() || !Start())
         return;
     padUpdate(&g_Pad);
     ImGui::SetNextWindowPos(ImVec2(16, ImGui::GetIO().DisplaySize.y - 16), 0, ImVec2(0, 1));
@@ -125,11 +142,17 @@ static void DrawHud()
 
 static void DrawMenu()
 {
+    LoadSettings();
     PushTheme();
     BeginWindow("Controller Display");
     bool is_shown = Overlay_IsHudShown();
     if (ThemeCheckbox("Show the controller", &is_shown))
+    {
         Overlay_SetHudShown(is_shown);
+        g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(is_shown ? "shown = 1\n" : "shown = 0\n");
+    }
+    if (!g_CanSave || g_HasSaveFailed)
+        ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see\n/logs/nx2-imgui-controller-display.log");
     ImGui::End();
     PopTheme();
 }

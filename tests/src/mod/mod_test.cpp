@@ -693,7 +693,9 @@ static Result SmGetServiceHandle(Handle* out, const char* name, size_t size)
     *out = 7;
     return g_Sdk.OpenError;
 }
-Result svcCloseHandle(Handle handle) { g_Sdk.Handles -= handle == 7; return 0; }
+void serviceCreate(Service*, Handle handle) { Check(handle == 7, "with the handle from the sdk"); }
+void serviceClose(Service*) { g_Sdk.Handles--; }
+Result kaihenAttachProcess(Service*) { return 0; }
 static int GetSharedFontLoadState(int) { return g_Sdk.IsLoaded; }
 static const void* GetSharedFontAddress(int) { return g_Sdk.OpenError == 0 ? GetFont().FontData : nullptr; }
 static size_t GetSharedFontSize(int) { return GetFont().FontDataSize; }
@@ -1105,7 +1107,7 @@ static bool ShowsMenuWithoutFonts(void (*change)(), const char* log)
 static void TestFonts()
 {
     Check(ShowsMenuWithoutFonts([] { g_Sdk.OpenError = 0x1234; }, "0x1234"), "keeps imgui's font if the game can't open the system fonts");
-    Check(ShowsMenuWithoutFonts([] { g_Module.Sdk.Constants.Names[1] = 0; }, "nn2sm10Init"), "or if its sdk doesn't have them");
+    Check(ShowsMenuWithoutFonts([] { g_Module.Sdk.Constants.Names[1] = 0; }, "no nn::sm"), "or if its sdk doesn't have them");
     const auto get_source = [](ImWchar letter) { return ImGui::GetIO().Fonts->Fonts[0]->GetFontBaked(20)->FindGlyph(letter)->SourceIdx; };
     PressSticks();
     Check(ImGui::GetIO().Fonts->Fonts[0]->Sources.Size == 1 && get_source(u'Ó') == 0, "opens before the system fonts are loaded");

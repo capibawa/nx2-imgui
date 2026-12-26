@@ -111,6 +111,7 @@ Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u6
 Result svcQueryMemory(MemoryInfo* out, u32* page, u64 address);
 Result svcGetProcessId(u64* out, Handle process);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
+void   serviceCreate(Service* s, Handle handle);
 void   serviceClose(Service* s);
 Result smGetService(Service* out, const char* name);
 enum { SfBufferAttr_In = 1, SfBufferAttr_Out = 2, SfBufferAttr_HipcMapAlias = 4, SfBufferAttr_HipcAutoSelect = 32 };

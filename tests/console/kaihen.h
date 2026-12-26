@@ -10,6 +10,7 @@ Result kaihenWriteApplicationMemory(Service* ro, Handle process, u64 address, co
 struct HenPluginName { char name[64]; };
 Result kaihenAttachProcess(Service* ro);
 #define KAIHEN_CODE_WRITE_MAX_RANGES 64
+enum { KaihenCodeWriteFlag_CheckExpected = 1 };
 struct KaihenCodeWrite { u64 address; u32 size, flags; };
 Result kaihenWriteCode(Service* ro, const KaihenCodeWrite* writes, size_t count, const void* payload, size_t payload_size, u32* out_written);
 Result kaihenOpenHomebrewSession(Service* ro, Service* out);

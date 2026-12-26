@@ -1,6 +1,7 @@
 #include "fonts.h"
 #include "../common/ui.h"
 #include "nx2-imgui/links.h"
+#include "service.h"
 
 static struct
 {
@@ -23,22 +24,11 @@ template <typename F> static bool Find(F*& function, const char* name)
 // the game would end if nn::pl couldn't open it
 static bool CanOpenService()
 {
-    Result (*initialize)(), (*finalize)(), (*get_service)(Handle*, const char* name, size_t name_size);
-    if (!Find(initialize, "_ZN2nn2sm10InitializeEv") || !Find(finalize, "_ZN2nn2sm8FinalizeEv") ||
-        !Find(get_service, "_ZN2nn2sm16GetServiceHandleEPNS_3svc6HandleEPKcm"))
+    Service service;
+    if (R_FAILED(Service_Open(&service, "pl:u")))
         return false;
-    Result rc = initialize();
-    if (R_SUCCEEDED(rc))
-    {
-        Handle service;
-        rc = get_service(&service, "pl:u", 4);
-        if (R_SUCCEEDED(rc))
-            svcCloseHandle(service);
-        finalize();
-    }
-    if (R_FAILED(rc))
-        Overlay_Log("no system fonts, the game can't open pl:u: 0x%x", rc);
-    return R_SUCCEEDED(rc);
+    serviceClose(&service);
+    return true;
 }
 
 static bool Start()

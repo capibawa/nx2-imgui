@@ -105,7 +105,7 @@ nx2-imgui-%.nso: build/overlay/%.elf
 # ounce_core is libounce without mimalloc, which doesn't fit a plugin's heap
 LINK_PLUGIN  = $(CXX) $(LDFLAGS) $^ -lkaihen_plugin -lounce_core -o $@
 
-build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) src/plugin/log.cpp $(COMMON) $(IMGUI))
+build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) src/plugin/heap.cpp src/plugin/log.cpp $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
 
 $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
@@ -176,6 +176,7 @@ build/check/tests/src/mod/log_test:              $(call objects,check,src/mod/lo
 build/check/tests/src/mod/memory_viewer_test:    $(call objects,check,src/mod/memory_viewer.cpp $(UI))
 build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/service.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
 build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
+build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
 build/check/tests/src/plugin/settings_test:      $(call objects,check,src/plugin/log.cpp src/plugin/settings.cpp)
 

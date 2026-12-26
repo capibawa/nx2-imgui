@@ -22,7 +22,7 @@ typedef u32      Handle;
 #define CUR_PROCESS_HANDLE 0xFFFF8001
 #define JOYSTICK_MAX       0x7FFF
 
-enum { Module_Libnx = 345, Module_LibnxNvidia = 348, LibnxError_OutOfMemory = 2, LibnxError_NotFound = 9, LibnxError_BadInput = 11, LibnxError_IncompatSysVer = 37 };
+enum { Module_Libnx = 345, Module_LibnxNvidia = 348, LibnxError_OutOfMemory = 2, LibnxError_NotFound = 9, LibnxError_BadInput = 11, LibnxError_HeapAllocFailed = 15, LibnxError_IncompatSysVer = 37 };
 enum { KernelError_TimedOut = 117, KernelError_Cancelled = 118, KernelError_ConnectionClosed = 123 };
 enum { AppletType_None = -2 };
 enum : u64
@@ -111,6 +111,8 @@ Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u6
 Result svcQueryMemory(MemoryInfo* out, u32* page, u64 address);
 Result svcGetProcessId(u64* out, Handle process);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
+extern "C" Result svcSetHeapSize(void** out, u64 size);
+extern "C" [[noreturn]] void diagAbortWithResult(Result result);
 void   serviceCreate(Service* s, Handle handle);
 void   serviceClose(Service* s);
 Result smGetService(Service* out, const char* name);

@@ -11,7 +11,7 @@
 #include <strings.h>
 #include <utility>
 
-// the server needs 1.5 MB for the network and 4 MB for transfers, 6 if more get allowed meanwhile. the menu gets the rest
+// at most. the server needs 1.5 MB for the network and 4 MB for transfers, 6 if more get allowed meanwhile. the menu gets the rest
 extern "C" { size_t __nx_heap_size = 0xC00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-ftp";

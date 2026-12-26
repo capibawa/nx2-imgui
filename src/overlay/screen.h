@@ -12,6 +12,8 @@ struct ScreenBuffer
     int  Index;
 };
 
+// takes the memory for the buffers, so that opening can't fail for that later
+Result Screen_Init();
 // the buffers start out transparent
 Result Screen_Open();
 void   Screen_Close();

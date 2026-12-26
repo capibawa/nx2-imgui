@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <utility>
 
-// the lists of mods with thousands of files need more than the usual 6 MB
+// at most. the lists of mods with thousands of files need more than the usual 6 MB
 extern "C" { size_t __nx_heap_size = 0xA00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-mods";

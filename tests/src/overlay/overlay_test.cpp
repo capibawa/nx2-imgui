@@ -296,6 +296,7 @@ InputState Input_Read()
 
 static bool g_IsUpToDate = true; // all pictures had everything that was drawn
 
+Result Screen_Init() { return 0; }
 Result Screen_Open()
 {
     g_Console.Inits++;

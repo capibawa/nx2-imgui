@@ -146,18 +146,22 @@ static void CloseSession()
     tipcClose(&g_Session);
 }
 
-static Result OpenMemory()
+static constexpr size_t ImagesSize = ImageSize * ScreenBufferCount, PixelsSize = (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32);
+
+Result Screen_Init()
 {
-    static constexpr size_t size = ImageSize * ScreenBufferCount, pixels_size = (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32);
-    // it's kept for the next time
-    if (g_Images == nullptr)
-        g_Images = (u8*)memalign(0x10000, size + pixels_size);
+    g_Images = (u8*)memalign(0x10000, ImagesSize + PixelsSize);
     if (g_Images == nullptr)
         return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
-    g_Pixels = (u32*)(g_Images + size);
-    memset(g_Images, 0, size + pixels_size);
-    armDCacheFlush(g_Images, size);
-    const struct { u64 Id, Address, Size; } in = { ClientId, (u64)g_Images, size };
+    g_Pixels = (u32*)(g_Images + ImagesSize);
+    return 0;
+}
+
+static Result OpenMemory()
+{
+    memset(g_Images, 0, ImagesSize);
+    armDCacheFlush(g_Images, ImagesSize);
+    const struct { u64 Id, Address, Size; } in = { ClientId, (u64)g_Images, ImagesSize };
     return tipcDispatchInOut(&g_Manager, 323, in, g_Memory);
 }
 static void CloseMemory() { Send(g_Manager, 324, ClientId, g_Memory); }

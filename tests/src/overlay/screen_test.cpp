@@ -201,6 +201,7 @@ static void TestColors()
 
 int main()
 {
+    Check(R_SUCCEEDED(Screen_Init()), "it gets the memory for the screen");
     TestBlocks();
     g_Vi2 = {};
     TestColors();

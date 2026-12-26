@@ -573,7 +573,13 @@ int main()
     }
     // the console waits for this. it's still starting, so don't touch the screen or the sd card yet
     svcSignalEvent(ready);
-    rc = Input_Init();
+    const char* failed = "get memory for the screen";
+    rc = Screen_Init();
+    if (R_SUCCEEDED(rc))
+    {
+        failed = "read input";
+        rc = Input_Init();
+    }
     if (R_SUCCEEDED(rc))
     {
         RunLoop(g_Host);
@@ -584,7 +590,7 @@ int main()
     {
         while (NowNs() < log_after)
             Plugins_Wait(IdleNs);
-        Overlay_Log("can't read input: 0x%x", rc);
+        Overlay_Log("can't %s: 0x%x", failed, rc);
     }
     Plugins_Exit();
     Log_Exit();

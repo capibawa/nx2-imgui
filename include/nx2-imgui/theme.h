@@ -114,13 +114,29 @@ static inline void ButtonIcon(ImWchar icon, const char* name)
     ImGui::ItemAdd(ImRect(pos, ImVec2(pos.x + size, pos.y + size)), 0);
 }
 
-// for what one most likely wants to do
-static inline bool MainButton(const char* label, ImVec2 size)
+// shows the button of the controller that does the same
+static inline bool IconButton(const char* label, float width, ImWchar icon, float height = ControlHeight)
+{
+    static constexpr float space = 6;
+    if (!HasButtonIcon(icon))
+        return ImGui::Button(label, ImVec2(width, height));
+    const float text_width = ImGui::CalcTextSize(label).x, icon_width = ImGui::GetFontSize() + space;
+    // the text moves to the right, so that both together are in the middle
+    ImGui::PushStyleVarX(ImGuiStyleVar_ButtonTextAlign, 0.5f + icon_width / 2 / (width - 2 * ImGui::GetStyle().FramePadding.x - text_width));
+    const bool pressed = ImGui::Button(label, ImVec2(width, height));
+    ImGui::PopStyleVar();
+    const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
+    DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, ImGui::GetColorU32(DimColor)); // letters are a bit below the middle
+    return pressed;
+}
+
+// for what one most likely wants to do. with an icon like IconButton() if there's one
+static inline bool MainButton(const char* label, ImVec2 size, ImWchar icon = 0)
 {
     ImGui::PushStyleColor(ImGuiCol_Button, MainColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
-    const bool pressed = ImGui::Button(label, size);
+    const bool pressed = icon != 0 ? IconButton(label, size.x, icon, size.y) : ImGui::Button(label, size);
     ImGui::PopStyleColor(3);
     return pressed;
 }
@@ -312,22 +328,6 @@ static inline void EndRow(ImVec2 start)
 {
     ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
     ImGui::Dummy(ImVec2(0, 0));
-}
-
-// shows the button of the controller that does the same
-static inline bool IconButton(const char* label, float width, ImWchar icon)
-{
-    static constexpr float space = 6;
-    const bool has_icon = HasButtonIcon(icon);
-    const float text_width = ImGui::CalcTextSize(label).x, icon_width = has_icon ? ImGui::GetFontSize() + space : 0;
-    // the text moves to the right, so that both together are in the middle
-    ImGui::PushStyleVarX(ImGuiStyleVar_ButtonTextAlign, 0.5f + icon_width / 2 / (width - 2 * ImGui::GetStyle().FramePadding.x - text_width));
-    const bool pressed = ImGui::Button(label, ImVec2(width, ControlHeight));
-    ImGui::PopStyleVar();
-    const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
-    if (has_icon)
-        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, DimColor); // letters are a bit below the middle
-    return pressed;
 }
 
 // b does the same

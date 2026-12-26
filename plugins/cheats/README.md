@@ -25,6 +25,8 @@ Don't play online while the module is in the game.
 
 "Freeze" writes the value ten times a second until you close the game, even if you stop the plugin.
 
+With a controller, the icon on a button shows what presses it from anywhere in the menu, like X for "Enter the number".
+
 You can change up to 8 values at a time. The addresses are different after each start of the game, so you have to search again.
 
 ## Memory around a value

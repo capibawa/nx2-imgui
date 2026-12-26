@@ -330,6 +330,57 @@ int main()
     PressButton(HidNpadButton_B);
     PressCheat("Remove");
 
+    // everything from the number to the search without moving the highlight
+    At<u32>(0x1400) = At<u32>(0x1500) = 700;
+    PressButton(HidNpadButton_Y);
+    const bool was_started_over = !g_Menu.HasMatches;
+    PressButton(HidNpadButton_Down);
+    const ImGuiID last_focus = ImGui::GetCurrentContext()->NavId;
+    PressButton(HidNpadButton_Y);
+    Frames(20, { .Buttons = HidNpadButton_Y });
+    const bool shows_windows = ImGui::GetCurrentContext()->NavWindowingTarget != nullptr;
+    Frames(5);
+    Check(last_focus != 0 && is_at(last_focus) && !shows_windows, "y does nothing where nothing can be started over");
+    g_Menu.Type = 0;
+    PressButton(HidNpadButton_X);
+    Type("7009");
+    PressButton(HidNpadButton_Y);
+    Check(was_started_over && g_Menu.HasMatches == false && strcmp(g_Pad.Text, "700") == 0, "y starts over, and deletes a digit while the pad is open");
+    PressButton(HidNpadButton_X);
+    PressButton(HidNpadButton_L);
+    Check(IsPadOpen() && strcmp(g_Pad.Text, "700") == 0 && !g_Menu.HasMatches, "the buttons of the menu do nothing while the pad is open");
+    Frames(20, { .Buttons = HidNpadButton_Y });
+    PressButton(HidNpadButton_Plus);
+    Check(IsPadOpen() && g_Pad.Text[0] == 0, "holding y deletes all, and an empty number can't be searched for");
+    Type("700");
+    PressButton(HidNpadButton_Plus);
+    const u32 found = g_Link.Status.MatchCount;
+    At<u32>(0x1400) = 701;
+    At<u32>(0x1500) = 699;
+    PressButton(HidNpadButton_L);
+    Check(!IsPadOpen() && found == 2 && g_Link.Status.MatchCount == 1 && g_Link.Status.Shown[0].Address == (u64)&At<u32>(0x1400), "plus searches, and l finds what went up");
+    At<u32>(0x1400) = 650;
+    PressButton(HidNpadButton_R);
+    Check(g_Link.Status.MatchCount == 1 && g_Link.Status.Shown[0].Value == 650, "r finds what went down");
+    PressFirstMatch();
+    Type("5");
+    const ImGuiID digit = ImGui::GetCurrentContext()->NavId;
+    PressButton(HidNpadButton_L);
+    const bool is_frozen = g_Pad.Freeze && is_at(digit);
+    PressButton(HidNpadButton_Plus);
+    At<u32>(0x1400) = 1;
+    Frames(5);
+    Check(is_frozen && At<u32>(0x1400) == 5, "l freezes a number, and the highlight stays at the digits");
+    PressCheat("Change");
+    PressButton(HidNpadButton_X);
+    const u64 page = g_Menu.Page;
+    PressButton(HidNpadButton_R);
+    const u64 next_page = g_Menu.Page;
+    PressButton(HidNpadButton_L);
+    Check(!IsPadOpen() && g_Menu.Viewed == (u64)&At<u32>(0x1400) && next_page == page + 128 && g_Menu.Page == page, "x shows the memory around it, l and r go up and down");
+    PressButton(HidNpadButton_B);
+    PressCheat("Remove");
+
     // the last find left the focus at a button that isn't there anymore
     Find(0, "1234");
     Check(HasFocus("/matches_", "###0"), "the first number that is found gets the focus");

@@ -46,10 +46,11 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 | [`mod-file-log.nso`](../examples/mod/file-log/main.cpp) | The files that the game opens |
 | [`mod-live-values.nso`](../examples/mod/live-values/main.cpp) | Values in the game's memory, by their offset from `main` |
 | [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
+| [`mod-textures.nso`](../examples/mod/textures/main.cpp) | The game's textures, with a list to choose from |
 
 ## A mod you already have
 
-1. Copy these, and keep their folder structure: `include/`, `src/common/`, `src/mod/`, and `imgui_impl_nvn.cpp`, `imgui_impl_nvn.h` and `nvn.h` from `backends/`. Add Dear ImGui 1.93.1 or later.
+1. Copy these, and keep their folder structure: `include/`, `src/common/`, `src/mod/`, and `imgui_impl_nvn.cpp`, `imgui_impl_nvn.h`, `imgui_impl_nvn_shaders.h`, `imgui_impl_drako3d_shaders.h` and `nvn.h` from `backends/`. Add Dear ImGui 1.93.1 or later.
 2. Put `include/` and Dear ImGui on the include path.
 3. Compile all of it, Dear ImGui too, as C++20 or later with `-DIMGUI_USER_CONFIG='"nx2-imgui/mod_config.h"' -ffixed-x18 -fno-threadsafe-statics`.
 4. Call `Overlay_Run` in your mod's init code. It only sets up the hooks and returns.
@@ -65,6 +66,7 @@ ImGui needs a heap of 4 MB:
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.
+- `ImGui::Image` takes the game's textures as an `NvnTexture*`. If one looks empty, its alpha may not be meant for blending, so use `Mod_WithoutAlpha(texture)` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h). The game must not delete the texture before its next frame. `DrawHud` is called for each frame while it shows one.
 - `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) replaces a function that the game imports from the SDK, like `nn::fs::OpenFile` in the file log.
 - The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory`, like the live values example.
 - newlib has no locks here, so don't use `malloc`, `printf` or `Overlay_Log` on other threads.
@@ -73,6 +75,7 @@ ImGui needs a heap of 4 MB:
 ## Limits
 
 - The game has to be a Switch 2 game that uses NVN.
-- As in plugins, only ImGui's own font textures work, draw callbacks are ignored, and the vertices, indices and new glyphs of a frame have to fit into 2 MB.
+- `ImGui::Image` can show 2D textures, and the first layer of arrays and cubemaps. Formats with integers aren't supported.
+- As in plugins, draw callbacks are ignored, and the vertices, indices and new glyphs of a frame have to fit into 2 MB.
 - The functions for settings and the SD card don't exist in mods, so using them is a linker error.
 - It takes about 20 MB of the game's memory.

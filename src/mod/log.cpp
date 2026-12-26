@@ -60,7 +60,9 @@ static Slot& TakeSlot(u64& number)
         const bool is_free = state % 2 == 0 && state < GetWritten(number);
         if (is_free && slot.State.compare_exchange_strong(state, GetWritten(number) - 1))
             return slot;
-        slot.Skipped = number + 1;
+        // not over a later one, if this thread was stopped here for long
+        u64 skipped = slot.Skipped;
+        while (skipped < number + 1 && !slot.Skipped.compare_exchange_weak(skipped, number + 1)) {}
     }
 }
 

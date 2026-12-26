@@ -70,6 +70,24 @@ ImGui::Image(id, ImVec2(256, 256));
 - ImGui uses the controller while `ImGuiConfigFlags_NavEnableGamepad` is set. Remove the flag while your app needs the controller.
 - Touches and clicks on a window are for ImGui. Ignore them in your app while `io.WantCaptureMouse` is true.
 
+## Closing
+
+`BeginFrame()` returns false after you press +. Clean up after the loop, then return from `main` to go back to hbmenu:
+
+```cpp
+worker.join();   // your own thread, after you told it to stop
+socketExit();    // if you called socketInitializeDefault()
+app.Destroy();   // waits for the GPU, then shuts down ImGui
+return 0;
+```
+
+- Stop threads first, because they can still use everything else. Destroying a `std::thread` without `join()` crashes the app.
+- Free textures and other GPU memory after `app.Destroy()`. drako3d's `Unique` types do it by themselves if you declare them after `app`.
+- Call the exit function of each service you initialized. libounce closes services and files that are still open, but not other handles, like events. Those stay open in hbmenu, which runs in the same process.
+- Closing the software from the HOME menu skips all of this. To clean up there too, call `appletLockExit()` at the start and `appletUnlockExit()` at the end. `BeginFrame()` then returns false, and you have 15 seconds.
+
+The [download example](../examples/app/download/main.cpp) has a thread, services and a picture to clean up.
+
 ## Limits
 
 - `DisplaySize` is always 1280x720. `DisplayFramebufferScale` follows the resolution of the window.

@@ -289,6 +289,21 @@ static void CheckHidden()
     Check(At<u32>(Page_Heap, 0x400) == 82, "can go to an address before it's shown");
 }
 
+// b closes a list, and must not also go back
+static void CheckPopup()
+{
+    ChooseType(Type_Hex);
+    u32* values = &At<u32>(Page_Heap, 0x500);
+    GoTo(&At<u32>(Page_MainData));
+    GoTo(values);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_B);
+    Press(HidNpadButton_Down);
+    Change("83");
+    Check(At<u8>(Page_Heap, 0x500) == 0x83, "b only closes an open list");
+}
+
 int main()
 {
     StartGame();
@@ -302,5 +317,6 @@ int main()
     CheckPlaces();
     CheckGaps();
     CheckHidden();
+    CheckPopup();
     return CheckResult();
 }

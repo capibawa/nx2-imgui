@@ -51,6 +51,7 @@ static struct
     u64                Page; // the first address that is shown
     u64                Target; // where it went last. it has a mark
     bool               IsOpened, FocusTarget;
+    bool               HadFocus; // in the last picture
     std::vector<Place> Places; // to go back to
     u64                Edited; // the address of the value that is typed
     MemoryInfo         Region; // the last one that was asked for in this picture
@@ -412,8 +413,9 @@ static void DrawValues()
 
 static void DrawMemory()
 {
-    // popups are other windows, so b only closes those
-    const bool has_focus = ImGui::IsWindowFocused() && ImGui::GetCurrentContext()->NavWindowingTarget == nullptr;
+    // imgui closes an open list before this, so a b that did that comes with the focus
+    const bool is_focused = ImGui::IsWindowFocused() && ImGui::GetCurrentContext()->NavWindowingTarget == nullptr;
+    const bool has_focus = std::exchange(g_Viewer.HadFocus, is_focused) && is_focused;
     DrawPlace(has_focus);
     DrawPageButtons(has_focus);
     ImGui::PushFont(nullptr, SmallText);

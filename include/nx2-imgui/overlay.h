@@ -17,6 +17,7 @@ struct OverlayInfo
     bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
     void      (*OpenMenu)();   // right before the first DrawMenu each time the menu is opened. can be null
+    u64         MenuButtons;   // open and close the menu when all of them are down. 0 for both sticks. only for mods
 };
 
 struct OverlayStatus

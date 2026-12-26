@@ -1,5 +1,5 @@
 // shows imgui from inside of a game, for LayeredFS mods. the game has to draw with nvn. use overlay.h as in a plugin.
-// pressing both sticks opens and closes the menu.
+// pressing both sticks opens and closes the menu, or the MenuButtons in OverlayInfo.
 // DrawMenu and DrawHud run on the thread that shows the game's pictures. in these, call functions of the game before
 // those of imgui: newlib's printf changes register x18, which games may use.
 // printf and malloc have no locks, so don't use them on other threads. Overlay_Log works on all of them, also in hooks.

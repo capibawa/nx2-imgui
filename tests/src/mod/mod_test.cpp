@@ -1343,6 +1343,28 @@ static void TestPause()
     Check(IsUntouched(PlayFrame()), "and the menu closes again");
 }
 
+static void TestMenuButtons()
+{
+    g_Overlay.Info.MenuButtons = HidNpadButton_L | HidNpadButton_Down;
+    PressSticks();
+    Check(IsUntouched(PlayFrame()), "both sticks don't open a menu with its own buttons");
+    g_Pad.buttons = HidNpadButton_L;
+    Check(IsUntouched(PlayFrames(2)) && ReadPad().buttons == HidNpadButton_L, "one of them isn't enough, and the game gets it");
+    g_Pad.buttons = 0;
+    PlayFrames(3);
+    // paused, as that looks for the buttons too
+    g_Pad.buttons = HidNpadButton_L | HidNpadButton_Down;
+    PauseGame(50);
+    Check(!IsUntouched(PlayFrame()) && ReadPad().buttons == 0, "all of them open it");
+    g_Pad.buttons = 0;
+    PlayFrames(3);
+    g_Pad.buttons = HidNpadButton_L | HidNpadButton_Down;
+    Check(IsUntouched(PlayFrame()) && ReadPad().buttons == 0, "and close it");
+    g_Pad.buttons = 0;
+    PlayFrame();
+    g_Overlay.Info.MenuButtons = 0;
+}
+
 int main()
 {
     BuildModule();
@@ -1524,6 +1546,7 @@ int main()
 
     TestHud();
     TestPause();
+    TestMenuButtons();
     TestBrokenImages();
     TestImages();
 

@@ -17,7 +17,7 @@
 #include <string.h>
 #include <utility>
 
-static constexpr u64 MenuCombo = HidNpadButton_StickL | HidNpadButton_StickR;
+static constexpr u64 DefaultMenuButtons = HidNpadButton_StickL | HidNpadButton_StickR;
 static constexpr u16 DefaultPaperWhite = 203; // nits
 // for Mod_NeedsPicture
 static constexpr int PicturesPerChange = 3; // until the windows show all that a button did
@@ -179,6 +179,12 @@ static void CloseAfter(const char* error)
 
 static u64 GetButtons(const InputState& in) { return in.Buttons | Ui_GetDirection(in.StickL); }
 
+static bool HasMenuButtons(const InputState& in)
+{
+    const u64 buttons = g_Overlay.Info.MenuButtons != 0 ? g_Overlay.Info.MenuButtons : DefaultMenuButtons;
+    return (in.Buttons & buttons) == buttons;
+}
+
 static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
 {
     auto& g = g_Mod;
@@ -189,7 +195,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         const u64 last_buttons = std::exchange(g.Buttons, GetButtons(in));
         g.PicturesLeft = g.Buttons != last_buttons ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
         g.ShownAt = NowMs();
-        g.Menu.Update({ .Combo = !o.StopRequested && (in.Buttons & MenuCombo) == MenuCombo, .Any = in.Buttons != 0 });
+        g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = in.Buttons != 0 });
         if (o.StopRequested)
             g.Menu.Close();
         Input_Block(g.Menu.BlockGame);
@@ -242,7 +248,7 @@ bool Mod_NeedsPicture()
         return true;
     const InputState in = Input_Read();
     const u64 buttons = GetButtons(in);
-    if (g.Menu.BlockGame || (in.Buttons & MenuCombo) == MenuCombo)
+    if (g.Menu.BlockGame || HasMenuButtons(in))
         if (buttons != g.Buttons || (buttons != 0 && passed >= HeldButtonMs))
             return true;
     return g.PicturesLeft > 0;

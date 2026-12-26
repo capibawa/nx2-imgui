@@ -14,7 +14,7 @@ static Result OnOpenFile(void** out, const char* path, int mode)
     const Result rc = ((decltype(OnOpenFile)*)g_OpenFile.Original)(out, path, mode);
     const double ms = armTicksToNs(armGetSystemTick() - start) / 1e6;
     if (R_SUCCEEDED(rc))
-        Overlay_Log("%.2f ms: %s", ms, path);
+        Overlay_Log("%6.2f ms  %s", ms, path);
     else
         Overlay_Log("can't open %s: 0x%x", path, rc);
     return rc;

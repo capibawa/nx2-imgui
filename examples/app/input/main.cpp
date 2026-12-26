@@ -50,14 +50,27 @@ static ImVec2 ReadStick(const PadState& pad, int index)
     return ImVec2((float)stick.x / JOYSTICK_MAX, (float)stick.y / JOYSTICK_MAX);
 }
 
+// the icon of a button, and what the button does
+static void DrawButtonHint(ImWchar icon, const char* text)
+{
+    const float size = ImGui::GetFontSize();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(pos.x + size / 2, pos.y + size / 2 + 2), icon, DimColor); // letters are a bit below the middle
+    ImGui::Dummy(ImVec2(size, size));
+    ImGui::SameLine(0, 6);
+    ImGui::TextDisabled("%s", text);
+}
+
 static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool* is_imguis)
 {
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     BeginWindow("Input");
     ThemeCheckbox("ImGui uses the controller", is_imguis);
-    ImGui::TextDisabled("Press - to switch, + to close");
-    ImGui::Separator();
+    DrawButtonHint(0xE0F0, "Switch");
+    ImGui::SameLine(0, 2 * Gap);
+    DrawButtonHint(0xE0EF, "Close");
+    Separator();
     for (const int i : { 0, 1 })
     {
         const ImVec2 stick = ReadStick(app.Pad, i);

@@ -123,12 +123,7 @@ static void DrawHud()
     if (speed == 1)
         return;
     // behind the menu, which shows it too
-    ImGui::SetNextWindowPos(ImVec2(16, 16));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8);
-    ImGui::Begin("Speed hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::PopStyleVar();
+    BeginHud("Speed hud", 0, 0);
     if (g_IsPaused)
         ImGui::TextUnformatted("Paused");
     else
@@ -170,9 +165,7 @@ static void DrawMenu()
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
     {
         ImGui::Spacing();
-        ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
-        ImGui::TextUnformatted("This game reads the time in an unknown way");
-        ImGui::PopStyleColor();
+        ImGui::TextColored(ImColor(ErrorColor), "This game reads the time in an unknown way");
     }
     ImGui::End();
     PopTheme();

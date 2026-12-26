@@ -71,6 +71,21 @@ static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0)
     return is_shown;
 }
 
+// for what stays on screen during a game. in a corner of the screen, 0 is left or top, and 1 is right or bottom.
+// it's only drawn, and stays behind the menu
+static inline void BeginHud(const char* name, float x, float y)
+{
+    static constexpr float space = 16;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(ImLerp(space, screen.x - space, x), ImLerp(space, screen.y - space, y)), 0, ImVec2(x, y));
+    ImGui::SetNextWindowBgAlpha(0.6f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, GetPixelSize());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+    ImGui::Begin(name, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+                                ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PopStyleVar(2);
+}
+
 // letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
 static inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
 

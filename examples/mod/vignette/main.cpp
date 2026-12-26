@@ -348,7 +348,7 @@ static void DrawMenu()
     ThemeSlider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
     ThemeSlider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
     if (g_State.Error != nullptr)
-        ImGui::Text("This doesn't work here: %s", g_State.Error);
+        ImGui::TextColored(ImColor(ErrorColor), "This doesn't work here: %s", g_State.Error);
     ImGui::End();
     PopTheme();
 }

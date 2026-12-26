@@ -216,9 +216,7 @@ static void DrawWindow(Scan& scan)
     {
         const Folder total = scan.GetTotal();
         const u64 used = scan.Used;
-        ImGui::ProgressBar(used == 0 ? 0 : (float)total.Size / used, ImVec2(-160, 0), "");
-        ImGui::SameLine();
-        ImGui::TextUnformatted(GetCountText(total.Files).c_str());
+        DrawProgress(used == 0 ? 0 : (float)total.Size / used, ImGui::CalcTextSize("100000 files").x, GetCountText(total.Files));
     }
     else
     {

@@ -112,12 +112,7 @@ static void DrawHud()
     // the hud stays on without a window. after Overlay_SetHudShown it could take seconds until the time is on screen
     if (stopwatch.StartedAt == 0)
         return;
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    ImGui::SetNextWindowPos(ImVec2(screen.x - 16, screen.y - 16), 0, ImVec2(1, 1));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    // it's only drawn, and the menu keeps the focus when it appears
-    ImGui::Begin("Stopwatch hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                           ImGuiWindowFlags_AlwaysAutoResize);
+    BeginHud("Stopwatch hud", 1, 1);
     DrawTime(stopwatch);
     ImGui::End();
 }
@@ -138,7 +133,7 @@ static void DrawMenu()
     if (R_SUCCEEDED(g_Error))
         ImGui::TextDisabled("or press L + R + d-pad down");
     else
-        ImGui::Text("Can't read controllers: 0x%x", g_Error);
+        ImGui::TextColored(ImColor(ErrorColor), "Can't read controllers: 0x%x", g_Error);
     ImGui::End();
     PopTheme();
 }

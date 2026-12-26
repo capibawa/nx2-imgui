@@ -23,6 +23,15 @@ static inline void ScrollWithFinger()
         ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
 }
 
+// the text stands at the right side of the window, after a bar that leaves text_width for it. a negative part goes round and round
+static inline void DrawProgress(float part, float text_width, const std::string& text)
+{
+    ImGui::ProgressBar(part, ImVec2(-text_width - ImGui::GetStyle().ItemSpacing.x, 0), "");
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text.c_str()).x);
+    ImGui::TextUnformatted(text.c_str());
+}
+
 // fills the rest of the window with a long text. imgui can wrap it too, but would go through all of it for each frame
 struct TextView
 {

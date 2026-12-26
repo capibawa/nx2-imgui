@@ -75,14 +75,11 @@ struct Viewer
     }
 };
 
-static void DrawProgress(const HttpDownload& http)
+static void DrawReceived(const HttpDownload& http)
 {
     const size_t received = http.Received, size = http.Size;
     const std::string text = received == 0 ? "Connecting" : GetSizeText(received) + (size == 0 ? "" : " of " + GetSizeText(size));
-    // a negative one goes round and round
-    ImGui::ProgressBar(size == 0 ? -(float)ImGui::GetTime() : (float)received / size, ImVec2(-220, 0), "");
-    ImGui::SameLine();
-    ImGui::TextUnformatted(text.c_str());
+    DrawProgress(size == 0 ? -(float)ImGui::GetTime() : (float)received / size, ImGui::CalcTextSize("999.9 KB of 99.9 MB").x, text);
 }
 
 static void DrawPicture(const Picture& picture)
@@ -111,7 +108,11 @@ static void DrawResult(App& app, Viewer& viewer)
     if (viewer.HasImage)
         DrawPicture(viewer.Image);
     else if (!job.Error.empty())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, job.Http.IsCancelled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : ErrorColor);
         ImGui::TextWrapped("%s", job.Error.c_str());
+        ImGui::PopStyleColor();
+    }
     else
         viewer.Text.Draw(job.Http.Body);
 }
@@ -143,7 +144,7 @@ static void DrawWindow(App& app, Viewer& viewer)
     if (viewer.Current == nullptr)
         ImGui::TextDisabled("PNG, JPEG or text, up to %zu MB", HttpDownload::MaxSize / 1000000);
     else if (is_running())
-        DrawProgress(viewer.Current->Http);
+        DrawReceived(viewer.Current->Http);
     else
         DrawResult(app, viewer);
     ImGui::End();

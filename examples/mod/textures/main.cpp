@@ -24,7 +24,7 @@ static std::atomic<bool> g_IsFull;
 
 static ImVector<int>   g_Shown; // that pass the filter, the largest first
 static ImGuiTextFilter g_Filter;
-static int             g_Selected = -1;
+static int             g_Count, g_Selected = -1; // all of them, and the one in the list
 static void*           g_SelectedObject; // as another one can take its place
 static bool            g_HasAlpha, g_IsFlipped;
 
@@ -179,11 +179,15 @@ static void UpdateShown()
 {
     static int sizes[IM_ARRAYSIZE(g_Textures)]; // the game can change them while this sorts
     g_Shown.clear();
+    g_Count = 0;
     for (int i = 0; i < g_End; i++)
     {
+        if (g_Textures[i].Object == nullptr)
+            continue;
+        g_Count++;
         char label[64];
         GetLabel(label, g_Textures[i]);
-        if (g_Textures[i].Object != nullptr && g_Filter.PassFilter(label))
+        if (g_Filter.PassFilter(label))
         {
             g_Shown.push_back(i);
             sizes[i] = g_Textures[i].Width * g_Textures[i].Height;
@@ -197,6 +201,7 @@ static void UpdateShown()
 
 static void DrawList()
 {
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 4.0f);
     ImGuiListClipper clipper;
     clipper.Begin(g_Shown.Size);
     while (clipper.Step())
@@ -215,6 +220,7 @@ static void DrawList()
             }
             ImGui::PopID();
         }
+    ImGui::PopStyleVar();
 }
 
 // null if the game deleted it. it may not tell nvn, and use the memory for something else
@@ -258,10 +264,11 @@ static void DrawMenu()
         UpdateShown();
     }
     ImGui::SameLine();
+    static constexpr float space = 2 * Gap; // or a name is as close to the next box as to its own
     ThemeCheckbox("Alpha", &g_HasAlpha);
-    ImGui::SameLine();
+    ImGui::SameLine(0, space);
     ThemeCheckbox("Upside down", &g_IsFlipped);
-    ImGui::SameLine();
+    ImGui::SameLine(0, space);
     bool is_shown = Overlay_IsHudShown();
     if (ThemeCheckbox("Keep on screen", &is_shown))
         Overlay_SetHudShown(is_shown);
@@ -284,7 +291,11 @@ static void DrawMenu()
         ImGui::TextDisabled(g_Selected < 0 ? "Select a texture in the list" : "The game deleted this texture");
     ImGui::EndChild();
     char text[64];
-    snprintf(text, sizeof(text), g_IsFull ? "%d textures, no space for more" : "%d textures", g_Shown.Size);
+    const char* end = g_IsFull ? ", no space for more" : "";
+    if (g_Filter.IsActive())
+        snprintf(text, sizeof(text), "%d of %d textures%s", g_Shown.Size, g_Count, end);
+    else
+        snprintf(text, sizeof(text), "%d texture%s%s", g_Count, g_Count == 1 ? "" : "s", end);
     SmallHint(text);
     ImGui::End();
     PopTheme();
@@ -295,9 +306,7 @@ static void DrawHud()
     const Texture* texture = GetSelected();
     if (texture == nullptr)
         return;
-    ImGui::SetNextWindowPos(ImVec2(1264, 704), 0, ImVec2(1, 1)); // in the lower right corner
-    ImGui::Begin("Texture hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                         ImGuiWindowFlags_AlwaysAutoResize);
+    BeginHud("Texture hud", 1, 1);
     DrawTexture(GetShownSize(*texture, ImVec2(320, 180)));
     ImGui::End();
 }

@@ -246,7 +246,7 @@ static void DrawMenu()
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (g_Error[0] != 0)
-        ImGui::TextUnformatted(g_Error);
+        ImGui::TextColored(ImColor(ErrorColor), "%s", g_Error);
     ImGui::End();
     PopTheme();
 }

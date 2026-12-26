@@ -51,7 +51,12 @@ int main(int, char**)
         if (is_loaded)
             DrawPicture(picture);
         else
-            ImGui::Text("Can't read the picture: %s", stbi_failure_reason());
+        {
+            ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
+            BeginWindow("Image");
+            ImGui::TextColored(ImColor(ErrorColor), "Can't read the picture: %s", stbi_failure_reason());
+            ImGui::End();
+        }
         PopTheme();
         app.EndFrame();
     }

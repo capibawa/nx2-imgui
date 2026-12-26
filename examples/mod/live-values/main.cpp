@@ -47,7 +47,8 @@ static void DrawValue(u64 start, Value& value)
 {
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputText("##Offsets from main", value.Offsets, sizeof(value.Offsets));
+    const bool is_first = &value == g_Values;
+    ImGui::InputTextWithHint("##Offsets from main", is_first ? "Like 1234 or 1234 50" : "", value.Offsets, sizeof(value.Offsets));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ThemeCombo("##type", &value.Type, IM_ARRAYSIZE(Types), [](int i) { return Types[i].Name; });
@@ -75,6 +76,7 @@ static void DrawValue(u64 start, Value& value)
 static void DrawMenu()
 {
     static const u64 start = Code_GetMain().addr;
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     PushTheme();
     BeginWindow("Live Values");
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Gap / 2, 4));
@@ -96,7 +98,7 @@ static void DrawMenu()
     }
     ImGui::PopStyleVar();
     char text[64];
-    snprintf(text, sizeof(text), "main is at %lx", start);
+    snprintf(text, sizeof(text), "main is at %lX", start);
     SmallHint(text);
     ImGui::End();
     PopTheme();

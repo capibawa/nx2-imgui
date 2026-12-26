@@ -40,14 +40,8 @@ static void DrawHud()
     TimeCalendarTime time;
     if (g_Place == Place_Off || !ReadTime(&time))
         return;
-    static constexpr float gap = 16;
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const bool is_right = g_Place == Place_TopRight || g_Place == Place_BottomRight, is_bottom = g_Place >= Place_BottomLeft;
-    ImGui::SetNextWindowPos(ImVec2(is_right ? screen.x - gap : gap, is_bottom ? screen.y - gap : gap), 0, ImVec2(is_right, is_bottom));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    // it's only drawn, and the menu keeps the focus when the clock is turned on
-    ImGui::Begin("Clock hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_AlwaysAutoResize);
+    BeginHud("Clock hud", is_right, is_bottom);
     ImGui::Text("%02d:%02d", time.hour, time.minute);
     ImGui::End();
 }
@@ -59,7 +53,8 @@ static void DrawMenu()
     BeginWindow("Clock");
     static constexpr const char* places[] = { "Off", "Top left", "Top right", "Bottom left", "Bottom right" };
     const int place = g_Place;
-    ThemeCombo("Show", &g_Place, Place_COUNT, [](int i) { return places[i]; });
+    BeginSetting("Corner", 320, 220);
+    ThemeCombo("##corner", &g_Place, Place_COUNT, [](int i) { return places[i]; });
     if (g_Place != place)
     {
         Overlay_SetHudShown(g_Place != Place_Off);

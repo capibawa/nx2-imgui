@@ -70,11 +70,7 @@ static void DrawHud()
     Start();
     if (!g_IsShown || g_Notes.empty())
         return;
-    static constexpr float gap = 16;
-    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - gap, gap), 0, ImVec2(1, 0));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    ImGui::Begin("Notes hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_AlwaysAutoResize);
+    BeginHud("Notes hud", 1, 0);
     for (const Note& note : g_Notes)
         ImGui::TextUnformatted(note.Text);
     ImGui::End();
@@ -83,12 +79,16 @@ static void DrawHud()
 static void DrawMenu()
 {
     Start();
-    ImGui::SetNextWindowPos(ImVec2(440, 200), ImGuiCond_Once);
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     PushTheme();
     BeginWindow("Notes");
+    static constexpr float button_width = 90;
+    float width = 440;
+    for (const Note& note : g_Notes)
+        width = ImMax(width, ImGui::CalcTextSize(note.Text).x + Gap + button_width);
     static Note note;
     ImGui::BeginDisabled(g_Notes.Size >= MaxNotes);
-    ImGui::SetNextItemWidth(400);
+    ImGui::SetNextItemWidth(width);
     if (ImGui::InputTextWithHint("##New note", "New note", note.Text, sizeof(note.Text), ImGuiInputTextFlags_EnterReturnsTrue) && note.Text[0] != 0)
     {
         g_Notes.push_back(note);
@@ -100,10 +100,10 @@ static void DrawMenu()
     for (int i = 0; i < g_Notes.Size; i++)
     {
         ImGui::PushID(i);
-        if (ImGui::Button("Remove"))
+        BeginSetting(g_Notes[i].Text, width, button_width);
+        if (ImGui::Button("Remove", ImVec2(button_width, 0)))
             removed = i;
-        ImGui::SameLine();
-        ImGui::TextUnformatted(g_Notes[i].Text);
+        EndSetting(width);
         ImGui::PopID();
     }
     if (removed >= 0)
@@ -111,14 +111,18 @@ static void DrawMenu()
         g_Notes.erase(g_Notes.Data + removed);
         SaveNotes();
     }
-    if (ThemeCheckbox("Show during the game", &g_IsShown))
+    const bool was_shown = g_IsShown;
+    if (BeginSetting("Show during the game", width, ControlHeight))
+        g_IsShown = !g_IsShown;
+    ThemeCheckbox("##shown", &g_IsShown);
+    if (g_IsShown != was_shown)
     {
         Overlay_SetHudShown(g_IsShown);
         if (g_CanSaveSettings)
             Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     }
     if (Mod_GetLog()[0] != 0)
-        ImGui::TextDisabled("%s", Mod_GetLog());
+        ImGui::TextColored(ImColor(ErrorColor), "%s", Mod_GetLog());
     ImGui::End();
     PopTheme();
 }

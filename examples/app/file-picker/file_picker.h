@@ -175,7 +175,7 @@ struct FilePicker
     const Entry* DrawList()
     {
         if (R_FAILED(Error))
-            ImGui::Text(Entries.empty() ? "Can't read this folder: 0x%x" : "Can't read all of this folder: 0x%x", Error);
+            ImGui::TextColored(ImVec4(1, 0.51f, 0.43f, 1), Entries.empty() ? "Can't read this folder: 0x%x" : "Can't read all of this folder: 0x%x", Error);
 
         // imgui would only know the height and scroll after the first frame of a folder
         const float row_height = ImGui::GetFrameHeight();

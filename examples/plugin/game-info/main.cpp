@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string>
 
+static constexpr float Width = 640, ValueX = 200;
+
 static struct
 {
     u64                     Pid, TitleId;
@@ -56,39 +58,42 @@ static const char* GetModuleName(size_t index)
     return index == 0 ? "rtld" : index == 1 ? "main" : index == g_Info.Modules.size() - 1 ? "sdk" : "subsdk";
 }
 
+// what follows is the value
+static void DrawName(const char* name)
+{
+    ImGui::TextUnformatted(name);
+    ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + ValueX);
+}
+
 static void DrawModules()
 {
-    ImGui::SeparatorText("Modules");
-    if (!ImGui::BeginTable("modules", 3, ImGuiTableFlags_SizingStretchSame))
-        return;
     for (size_t i = 0; i < g_Info.Modules.size(); i++)
     {
         const GameModule& module = g_Info.Modules[i];
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(GetModuleName(i));
-        ImGui::TableNextColumn();
-        ImGui::Text("%lx", module.Start);
-        ImGui::TableNextColumn();
-        ImGui::Text("%.1f MB", (module.End - module.Start) / 1e6);
+        DrawName(GetModuleName(i));
+        ImGui::Text("%lX", module.Start);
+        const std::string size = GetSizeText(module.End - module.Start);
+        ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + Width - ImGui::CalcTextSize(size.c_str()).x);
+        ImGui::TextUnformatted(size.c_str());
     }
-    ImGui::EndTable();
 }
 
 static void DrawValue()
 {
-    ImGui::SeparatorText("Memory");
     static u64 offset;
-    ImGui::InputScalar("Offset from main", ImGuiDataType_U64, &offset, nullptr, nullptr, "%lx", ImGuiInputTextFlags_CharsHexadecimal);
+    BeginSetting("Offset from main", Width, Width - ValueX);
+    ImGui::InputScalar("##Offset from main", ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+    DrawName("Value");
     // not open for longer than needed. the console can freeze when the game is closed, and other plugins need the connection
     Game game;
     if (R_FAILED(game.Open(g_Info.Pid)))
-        return ImGui::TextDisabled("Can't reach the game");
+        return ImGui::TextColored(ImColor(ErrorColor), "Can't reach the game");
     u32 value;
     const bool is_read = game.Read(g_Info.Modules[1].Start + offset, &value, sizeof(value));
     game.Close();
     game.Disconnect();
     if (is_read)
-        ImGui::Text("%u (0x%08x)", value, value);
+        ImGui::Text("%u (0x%08X)", value, value);
     else
         ImGui::TextDisabled("There is nothing to read");
 }
@@ -103,14 +108,20 @@ static void DrawMenu()
     if (g_Info.Pid == 0)
         ImGui::Text("No game is running");
     else if (R_FAILED(g_Info.Error))
-        ImGui::Text("Can't read the game: 0x%x", g_Info.Error);
+        ImGui::TextColored(ImColor(ErrorColor), "Can't read the game: 0x%x", g_Info.Error);
     else
     {
-        ImGui::Text("Title ID  %016lx", g_Info.TitleId);
-        ImGui::Text("Build ID  %s", g_Info.BuildId.empty() ? "not found" : g_Info.BuildId.c_str());
+        DrawName("Title ID");
+        ImGui::Text("%016lX", g_Info.TitleId);
+        DrawName("Build ID");
+        ImGui::TextUnformatted(g_Info.BuildId.empty() ? "not found" : g_Info.BuildId.c_str());
+        Separator();
         DrawModules();
         if (g_Info.Modules.size() > 1)
+        {
+            Separator();
             DrawValue();
+        }
     }
     ImGui::End();
     PopTheme();

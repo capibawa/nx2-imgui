@@ -17,10 +17,10 @@ static void DrawMark(float ms, const char* text)
         return;
     const float space = ImGui::GetStyle().FramePadding.y;
     const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    const float y = max.y - space - (max.y - min.y - 2 * space) * ms / g_Highest;
+    const float pixel = GetPixelSize(), y = ImFloor((max.y - space - (max.y - min.y - 2 * space) * ms / g_Highest) / pixel) * pixel;
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), IM_COL32(110, 210, 130, 120));
-    list->AddText(ImVec2(max.x + 6, y - ImGui::GetFontSize() / 2), IM_COL32(110, 210, 130, 255), text);
+    list->AddRectFilled(ImVec2(min.x, y - pixel), ImVec2(max.x, y + pixel), IM_COL32(110, 210, 130, 120)); // two pixels
+    list->AddText(ImVec2(max.x + 8, y - ImGui::GetFontSize() / 2 - 2), GoodColor, text); // letters are a bit below the middle
 }
 
 static void DrawHud()
@@ -40,22 +40,23 @@ static void DrawHud()
     }
     const float average = sum / std::max(count, 1), longest = *std::max_element(g_Times, g_Times + Count);
 
-    ImGui::SetNextWindowPos(ImVec2(16, 16));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    ImGui::Begin("Frame times hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                             ImGuiWindowFlags_AlwaysAutoResize);
+    BeginHud("Frame times hud", 0, 0);
     ImGui::Text("Average %5.1f ms   Longest %5.1f ms", average, longest);
-    ImGui::PlotLines("##times", g_Times, Count, g_Next, nullptr, 0, g_Highest, ImVec2(480, 120));
+    ImGui::PushStyleColor(ImGuiCol_PlotLines, IM_COL32_WHITE);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6);
+    ImGui::PlotLines("##times", g_Times, Count, g_Next, nullptr, 0, g_Highest, ImVec2(494, 160));
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
     DrawMark(1000 / 60.0f, "60 fps");
     DrawMark(1000 / 30.0f, "30 fps");
-    ImGui::SameLine(0, 6);
+    ImGui::SameLine(0, 8);
     ImGui::Dummy(ImGui::CalcTextSize("60 fps"));
     ImGui::End();
 }
 
 static void DrawMenu()
 {
-    ImGui::SetNextWindowPos(ImVec2(16, 200), ImGuiCond_Once);
+    ImGui::SetNextWindowPos(ImVec2(16, 236), ImGuiCond_Once);
     PushTheme();
     BeginWindow("Frame Times");
     bool is_shown = Overlay_IsHudShown();

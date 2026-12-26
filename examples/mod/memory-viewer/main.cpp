@@ -18,6 +18,7 @@ static void DrawMenu()
     ImGui::Text("Money  %d", g_Player.Money);
     ImGui::Text("Speed  %g", g_Player.Speed);
     ImGui::Text("Name   %s", g_Player.Name);
+    ImGui::Spacing();
     if (ImGui::Button("Show in memory"))
     {
         MemoryViewer_GoTo(&g_Player);

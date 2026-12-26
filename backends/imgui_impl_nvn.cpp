@@ -426,7 +426,10 @@ const char* ImGui_ImplNvn_SetTarget(const NvnWindow* window, const NvnTexture* p
     if (format != s.Format || hdr_nits != s.HdrNits)
     {
         if (!SetEncoding(format, hdr_nits))
+        {
+            s.Format = 0; // or the last one would come back without its encoding
             return "the game's picture has a format that isn't supported";
+        }
         s.Format = format;
         s.HdrNits = hdr_nits;
         s.IsEmpty = true;

@@ -1171,6 +1171,11 @@ static void TestImages()
     CheckImage(NvnFormat_RGBA8, "an image has the right colors");
     CheckImage(NvnFormat_RGBA8_SRGB, "in an srgb picture too");
     CheckImage(NvnFormat_RGBA16F, "or a linear one");
+    MakeWindow(1280, 720, 0x7FFF);
+    PlayFrame();
+    MakeWindow(1280, 720, NvnFormat_RGBA16F);
+    PressSticks();
+    CheckImage(NvnFormat_RGBA16F, "also after a picture that isn't supported");
     SetHdr(true);
     CheckImage(NvnFormat_RGB10A2, "or hdr10");
     CheckImage(NvnFormat_RGBA16F, "or linear hdr");

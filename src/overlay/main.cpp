@@ -178,20 +178,15 @@ static Result Open(Host& h)
 
 static void Close(Host& h, const char* reason)
 {
-    // or the last picture can flash up the next time
-    ScreenBuffer buffer;
-    (void)Screen_GetBuffer(&buffer);
-    memset(buffer.Pixels, 0, (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32));
-    for (int y = 0; y < ScreenHeight; y += ScreenStripHeight)
-        Screen_Copy(0, y, ScreenWidth, std::min(y + ScreenStripHeight, ScreenHeight));
-    (void)Screen_Present();
+    const u64 start = NowNs();
     Screen_Close();
+    const float took = (NowNs() - start) / 1e6f;
     h.BufferWaitSince = 0;
     h.Shown = View_None;
     SetWanted(h);
 
     const Timing average = h.Session.Average(), max = h.Session.Max;
-    Overlay_Log("close: %s. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f", reason, h.Session.Count,
+    Overlay_Log("close: %s, took %.1f ms. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f", reason, took, h.Session.Count,
         average.Ui, max.Ui, average.Draw, max.Draw, average.Present, max.Present);
 }
 

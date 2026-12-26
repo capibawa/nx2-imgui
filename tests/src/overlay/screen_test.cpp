@@ -25,7 +25,63 @@ static struct
     size_t SharedSize;
     std::vector<u8> Visible; // what the display sees of it, only what was flushed
     u32    Desc[32];
+
+    // the display takes a new picture when it's done with a whole one
+    bool   IsLive;
+    u64    Ns, TakesAt, SignalAt; // the last two are 0 if there is nothing to do
+    int    OnScreen = -1, Next = -1;
+    u32    Notifications;
+    std::vector<std::string> Problems;
 } g_Vi2;
+
+static constexpr u64 PictureNs = 16666667;
+
+static u64 NextPicture() { return (g_Vi2.Ns / PictureNs + 1) * PictureNs; }
+
+static void Pass(u64 ns)
+{
+    g_Vi2.Ns += ns;
+    if (g_Vi2.TakesAt != 0 && g_Vi2.Ns >= g_Vi2.TakesAt)
+    {
+        g_Vi2.OnScreen = g_Vi2.Next;
+        g_Vi2.TakesAt = 0;
+    }
+}
+
+static u64 GetFreeSlots()
+{
+    u64 free_slots = 0;
+    for (int i = 0; i < ScreenBufferCount; i++)
+        if (i != g_Vi2.OnScreen && (g_Vi2.TakesAt == 0 || i != g_Vi2.Next))
+            free_slots |= 1ull << i;
+    return free_slots;
+}
+
+static bool IsEmptyOnScreen()
+{
+    const size_t size = g_Vi2.SharedSize / ScreenBufferCount;
+    const auto start = g_Vi2.Visible.begin() + g_Vi2.OnScreen * size;
+    return std::all_of(start, start + size, [](u8 value) { return value == 0; });
+}
+
+// what must not happen while the display reads a picture
+static void CheckOrder(const std::string& command, const void* in)
+{
+    if (command == "session 229" || command == "session 228")
+    {
+        const int slot = ((const u8*)in)[8];
+        if ((GetFreeSlots() >> slot & 1) == 0)
+            g_Vi2.Problems.push_back("a picture for a slot that the display still reads");
+        g_Vi2.Next = command == "session 229" ? slot : -1;
+        g_Vi2.TakesAt = NextPicture();
+    }
+    if (g_Vi2.OnScreen < 0)
+        return;
+    if (command == "router 526" && *(const u32*)in == 1 && !IsEmptyOnScreen())
+        g_Vi2.Problems.push_back("hidden with a picture on screen");
+    if (command == "session 252" || command == "session 112" || command == "session 202" || command == "manager 324")
+        g_Vi2.Problems.push_back(command + " with a picture on screen");
+}
 
 static Handle OpenHandle(const std::string& name)
 {
@@ -36,7 +92,23 @@ static Handle OpenHandle(const std::string& name)
 static bool FailsNow() { return ++g_Vi2.Requests == g_Vi2.FailAt; }
 
 void Overlay_Log(const char*, ...) {}
-u64 armGetSystemTick() { return 0; }
+u64 armGetSystemTick() { return g_Vi2.Ns; }
+u64 armTicksToNs(u64 tick) { return tick; }
+void svcSleepThread(s64 ns) { Pass(ns); }
+Result svcClearEvent(Handle) { return 0; }
+Result svcWaitSynchronizationSingle(Handle handle, u64 timeout)
+{
+    if (g_Vi2.Handles[handle] != "event")
+        g_Vi2.Things.insert("a wait for something else");
+    if (g_Vi2.SignalAt == 0 || g_Vi2.SignalAt > g_Vi2.Ns + timeout)
+    {
+        Pass(timeout);
+        return KERNELRESULT(TimedOut);
+    }
+    Pass(g_Vi2.SignalAt - std::min(g_Vi2.SignalAt, g_Vi2.Ns));
+    g_Vi2.SignalAt = 0;
+    return 0;
+}
 void armDCacheFlush(void* data, size_t size)
 {
     const u8* start = (const u8*)data;
@@ -70,6 +142,8 @@ Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, 
         return 1;
     if (out_size != 0)
         memset(out, 0, out_size);
+    if (g_Vi2.IsLive)
+        CheckOrder(command, in);
 
     static const std::map<std::string, std::string> opens =
     {
@@ -91,7 +165,18 @@ Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, 
     if (command == "session 11")
         *params.out_handles = OpenHandle("event");
     if (command == "session 212")
-        *(u64*)out = g_Vi2.FreeSlots;
+        *(u64*)out = g_Vi2.IsLive ? GetFreeSlots() : g_Vi2.FreeSlots;
+    if (g_Vi2.IsLive && (command == "session 202" || command == "session 102"))
+    {
+        g_Vi2.Notifications |= command == "session 202" ? 1 << 2 : 1 << 1;
+        g_Vi2.SignalAt = NextPicture();
+    }
+    if (command == "session 21")
+    {
+        memset((void*)params.buffers[0].ptr, 0, params.buffers[0].size);
+        memcpy((void*)params.buffers[0].ptr, &g_Vi2.Notifications, sizeof(g_Vi2.Notifications));
+        g_Vi2.Notifications = 0;
+    }
     if (command == "manager 323")
     {
         memcpy(&g_Vi2.Shared, (const u8*)in + 8, 8);
@@ -199,12 +284,49 @@ static void TestColors()
     Screen_Close();
 }
 
+static void TestClose()
+{
+    // right after a picture, and at any time in between
+    for (const u64 wait : { 0, 3000000, 16000000, 17000000, 100000000 })
+    {
+        g_Vi2 = {};
+        g_Vi2.IsLive = true;
+        (void)Screen_Open();
+        for (int i = 0; i < 2; i++)
+        {
+            ScreenBuffer buffer;
+            while (!Screen_GetBuffer(&buffer))
+                Pass(1000000);
+            std::fill_n(buffer.Pixels, ScreenWidth * ScreenStripHeight, 0xFFFFFFFF);
+            Screen_Copy(0, 0, ScreenWidth, ScreenStripHeight);
+            (void)Screen_Present();
+            (void)Screen_Show(50);
+            Pass(i == 0 ? PictureNs : wait);
+        }
+        const u64 start = g_Vi2.Ns;
+        Screen_Close();
+        for (const std::string& problem : g_Vi2.Problems)
+            printf("%.0f ms after a picture: %s\n", wait / 1e6, problem.c_str());
+        Check(g_Vi2.Problems.empty(), "the display is done with the pictures before they are taken away");
+        Check(g_Vi2.Ns - start < 150000000, "closing doesn't take long");
+        Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
+    }
+
+    g_Vi2 = {};
+    (void)Screen_Open();
+    (void)Screen_Present();
+    (void)Screen_Show(50);
+    Screen_Close();
+    Check(g_Vi2.Ns < 400000000 && g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it also closes if the display never answers");
+}
+
 int main()
 {
     Check(R_SUCCEEDED(Screen_Init()), "it gets the memory for the screen");
     TestBlocks();
     g_Vi2 = {};
     TestColors();
+    TestClose();
     g_Vi2 = {};
 
     Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Things.size() == 7, "it opens a layer");

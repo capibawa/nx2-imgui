@@ -2,9 +2,11 @@
 // libounce's vi2.c has some of the commands
 
 #include "screen.h"
+#include "../common/clock.h"
 #include "../plugin/log.h"
 #include <algorithm>
 #include <initializer_list>
+#include <iterator>
 #include <malloc.h>
 #include <math.h>
 #include <string.h>
@@ -48,6 +50,14 @@ struct PresentIn
 };
 static_assert(sizeof(PresentIn) == 0x60);
 
+struct RetireIn
+{
+    u64               Layer;
+    u32               Slot;
+    Vi2PresentOptions Options;
+} NX_PACKED;
+static_assert(sizeof(RetireIn) == 0x4C);
+
 struct PresentOut
 {
     u64           FreeSlots;
@@ -77,6 +87,10 @@ static int         g_Index, g_OpenSteps;
 static bool        g_Shown;
 static u64         g_Behind;
 static Result      g_RouteError;
+
+static constexpr u64 DisplayWaitNs = 50000000; // some pictures at 60 hz
+static constexpr u64 DisplayPollNs = 1000000;
+static constexpr u64 HideNs = 34000000;        // two pictures. nothing tells when the display is done with it
 
 // the display only turns pictures in handheld that are made of blocks, like those of games.
 // a block is a column of gobs, which have 16x8 pixels. see cpu_window.c in libounce
@@ -199,6 +213,24 @@ static Result OpenEvent()
 }
 static void CloseEvent() { svcCloseHandle(g_Event); }
 
+static bool WaitForNotification(u32 index)
+{
+    const u64 deadline = NowNs() + DisplayWaitNs;
+    for (u64 now; (now = NowNs()) < deadline;)
+    {
+        if (R_FAILED(svcWaitSynchronizationSingle(g_Event, deadline - now)))
+            return false;
+        // before they are read, or one that comes in between is lost
+        (void)svcClearEvent(g_Event);
+        u32 bits[32] = {};
+        if (R_FAILED(tipcDispatch(&g_Session, 21, .buffer_attrs = { SfBufferAttr_HipcMapAlias | SfBufferAttr_Out }, .buffers = { { bits, sizeof(bits) } })))
+            return false;
+        if (bits[index / 32] >> index % 32 & 1)
+            return true;
+    }
+    return false;
+}
+
 static Result OpenRouter()
 {
     const Result rc = OpenService("vi2:m2", 0x8001, &g_RouterRoot, &g_Router);
@@ -216,13 +248,22 @@ static void CloseRouter()
 }
 
 static Result OpenDisplay() { return Send(g_Session, 101, Name("overlay"), Notification_Display); }
-static void CloseDisplay() { Send(g_Session, 102, Name("overlay")); }
+static void CloseDisplay()
+{
+    if (R_SUCCEEDED(Send(g_Session, 102, Name("overlay"))) && !WaitForNotification(Notification_Display))
+        Overlay_Log("the display didn't say that it's closed");
+}
 static Result OpenLayer() { return Send(g_Session, 201, LayerId, Notification_LayerDestroyed, Notification_LayerFree); }
-static void CloseLayer() { Send(g_Session, 202, LayerId); }
+static void CloseLayer()
+{
+    // the layer has to be detached before
+    Send(g_Session, 112, Name("overlay"), Name("default"));
+    if (R_SUCCEEDED(Send(g_Session, 202, LayerId)) && !WaitForNotification(Notification_LayerDestroyed))
+        Overlay_Log("the display didn't say that the layer is gone");
+}
 static Result AttachLayer() { return Send(g_Session, 251, LayerId, Name("overlay")); }
 static void DetachLayer() { Send(g_Session, 252, LayerId); }
 static Result SelectLayer() { return Send(g_Session, 111, Name("overlay"), Name("default"), LayerId); }
-static void DeselectLayer() { Send(g_Session, 112, Name("overlay"), Name("default")); }
 
 static constexpr Step Steps[] =
 {
@@ -236,7 +277,7 @@ static constexpr Step Steps[] =
     { "open the display",         OpenDisplay, CloseDisplay },
     { "create the layer",         OpenLayer,   CloseLayer },
     { "attach the layer",         AttachLayer, DetachLayer },
-    { "select the layer",         SelectLayer, DeselectLayer },
+    { "select the layer",         SelectLayer, nullptr },
 };
 
 Result Screen_Open()
@@ -254,16 +295,6 @@ Result Screen_Open()
         g_OpenSteps++;
     }
     return 0;
-}
-
-void Screen_Close()
-{
-    Screen_Hide();
-    // before the layer is gone
-    CloseRouter();
-    while (g_OpenSteps > 0)
-        if (const Step& step = Steps[--g_OpenSteps]; step.Close != nullptr)
-            step.Close();
 }
 
 bool Screen_GetBuffer(ScreenBuffer* out)
@@ -384,4 +415,55 @@ void Screen_Hide()
         if (const Result rc = SetShown(false); R_FAILED(rc))
             Overlay_Log("can't hide the overlay: 0x%x", rc);
     g_Behind = 0;
+}
+
+// the display reads a picture for as long as it's on screen. if it's taken away before that, the screen can flicker
+static void RetirePictures()
+{
+    const auto wait = [](const char* picture)
+    {
+        ScreenBuffer buffer;
+        for (const u64 deadline = NowNs() + DisplayWaitNs; !Screen_GetBuffer(&buffer); svcSleepThread(DisplayPollNs))
+            if (NowNs() >= deadline)
+            {
+                Overlay_Log("the display still reads %s", picture);
+                return;
+            }
+    };
+    wait("an old picture");
+    // or the last one can flash up the next time
+    u8* image = g_Images + g_Index * ImageSize;
+    memset(image, 0, ImageSize);
+    armDCacheFlush(image, ImageSize);
+    (void)Screen_Present();
+    wait("the last picture");
+    if (g_Shown)
+    {
+        Screen_Hide();
+        svcSleepThread(HideNs);
+    }
+    Vi2PresentOptions options;
+    vi2MakeBasicPresentOptions(&options, ScreenWidth, ScreenHeight, armGetSystemTick());
+    options.flags &= ~1ull; // no picture
+    const RetireIn in = { LayerId, (u32)g_Index, options };
+    PresentOut out;
+    if (const Result rc = tipcDispatchInOut(&g_Session, 228, in, out); R_FAILED(rc))
+    {
+        Overlay_Log("can't take the pictures from the display: 0x%x", rc);
+        return;
+    }
+    g_Index = (g_Index + 1) % ScreenBufferCount;
+    wait("the empty picture");
+}
+
+void Screen_Close()
+{
+    if (g_OpenSteps == std::ssize(Steps))
+        RetirePictures();
+    Screen_Hide();
+    // before the layer is gone
+    CloseRouter();
+    while (g_OpenSteps > 0)
+        if (const Step& step = Steps[--g_OpenSteps]; step.Close != nullptr)
+            step.Close();
 }

@@ -96,6 +96,8 @@ u64    armGetSystemTickFreq();
 u64    armTicksToNs(u64 tick);
 void   armDCacheFlush(void* addr, size_t size);
 void   svcSleepThread(s64 ns);
+Result svcWaitSynchronizationSingle(Handle handle, u64 timeout);
+Result svcClearEvent(Handle handle);
 void   randomGet(void* buf, size_t len);
 Result svcCancelSynchronization(Handle thread);
 Result threadCreate(Thread* t, ThreadFunc entry, void* arg, void* stack, size_t stack_size, int priority, int core);
@@ -185,8 +187,11 @@ Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields* out);
 
 struct TipcService { Handle session; };
 enum SfOutHandleAttr { SfOutHandleAttr_HipcCopy = 1, SfOutHandleAttr_HipcMove = 2 };
+struct TipcBuffer { const void* ptr; size_t size; };
 struct TipcDispatchParams
 {
+    u32             buffer_attrs[8];
+    TipcBuffer      buffers[8];
     u32             in_num_handles;
     Handle          in_handles[8];
     u32             out_num_objects;
@@ -195,6 +200,7 @@ struct TipcDispatchParams
     Handle*         out_handles;
 };
 Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, TipcDispatchParams params);
+#define tipcDispatch(s, id, ...)               tipcDispatchImpl(s, id, nullptr, 0, nullptr, 0, TipcDispatchParams{ __VA_ARGS__ })
 #define tipcDispatchIn(s, id, in, ...)         tipcDispatchImpl(s, id, &(in), sizeof(in), nullptr, 0, TipcDispatchParams{ __VA_ARGS__ })
 #define tipcDispatchOut(s, id, out, ...)       tipcDispatchImpl(s, id, nullptr, 0, &(out), sizeof(out), TipcDispatchParams{ __VA_ARGS__ })
 #define tipcDispatchInOut(s, id, in, out, ...) tipcDispatchImpl(s, id, &(in), sizeof(in), &(out), sizeof(out), TipcDispatchParams{ __VA_ARGS__ })

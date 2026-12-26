@@ -520,7 +520,13 @@ static void DrawTriangle(const FakeDescriptor& tex, FakeVertex a, FakeVertex b, 
             out[i] = mix(a.Color[i], b.Color[i], c.Color[i]) * Sample(tex, i, u, v);
         // image_fsh.glsl
         for (int i = 0; i < 3 && g.IsImage; i++)
-            out[i] = powf(out[i], g.ImageUniforms[0]) * g.ImageUniforms[1];
+        {
+            if (g.ImageUniforms[0] > 0)
+                out[i] = out[i] <= 0.04045f ? out[i] / 12.92f : powf((out[i] + 0.055f) / 1.055f, 2.4f);
+            else if (g.ImageUniforms[0] < 0)
+                out[i] = out[i] <= 0.0031308f ? out[i] * 12.92f : 1.055f * powf(out[i], 1 / 2.4f) - 0.055f;
+            out[i] *= g.ImageUniforms[1];
+        }
         if (g.IsImage && g.ImageUniforms[2] != 0)
         {
             static constexpr float to_hdr10[3][3] = { { 0.6274f, 0.3293f, 0.0433f }, { 0.0691f, 0.9195f, 0.0114f }, { 0.0164f, 0.0880f, 0.8956f } };
@@ -1285,7 +1291,7 @@ static void TestImages()
     // 200, 100, 50 at 203 nits, with hdr10's primaries
     const u64 hdr = At(PlayFrame(), 500, 300);
     const auto is_near = [&](int shift, int expected) { return std::abs((int)(hdr >> shift & 0x3FF) - expected) <= 1; };
-    Check(is_near(0, 501) && is_near(10, 408) && is_near(20, 301), "colors aren't stronger in hdr10 than without it");
+    Check(is_near(0, 500) && is_near(10, 408) && is_near(20, 307), "colors are as strong in hdr10 as without it, and dark ones as bright");
     CheckImage(NvnFormat_RGBA16F, "or linear hdr");
     SetHdr(false);
     MakeWindow(1280, 720, NvnFormat_RGBA8);
@@ -1388,9 +1394,9 @@ static void TestHud()
     CheckWindow(PlayFrame(), hud, WindowColor, "hud after the gpu was slow");
     // linear half floats
     MakeWindow(1920, 1080, NvnFormat_RGBA16F);
-    CheckWindow(PlayFrame(), hud, 0x3C00271B301538B0, "hud after the game made new pictures");
+    CheckWindow(PlayFrame(), hud, 0x3C0028153014389F, "hud after the game made new pictures");
     MakeWindow(1280, 720, NvnFormat_RGBA16F);
-    CheckWindow(PlayFrame(), { 40, 20, 100, 50 }, 0x3C00271B301538B0, "or smaller ones");
+    CheckWindow(PlayFrame(), { 40, 20, 100, 50 }, 0x3C0028153014389F, "or smaller ones");
     MakeWindow(1920, 1080, NvnFormat_RGBA8);
 
     PressSticks();

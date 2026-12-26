@@ -8,7 +8,7 @@ layout (binding = 0) uniform sampler2D image;
 // from the texture's colors to those of the game's picture, as Encode does it in imgui_impl_nvn.cpp
 layout (std140, binding = 0) uniform Encoding
 {
-    float gamma;
+    float curve; // 1 from srgb's to linear light, -1 for the other way, or 0
     float scale;
     float isPq;
 } encoding;
@@ -18,7 +18,12 @@ layout (location = 0) out vec4 target;
 void main()
 {
     vec4 color = texture(image, fragTexCoord) * fragTint;
-    color.rgb = pow(max(color.rgb, 0.0), vec3(encoding.gamma)) * encoding.scale;
+    color.rgb = max(color.rgb, 0.0);
+    if (encoding.curve > 0.0)
+        color.rgb = mix(color.rgb / 12.92, pow((color.rgb + 0.055) / 1.055, vec3(2.4)), greaterThan(color.rgb, vec3(0.04045)));
+    else if (encoding.curve < 0.0)
+        color.rgb = mix(color.rgb * 12.92, 1.055 * pow(color.rgb, vec3(1.0 / 2.4)) - 0.055, greaterThan(color.rgb, vec3(0.0031308)));
+    color.rgb *= encoding.scale;
     if (encoding.isPq != 0.0)
     {
         // srgb's primaries in those of hdr10

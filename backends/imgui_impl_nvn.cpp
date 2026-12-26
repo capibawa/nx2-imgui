@@ -70,7 +70,11 @@ struct DrawCommand
 };
 
 // what the image shader takes
-struct Encoding { float Gamma, Scale, IsPq; };
+struct Encoding
+{
+    float Curve; // 1 from srgb's to linear light, -1 for the other way, or 0
+    float Scale, IsPq;
+};
 
 struct Texture
 {
@@ -347,7 +351,10 @@ struct Rgb { float Values[3]; };
 static Rgb Encode(const ImVec4& color)
 {
     const Encoding& encoding = g_State.ImageEncoding;
-    const auto to_linear = [&](float v) { return powf(v, encoding.Gamma) * encoding.Scale; };
+    if (encoding.Curve == 0)
+        return { color.x, color.y, color.z };
+    // the console's own for the overlay. with a gamma of 2.2, dark colors would be darker
+    const auto to_linear = [&](float v) { return (v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f)) * encoding.Scale; };
     const float r = to_linear(color.x), g = to_linear(color.y), b = to_linear(color.z);
     if (encoding.IsPq == 0)
         return { r, g, b };
@@ -368,7 +375,7 @@ static void EncodeForBlending(EncodedColor& out, const ImVec4& window)
     const ImVec4 color = ImGui::ColorConvertU32ToFloat4(out.Color);
     Rgb rgb = Encode(color);
     float alpha = color.w;
-    if (g_State.ImageEncoding.Gamma != 1 && alpha > 0 && alpha < 1)
+    if (g_State.ImageEncoding.Curve != 0 && alpha > 0 && alpha < 1)
     {
         const Rgb below = Encode(window), mixed = Encode(ImLerp(window, color, alpha));
         float new_alpha = 0;
@@ -428,7 +435,7 @@ static bool IsLinear(int format)
 static bool SetEncoding(int format, int hdr_nits)
 {
     auto& s = g_State;
-    s.ImageEncoding = { 1, 1, 0 };
+    s.ImageEncoding = { 0, 1, 0 };
     switch (WithoutSrgb(format))
     {
         case NvnFormat_RGBA8:
@@ -438,11 +445,11 @@ static bool SetEncoding(int format, int hdr_nits)
             break;
         case NvnFormat_RGB10A2:
             if (hdr_nits != 0)
-                s.ImageEncoding = { 2.2f, hdr_nits / 10000.0f, 1 };
+                s.ImageEncoding = { 1, hdr_nits / 10000.0f, 1 };
             break;
         case NvnFormat_RGBA16F:
         case NvnFormat_RGBX16F:
-            s.ImageEncoding = { 2.2f, hdr_nits != 0 ? hdr_nits / 80.0f : 1, 0 };
+            s.ImageEncoding = { 1, hdr_nits != 0 ? hdr_nits / 80.0f : 1, 0 };
             break;
         default:
             return false;
@@ -681,7 +688,7 @@ const char* ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data)
     *projection = { ImVec2(2 / s.Size.x, -2 / s.Size.y), ImVec2(-1, 1) };
     s.Projection = AddressOf(projection);
     s.ImageUniforms = AddUniforms(s.ImageEncoding);
-    s.LinearImageUniforms = AddUniforms({ s.ImageEncoding.Gamma / 2.2f, s.ImageEncoding.Scale, s.ImageEncoding.IsPq });
+    s.LinearImageUniforms = AddUniforms({ s.ImageEncoding.Curve - 1, s.ImageEncoding.Scale, s.ImageEncoding.IsPq });
     if (const char* error = UpdateTextures(*draw_data->Textures))
         return error;
 

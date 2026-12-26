@@ -16,8 +16,8 @@ struct CodeList
     std::vector<ListedCheat> Cheats;
 };
 
-// link is the address of a CheatLink. call it once the helper was found, it may already run some
-void CodeList_Connect(Game& game, u64 link, u64 program_id);
+// link is the address of a CheatLink. call it once the helper was found, it may already run some. false if it can't be read
+bool CodeList_Connect(Game& game, u64 link, u64 program_id);
 // gives the helper what has changed
 void CodeList_Update(Game& game, u64 link);
 // call it again when the file may have changed. not while a Game is open, the sd card can be slow

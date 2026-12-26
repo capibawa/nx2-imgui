@@ -58,7 +58,8 @@ static CheatsState UpdateGame(Game& game)
         const CheatsState state = Connect(game);
         if (state != CheatsState_Ready)
             return state;
-        CodeList_Connect(game, g_Address, g_Cheats.ProgramId);
+        if (!CodeList_Connect(game, g_Address, g_Cheats.ProgramId))
+            return CheatsState_NoHelper;
     }
     CodeList_Update(game, g_Address);
     if (g_NeedsSend && WriteCommand(game))

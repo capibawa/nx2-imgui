@@ -23,19 +23,23 @@ static std::string GetPath(u64 program_id, std::vector<u8> build_id)
     return std::string(path) + ".txt";
 }
 
-void CodeList_Connect(Game& game, u64 link, u64 program_id)
+bool CodeList_Connect(Game& game, u64 link, u64 program_id)
 {
     g_List = {};
     g_NeedsSend = false;
     if (!game.Read(link + offsetof(CheatLink, Codes), &g_Codes, sizeof(g_Codes)))
-        g_Codes = {};
+        return false;
     const std::vector<GameModule> modules = game.FindModules();
     // the first one is the game's loader
     const std::vector<u8> id = modules.size() > 1 ? game.ReadBuildId(modules[1]) : std::vector<u8>();
     if (id.empty())
-        return Overlay_Log("can't find the build id of the game, so there are no cheat codes for it");
+    {
+        Overlay_Log("can't find the build id of the game, so there are no cheat codes for it");
+        return true;
+    }
     g_Codes.MainAddress = modules[1].Start;
     g_List.Path = GetPath(program_id, id);
+    return true;
 }
 
 void CodeList_Update(Game& game, u64 link)

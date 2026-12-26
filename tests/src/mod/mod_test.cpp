@@ -519,11 +519,16 @@ static void DrawTriangle(const FakeDescriptor& tex, FakeVertex a, FakeVertex b, 
             out[i] = mix(a.Color[i], b.Color[i], c.Color[i]) * Sample(tex, i, u, v);
         // image_fsh.glsl
         for (int i = 0; i < 3 && g.IsImage; i++)
-        {
             out[i] = powf(out[i], g.ImageUniforms[0]) * g.ImageUniforms[1];
-            const float y = powf(out[i], 0.1593017578125f);
-            if (g.ImageUniforms[2] != 0)
+        if (g.IsImage && g.ImageUniforms[2] != 0)
+        {
+            static constexpr float to_hdr10[3][3] = { { 0.6274f, 0.3293f, 0.0433f }, { 0.0691f, 0.9195f, 0.0114f }, { 0.0164f, 0.0880f, 0.8956f } };
+            const float r = out[0], g = out[1], b = out[2];
+            for (int i = 0; i < 3; i++)
+            {
+                const float y = powf(to_hdr10[i][0] * r + to_hdr10[i][1] * g + to_hdr10[i][2] * b, 0.1593017578125f);
                 out[i] = powf((0.8359375f + 18.8515625f * y) / (1 + 18.6875f * y), 78.84375f);
+            }
         }
     };
     // most of the pixels are in boxes, and this has to be quick
@@ -1228,6 +1233,10 @@ static void TestImages()
     CheckImage(NvnFormat_RGBA16F, "also after a picture that isn't supported");
     SetHdr(true);
     CheckImage(NvnFormat_RGB10A2, "or hdr10");
+    // 200, 100, 50 at 203 nits, with hdr10's primaries
+    const u64 hdr = At(PlayFrame(), 500, 300);
+    const auto is_near = [&](int shift, int expected) { return std::abs((int)(hdr >> shift & 0x3FF) - expected) <= 1; };
+    Check(is_near(0, 501) && is_near(10, 408) && is_near(20, 301), "colors aren't stronger in hdr10 than without it");
     CheckImage(NvnFormat_RGBA16F, "or linear hdr");
     SetHdr(false);
     MakeWindow(1280, 720, NvnFormat_RGBA8);

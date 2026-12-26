@@ -1,8 +1,11 @@
-// logs on many threads at once
+// logs on many threads at once, and scrolls through it in the window
 
 #include "../../../src/mod/log.h"
 #include "../../check.h"
-#include "nx2-imgui/overlay.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "nx2-imgui/mod.h"
+#include "ui.h"
 #include <algorithm>
 #include <atomic>
 #include <math.h>
@@ -21,6 +24,12 @@ static std::string ReadText()
 {
     LogLine line;
     return Log_Read(g_Position, line) ? line.Text : "(nothing)";
+}
+
+static void SkipToEnd()
+{
+    LogLine line;
+    while (Log_Read(g_Position, line)) {}
 }
 
 static void TestText()
@@ -102,10 +111,125 @@ static void TestThreads()
     Check(g_Position - first >= thread_count * line_count && std::count(last, last + thread_count, line_count - 1) > 0, "and the last one comes too");
 }
 
+// ---- the window
+
+static void Frame(const InputState& in = {})
+{
+    g_Ns += 16666667;
+    Ui_Draw(in, { .Width = 1920, .Height = 1080 }, [] { Mod_ShowLogWindow(); });
+}
+
+static void Press(u64 buttons)
+{
+    for (int i = 0; i < 3; i++)
+        Frame({ .Buttons = buttons });
+    for (int i = 0; i < 5; i++)
+        Frame();
+}
+
+static void AddLines(int count)
+{
+    while (count-- > 0)
+        Overlay_Log("line");
+    for (int i = 0; i < 3; i++)
+        Frame();
+}
+
+static const ImGuiWindow& GetList()
+{
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        if (strstr(window->Name, "/lines") != nullptr)
+            return *window;
+    abort();
+}
+
+static float GetRowHeight() { return ImGui::GetFontSize() + 8; }
+// new lines come with each picture. returns how far the ones in view moved, at most
+static float PlayBusyFrames(int count, const InputState& in = {})
+{
+    static constexpr int lines = 3;
+    float moved = 0;
+    while (count-- > 0)
+    {
+        const float y = GetList().Scroll.y;
+        for (int i = 0; i < lines; i++)
+            Overlay_Log("line");
+        Frame(in);
+        moved = std::max(moved, fabsf(GetList().Scroll.y - (y - lines * GetRowHeight())));
+    }
+    return moved;
+}
+
+static int CountRows() { return (int)((GetList().ContentSize.y + 8) / GetRowHeight() + 0.5f); }
+static bool IsAtEnd() { return GetList().ScrollMax.y > 0 && GetList().Scroll.y == GetList().ScrollMax.y; }
+
+static void TestWindow()
+{
+    Ui_Init();
+    AddLines(0);
+    Check(CountRows() == MaxLogLines && IsAtEnd(), "shows all lines, and the newest first");
+    AddLines(100);
+    Check(CountRows() == MaxLogLines && IsAtEnd(), "goes on with new ones");
+
+    // from the filter to the list, and into it
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_A);
+    for (int i = 0; i < 20; i++)
+        Frame({ .StickR = { 0, JOYSTICK_MAX } });
+    Frame();
+    const float y = GetList().Scroll.y;
+    Check(y < GetList().ScrollMax.y - 100, "the stick scrolls up");
+    Check(PlayBusyFrames(10) < 1, "then the lines in view stay there, also when old ones go");
+    for (int i = 0; i < 80; i++)
+        Frame({ .StickR = { 0, -JOYSTICK_MAX } });
+    AddLines(10);
+    Check(IsAtEnd(), "and back at the end, it goes on again");
+    PlayBusyFrames(20, { .StickR = { 0, JOYSTICK_MAX } });
+    Check(!IsAtEnd() && PlayBusyFrames(5) < 1, "scrolling up also works while new lines come");
+
+    Press(HidNpadButton_B);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_Right); // auto-scroll
+    Press(HidNpadButton_A);
+    Check(IsAtEnd() && PlayBusyFrames(5) > 50 && IsAtEnd(), "the checkbox goes back to the end");
+    PlayBusyFrames(5, { .Buttons = HidNpadButton_A });
+    Check(PlayBusyFrames(5) < 1, "and stops there too");
+    Press(HidNpadButton_A);
+
+    // the next lines are at the top of the memory again
+    Overlay_Log("a word with w");
+    AddLines(5);
+    Press(HidNpadButton_Left);
+    Press(HidNpadButton_A); // the keyboard starts at w
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Plus);
+    Check(CountRows() == 1, "the filter only shows lines with its text");
+    AddLines(MaxLogLines - 6);
+    Check(CountRows() == 1, "as long as they are there");
+    AddLines(1);
+    Overlay_Log("wow");
+    Overlay_Log("two");
+    AddLines(0);
+    Check(CountRows() == 2, "and new ones too");
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_A);
+    Check(CountRows() == MaxLogLines && IsAtEnd(), "without it, all are back and the newest is in view");
+
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_A);
+    Check(CountRows() <= 1 && GetList().ScrollMax.y == 0, "clears it");
+    AddLines(3);
+    Check(CountRows() == 3, "and starts again");
+}
+
 int main()
 {
     TestText();
     TestOldLines();
     TestThreads();
+    SkipToEnd();
+    TestWindow();
     return CheckResult();
 }

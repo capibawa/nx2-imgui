@@ -10,6 +10,8 @@
 
 // the last thing that was logged, empty if nothing was. also says why there are no windows
 const char* Mod_GetLog();
+// a window with the last 2048 lines that were logged. call it in DrawMenu, like ImGui::ShowDemoWindow
+void Mod_ShowLogWindow(bool* open = nullptr);
 
 // ImGui::Image takes the game's textures, as an NvnTexture*. the game has to keep them until the next picture, so what shows
 // them is drawn again for each, DrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:

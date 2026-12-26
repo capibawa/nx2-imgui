@@ -97,7 +97,7 @@ struct Host
     u64           BlockAt;
 
     // since the layer was opened
-    RasterContent Pixels, Buffers[ScreenBufferCount];
+    RasterContent Buffers[ScreenBufferCount];
     RasterContent OnScreen;
     bool          HasPicture, NeedsDraw;
     int           FailedPresents;
@@ -162,7 +162,6 @@ static Result Open(Host& h)
     logged_problems = true;
     status.GamePid = h.Game.Programs.Game;
     h.Status = status;
-    memset(&h.Pixels, 0, sizeof(h.Pixels));
     memset(h.Buffers, 0, sizeof(h.Buffers));
     memset(&h.OnScreen, 0, sizeof(h.OnScreen));
     h.HasPicture = false;
@@ -182,8 +181,9 @@ static void Close(Host& h, const char* reason)
     // or the last picture can flash up the next time
     ScreenBuffer buffer;
     (void)Screen_GetBuffer(&buffer);
-    memset(buffer.Pixels, 0, (size_t)ScreenWidth * ScreenHeight * sizeof(u32));
-    Screen_Copy(0, 0, ScreenWidth, ScreenHeight);
+    memset(buffer.Pixels, 0, (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32));
+    for (int y = 0; y < ScreenHeight; y += ScreenStripHeight)
+        Screen_Copy(0, y, ScreenWidth, std::min(y + ScreenStripHeight, ScreenHeight));
     (void)Screen_Present();
     Screen_Close();
     h.BufferWaitSince = 0;
@@ -234,16 +234,15 @@ static bool Draw(Host& h)
     h.BufferWaitSince = 0;
     h.NeedsDraw = false;
 
-    const RasterTarget target = { buffer.Pixels, ScreenWidth, ScreenHeight };
+    static constexpr RasterTarget target = { ScreenWidth, ScreenHeight };
     const RasterScene scene = GetScene(h);
     static RasterContent content; // too large for the stack
     Raster_GetContent(target, scene, &content);
     if (h.HasPicture && content == h.OnScreen)
         return true;
-    Raster_Draw(target, scene, h.Pixels, content);
-    h.Pixels = content;
     // the buffer can be more than one picture behind
-    Raster_ForEachChange(target, Raster_FindChanges(target, h.Buffers[buffer.Index], content), Screen_Copy);
+    static_assert(ScreenStripHeight % RasterTileSize == 0);
+    Raster_Draw(target, scene, Raster_FindChanges(target, h.Buffers[buffer.Index], content), buffer.Pixels, ScreenStripHeight, Screen_Copy);
     h.Buffers[buffer.Index] = content;
     const u64 draw_done = NowNs();
 

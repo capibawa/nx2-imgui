@@ -34,9 +34,9 @@ static Picture Draw(std::function<void(ImDrawList*)> draw, int width = 1280, int
     const RasterScene scene = Raster_GetScene(ImGui::GetDrawData());
     Picture picture = { width, height, std::vector<u32>(width * height) };
     RasterContent before = {}, after;
-    const RasterTarget target = { picture.Pixels.data(), picture.Width, picture.Height };
+    const RasterTarget target = { width, height };
     Raster_GetContent(target, scene, &after);
-    Raster_Draw(target, scene, before, after);
+    Raster_DrawStrip(target, scene, Raster_FindChanges(target, before, after), picture.Pixels.data(), 0, height);
     ImGui::DestroyContext();
     return picture;
 }
@@ -100,10 +100,11 @@ static void TestUpdates()
     io.DisplaySize = ImVec2(1280, 720);
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
-    const int width = 1920, height = 1080;
+    static constexpr int width = 1920, height = 1080, strip_height = 2 * RasterTileSize;
     const float scale = height / 720.0f;
     io.DisplayFramebufferScale = ImVec2(scale, scale);
-    std::vector<u32> updated(width * height), fresh(width * height);
+    static constexpr RasterTarget target = { width, height };
+    std::vector<u32> updated(width * height), fresh(width * height), strip(width * strip_height);
     static RasterContent content, next, nothing;
     content = {};
     const uint64_t first_id = Raster_NewTextureId();
@@ -126,11 +127,16 @@ static void TestUpdates()
         ImGui::Render();
         const RasterScene scene = Raster_GetScene(ImGui::GetDrawData());
         const std::vector<u32> before = updated;
-        Raster_GetContent({ updated.data(), width, height }, scene, &next);
-        const RasterChanges changes = Raster_Draw({ updated.data(), width, height }, scene, content, next);
+        Raster_GetContent(target, scene, &next);
+        const RasterChanges changes = Raster_FindChanges(target, content, next);
+        Raster_Draw(target, scene, changes, strip.data(), strip_height, [&](int x0, int y0, int x1, int y1)
+        {
+            for (int y = y0; y < y1; y++)
+                std::copy_n(&strip[y % strip_height * width + x0], x1 - x0, &updated[y * width + x0]);
+        });
         content = next;
         std::fill(fresh.begin(), fresh.end(), 0);
-        Raster_Draw({ fresh.data(), width, height }, scene, nothing, next);
+        Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, next), fresh.data(), 0, height);
         same &= updated == fresh;
         size_t changed = 0;
         for (int y = 0; y < height; y++)
@@ -142,7 +148,7 @@ static void TestUpdates()
         }
         partly |= frame > 5 && changed < updated.size() / 4;
     }
-    Check(same, "drawing only what changed looks the same");
+    Check(same, "drawing only what changed, in strips, looks the same");
     Check(flushed && partly, "it reports the part that changed, and leaves the rest alone");
     Check(Raster_NewTextureId() > first_id + 2 && ImGui::GetPlatformIO().Textures.Size == 1, "old textures of the font are gone");
     ImGui::DestroyContext();

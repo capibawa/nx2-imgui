@@ -11,8 +11,7 @@ static constexpr int RasterMaxTextureSize = 1024;
 
 struct RasterTarget
 {
-    uint32_t* Pixels; // rgba8, alpha not premultiplied
-    int       Width, Height;
+    int Width, Height;
 };
 
 // ---- what a gpu that draws imgui's triangles needs too
@@ -75,15 +74,29 @@ RasterScene Raster_GetScene(const ImDrawData* draw_data);
 
 void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, RasterContent* out);
 
-// copy gets x0, y0, x1, y1 of the changes in each row of tiles
-template <typename F> void Raster_ForEachChange(const RasterTarget& target, const RasterChanges& changes, F&& copy)
-{
-    for (int y = 0; y < target.Height; y += RasterTileSize)
-        if (const int tile = y / RasterTileSize; changes.X0[tile] < changes.X1[tile])
-            copy(changes.X0[tile], y, changes.X1[tile], std::min(y + RasterTileSize, target.Height));
-}
-
 RasterChanges Raster_FindChanges(const RasterTarget& target, const RasterContent& a, const RasterContent& b);
 
-// only draws the tiles that are different
-RasterChanges Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterContent& old_content, const RasterContent& new_content);
+// only draws what changed in the rows from y0 to y1. pixels starts with row y0, and is rgba8 with alpha not premultiplied
+void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int y0, int y1);
+
+// the whole picture has 8 MB, so it's drawn in strips, one after another into the same pixels. strip_height is a multiple
+// of RasterTileSize. copy gets x0, y0, x1, y1 of the changes in each row of tiles
+template <typename F>
+void Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int strip_height, F&& copy)
+{
+    for (int strip = 0; strip < target.Height; strip += strip_height)
+    {
+        const int end = std::min(strip + strip_height, target.Height);
+        bool is_drawn = false;
+        for (int y = strip; y < end; y += RasterTileSize)
+        {
+            const int tile = y / RasterTileSize;
+            if (changes.X0[tile] >= changes.X1[tile])
+                continue;
+            if (!is_drawn)
+                Raster_DrawStrip(target, scene, changes, pixels, strip, end);
+            is_drawn = true;
+            copy(changes.X0[tile], y, changes.X1[tile], std::min(y + RasterTileSize, end));
+        }
+    }
+}

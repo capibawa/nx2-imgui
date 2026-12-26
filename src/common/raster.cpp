@@ -98,18 +98,20 @@ ImVec2 Raster_GetMoveToPixels(ImVec2 pos, ImVec2 end, ImVec2 uv, ImVec2 uv_end)
     return ImVec2(MoveToPixel(pos.x, uv.x, size.x, uv_size.x), MoveToPixel(pos.y, uv.y, size.y, uv_size.y));
 }
 
-// from back to front
+// those that can touch the rows from y0 to y1, from back to front
 template <typename F>
-static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, F&& draw)
+static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, int y0, int y1, F&& draw)
 {
     const ImVec2 scale(target.Width / 1280.0f, target.Height / 720.0f);
+    // each strip goes through all of them, so most have to be skipped quickly. text can still move by a pixel
+    const float min_y = (y0 - 1) / scale.y, max_y = (y1 + 1) / scale.y;
 
     for (const RasterBatch* batch = scene.Batches; batch < scene.Batches + scene.Count; batch++)
     {
         Primitive prim;
         prim.Clip = Intersect(PixelsBetween(ImVec2(batch->ClipRect.x, batch->ClipRect.y) * scale, ImVec2(batch->ClipRect.z, batch->ClipRect.w) * scale),
                               { 0, 0, target.Width, target.Height });
-        if (prim.Clip.IsEmpty())
+        if (prim.Clip.IsEmpty() || prim.Clip.Y0 >= y1 || prim.Clip.Y1 <= y0)
             continue;
         prim.Tex = &batch->Tex;
         const ImVec2 tex_size((float)prim.Tex->Width, (float)prim.Tex->Height);
@@ -118,6 +120,13 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
         const ImDrawVert* vtx = batch->Vtx;
         while (idx < end)
         {
+            // both triangles of a rect have the same height
+            const float a = vtx[idx[0]].pos.y, b = vtx[idx[1]].pos.y, c = vtx[idx[2]].pos.y;
+            if ((a < min_y && b < min_y && c < min_y) || (a > max_y && b > max_y && c > max_y))
+            {
+                idx += 3;
+                continue;
+            }
             prim.IsRect = Raster_IsRect(vtx, idx, (int)(end - idx));
             const ImDrawVert* v[4] = { &vtx[idx[0]], &vtx[idx[1]], &vtx[idx[2]], prim.IsRect ? &vtx[idx[5]] : nullptr };
             const int count = prim.IsRect ? 4 : 3;
@@ -168,7 +177,7 @@ static uint64_t HashOf(const Primitive& prim)
 void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, RasterContent* out)
 {
     memset(out, 0, sizeof(*out));
-    ForEachPrimitive(target, scene, [&](const Primitive& prim)
+    ForEachPrimitive(target, scene, 0, target.Height, [&](const Primitive& prim)
     {
         const uint64_t hash = HashOf(prim);
         for (int y = prim.Bounds.Y0 / RasterTileSize; y <= (prim.Bounds.Y1 - 1) / RasterTileSize; y++)
@@ -313,10 +322,14 @@ static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTex
 
 struct Painter
 {
-    const RasterTarget&  Target;
     const RasterChanges& Changes;
+    uint32_t*            Pixels;
+    int                  Width, Y0, Y1; // the rows that Pixels has
 
-    uint32_t* Row(int y, int x) const { return Target.Pixels + (size_t)y * Target.Width + x; }
+    uint32_t* Row(int y, int x) const { return Pixels + (size_t)(y - Y0) * Width + x; }
+
+    template <typename F>
+    void ForEachRow(const IntRect& rect, F&& draw) const { ForEachChangedRow(Changes, { rect.X0, ImMax(rect.Y0, Y0), rect.X1, ImMin(rect.Y1, Y1) }, draw); }
 
     void Rect(const Primitive& prim) const
     {
@@ -325,7 +338,7 @@ struct Painter
         const ImVec2 size = prim.P[2].Pos - pos, uv_size = prim.P[2].Uv - uv;
         if (uv_size.x == 0.0f && uv_size.y == 0.0f)
         {
-            ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1) { FillRow(Row(y, x0), x1 - x0, col); });
+            ForEachRow(prim.Bounds, [&](int y, int x0, int x1) { FillRow(Row(y, x0), x1 - x0, col); });
             return;
         }
 
@@ -336,7 +349,7 @@ struct Painter
         const float du = uv_size.x / size.x, dv = uv_size.y / size.y;
         const TexPos start = { fixed_start(uv.x + first.x * du), fixed_start(uv.y + first.y * dv) };
         const int step_x = fixed_step(du), step_y = fixed_step(dv);
-        ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
+        ForEachRow(prim.Bounds, [&](int y, int x0, int x1)
         {
             const TexPos row = { start.X + step_x * (x0 - prim.Bounds.X0), start.Y + step_y * (y - prim.Bounds.Y0) };
             DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x);
@@ -357,7 +370,7 @@ struct Painter
         const bool is_textured = uv1.x != 0.0f || uv1.y != 0.0f || uv2.x != 0.0f || uv2.y != 0.0f;
         const bool is_flat = p[0].Col == p[1].Col && p[0].Col == p[2].Col;
 
-        ForEachChangedRow(Changes, prim.Bounds, [&](int y, int x0, int x1)
+        ForEachRow(prim.Bounds, [&](int y, int x0, int x1)
         {
             float left = FLT_MAX, right = -FLT_MAX;
             for (int i = 0; i < 3; i++)
@@ -414,20 +427,18 @@ struct Painter
     }
 };
 
-RasterChanges Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterContent& old_content, const RasterContent& new_content)
+void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int y0, int y1)
 {
-    const RasterChanges changes = Raster_FindChanges(target, old_content, new_content);
-    const Painter painter = { target, changes };
-    ForEachChangedRow(changes, { 0, 0, target.Width, target.Height }, [&](int y, int x0, int x1)
+    const Painter painter = { changes, pixels, target.Width, y0, y1 };
+    painter.ForEachRow({ 0, 0, target.Width, target.Height }, [&](int y, int x0, int x1)
     {
         memset(painter.Row(y, x0), 0, (x1 - x0) * sizeof(uint32_t));
     });
-    ForEachPrimitive(target, scene, [&](const Primitive& prim)
+    ForEachPrimitive(target, scene, y0, y1, [&](const Primitive& prim)
     {
         if (prim.IsRect)
             painter.Rect(prim);
         else
             painter.Triangle(prim);
     });
-    return changes;
 }

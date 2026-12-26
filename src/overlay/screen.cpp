@@ -72,7 +72,7 @@ static TipcService g_ManagerRoot, g_Manager, g_Session, g_RouterRoot, g_Router;
 static Handle      g_Event;
 static u32         g_Slot, g_Memory;
 static u8*         g_Images; // the pixels in the order the display wants
-static u32*        g_Pixels; // behind the images
+static u32*        g_Pixels; // one strip, behind the images
 static int         g_Index, g_OpenSteps;
 static bool        g_Shown;
 static u64         g_Behind;
@@ -86,7 +86,7 @@ static constexpr int BlockHeight = 4, BlockGobs = 1 << BlockHeight;
 static constexpr int PitchInGobs = ScreenWidth / GobWidth;
 static constexpr int BlockRows = (ScreenHeight + GobHeight * BlockGobs - 1) / (GobHeight * BlockGobs);
 static constexpr size_t ImageSize = (size_t)PitchInGobs * BlockRows * BlockGobs * GobSize;
-static_assert(ScreenWidth % GobWidth == 0 && ScreenHeight % GobHeight == 0);
+static_assert(ScreenWidth % GobWidth == 0 && ScreenHeight % GobHeight == 0 && ScreenStripHeight % GobHeight == 0);
 
 static constexpr u64 Name(const char* name)
 {
@@ -148,7 +148,7 @@ static void CloseSession()
 
 static Result OpenMemory()
 {
-    static constexpr size_t size = ImageSize * ScreenBufferCount, pixels_size = (size_t)ScreenWidth * ScreenHeight * sizeof(u32);
+    static constexpr size_t size = ImageSize * ScreenBufferCount, pixels_size = (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32);
     // it's kept for the next time
     if (g_Images == nullptr)
         g_Images = (u8*)memalign(0x10000, size + pixels_size);
@@ -331,7 +331,7 @@ void Screen_Copy(int x0, int y0, int x1, int y1)
             u8* first = image + (size_t)(block * BlockGobs + row % BlockGobs) * GobSize;
             u8* gob = first;
             for (int gob_y = y; gob_y < end; gob_y += GobHeight, gob += GobSize)
-                CopyGob(gob, g_Pixels + (size_t)gob_y * ScreenWidth + x);
+                CopyGob(gob, g_Pixels + (size_t)(gob_y % ScreenStripHeight) * ScreenWidth + x);
             // each flush waits until it's done, so do it once for all that are next to each other
             armDCacheFlush(first, gob - first);
         }

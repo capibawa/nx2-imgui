@@ -301,7 +301,7 @@ Result Screen_Open()
     g_Console.Inits++;
     if (R_FAILED(g_Console.InitResult))
         return g_Console.InitResult;
-    g_Console.Pixels.assign(ScreenWidth * ScreenHeight, 0);
+    g_Console.Pixels.assign(ScreenWidth * ScreenStripHeight, 0);
     for (auto& buffer : g_Console.Buffers)
         buffer.assign(ScreenWidth * ScreenHeight, 0);
     g_Console.Index = 0;
@@ -317,14 +317,27 @@ bool Screen_GetBuffer(ScreenBuffer* out)
 void Screen_Copy(int x0, int y0, int x1, int y1)
 {
     for (int y = y0; y < y1; y++)
-        std::copy_n(&g_Console.Pixels[y * ScreenWidth + x0], x1 - x0, &g_Console.Buffers[g_Console.Index][y * ScreenWidth + x0]);
+        std::copy_n(&g_Console.Pixels[y % ScreenStripHeight * ScreenWidth + x0], x1 - x0, &g_Console.Buffers[g_Console.Index][y * ScreenWidth + x0]);
+}
+// everything that is shown, drawn at once
+static const std::vector<u32>& DrawAgain()
+{
+    static constexpr RasterTarget target = { ScreenWidth, ScreenHeight };
+    static std::vector<u32> pixels;
+    static RasterContent nothing, content;
+    const RasterScene scene = GetScene(g_Host);
+    pixels.assign(ScreenWidth * ScreenHeight, 0);
+    Raster_GetContent(target, scene, &content);
+    Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, content), pixels.data(), 0, ScreenHeight);
+    return pixels;
 }
 Result Screen_Present()
 {
     if (R_FAILED(g_Console.PresentResult))
         return g_Console.PresentResult;
     g_Console.Shown = g_Console.Buffers[g_Console.Index];
-    g_IsUpToDate &= g_Console.Shown == g_Console.Pixels;
+    const bool is_empty = std::all_of(g_Console.Shown.begin(), g_Console.Shown.end(), [](u32 pixel) { return pixel == 0; }); // before it closes
+    g_IsUpToDate &= is_empty || g_Console.Shown == DrawAgain();
     g_Console.Presents++;
     g_Console.Index ^= 1;
     return 0;

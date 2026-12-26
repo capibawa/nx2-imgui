@@ -41,9 +41,9 @@ static void DrawScene(const PluginPicture& picture)
 {
     static std::vector<uint32_t> pixels(1280 * 720);
     static RasterContent nothing, content;
-    const RasterTarget target = { pixels.data(), 1280, 720 };
+    static constexpr RasterTarget target = { 1280, 720 };
     Raster_GetContent(target, picture.GetScene(), &content);
-    Raster_Draw(target, picture.GetScene(), nothing, content);
+    Raster_DrawStrip(target, picture.GetScene(), Raster_FindChanges(target, nothing, content), pixels.data(), 0, 720);
 }
 
 static void TestTextures()

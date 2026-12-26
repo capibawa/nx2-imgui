@@ -3,6 +3,7 @@
 #include "screen.h"
 #include "nx2-imgui/overlay.h"
 #include "../../check.h"
+#include <algorithm>
 #include <map>
 #include <math.h>
 #include <set>
@@ -139,15 +140,16 @@ static void TestBlocks()
                 const bool inside = x >= x0 && x < x1 && y >= y0 && y < y1;
                 u32 shown;
                 memcpy(&shown, &g_Vi2.Visible[image * size + PlaceOf(x, y)], 4);
-                same &= shown == (inside ? pixels[y * width + x] : 0);
+                same &= shown == (inside ? pixels[y % ScreenStripHeight * width + x] : 0);
             }
         return same;
     };
     ScreenBuffer buffer;
     (void)Screen_GetBuffer(&buffer);
-    for (int i = 0; i < width * height; i++)
+    for (int i = 0; i < width * ScreenStripHeight; i++)
         buffer.Pixels[i] = 0xFF000000 | (i + 1);
-    Screen_Copy(0, 0, width, height);
+    for (int y = 0; y < height; y += ScreenStripHeight)
+        Screen_Copy(0, y, width, std::min(y + ScreenStripHeight, height));
     Check(is_same(0, buffer.Pixels, 0, 0, width, height), "every pixel is where the display reads it");
     Check(is_same(1, buffer.Pixels, 0, 0, 0, 0), "the other buffer stays as it is");
     (void)Screen_Present();
@@ -157,9 +159,11 @@ static void TestBlocks()
     Screen_Close();
     (void)Screen_Open();
     (void)Screen_GetBuffer(&buffer);
-    for (int i = 0; i < width * height; i++)
+    for (int i = 0; i < width * ScreenStripHeight; i++)
         buffer.Pixels[i] = 0xFF000000 | (i + 1);
-    Screen_Copy(16, 120, 48, 264);
+    Screen_Copy(16, 120, 48, 128);
+    Screen_Copy(16, 128, 48, 256);
+    Screen_Copy(16, 256, 48, 264);
     Check(is_same(0, buffer.Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
     Screen_Close();
 }
@@ -208,10 +212,7 @@ int main()
     ScreenBuffer first, second;
     g_Vi2.FreeSlots = 0b01;
     Check(Screen_GetBuffer(&first) && first.Index == 0, "the first buffer can be drawn to");
-    bool empty = true;
-    for (int i = 0; i < ScreenWidth * ScreenHeight; i++)
-        empty &= first.Pixels[i] == 0;
-    Check(empty, "buffers start out transparent");
+    Check(std::all_of(g_Vi2.Shared, g_Vi2.Shared + g_Vi2.SharedSize, [](u8 value) { return value == 0; }), "buffers start out transparent");
     Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 0 && g_Vi2.PresentedImage == 1, "it presents the first buffer");
     Check(!Screen_GetBuffer(&second) && second.Index == 1, "the second one isn't free yet");
     g_Vi2.FreeSlots = 0b10;

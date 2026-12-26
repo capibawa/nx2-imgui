@@ -196,7 +196,7 @@ static void AddText(const char* text)
     snprintf(g_Error, sizeof(g_Error), "%s", g_Next == nullptr ? Mod_GetLog() : "");
     if (g_Next != nullptr && FindFunction(g_Next) != nullptr)
     {
-        snprintf(g_Error, sizeof(g_Error), "main + %lX is in the list already", (unsigned long)offset);
+        snprintf(g_Error, sizeof(g_Error), "main + %lX is in the list already", (unsigned long)((u64)g_Next - Code_GetMain().addr));
         g_Next = nullptr;
     }
 }

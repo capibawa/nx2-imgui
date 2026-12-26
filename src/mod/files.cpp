@@ -120,20 +120,25 @@ bool Overlay_OpenSdCard()
     return R_SUCCEEDED(rc);
 }
 
-static Result CreateWithFolders(const Path& path)
+static Result CreateFolders(const Path& path)
 {
-    Result rc = Create(path);
-    if (rc != Mod_FileNotFound)
-        return rc;
     Path folder({});
     for (size_t i = 0; path.Text[i] != 0; i++)
     {
         if (i > 0 && path.Text[i] == '/')
-            if (rc = SendPath(Folder_CreateFolder, folder); R_FAILED(rc) && rc != AlreadyExists)
+            if (const Result rc = SendPath(Folder_CreateFolder, folder); R_FAILED(rc) && rc != AlreadyExists)
                 return rc;
         folder.Text[i] = path.Text[i];
     }
-    return Create(path);
+    return 0;
+}
+
+static Result CreateWithFolders(const Path& path)
+{
+    Result rc = Create(path);
+    if (rc == Mod_FileNotFound && R_SUCCEEDED(rc = CreateFolders(path)))
+        rc = Create(path);
+    return rc;
 }
 
 Result Files_Delete(const Path& path)
@@ -191,6 +196,9 @@ bool Overlay_ReplaceFile(const char* text_path, const char* text_temporary, cons
     if (R_SUCCEEDED(rc))
         rc = Files_Delete(path);
     if (R_SUCCEEDED(rc))
+        rc = Rename(temporary, path);
+    // the folder can be missing, if the temporary file is in another one
+    if (rc == Mod_FileNotFound && R_SUCCEEDED(rc = CreateFolders(path)))
         rc = Rename(temporary, path);
     if (R_SUCCEEDED(rc))
         rc = Commit();

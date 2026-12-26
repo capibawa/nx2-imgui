@@ -130,6 +130,8 @@ static Result CallFolder(Call& call)
         case 5:
         {
             const std::string to = call.GetPath(1);
+            if (s.Folders.count(GetFolder(to)) == 0)
+                return NotFound;
             if (!is_file || s.Files.count(to) != 0 || s.Folders.count(to) != 0)
                 return is_file ? Exists : NotFound;
             s.Files[to] = s.Files[path];
@@ -281,6 +283,7 @@ static void TestFiles()
     Check(Mod_ReadFile("/a/b/c.bin", data, 2, &size) == 0 && size == 6, "or only the start");
     Check(Mod_ReadFile("/a/b/c.bin", nullptr, 0, &size) == 0 && size == 6, "or only its size");
     Check(Overlay_ReplaceFile("sdmc:/a/b/c.bin", "sdmc:/a/b/c.tmp", "new", 3) && files["/a/b/c.bin"] == "new" && files.count("/a/b/c.tmp") == 0, "replaces a whole file");
+    Check(Overlay_ReplaceFile("/new/c.bin", "/c.tmp", "new", 3) && files["/new/c.bin"] == "new" && files.count("/c.tmp") == 0, "also with the temporary one in another folder");
     const std::string long_path(FS_MAX_PATH, 'a'), longest = "/" + std::string(FS_MAX_PATH - 2, 'a');
     Check(Mod_AppendFile(("/" + long_path).c_str(), "a", 1) == BadPath && Mod_AppendFile(longest.c_str(), "a", 1) == 0 && files.count(longest) == 1, "a path that is too long is an error");
     Check(HasOnlySdCard(), "closes the files");

@@ -282,6 +282,20 @@ static void TestMemory()
     Check(Heap<u32>(0x208) == 0x11111111, "with an offset and a register");
 }
 
+static void TestEndless()
+{
+    WriteCheats("[Endless]\n30010000 00000002\n40010000 00000000 00000009\n31010000\n[Good]\n04000000 00002010 00000007");
+    RestartPlugin();
+    Turn("Good", true);
+    const bool is_fine = g_Link.Status.StoppedId == 0;
+    Turn("Endless", true);
+    Data<u32>(0x10) = 0;
+    Update();
+    Check(is_fine && Data<u32>(0x10) == 7 && g_Link.Status.StoppedId == CodeList_Get().Cheats[0].Id, "it says which one doesn't end, and the ones after it still run");
+    Turn("Endless", false);
+    Check(g_Link.Status.StoppedId == 0, "until it's turned off");
+}
+
 static void TestConditions()
 {
     // larger than, with an else
@@ -300,6 +314,7 @@ static void TestConditions()
     Check(Data<u32>(0) == 9 && Data<u32>(0x18) == 9 && Data<u32>(4) == 0 && Data<u32>(0x20) == 0 && Data<u32>(0x70) == 1, "loops");
     Run("30010000 00000002\n40010000 00000000 00000009\n31010000\n04000000 00002000 00000001");
     Check(Data<u32>(0) == 0, "one without an end stops too");
+    TestEndless();
 
     Run("80000003\n04000000 00002000 00000001\n20000000\nC4000000 00000001 00000000\n94010100 00000001\n54020000 00002004\n94022010\n04000000 00002008 00000001\n20000000");
     g_Keys = HidNpadButton_A;

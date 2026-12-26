@@ -3,7 +3,7 @@
 #include <switch.h>
 
 static constexpr u64 CheatMagic = 0x315441454843584E; // NXCHEAT1
-static constexpr u32 CheatVersion = 10;
+static constexpr u32 CheatVersion = 11;
 static constexpr int CheatShownCount = 50, CheatEditCount = 8, CheatViewSize = 384, CheatViewPart = 16;
 
 enum CheatType : u32
@@ -64,6 +64,8 @@ struct CheatStatus
     u32        MatchCount, KeptCount; // it can't remember too many
     Result     Error;                 // why it isn't running
     Result     CodesError;            // why it can't change the game's code
+    u32        StoppedId;             // of the last cheat with an endless loop, 0 if there is none
+    u32        Reserved;
     CheatMatch Shown[CheatShownCount];
     u32        EditWriteIds[CheatEditCount]; // the last WriteId that is done. the plugin has to read it before the value
     u32        EditValues[CheatEditCount];   // what's there now

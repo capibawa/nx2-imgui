@@ -2,9 +2,11 @@
 #include "../code_format.h"
 #include "keys.h"
 #include "patches.h"
+#include <algorithm>
 #include <string.h>
 
-static constexpr u32 MaxSteps = 4000000; // wrong codes can loop forever
+static constexpr u32 MaxSteps = 4000000; // of a cheat each time, wrong ones can loop forever
+static constexpr u32 NoCode = 0x20000000; // the end of a condition, does nothing without one
 static constexpr int RegisterCount = 16;
 
 static struct
@@ -17,7 +19,6 @@ static struct
     u64  Keys, LastKeys;
     // these are for one time through all codes
     u64  Registers[RegisterCount], Saved[RegisterCount];
-    u32  StepsLeft;
 } g_Codes;
 
 static constexpr u64 Trim(u64 value, u32 size) { return size == 8 ? value : value & ((1ull << size * 8) - 1); }
@@ -112,7 +113,7 @@ struct Cheat
     u32        Position = 0;
     u32        LoopStarts[RegisterCount] = {};
 
-    void Run();
+    bool Run();
     void Step();
     u32  Next() { return Words[Position++]; }
     u64  NextValue(u32 size) { const u64 first = Next(); return size == 8 ? first << 32 | Next() : first; }
@@ -287,13 +288,12 @@ void Cheat::Step()
     }
 }
 
-void Cheat::Run()
+// false if it doesn't end
+bool Cheat::Run()
 {
-    while (Position < Count && g_Codes.StepsLeft != 0)
-    {
-        g_Codes.StepsLeft--;
+    for (u32 i = 0; i < MaxSteps && Position < Count; i++)
         Step();
-    }
+    return Position >= Count;
 }
 
 static bool GetCodes(const CheatLink* link)
@@ -333,17 +333,22 @@ void Codes_Update(CheatLink* link)
         for (int i = 0; i < 3; i++)
             svcGetInfo(&g_Codes.Bases[1 + i], regions[i], CUR_PROCESS_HANDLE, 0);
         Patches_Restore(IsOn);
+        link->Status.StoppedId = 0;
     }
     memset(g_Codes.Registers, 0, sizeof(g_Codes.Registers));
     memset(g_Codes.Saved, 0, sizeof(g_Codes.Saved));
     g_Codes.LastKeys = g_Codes.Keys;
     g_Codes.Keys = g_Codes.WordCount != 0 ? Keys_Read() : 0;
-    g_Codes.StepsLeft = MaxSteps;
     for (u32 i = 0; i < g_Codes.WordCount;)
     {
         g_Codes.Cheat = g_Codes.Words[i++];
         const u32 count = g_Codes.Words[i++];
-        Cheat{ g_Codes.Words + i, count }.Run();
+        // or it would slow down all others, until the plugin sends new codes
+        if (!Cheat{ g_Codes.Words + i, count }.Run())
+        {
+            std::fill_n(g_Codes.Words + i, count, NoCode);
+            link->Status.StoppedId = g_Codes.Cheat;
+        }
         i += count;
     }
     link->Status.CodesError = Patches_Apply();

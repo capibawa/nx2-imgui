@@ -677,6 +677,9 @@ static void DrawCodes(const Cheats& cheats)
         ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     if (g_Menu.HasTooManyCodes)
         ImGui::TextColored(ImColor(ErrorColor), "Too many are on, turn off another one first");
+    const auto stopped = std::find_if(codes.Cheats.begin(), codes.Cheats.end(), [&](const ListedCheat& cheat) { return cheat.Id == cheats.Status.StoppedId; });
+    if (stopped != codes.Cheats.end())
+        ImGui::TextColored(ImColor(ErrorColor), "\"%s\" has an endless loop, so it was stopped", stopped->Name.c_str());
     if (R_FAILED(cheats.Status.CodesError))
         ImGui::TextColored(ImColor(ErrorColor), "Some can't change the game's code: 0x%x", cheats.Status.CodesError);
 }

@@ -110,6 +110,11 @@ static bool IsIn(const MemoryInfo& main, const void* code) { return (u64)code - 
 
 static void AddCaller(const MemoryInfo& main, const Function& function)
 {
+    if (function.CallerInGame == nullptr)
+    {
+        snprintf(g_Error, sizeof(g_Error), "Only other modules call it, like the SDK");
+        return;
+    }
     u32* start = FindStart(main, function.CallerInGame);
     if (start == nullptr)
         snprintf(g_Error, sizeof(g_Error), "Can't find the start of the function that calls it");
@@ -173,7 +178,7 @@ static void DrawFunction(const MemoryInfo& main, Function& function)
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(calls).x);
     ImGui::TextUnformatted(calls);
     ImGui::TableNextColumn();
-    ImGui::BeginDisabled(function.CallerInGame == nullptr || g_Count == MaxFunctions);
+    ImGui::BeginDisabled(__atomic_load_n(&function.Caller, __ATOMIC_RELAXED) == nullptr || g_Count == MaxFunctions);
     if (ImGui::Button("Add caller", ImVec2(ButtonWidth, 0)))
     {
         g_Error[0] = 0;

@@ -175,7 +175,7 @@ build/check/tests/src/mod/hooks_test:            $(call objects,check,src/mod/ho
 build/check/tests/src/mod/log_test:              $(call objects,check,src/mod/log.cpp src/mod/log_window.cpp $(UI))
 build/check/tests/src/mod/memory_viewer_test:    $(call objects,check,src/mod/memory_viewer.cpp $(UI))
 build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/service.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
-build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/settings.cpp)
+build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
 build/check/tests/src/plugin/settings_test:      $(call objects,check,src/plugin/log.cpp src/plugin/settings.cpp)
 
@@ -191,7 +191,7 @@ build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = 
 build/check/plugins/ftp/server.o build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common
 build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends
 build/check/src/overlay/session.o build/check/tests/src/session/%.o: FAKES = -std=gnu++20 -Itests/src/session -Isrc/overlay -I$(LIBNX)/include
-build/check/src/mod/files.o build/check/src/mod/settings.o build/check/tests/src/files/%.o: FAKES = -std=gnu++20 -Itests/src/files -Itests/console -Iinclude -Isrc/mod -I$(LIBNX)/include
+build/check/src/mod/files.o build/check/src/mod/log_file.o build/check/src/mod/settings.o build/check/tests/src/files/%.o: FAKES = -std=gnu++20 -Itests/src/files -Itests/console -Iinclude -Isrc/mod -I$(LIBNX)/include
 
 build/check/%.o: %.cpp Makefile
 	@mkdir -p $(@D)

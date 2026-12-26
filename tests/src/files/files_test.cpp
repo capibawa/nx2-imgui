@@ -3,16 +3,18 @@
 #include "files.h"
 #include "../../check.h"
 #include "../../../src/common/draw.h"
+#include "log.h"
+#include "log_file.h"
 #include "nx2-imgui/mod.h"
+#include "nx2-imgui/overlay.h"
 #include "service.h"
 #include <kaihen.h>
 #include <map>
 #include <set>
-#include <stdarg.h>
 #include <string.h>
 #include <string>
 
-enum : Handle { Handle_Ro = 1, Handle_Hen, Handle_Root, Handle_SdCard, Handle_File };
+enum : Handle { Handle_Ro = 1, Handle_Hen, Handle_Root, Handle_SdCard, Handle_File, Handle_Thread };
 static constexpr Result NotFound = 0x202, Exists = 0x402, Locked = 0xE02, BadPath = 0x2EE602, Broken = 0x1234;
 
 OverlayState g_Overlay;
@@ -25,18 +27,19 @@ static struct
     std::string           OpenPath; // of the only open file
     u32                   OpenMode;
     int                   Commits, CallsLeft = -1; // until the console is turned off
-    bool                  IsRefused, IsFull;
+    bool                  IsRefused, IsFull, IsLocked;
 } g_Sd;
-static std::string g_Log;
 
-void Overlay_Log(const char* fmt, ...)
+u64 armGetSystemTick() { return 12340000000; }
+u64 armTicksToNs(u64 tick) { return tick; }
+
+// the last line that is new
+static std::string TakeLog()
 {
-    char text[1024];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(text, sizeof(text), fmt, args);
-    va_end(args);
-    g_Log = text;
+    static u64 position;
+    LogLine line = {};
+    while (Log_Read(position, line)) {}
+    return line.Text;
 }
 
 Result Service_OpenRo(Service* out) { g_Sd.Open.insert(Handle_Ro); serviceCreate(out, Handle_Ro); return 0; }
@@ -115,7 +118,10 @@ static Result CallFolder(Call& call)
                 return has_folder ? Exists : NotFound;
             s.Files[path] = std::string(call.Read<u64>(8), 0);
             return 0;
-        case 1: return is_folder ? NotFound : s.Files.erase(path) == 1 ? 0 : NotFound;
+        case 1:
+            if (is_file && s.IsLocked)
+                return Locked;
+            return is_folder ? NotFound : s.Files.erase(path) == 1 ? 0 : NotFound;
         case 2:
             if (!has_folder || is_folder)
                 return has_folder ? Exists : NotFound;
@@ -133,7 +139,7 @@ static Result CallFolder(Call& call)
         case 8:
             if (!is_file)
                 return NotFound;
-            if (s.Open.count(Handle_File) != 0)
+            if (s.Open.count(Handle_File) != 0 || s.IsLocked)
                 return Locked;
             s.OpenPath = path;
             s.OpenMode = call.Read<u32>(0);
@@ -222,17 +228,16 @@ static void TestSettings()
     static constexpr const char* temporary = "/config/my-mod/config.ini.tmp";
     auto& files = g_Sd.Files;
     char text[8];
-    Check(!Overlay_LoadSettings(text, sizeof(text)) && !Overlay_SaveSettings("a") && g_Log.find("Name") != std::string::npos, "without a name there are no settings");
+    Check(!Overlay_LoadSettings(text, sizeof(text)) && !Overlay_SaveSettings("a") && TakeLog().find("Name") != std::string::npos, "without a name there are no settings");
     g_Overlay.Info.Name = "my-mod";
     g_Sd.IsRefused = true;
-    Check(!Overlay_LoadSettings(text, sizeof(text)) && !Overlay_SaveSettings("a") && g_Log == "can't open the sd card: 0x1234", "without kaihen's access it fails");
+    Check(!Overlay_LoadSettings(text, sizeof(text)) && !Overlay_SaveSettings("a") && TakeLog() == "can't open the sd card: 0x1234", "without kaihen's access it fails");
     Check(g_Sd.Open.empty(), "and leaves nothing open");
     g_Sd.IsRefused = false;
-    g_Log.clear();
     Check(Loads("") && HasOnlySdCard(), "no settings yet is not an error");
     Check(Overlay_SaveSettings("first") && files[path] == "first" && Loads("first") && g_Sd.Commits > 0, "it creates the folder, and loads what was saved");
     Check(Overlay_SaveSettings("second") && Loads("second") && files.size() == 1, "saving again replaces it");
-    Check(Overlay_SaveSettings("") && Loads("") && Overlay_SaveSettings("second") && g_Log.empty(), "they can be empty");
+    Check(Overlay_SaveSettings("") && Loads("") && Overlay_SaveSettings("second") && TakeLog().empty(), "they can be empty");
 
     // the console can be turned off at any time, also twice in a row
     bool is_kept = true;
@@ -251,7 +256,7 @@ static void TestSettings()
     }
     Check(is_kept && HasOnlySdCard(), "nothing is lost when saving is cut off");
     g_Sd.IsFull = true;
-    Check(!Overlay_SaveSettings("fourth") && Loads("third") && files.size() == 1 && g_Log.find(path) != std::string::npos, "or when the sd card is full");
+    Check(!Overlay_SaveSettings("fourth") && Loads("third") && files.size() == 1 && TakeLog().find(path) != std::string::npos, "or when the sd card is full");
     files = { { temporary, "third" } };
     Check(!Overlay_SaveSettings("fourth") && Loads("third"), "also after it was cut off");
     files.clear();
@@ -281,9 +286,82 @@ static void TestFiles()
     Check(HasOnlySdCard(), "closes the files");
 }
 
+// ---- the log
+
+static void (*g_Run)(void*);
+static Result g_ThreadError;
+struct Slept { s64 Ns; };
+
+Result svcGetInfo(u64* out, u32, Handle, u64) { *out = 0xFF; return 0; }
+Result svcCreateThread(Handle* out, void* run, void*, void*, int, int)
+{
+    g_Run = (void (*)(void*))run;
+    g_Sd.Open.insert(*out = Handle_Thread);
+    return g_ThreadError;
+}
+Result svcSetThreadCoreMask(Handle, s32, u32) { return 0; }
+Result svcStartThread(Handle) { return 0; }
+void svcSleepThread(s64 ns) { throw Slept{ ns }; }
+
+// until it sleeps. starting again is the same as going on after that. returns how long it wants to sleep
+static s64 RunThread()
+{
+    try { g_Run(nullptr); } catch (const Slept& slept) { return slept.Ns; }
+    return 0;
+}
+
+static void TestLog()
+{
+    static constexpr const char* path = "/logs/my-mod.log";
+    std::string& file = g_Sd.Files[path];
+    file = "of the last start";
+    g_Sd.Folders.insert("/logs");
+    TakeLog();
+    g_ThreadError = Broken;
+    LogFile_Start();
+    Check(TakeLog().find("0x1234") != std::string::npos, "says why there's no file");
+    g_ThreadError = 0;
+    g_Sd.Open.erase(Handle_Thread);
+    LogFile_Start();
+    Check(HasOnlySdCard(), "the thread's handle isn't kept");
+
+    // the ftp server sends the old one
+    g_Sd.IsLocked = true;
+    const s64 retry = RunThread();
+    Check(file == "of the last start" && TakeLog() == "can't write /logs/my-mod.log: 0xe02", "says when it can't be written");
+    RunThread();
+    Check(TakeLog() == "", "but only once");
+    g_Sd.IsLocked = false;
+    const s64 interval = RunThread();
+    Check(interval > 0 && interval < retry, "tries again, but not all the time");
+    const std::string text = g_Sd.Files[path];
+    Check(text.rfind("   12.34 settings need the Name in OverlayInfo\n", 0) == 0, "starts a new file, with what was logged before");
+    Check(text.ends_with("   12.34 can't write /logs/my-mod.log: 0xe02\n"), "and the last line");
+
+    std::string expected = text;
+    const auto log = [&](const std::string& line) { Overlay_Log("%s", line.c_str()); expected += "   12.34 " + line + "\n"; };
+    for (int i = 0; i < 500; i++)
+        log(std::string(i % 240, 'a' + i % 26));
+    RunThread();
+    Check(g_Sd.Files[path] == expected, "writes many lines at once");
+    g_Sd.IsFull = true;
+    log("a");
+    expected += "   12.34 can't write /logs/my-mod.log: 0x1234\n";
+    RunThread();
+    log("b");
+    RunThread();
+    g_Sd.IsFull = false;
+    RunThread();
+    Check(g_Sd.Files[path] == expected && HasOnlySdCard(), "loses nothing while it can't write");
+    const int commits = g_Sd.Commits;
+    RunThread();
+    Check(g_Sd.Commits == commits, "and leaves the sd card alone if nothing is new");
+}
+
 int main()
 {
     TestSettings();
     TestFiles();
+    TestLog();
     return CheckResult();
 }

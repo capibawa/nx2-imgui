@@ -57,12 +57,12 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 1. Copy these, and keep their folder structure: `include/`, `src/common/`, `src/mod/`, and `imgui_impl_nvn.cpp`, `imgui_impl_nvn.h`, `imgui_impl_nvn_shaders.h`, `imgui_impl_drako3d_shaders.h` and `nvn.h` from `backends/`. Add Dear ImGui 1.93.1 or later.
 2. Put `include/`, Dear ImGui and [libkaihen's headers](https://github.com/ouncebrew/kaihen/tree/main/libkaihen/include) on the include path.
 3. Compile all of it, Dear ImGui too, as C++20 or later with `-DIMGUI_USER_CONFIG='"nx2-imgui/mod_config.h"' -ffixed-x18 -fno-threadsafe-statics`.
-4. Call `Overlay_Run` in your mod's init code. It only sets up the hooks and returns.
+4. Call `Overlay_Run` in your mod's init code. It sets up the hooks and the log, and returns.
 
 ImGui needs a heap of 4 MB:
 
 - **exlaunch:** copy the folders right into `source/`, then `include/` is on the include path. Set `HeapSize` in `setting.hpp` to `0x400000`, and include `lib.hpp` before `nx2-imgui/overlay.h`.
-- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and an `svcQueryMemory`, `svcCloseHandle` and `svcSendSyncRequest` that call the functions with these names in `hk::svc`.
+- **LibHakkun:** use the `ExpHeap` and `HeapSourceBss` addons with `HAKKUN_BSS_HEAP_SIZE 0x400000`. You also need libounce's headers, a `sys/lock.h` with newlib's lock types, and `svcQueryMemory`, `svcCloseHandle`, `svcSendSyncRequest`, `svcGetInfo`, `svcSleepThread`, `svcCreateThread`, `svcStartThread` and `svcSetThreadCoreMask` that call the functions with these names in `hk::svc`.
 
 ## In your code
 
@@ -74,11 +74,12 @@ ImGui needs a heap of 4 MB:
 - `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) replaces a function that the game imports from the SDK, like `nn::fs::OpenFile` in the file log.
 - The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory`, like the live values example.
 - `Overlay_Log` works on any thread, also in hooks. It never waits for another thread, keeps the last 2048 lines and cuts them off after 239 bytes. Call `Mod_ShowLogWindow()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) in `DrawMenu` to show them in a window with a filter.
+- If `OverlayInfo` has a `Name`, the log is also in `/logs/<name>.log`, as in plugins. Another thread writes it a moment later, so the last lines before a crash can be missing.
 - newlib has no locks here, so don't use `malloc` or `printf` on other threads.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, as in plugins. Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`.
 - For other files there are `Mod_ReadFile` and `Mod_AppendFile` in [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h), and `Overlay_ReplaceFile`. `fopen` doesn't work. Games can't open the SD card, so this uses the access that kaiHEN gives to homebrew.
 - Writing a file takes a moment. Do it when something changes, not in each frame.
-- If nothing shows up, `Mod_GetLog()` from `nx2-imgui/mod.h` says why.
+- If nothing shows up, the log says why. If there's no log file, only `Mod_GetLog()` from `nx2-imgui/mod.h` does.
 
 ## Memory viewer
 

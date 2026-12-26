@@ -12,10 +12,10 @@ struct Slot
 {
     std::atomic<u64> State;   // of line n: n * 2 + 1 while a thread writes it, and n * 2 + 2 after that
     std::atomic<u64> Skipped; // n + 1 for a line that nobody will write
-    LogLine          Line;
+    LogLine          Line = {};
 };
 
-static Slot             g_Slots[MaxLogLines]; // line n is in slot n % MaxLogLines
+static constinit Slot   g_Slots[MaxLogLines]; // static constructors can log too. line n is in slot n % MaxLogLines
 static std::atomic<u64> g_Next;
 
 static u64 GetWritten(u64 number) { return number * 2 + 2; }

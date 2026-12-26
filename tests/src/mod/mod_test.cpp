@@ -698,6 +698,8 @@ void serviceClose(Service*) { g_Sdk.Handles--; }
 Result kaihenAttachProcess(Service*) { return 0; }
 static int g_SdCardOpens;
 bool Overlay_OpenSdCard() { g_SdCardOpens++; return true; }
+static int g_LogFiles;
+void LogFile_Start() { g_LogFiles += g_SdCardOpens; }
 static int GetSharedFontLoadState(int) { return g_Sdk.IsLoaded; }
 static const void* GetSharedFontAddress(int) { return g_Sdk.OpenError == 0 ? GetFont().FontData : nullptr; }
 static size_t GetSharedFontSize(int) { return GetFont().FontDataSize; }
@@ -1298,7 +1300,7 @@ int main()
     BuildModule();
     Overlay_SetHudShown(false);
     Check(R_SUCCEEDED(Overlay_Run({ .Name = "test", .DrawMenu = DrawMenu, .DrawHud = DrawHud, .OpenMenu = [] { g_Opens++; } })) && Mod_GetLog()[0] == 0, "finds the game's links");
-    Check(g_SdCardOpens == 1, "opens the sd card before the game starts");
+    Check(g_SdCardOpens == 1 && g_LogFiles == 1, "opens the sd card before the game starts, then writes the log there");
     Check(g_Module.Data.Slots[Import_Unrelated] == (void*)Unrelated && g_Module.Data.Slots[Import_Missing] == nullptr && g_Module.Data.Relative == 0x123,
           "leaves other links alone");
     Check(g_Module.Data.Slots[Import_Own] == &g_Module.Code, "and those of the module that reads the controllers");

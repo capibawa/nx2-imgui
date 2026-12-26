@@ -11,5 +11,7 @@ struct Path
     Path(std::initializer_list<const char*> parts);
 };
 
+// not an error if it doesn't exist
+Result Files_Delete(const Path& path);
 // says what went wrong in the log
 bool Files_Check(Result rc, const char* action, const Path& path);

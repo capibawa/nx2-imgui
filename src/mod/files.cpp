@@ -136,7 +136,7 @@ static Result CreateWithFolders(const Path& path)
     return Create(path);
 }
 
-static Result Delete(const Path& path)
+Result Files_Delete(const Path& path)
 {
     const Result rc = SendPath(Folder_DeleteFile, path);
     return rc == Mod_FileNotFound ? 0 : rc;
@@ -183,13 +183,13 @@ bool Overlay_ReplaceFile(const char* text_path, const char* text_temporary, cons
     const Path path({ text_path }), temporary({ text_temporary });
     // if the last time was cut off, this can be the only copy. renaming can't replace a file on the sd card
     Rename(temporary, path);
-    Result rc = Delete(temporary);
+    Result rc = Files_Delete(temporary);
     if (R_SUCCEEDED(rc))
         rc = Append(temporary, data, size);
     if (R_FAILED(rc))
-        Delete(temporary);
+        Files_Delete(temporary);
     if (R_SUCCEEDED(rc))
-        rc = Delete(path);
+        rc = Files_Delete(path);
     if (R_SUCCEEDED(rc))
         rc = Rename(temporary, path);
     if (R_SUCCEEDED(rc))

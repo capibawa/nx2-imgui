@@ -29,7 +29,8 @@ struct OverlayStatus
 };
 
 // call it from main. runs until Overlay_Stop(), and waits if nx2-imgui isn't running.
-// in a mod, call it before the game's main. it returns right away, and only changes the game's links to other modules
+// in a mod, call it before the game's main. it returns right away. it only changes the game's links to other
+// modules, and starts a thread that writes the log if there is a Name
 Result Overlay_Run(const OverlayInfo& info);
 
 // from other threads too, but it can take a second
@@ -40,7 +41,7 @@ bool   Overlay_IsHudShown();
 const OverlayStatus& Overlay_GetStatus();
 
 // these use the sd card, so in plugins not before the menu or the hud was drawn. the console is still starting.
-// in mods, after Overlay_Run. they need a Name, and the log isn't a file there, see mod.h
+// in mods, after Overlay_Run. they need a Name, only the log also works without one. see mod.h
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);
 // for files of your own, in sdmc:/. mods read them with Mod_ReadFile
 bool   Overlay_OpenSdCard();

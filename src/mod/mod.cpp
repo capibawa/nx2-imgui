@@ -10,6 +10,7 @@
 #include "fonts.h"
 #include "imgui.h"
 #include "log.h"
+#include "log_file.h"
 #include "nx2-imgui/links.h"
 #include "stack.h"
 #include <algorithm>
@@ -294,8 +295,8 @@ Result Overlay_Run(const OverlayInfo& info)
 {
     g_Overlay.Info = info;
     // now, as only the game's own threads can open it later
-    if (info.Name != nullptr)
-        Overlay_OpenSdCard();
+    if (info.Name != nullptr && Overlay_OpenSdCard())
+        LogFile_Start();
     Result rc = ReplaceLinks();
     if (R_SUCCEEDED(rc) && info.DrawMenu != nullptr && R_FAILED(rc = Input_Init()))
         SetError("the game doesn't read controllers in a known way");

@@ -70,7 +70,8 @@ ImGui needs a heap of 4 MB:
 - `ImGui::Image` takes the game's textures as an `NvnTexture*`. If one looks empty, its alpha may not be meant for blending, so use `Mod_WithoutAlpha(texture)` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h). The game must not delete the texture before its next frame. `DrawHud` is called for each frame while it shows one.
 - `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) replaces a function that the game imports from the SDK, like `nn::fs::OpenFile` in the file log.
 - The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory`, like the live values example.
-- newlib has no locks here, so don't use `malloc`, `printf` or `Overlay_Log` on other threads.
+- `Overlay_Log` works on any thread, also in hooks. It never waits for another thread, keeps the last 2048 lines and cuts them off after 239 bytes.
+- newlib has no locks here, so don't use `malloc` or `printf` on other threads.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, as in plugins. Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`.
 - For other files there are `Mod_ReadFile` and `Mod_AppendFile` in [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h), and `Overlay_ReplaceFile`. `fopen` doesn't work. Games can't open the SD card, so this uses the access that kaiHEN gives to homebrew.
 - Writing a file takes a moment. Do it when something changes, not in each frame.

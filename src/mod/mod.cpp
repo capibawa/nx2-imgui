@@ -9,11 +9,10 @@
 #include "../common/ui.h"
 #include "fonts.h"
 #include "imgui.h"
+#include "log.h"
 #include "nx2-imgui/links.h"
 #include "stack.h"
 #include <algorithm>
-#include <stdarg.h>
-#include <stdio.h>
 #include <string.h>
 
 static constexpr u64 MenuCombo = HidNpadButton_StickL | HidNpadButton_StickR;
@@ -46,24 +45,22 @@ static struct
 } g_Mod;
 
 alignas(16) static char g_Stack[0x10000];
-static char g_Log[128];
 
-const char* Mod_GetLog() { return g_Log; }
+// why there are no windows, or null
+static std::atomic<const char*> g_Error;
 
-void Overlay_Log(const char* fmt, ...)
+// it comes again with each picture, and would replace everything else in the log
+static void SetError(const char* error)
 {
-    // printf changes x18, and this isn't always called on our stack
-#ifdef __aarch64__
-    u64 x18;
-    asm volatile("mov %0, x18" : "=r"(x18));
-#endif
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(g_Log, sizeof(g_Log), fmt, args);
-    va_end(args);
-#ifdef __aarch64__
-    asm volatile("mov x18, %0" :: "r"(x18));
-#endif
+    if (error != nullptr && error != g_Error)
+        Overlay_Log("%s", error);
+    g_Error = error;
+}
+
+const char* Mod_GetLog()
+{
+    const char* error = g_Error;
+    return error != nullptr ? error : Log_GetLast();
 }
 
 static void DrawWindows()
@@ -76,8 +73,7 @@ static void DrawWindows()
     Fonts_AddNew();
     Overlay_Draw(g.Request);
     const u64 ui_done = NowNs();
-    if (const char* error = ImGui_ImplNvn_RenderDrawData(ImGui::GetDrawData()))
-        Overlay_Log("%s", error);
+    SetError(ImGui_ImplNvn_RenderDrawData(ImGui::GetDrawData()));
     g.Time = { (ui_done - start) / 1e6f, (NowNs() - ui_done) / 1e6f, 0 };
 }
 
@@ -168,7 +164,7 @@ static const char* FindPicture(const NvnWindow* window, int index)
 
 static void CloseAfter(const char* error)
 {
-    Overlay_Log("%s", error);
+    SetError(error);
     g_Mod.Menu.Close(); // or the game would get no input
     g_Mod.Request = {};
 }
@@ -290,7 +286,7 @@ static Result ReplaceLinks()
     Links_Replace(g_Links, Link_Count, true);
     if (g_Links[Link_NvnBootstrapLoader].Original != nullptr)
         return 0;
-    Overlay_Log("the game has no link to nvn that can be changed");
+    SetError("the game has no link to nvn that can be changed");
     return MAKERESULT(Module_Libnx, LibnxError_NotFound);
 }
 
@@ -300,6 +296,8 @@ Result Overlay_Run(const OverlayInfo& info)
     // now, as only the game's own threads can open it later
     if (info.Name != nullptr)
         Overlay_OpenSdCard();
-    const Result rc = ReplaceLinks();
-    return R_SUCCEEDED(rc) && info.DrawMenu != nullptr ? Input_Init() : rc;
+    Result rc = ReplaceLinks();
+    if (R_SUCCEEDED(rc) && info.DrawMenu != nullptr && R_FAILED(rc = Input_Init()))
+        SetError("the game doesn't read controllers in a known way");
+    return rc;
 }

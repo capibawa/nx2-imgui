@@ -2,7 +2,7 @@
 // pressing both sticks opens and closes the menu.
 // DrawMenu and DrawHud run on the thread that shows the game's pictures. in these, call functions of the game before
 // those of imgui: newlib's printf changes register x18, which games may use.
-// Overlay_Log, printf and malloc have no locks, so don't use them on other threads
+// printf and malloc have no locks, so don't use them on other threads. Overlay_Log works on all of them, also in hooks
 #pragma once
 #ifndef R_SUCCEEDED // exlaunch has a copy of this in lib.hpp, include that first
 #include <switch.h>

@@ -1479,6 +1479,8 @@ int main()
     MakeWindow(1920, 1080, 0x7FFF);
     PressSticks();
     Check(strstr(Mod_GetLog(), "format") != nullptr, "says that it can't draw into the game's picture");
+    Overlay_Log("from a hook");
+    Check(strstr(Mod_GetLog(), "format") != nullptr, "also after something else was logged");
     g_Pad.buttons = HidNpadButton_B;
     PlayFrame();
     Check(ReadPad().buttons == HidNpadButton_B, "the game keeps its input then");

@@ -121,8 +121,7 @@ static struct
     int              Format, HdrNits;
     bool             IsFlipped; // the first row is at the bottom
     ImVec2           Size;
-    Encoding         ImageEncoding; // for its format, as the next one
-    float            Linear[256];
+    Encoding         ImageEncoding; // for its format
 
     Texture          Textures[MaxTextures];
     bool             HasUploads, IsEmpty, HasImages;
@@ -342,24 +341,51 @@ static uint16_t ToHalfFloat(float v)
     return v < 1.0f / (1 << 14) ? 0 : ((bits + 0x1000) >> 13) - ((127 - 15) << 10);
 }
 
+struct Rgb { float Values[3]; };
+
 // a color as the game's picture stores it. image_fsh.glsl does the same
-static void Encode(ImU32 color, uint16_t (&out)[4])
+static Rgb Encode(const ImVec4& color)
 {
-    const auto& s = g_State;
-    const auto get = [&](int shift) { return s.Linear[color >> shift & 0xFF]; };
-    float r = get(IM_COL32_R_SHIFT), g = get(IM_COL32_G_SHIFT), b = get(IM_COL32_B_SHIFT);
-    if (s.ImageEncoding.IsPq != 0)
+    const Encoding& encoding = g_State.ImageEncoding;
+    const auto to_linear = [&](float v) { return powf(v, encoding.Gamma) * encoding.Scale; };
+    const float r = to_linear(color.x), g = to_linear(color.y), b = to_linear(color.z);
+    if (encoding.IsPq == 0)
+        return { r, g, b };
+    // hdr10 has stronger primaries than srgb. from itu-r bt.2087
+    return { ToPq(0.6274f * r + 0.3293f * g + 0.0433f * b), ToPq(0.0691f * r + 0.9195f * g + 0.0114f * b), ToPq(0.0164f * r + 0.0880f * g + 0.8956f * b) };
+}
+
+struct EncodedColor
+{
+    ImU32    Color;
+    uint16_t Encoded[4];
+};
+
+// the gpu blends what the picture stores. for hdr and linear pictures, a see-through color would look duller or brighter than
+// in imgui's colors. most of them are on top of a window, so this gives them the alpha that is right there
+static void EncodeForBlending(EncodedColor& out, const ImVec4& window)
+{
+    const ImVec4 color = ImGui::ColorConvertU32ToFloat4(out.Color);
+    Rgb rgb = Encode(color);
+    float alpha = color.w;
+    if (g_State.ImageEncoding.Gamma != 1 && alpha > 0 && alpha < 1)
     {
-        // hdr10 has stronger primaries than srgb. from itu-r bt.2087
-        const float r709 = r, g709 = g, b709 = b;
-        r = ToPq(0.6274f * r709 + 0.3293f * g709 + 0.0433f * b709);
-        g = ToPq(0.0691f * r709 + 0.9195f * g709 + 0.0114f * b709);
-        b = ToPq(0.0164f * r709 + 0.0880f * g709 + 0.8956f * b709);
+        const Rgb below = Encode(window), mixed = Encode(ImLerp(window, color, alpha));
+        float new_alpha = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            const float range = rgb.Values[i] - below.Values[i];
+            // the largest one, or a color could get stronger than it is
+            new_alpha = ImMax(new_alpha, fabsf(range) > 0.0001f ? ImSaturate((mixed.Values[i] - below.Values[i]) / range) : 0);
+        }
+        // the same color as the window has none
+        alpha = new_alpha > 0 ? new_alpha : alpha;
+        for (int i = 0; i < 3; i++)
+            rgb.Values[i] = below.Values[i] + (mixed.Values[i] - below.Values[i]) / alpha;
     }
-    out[0] = ToHalfFloat(r);
-    out[1] = ToHalfFloat(g);
-    out[2] = ToHalfFloat(b);
-    out[3] = ToHalfFloat((color >> IM_COL32_A_SHIFT & 0xFF) / 255.0f);
+    for (int i = 0; i < 3; i++)
+        out.Encoded[i] = ToHalfFloat(rgb.Values[i]);
+    out.Encoded[3] = ToHalfFloat(alpha);
 }
 
 // the gpu would convert the colors for srgb formats, and blend them in another way than imgui expects
@@ -421,8 +447,6 @@ static bool SetEncoding(int format, int hdr_nits)
         default:
             return false;
     }
-    for (int i = 0; i < 256; i++)
-        s.Linear[i] = powf(i / 255.0f, s.ImageEncoding.Gamma) * s.ImageEncoding.Scale;
     return true;
 }
 
@@ -603,8 +627,8 @@ static void UseImageColors(Vertex* out, const ImDrawList* list, const ImDrawCmd&
     for (unsigned int i = 0; i < cmd.ElemCount; i++)
     {
         const ImU32 color = list->VtxBuffer[cmd.VtxOffset + idx[i]].col;
-        const int shifts[] = { IM_COL32_R_SHIFT, IM_COL32_G_SHIFT, IM_COL32_B_SHIFT };
-        for (int channel = 0; channel < 3; channel++)
+        const int shifts[] = { IM_COL32_R_SHIFT, IM_COL32_G_SHIFT, IM_COL32_B_SHIFT, IM_COL32_A_SHIFT };
+        for (int channel = 0; channel < 4; channel++)
             out[idx[i]].Color[channel] = ToHalfFloat((color >> shifts[channel] & 0xFF) / 255.0f);
     }
 }
@@ -664,18 +688,22 @@ const char* ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data)
     const char* image_error = nullptr;
     static ImVector<Vertex> vertices; // the gpu's memory is slow to read
     const float scale = s.Size.y / 720;
-    // most vertices have the color of the one before, and hdr10 takes a while
-    ImU32 color = 0;
-    uint16_t encoded[4];
-    Encode(color, encoded);
+    // hdr10 takes a while, and a picture only has a few colors. it starts with a black one that can't be seen
+    EncodedColor colors[256] = {};
+    const ImVec4& window = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
     for (const ImDrawList* list : draw_data->CmdLists)
     {
         vertices.resize(list->VtxBuffer.Size);
         for (int i = 0; i < vertices.Size; i++)
         {
             const ImDrawVert& in = list->VtxBuffer[i];
-            if (in.col != color)
-                Encode(color = in.col, encoded);
+            EncodedColor& color = colors[in.col * 0x9E3779B1u >> 24];
+            if (color.Color != in.col)
+            {
+                color.Color = in.col;
+                EncodeForBlending(color, window);
+            }
+            const uint16_t (&encoded)[4] = color.Encoded;
             vertices[i] = { in.pos * scale, in.uv, { encoded[0], encoded[1], encoded[2], encoded[3] } };
         }
         char* gpu_vertices = Allocate(vertices.size_in_bytes());

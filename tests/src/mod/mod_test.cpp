@@ -19,6 +19,7 @@
 #include <switch.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 static constexpr u32 Background = 0xFF204060, WindowColor = 0xFF3264C8; // the red byte is the lowest
@@ -1055,6 +1056,7 @@ static bool IsUntouched(const FakeTexture& picture)
 static bool g_HasSecondWindow, g_HasText, g_OpenText, g_HasLongBox;
 static char g_Text[8];
 static ImTextureRef g_Image, g_HudImage;
+static ImU32 g_BoxColor;
 static int g_Clicks, g_Huds, g_Opens, g_Alpha = 255, g_Boxes, g_LetterSize;
 
 static void DrawMenu()
@@ -1068,6 +1070,8 @@ static void DrawMenu()
         g_Clicks++;
     for (int i = 0; i < g_Boxes; i++)
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(330, 190), ImVec2(340, 200), IM_COL32_WHITE);
+    if (g_BoxColor != 0)
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(400, 300), ImVec2(500, 350), g_BoxColor);
     // out of the window's lower edge
     if (g_HasLongBox)
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(400, 370), ImVec2(500, 400), IM_COL32_WHITE);
@@ -1201,6 +1205,51 @@ static void CheckImage(int format, const char* name)
         is_same &= std::abs((s64)(window >> layout.At[i] & max) - (s64)(image >> layout.At[i] & max)) <= 1;
     }
     Check(is_same, name);
+}
+
+// see-through colors have to look like the ones that imgui would get without hdr
+static bool IsBlendedLikeSrgb(int format, ImU32 color, ImU32 opaque)
+{
+    MakeWindow(1280, 720, format);
+    const FakeLayout layout = GetLayout(format);
+    g_BoxColor = color;
+    const u64 blended = At(PlayFrames(2), 450, 325);
+    g_BoxColor = opaque;
+    const u64 expected = At(PlayFrames(2), 450, 325);
+    g_BoxColor = 0;
+    bool is_same = true;
+    for (int i = 0; i < 3; i++)
+    {
+        const u64 max = (1ull << layout.Bits[i]) - 1;
+        const s64 difference = (s64)(blended >> layout.At[i] & max) - (s64)(expected >> layout.At[i] & max);
+        // the expected color is rounded to 8 bits. half floats have more steps for that
+        is_same &= std::abs(difference) <= (layout.Bits[i] == 16 ? 24 : 3);
+    }
+    return is_same;
+}
+
+static void TestBlending()
+{
+    PressSticks();
+    // the window that it expects is the one of the style
+    const ImVec4 style_color = std::exchange(ImGui::GetStyle().Colors[ImGuiCol_WindowBg], ImVec4(200 / 255.0f, 100 / 255.0f, 50 / 255.0f, 1));
+    for (const bool is_hdr : { false, true })
+    {
+        SetHdr(is_hdr);
+        for (const int format : { NvnFormat_RGB10A2, NvnFormat_RGBA16F })
+        {
+            // 40% of 66, 150, 250, and half of black, white and the window's own color
+            const bool is_right = IsBlendedLikeSrgb(format, IM_COL32(66, 150, 250, 102), IM_COL32(146, 120, 130, 255)) &&
+                                  IsBlendedLikeSrgb(format, IM_COL32(0, 0, 0, 128), IM_COL32(100, 50, 25, 255)) &&
+                                  IsBlendedLikeSrgb(format, IM_COL32(255, 255, 255, 128), IM_COL32(228, 178, 153, 255)) &&
+                                  IsBlendedLikeSrgb(format, IM_COL32(200, 100, 50, 128), IM_COL32(200, 100, 50, 255));
+            Check(is_right, (std::string("see-through colors are right in ") + (format == NvnFormat_RGB10A2 ? "10 bits" : "half floats") + (is_hdr ? " with hdr" : "")).c_str());
+        }
+    }
+    SetHdr(false);
+    ImGui::GetStyle().Colors[ImGuiCol_WindowBg] = style_color;
+    MakeWindow(1920, 1080, NvnFormat_RGBA8);
+    PressSticks();
 }
 
 static void TestImages()
@@ -1678,6 +1727,7 @@ int main()
     TestTouch();
     TestMenuButtons();
     TestBrokenImages();
+    TestBlending();
     TestImages();
 
     MakeWindow(1920, 1080, 0x7FFF);

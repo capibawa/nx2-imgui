@@ -125,7 +125,7 @@ HELPER_ID   := 0x6e78322d696d6775692d636865617473
 build/overlay/cheats_helper.nso: build/overlay/cheats_helper.elf
 	elf2nso $< $@
 
-build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_link.h plugins/cheats/code_format.h $(MODULE)
+build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_link.h plugins/cheats/code_format.h src/common/thread.h $(MODULE)
 	@mkdir -p $(@D)
 	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -I$(PORTLIBS_SWITCH2)/include -I$(LIBNX)/include -std=gnu++20 -O3 -Wl,-init=HelperInit -Wl,--build-id=$(HELPER_ID) \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@

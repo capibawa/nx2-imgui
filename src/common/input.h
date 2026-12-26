@@ -20,7 +20,7 @@ inline void Input_Add(InputState& in, u64 buttons, HidAnalogStickState left, Hid
     in.StickR = { in.StickR.x + right.x, in.StickR.y + right.y };
 }
 
-// src/overlay reads them from the system, and src/mod gets the controllers that the game reads
+// src/overlay reads them from the system, and src/mod gets them from the game's sdk
 
 Result     Input_Init();
 InputState Input_Read();

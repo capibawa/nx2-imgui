@@ -664,6 +664,45 @@ static u64 GetNpadStates(HidNpadCommonState* states, int count, const u32& id)
     return count;
 }
 
+// in pixels of the range that was chosen last, as the console does it
+static struct
+{
+    bool IsDown;
+    int  X, Y; // 1280x720
+    int  Width, Height, Starts;
+} g_Touch;
+
+static void InitializeTouchScreenRange(int width, int height)
+{
+    g_Touch.Width = width;
+    g_Touch.Height = height;
+    g_Touch.Starts++;
+}
+static void InitializeTouchScreen() { InitializeTouchScreenRange(1920, 1080); }
+
+template <int N> struct TouchStates
+{
+    u64           SamplingNumber;
+    s32           Count, Reserved;
+    HidTouchState Touches[N];
+};
+template <int N> static int GetTouchScreenStates(TouchStates<N>* states, int count)
+{
+    if (g_Touch.Starts == 0)
+        Check(false, "the touch screen is on before it's read");
+    const HidTouchState touch = { .x = (u32)(g_Touch.X * g_Touch.Width / 1280), .y = (u32)(g_Touch.Y * g_Touch.Height / 720) };
+    for (int i = 0; i < count; i++)
+        states[i] = { .Count = g_Touch.IsDown, .Touches = { touch } };
+    return count;
+}
+template <int N> static void GetTouchScreenState(TouchStates<N>* state) { GetTouchScreenStates<N>(state, 1); }
+static int GetGestureStates(HidGestureState* states, int count)
+{
+    for (int i = 0; i < count; i++)
+        states[i] = { .type = g_Touch.IsDown ? HidGestureType_Tap : HidGestureType_Idle, .point_count = g_Touch.IsDown };
+    return count;
+}
+
 static int g_OperationMode;
 static int GetOperationMode() { return g_OperationMode; }
 static bool g_IsHdr;
@@ -710,13 +749,16 @@ void Stack_Call(void (*function)(), void*) { function(); }
 
 // ---- the game's module, as the console's loader leaves it
 
-enum { Import_Bootstrap = 1, Import_Npad, Import_Unrelated, Import_Missing, Import_Own, Import_Late, Import_OperationMode, Import_HdrStatus, Import_Count };
+enum { Import_Bootstrap = 1, Import_Npad, Import_Unrelated, Import_Missing, Import_Own, Import_Late, Import_OperationMode, Import_HdrStatus,
+       Import_TouchStart, Import_TouchState, Import_TouchStates, Import_Gestures, Import_Count };
 static const char* const ImportNames[Import_Count] =
 {
     "", "nvnBootstrapLoader", "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", "_ZN2nn2os10SleepThreadENS_8TimeSpanE",
     "_ZN2nn3hid12GetNpadStateEPNS0_17NpadHandheldStateERKj", "_ZN2nn3hid6detail13GetNpadStatesEPiPNS0_16NpadFullKeyStateEiRKj",
     "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "_ZN2nn2oe16GetOperationModeEv",
     "_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE",
+    "_ZN2nn3hid21InitializeTouchScreenEii", "_ZN2nn3hid19GetTouchScreenStateILm1EEEvPNS0_16TouchScreenStateIXT_EEE",
+    "_ZN2nn3hid20GetTouchScreenStatesILm2EEEiPNS0_16TouchScreenStateIXT_EEEi", "_ZN2nn3hid16GetGestureStatesEPNS0_12GestureStateEi",
 };
 
 // a module with functions for others. old and new sdks have different tables to find them with
@@ -730,7 +772,7 @@ struct Library
     {
         char      Magic[4];
         s32       DynamicOffset;
-        Elf64_Sym Symbols[7];
+        Elf64_Sym Symbols[9];
         char      Names[512];
         u32       Hash[16];
         // to its own function, and locked before the mod runs, as the sdk does it
@@ -751,7 +793,7 @@ alignas(0x1000) static struct
         char       Magic[4];
         s32        Dynamic;
         Elf64_Sym  Symbols[Import_Count];
-        Elf64_Rela Variables[5], Functions[4];
+        Elf64_Rela Variables[9], Functions[4];
         char       Names[1024];
     } Constants;
     alignas(0x1000) struct
@@ -810,6 +852,8 @@ static void BuildModule()
     m.Constants.Variables[2] = link(Import_Missing, R_AARCH64_GLOB_DAT);
     m.Constants.Variables[3] = link(Import_OperationMode, R_AARCH64_GLOB_DAT);
     m.Constants.Variables[4] = link(Import_HdrStatus, R_AARCH64_GLOB_DAT);
+    for (int i = 0; i < 4; i++)
+        m.Constants.Variables[5 + i] = link(Import_TouchStart + i, R_AARCH64_GLOB_DAT);
     m.Constants.Functions[0] = link(Import_Unrelated, R_AARCH64_JUMP_SLOT);
     m.Constants.Functions[1] = link(Import_Bootstrap, R_AARCH64_JUMP_SLOT);
     m.Constants.Functions[2] = link(Import_Own, R_AARCH64_JUMP_SLOT);
@@ -832,6 +876,10 @@ static void BuildModule()
     m.Data.Slots[Import_Unrelated] = (void*)Unrelated;
     m.Data.Slots[Import_OperationMode] = (void*)GetOperationMode;
     m.Data.Slots[Import_HdrStatus] = (void*)QueryDisplayHdrStatus;
+    m.Data.Slots[Import_TouchStart] = (void*)InitializeTouchScreenRange;
+    m.Data.Slots[Import_TouchState] = (void*)GetTouchScreenState<1>;
+    m.Data.Slots[Import_TouchStates] = (void*)GetTouchScreenStates<2>;
+    m.Data.Slots[Import_Gestures] = (void*)GetGestureStates;
     m.Data.Slots[Import_Own] = &m.Code;
     m.Data.Relative = 0x123;
     // how many lists there are, the number of symbols, then the lists
@@ -839,13 +887,15 @@ static void BuildModule()
     // one list that starts at symbol 1, a filter of one word, then the hashes of the names, as `readelf` and the linker have them
     BuildLibrary(m.NewLibrary, DT_GNU_HASH, { 1, 1, 1, 0, 0, 0, 1, 0x1274B242, 0x227F067B },
         { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Late], (void*)GetNpadStates } });
-    BuildLibrary(m.Sdk, DT_HASH, { 1, 7 },
+    BuildLibrary(m.Sdk, DT_HASH, { 1, 9 },
     {
         { "_ZN2nn2sm10InitializeEv", (void*)SmInitialize }, { "_ZN2nn2sm8FinalizeEv", (void*)SmFinalize },
         { "_ZN2nn2sm16GetServiceHandleEPNS_3svc6HandleEPKcm", (void*)SmGetServiceHandle },
         { "_ZN2nn2pl22GetSharedFontLoadStateENS0_14SharedFontTypeE", (void*)GetSharedFontLoadState },
         { "_ZN2nn2pl20GetSharedFontAddressENS0_14SharedFontTypeE", (void*)GetSharedFontAddress },
         { "_ZN2nn2pl17GetSharedFontSizeENS0_14SharedFontTypeE", (void*)GetSharedFontSize },
+        { "_ZN2nn3hid21InitializeTouchScreenEv", (void*)InitializeTouchScreen },
+        { "_ZN2nn3hid19GetTouchScreenStateILm16EEEvPNS0_16TouchScreenStateIXT_EEE", (void*)GetTouchScreenState<16> },
     });
 }
 
@@ -1343,6 +1393,76 @@ static void TestPause()
     Check(IsUntouched(PlayFrame()), "and the menu closes again");
 }
 
+// what the game gets
+static bool HasTouch()
+{
+    TouchStates<1> state;
+    TouchStates<2> states[3];
+    HidGestureState gestures[2];
+    const auto& slots = g_Module.Data.Slots;
+    ((decltype(&GetTouchScreenState<1>))slots[Import_TouchState])(&state);
+    const int count = ((decltype(&GetTouchScreenStates<2>))slots[Import_TouchStates])(states, 3);
+    ((decltype(&GetGestureStates))slots[Import_Gestures])(gestures, 2);
+    const bool has_touch = state.Count == 1;
+    Check(count == 3 && std::ranges::all_of(states, [&](const auto& s) { return s.Count == has_touch; }) &&
+          std::ranges::all_of(gestures, [&](const auto& g) { return (g.type == HidGestureType_Tap) == has_touch && g.point_count == has_touch; }), "touches and gestures of the game are the same");
+    return has_touch;
+}
+
+static void Tap(int x, int y)
+{
+    g_Touch.IsDown = true;
+    g_Touch.X = x;
+    g_Touch.Y = y;
+    PlayFrames(2);
+    g_Touch.IsDown = false;
+    PlayFrames(2);
+}
+
+static void TestTouch()
+{
+    // where the button is
+    static constexpr int x = 350, y = 200;
+    g_Clicks = 0;
+    PressSticks();
+    Check(g_Touch.Starts == 1 && g_Touch.Width == 1920, "turned the touch screen on once, as the game doesn't use it yet");
+    Tap(x, y);
+    Check(g_Clicks == 1, "a finger presses buttons in the menu");
+    Tap(x, y + 300);
+    Check(g_Clicks == 1, "but not from somewhere else");
+
+    ((decltype(&InitializeTouchScreenRange))g_Module.Data.Slots[Import_TouchStart])(1280, 720);
+    Check(g_Touch.Starts == 2 && g_Touch.Width == 1280, "the game can choose another range");
+    Tap(x, y);
+    Check(g_Clicks == 2, "and the finger is still in the right place");
+
+    PlayFrames(3);
+    g_Touch.IsDown = true;
+    Check(PauseGame(100) == 3, "a paused game makes a few pictures for a touch");
+    g_Touch.IsDown = false;
+    PauseGame(100);
+    PlayFrames(3);
+    Check(g_Clicks == 3, "and it presses a button too");
+
+    g_Touch.IsDown = true;
+    PlayFrame();
+    Check(!HasTouch(), "the game gets no touches while the menu is open");
+    PressSticks();
+    Check(IsUntouched(PlayFrame()) && !HasTouch(), "also not the one from before the menu closed");
+    g_Touch.IsDown = false;
+    PlayFrames(2);
+    g_Touch.IsDown = true;
+    PlayFrame();
+    Check(HasTouch() && g_Touch.Starts == 2, "but the next one");
+
+    PressSticks();
+    Check(!IsUntouched(PlayFrame()) && g_Clicks == 3, "a finger that was there before the menu opened presses nothing");
+    g_Touch.IsDown = false;
+    PlayFrames(3);
+    Check(g_Clicks == 3, "also not once it's gone");
+    PressSticks();
+}
+
 static void TestMenuButtons()
 {
     g_Overlay.Info.MenuButtons = HidNpadButton_L | HidNpadButton_Down;
@@ -1546,6 +1666,7 @@ int main()
 
     TestHud();
     TestPause();
+    TestTouch();
     TestMenuButtons();
     TestBrokenImages();
     TestImages();

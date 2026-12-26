@@ -2,6 +2,7 @@
 #include "../common/input.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/overlay.h"
+#include "touch.h"
 #include <algorithm>
 #include <atomic>
 #include <iterator>
@@ -96,6 +97,7 @@ Result Input_Init()
     [&]<int... I>(std::integer_sequence<int, I...>) { ((g_Links[I] = { Names[I], GetReplacement<I>() }), ...); }(std::make_integer_sequence<int, LinkCount>());
     // one of these can call another one, which would hide the buttons from us too
     Links_Replace(g_Links, LinkCount, false);
+    Touch_Init();
     const bool is_found = std::any_of(g_Links, g_Links + LinkCount, [](const Link& link) { return link.Original != nullptr; });
     return is_found ? 0 : MAKERESULT(Module_Libnx, LibnxError_NotFound);
 }
@@ -112,6 +114,7 @@ InputState Input_Read()
             if (read_at >= now || armTicksToNs(now - read_at) <= MaxAgeNs)
                 Input_Add(in, controller.Buttons, controller.StickL, controller.StickR);
         }
+    Touch_Read(in);
     return in;
 }
 
@@ -145,4 +148,8 @@ bool Input_Refresh()
     return is_connected;
 }
 
-void Input_Block(bool block) { g_Blocked = block; }
+void Input_Block(bool block)
+{
+    g_Blocked = block;
+    Touch_Block(block);
+}

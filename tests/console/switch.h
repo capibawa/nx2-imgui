@@ -73,6 +73,30 @@ struct HidNpadCommonLifo
 };
 struct HidNpadInternalState { HidNpadCommonLifo full_key_lifo, handheld_lifo, joy_dual_lifo, joy_left_lifo, joy_right_lifo; };
 struct HidSharedMemory { struct { struct { HidNpadInternalState internal_state; } entries[10]; } npad; };
+struct HidTouchState
+{
+    u64 delta_time;
+    u32 attributes, finger_id, x, y, diameter_x, diameter_y, rotation_angle, reserved;
+};
+struct HidTouchScreenState
+{
+    u64           sampling_number;
+    s32           count;
+    u32           reserved;
+    HidTouchState touches[16];
+};
+enum { HidGestureType_Idle = 0, HidGestureType_Tap = 5 };
+struct HidGestureState
+{
+    u64   sampling_number, context_number;
+    u32   type, direction, x, y;
+    s32   delta_x, delta_y;
+    float velocity_x, velocity_y;
+    u32   attributes;
+    float scale, rotation_angle;
+    s32   point_count;
+    struct { u32 x, y; } points[4];
+};
 struct Mutex {};
 struct Thread { Handle handle; };
 typedef void (*ThreadFunc)(void*);

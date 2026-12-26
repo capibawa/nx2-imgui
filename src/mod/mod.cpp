@@ -13,6 +13,7 @@
 #include "log_file.h"
 #include "nx2-imgui/links.h"
 #include "stack.h"
+#include "touch.h"
 #include <algorithm>
 #include <string.h>
 #include <utility>
@@ -177,7 +178,8 @@ static void CloseAfter(const char* error)
     g_Mod.Request = {};
 }
 
-static u64 GetButtons(const InputState& in) { return in.Buttons | Ui_GetDirection(in.StickL); }
+// a touch counts as one too
+static u64 GetButtons(const InputState& in) { return in.Buttons | Ui_GetDirection(in.StickL) | (u64)in.Touching << 63; }
 
 static bool HasMenuButtons(const InputState& in)
 {
@@ -195,7 +197,9 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         const u64 last_buttons = std::exchange(g.Buttons, GetButtons(in));
         g.PicturesLeft = g.Buttons != last_buttons ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
         g.ShownAt = NowMs();
-        g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = in.Buttons != 0 });
+        g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = in.Buttons != 0 || in.Touching });
+        if (g.Menu.Open)
+            Touch_Start();
         if (o.StopRequested)
             g.Menu.Close();
         Input_Block(g.Menu.BlockGame);

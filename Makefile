@@ -175,7 +175,7 @@ build/check/tests/src/session/session_test:      $(call objects,check,src/overla
 build/check/tests/src/mod/hooks_test:            $(call objects,check,src/mod/hooks.cpp src/mod/service.cpp)
 build/check/tests/src/mod/log_test:              $(call objects,check,src/mod/log.cpp src/mod/log_window.cpp $(UI))
 build/check/tests/src/mod/memory_viewer_test:    $(call objects,check,src/mod/memory_viewer.cpp $(UI))
-build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/service.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
+build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/service.cpp src/mod/touch.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
 build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))

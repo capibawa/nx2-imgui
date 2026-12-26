@@ -533,8 +533,8 @@ static void TestSets()
     Change([](GameMods& game) { game.Sets = { { "Set 1", { "A" } }, { "Both", { "A", "B" } } }; game.AllOff = { "A" }; });
     GameMods game = Read();
     Check(game.Sets.size() == 2 && game.Sets[0] == ModSet{ "Both", { "A", "B" } } && game.AllOff == std::vector<std::string>{ "A" }, "sets are kept");
-    rename((Game + "/mods/Both.set").c_str(), (Game + "/mods/Both.set.tmp").c_str());
-    Check(Read().Sets == game.Sets, "also if writing one was cut off at the end");
+    Write({ { "mods/New.set.tmp", "A" } });
+    Check(Read().Sets == game.Sets, "one that was cut off while it was written isn't there");
     Change([](GameMods& game) { game.Sets.erase(game.Sets.begin()); game.AllOff.clear(); });
     Check(Read().Sets.size() == 1 && Read().Sets[0].Name == "Set 1" && Read().AllOff.empty(), "and can be removed");
     Check(Read().Mods.size() == 2, "none of it looks like a mod");

@@ -45,7 +45,7 @@ bool      CopyFile(const std::string& from, const std::string& to);
 // none if there is no file. skips_unfinished is for a last line without its end
 bool      ReadLines(const std::string& path, const std::function<void(char*)>& use, bool skips_unfinished = false);
 bool      ReadLines(const std::string& path, std::vector<std::string>* out);
-// never half of them, even if the power goes out
+// what is there stays until all of them are written, even if the power goes out
 bool      WriteLines(const std::string& path, const std::vector<std::string>& lines);
 
 u64        HashPath(const char* path);

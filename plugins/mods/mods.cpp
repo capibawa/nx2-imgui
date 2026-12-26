@@ -277,16 +277,12 @@ static bool ReadSets(u64 id, std::vector<ModSet>* out)
         return false;
     for (const Entry& entry : entries)
     {
-        // the temporary one is all there is if writing it was cut off
-        std::string name = entry.Name.ends_with(".tmp") ? entry.Name.substr(0, entry.Name.size() - 4) : entry.Name;
-        if (entry.IsFolder || name[0] == '.' || !name.ends_with(SetEnding))
+        if (entry.IsFolder || entry.Name[0] == '.' || !entry.Name.ends_with(SetEnding))
             continue;
-        ModSet set;
-        if (!ReadLines(folder + name, &set.Mods))
+        ModSet set = { entry.Name.substr(0, entry.Name.size() - strlen(SetEnding)), {} };
+        if (!ReadLines(folder + entry.Name, &set.Mods))
             return false;
-        set.Name = name.substr(0, name.size() - strlen(SetEnding));
-        if (std::none_of(out->begin(), out->end(), [&](const ModSet& other) { return IsSameName(other.Name, set.Name); }))
-            out->push_back(std::move(set));
+        out->push_back(std::move(set));
     }
     std::sort(out->begin(), out->end(), [](const ModSet& a, const ModSet& b) { return ComesBefore(a.Name, b.Name); });
     return true;

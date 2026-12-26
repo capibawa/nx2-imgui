@@ -115,31 +115,16 @@ static uint64_t AddressOf(const void* p) { return g_State.Nvn.MemoryPoolGetBuffe
 
 // ---- start and end
 
-static NvnShaderControl LoadShader(char* out, const unsigned char* dksh, int stage)
-{
-    // nvn takes the same code as drako3d, but another description of it
-    struct { uint32_t Magic, HeaderSize, CodeAt, CodeSize, ProgramAt, ProgramCount; } header;
-    struct { uint32_t Type, Entry, RegisterCount, ConstantsAt, ConstantsSize, ScratchSize; } program;
-    memcpy(&header, dksh, sizeof(header));
-    memcpy(&program, dksh + header.ProgramAt, sizeof(program));
-    memcpy(out, dksh + header.CodeAt, header.CodeSize);
-    NvnShaderControl control = {};
-    control.CodeEnd = control.ConstantsStart = control.TotalSize = header.CodeSize;
-    control.Entry = program.Entry;
-    control.RegisterCount = program.RegisterCount;
-    control.Stage = stage;
-    control.ColorTargets = stage == NvnStage_Fragment ? 1 : 0;
-    IM_ASSERT(program.ConstantsSize == 0 && program.ScratchSize == 0);
-    return control;
-}
-
-static bool MakeProgram()
+static const char* MakeProgram()
 {
     auto& s = g_State;
-    const NvnShaderControl vertex = LoadShader(g_Memory.VertexShader, imgui_vsh_dksh, NvnStage_Vertex);
-    const NvnShaderControl fragment = LoadShader(g_Memory.FragmentShader, imgui_fsh_dksh, NvnStage_Fragment);
+    NvnShaderControl vertex, fragment;
+    if (const char* error = LoadNvnShader(&vertex, g_Memory.VertexShader, imgui_vsh_dksh))
+        return error;
+    if (const char* error = LoadNvnShader(&fragment, g_Memory.FragmentShader, imgui_fsh_dksh))
+        return error;
     const NvnShader shaders[] = { { AddressOf(g_Memory.VertexShader), &vertex }, { AddressOf(g_Memory.FragmentShader), &fragment } };
-    return s.Nvn.ProgramSetShaders(&s.Program, IM_COUNTOF(shaders), shaders);
+    return s.Nvn.ProgramSetShaders(&s.Program, IM_COUNTOF(shaders), shaders) ? nullptr : "nvn can't use our shaders";
 }
 
 static void SetStates()
@@ -206,8 +191,10 @@ const char* ImGui_ImplNvn_Init(NvnDevice* device, NvnGetProcAddress get_function
     if (!s.HasCommands)
         return "nvn can't make a command buffer";
     s.HasProgram = nvn.ProgramInitialize(&s.Program, device);
-    if (!s.HasProgram || !MakeProgram())
-        return "nvn can't use our shaders";
+    if (!s.HasProgram)
+        return "nvn can't make a program";
+    if (const char* error = MakeProgram())
+        return error;
 
     s.HasIds = nvn.TexturePoolInitialize(&s.TextureIds, &s.Pool, OffsetOf(g_Memory.TextureIds), FirstId + MaxTextures) &&
                nvn.SamplerPoolInitialize(&s.SamplerIds, &s.Pool, OffsetOf(g_Memory.SamplerIds), FirstId + 1);

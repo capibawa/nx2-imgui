@@ -1,5 +1,6 @@
 // the parts of nvn that are used here and in src/mod. it's in the game, which looks up its functions by name
 #pragma once
+#include "nx2-imgui/nvn_shader.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -37,28 +38,6 @@ struct NvnVertexStreamState { uint32_t Data[2]; };
 struct NvnRect { int X, Y, Width, Height; };
 struct NvnQueueError { uint64_t Address; uint32_t Access; }; // only if the gpu used memory that it can't
 struct NvnCopyRegion { int X, Y, Z, Width, Height, Depth; };
-
-// describes a shader for the gpu of the switch 2. nvn refuses other values than these in the first five.
-// what isn't used here is 0
-struct alignas(8) NvnShaderControl
-{
-    uint32_t Magic = 0x98761234;
-    uint32_t CodeVersion = 201, Version = 0;
-    uint16_t Architecture = 0x170, Implementation = 0xE;
-    uint32_t Unused10[8];
-    uint32_t Size = 0xD0, Unused34;
-    // in bytes from the shader's start, which is its header
-    uint32_t CodeEnd, ConstantsSize, ConstantsStart, TotalSize, Entry;
-    uint32_t RegisterCount, ScratchSize;
-    uint8_t  Unused54[2], Stage, Unused57[11], ColorTargets, Unused63[0x35];
-    uint32_t End98 = 0xD0; // of the control, where optional parts would start
-    uint8_t  Unused9C[11], HasNewFeedback = 1, UnusedA8[0x14];
-    uint32_t EndBC = 0xD0, UnusedC0, EndC4 = 0xD0, EndC8 = 0xD0, UnusedCC;
-    uint8_t  Newer[8]; // of later versions. nvn wants one of them to be 0 for this one too
-};
-static_assert(sizeof(NvnShaderControl) == 0xD8 && offsetof(NvnShaderControl, CodeEnd) == 0x38 && offsetof(NvnShaderControl, Stage) == 0x56 &&
-              offsetof(NvnShaderControl, ColorTargets) == 0x62 && offsetof(NvnShaderControl, End98) == 0x98 &&
-              offsetof(NvnShaderControl, HasNewFeedback) == 0xA7 && offsetof(NvnShaderControl, EndC8) == 0xC8);
 
 struct NvnShader
 {

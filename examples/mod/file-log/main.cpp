@@ -92,8 +92,11 @@ static void DrawMenu()
     ImGui::EndChild();
     ImGui::SetItemDefaultFocus();
     char text[64] = "The game doesn't open files in a known way";
-    if (g_OpenFile.Original != nullptr)
-        snprintf(text, sizeof(text), g_Used > sizeof(g_Paths) ? "%d files, no space for more" : "%d files", g_Files.Size);
+    const char* end = g_Used > sizeof(g_Paths) ? ", no space for more" : "";
+    if (g_OpenFile.Original != nullptr && g_Filter.IsActive())
+        snprintf(text, sizeof(text), "%d of %d files%s", g_Shown.Size, g_Files.Size, end);
+    else if (g_OpenFile.Original != nullptr)
+        snprintf(text, sizeof(text), "%d files%s", g_Files.Size, end);
     SmallHint(text);
     ImGui::End();
     PopTheme();

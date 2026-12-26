@@ -62,20 +62,21 @@ int main(int, char**)
     Cube cube;
     cube.Create(app);
 
-    Uniforms uniforms = { ImVec4(0.2f, 0.5f, 0.9f, 1), ImVec2(0.5f, 0), 1, 1 };
-    float speed = 1;
+    Uniforms uniforms = { ImVec4(0.2f, 0.5f, 0.9f, 1), ImVec2(0, 0), 1, 1 };
+    float speed = 1, tilt = 30;
     while (app.BeginFrame())
     {
         PushTheme();
         ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
         BeginWindow("Scene");
         ImGui::ColorEdit3("Color", &uniforms.Color.x);
-        ImGui::SliderFloat("Size", &uniforms.Size, 0.2f, 2);
-        ImGui::SliderFloat("Speed", &speed, 0, 5);
-        ImGui::SliderAngle("Tilt", &uniforms.Turn.x, -90, 90);
+        ThemeSlider("Size", &uniforms.Size, 0.2f, 2, "%.2f");
+        ThemeSlider("Speed", &speed, 0, 5, "%.2f");
+        ThemeSlider("Tilt", &tilt, -90, 90, "%4.0f");
         ImGui::End();
         PopTheme();
 
+        uniforms.Turn.x = tilt * (float)M_PI / 180;
         uniforms.Turn.y = fmodf(uniforms.Turn.y + speed * ImGui::GetIO().DeltaTime, 2 * (float)M_PI);
         uniforms.Aspect = (float)app.Chain.Width / app.Chain.Height;
         app.EndFrame([&] { cube.Draw(app.CmdBuf, uniforms, app.Chain.Width, app.Chain.Height); });

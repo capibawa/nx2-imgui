@@ -19,7 +19,7 @@ struct Function
 
     const char* Name; // null for functions of the game itself, which only have an offset
     u8          Bytes[12];
-    float       CallsPerSecond; // below 0 until a second is over
+    float       CallsPerSecond; // -1 until a second is over, and -2 before it starts
     u32*        CallerInGame;
     u64         LastCalls;
 };
@@ -58,7 +58,7 @@ static_assert(sizeof(Function) == 80 && offsetof(Function, Caller) == 8 && offse
 static void Add(void* code, const char* name)
 {
     Function& function = g_Functions[g_Count];
-    function = { .Changed = { code, (void*)OnCall[g_Count] }, .Name = name, .CallsPerSecond = -1 };
+    function = { .Changed = { code, (void*)OnCall[g_Count] }, .Name = name, .CallsPerSecond = -2 };
     // before the hook changes them
     memcpy(function.Bytes, code, sizeof(function.Bytes));
     if (R_SUCCEEDED(Hooks_Install(&function.Changed, 1)))
@@ -137,7 +137,7 @@ static void Update(const MemoryInfo& main)
         if (!is_next)
             continue;
         const u64 calls = __atomic_load_n(&function.Calls, __ATOMIC_RELAXED);
-        function.CallsPerSecond = (float)((calls - function.LastCalls) / (time - g_LastTime));
+        function.CallsPerSecond = function.CallsPerSecond == -2 ? -1 : (float)((calls - function.LastCalls) / (time - g_LastTime));
         function.LastCalls = calls;
     }
     if (is_next)
@@ -206,10 +206,7 @@ static void DrawMenu()
     static const MemoryInfo main = Code_GetMain();
     // this uses the game's functions, so it comes before imgui's
     if (g_Next != nullptr)
-    {
         Add(g_Next, nullptr);
-        OpenMenu(); // its first second starts now
-    }
     g_Next = nullptr;
     Update(main);
     PushTheme();

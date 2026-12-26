@@ -23,7 +23,7 @@ static void DrawPicture(const Picture& picture)
     static bool is_smooth;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     BeginWindow("Image");
-    ImGui::SliderFloat("Zoom", &zoom, 1, 16, "%.1f");
+    ThemeSlider("Zoom", &zoom, 1, 16, "%4.1f");
     ThemeCheckbox("Smooth", &is_smooth);
 
     // smooth is the default. this is for everything that is drawn until it's changed back

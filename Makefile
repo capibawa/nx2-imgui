@@ -207,12 +207,14 @@ define EMBED_SHADERS
 endef
 
 IMGUI_SHADERS := build/shaders/imgui_vsh.dksh build/shaders/imgui_fsh.dksh
+IMAGE_SHADER  := build/shaders/image_fsh.dksh
 # examples with .glsl files get a shaders.h next to them
 SHADER_DIRS   := $(sort $(dir $(wildcard examples/app/*/*.glsl examples/mod/*/*.glsl)))
 dksh_files     = $(patsubst %.glsl,build/%.dksh,$(wildcard $(1)*_vsh.glsl $(1)*_fsh.glsl))
 
-shaders: $(IMGUI_SHADERS) $(foreach dir,$(SHADER_DIRS),$(call dksh_files,$(dir)))
+shaders: $(IMGUI_SHADERS) $(IMAGE_SHADER) $(foreach dir,$(SHADER_DIRS),$(call dksh_files,$(dir)))
 	$(call EMBED_SHADERS,backends/imgui_impl_drako3d_shaders.h,$(IMGUI_SHADERS))
+	$(call EMBED_SHADERS,backends/imgui_impl_nvn_shaders.h,$(IMAGE_SHADER))
 	$(foreach dir,$(SHADER_DIRS),$(call EMBED_SHADERS,$(dir)shaders.h,$(call dksh_files,$(dir))))
 
 build/%_vsh.dksh: %_vsh.glsl

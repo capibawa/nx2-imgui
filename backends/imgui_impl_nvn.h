@@ -15,10 +15,12 @@ IMGUI_IMPL_API const char*  ImGui_ImplNvn_SetTarget(const NvnWindow* window, con
 
 // that imgui should draw for. it's scaled to the game's picture, if that has an unusual one
 IMGUI_IMPL_API ImVec2       ImGui_ImplNvn_GetSize();
-// nothing was drawn for this kind of picture yet. games can change theirs
-IMGUI_IMPL_API bool         ImGui_ImplNvn_IsEmpty();
+// the last drawing can't be shown again: it was for another kind of picture, or shows textures that the game may have deleted
+IMGUI_IMPL_API bool         ImGui_ImplNvn_IsOutdated();
 
-// imgui has to be set up as in Ui_Init. after an error, only a part is drawn
+// imgui has to be set up as in Ui_Init. after an error, only a part is drawn.
+// the ImTextureID of a texture that isn't imgui's is its NvnTexture*, plus 1 to ignore its alpha. it's read right here, and the
+// gpu uses it in the next ImGui_ImplNvn_Show
 IMGUI_IMPL_API const char*  ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data);
 // call it for each of the game's pictures, and always after ImGui_ImplNvn_RenderDrawData. don't go on after an error
 IMGUI_IMPL_API const char*  ImGui_ImplNvn_Show(NvnQueue* game_queue);

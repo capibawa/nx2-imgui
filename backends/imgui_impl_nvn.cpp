@@ -2,6 +2,7 @@
 #include "imgui_impl_nvn.h"
 #include "../src/common/raster.h"
 #include "imgui_impl_drako3d_shaders.h"
+#include "imgui_impl_nvn_shaders.h"
 #include "imgui_internal.h"
 #include <math.h>
 #include <string.h>
@@ -10,10 +11,11 @@ static constexpr int    FrameCount = 4;           // that the gpu can be behind.
 static constexpr int    MaxTextures = 3;          // when the font needs a larger one, the last one is still in use
 static constexpr int    MaxCommands = 1000;       // that fit into CommandSize
 static constexpr int    FirstId = 256;            // of textures and samplers. nvn keeps those before for itself
+static constexpr int    FirstImageId = FirstId + MaxTextures; // each command of the drawings has one, for a texture of the game
 static constexpr size_t DescriptorSize = 32;      // of a texture or sampler
 static constexpr size_t TextureSize = RasterMaxTextureSize * RasterMaxTextureSize;
 static constexpr size_t DrawingSize = TextureSize + 0x100000; // a new texture, and what is drawn with it
-static constexpr size_t CommandSize = 0x40000, ControlSize = 0x4000;
+static constexpr size_t CommandSize = 0x80000, ControlSize = 0x4000;
 static constexpr size_t QueueMemorySize = 0x200000;
 static constexpr size_t Alignment = 0x100;        // enough for everything in Memory
 
@@ -25,7 +27,8 @@ struct alignas(0x1000) Memory
     // first, as nvn can't have shaders at the end of its memory
     alignas(Alignment) char VertexShader[sizeof(imgui_vsh_dksh)];
     alignas(Alignment) char FragmentShader[sizeof(imgui_fsh_dksh)];
-    alignas(Alignment) char TextureIds[(FirstId + MaxTextures) * DescriptorSize];
+    alignas(Alignment) char ImageShader[sizeof(image_fsh_dksh)];
+    alignas(Alignment) char TextureIds[(FirstImageId + FrameCount * MaxCommands) * DescriptorSize];
     alignas(Alignment) char SamplerIds[(FirstId + 1) * DescriptorSize];
     alignas(0x1000) char    Textures[MaxTextures][TextureSize];
     char                    Drawings[FrameCount][DrawingSize];
@@ -41,10 +44,14 @@ struct Vertex
 struct DrawCommand
 {
     ImVec4      ClipRect; // as imgui has it
-    ImTextureID Texture;
+    int         TextureId;
+    uint64_t    ImageUniforms; // for a texture of the game, or 0
     uint64_t    Vertices, Indices;
     int         VertexCount, IndexCount, FirstVertex;
 };
+
+// what the image shader takes
+struct Encoding { float Gamma, Scale, IsPq; };
 
 struct Texture
 {
@@ -70,14 +77,14 @@ static struct
     NvnQueue         Queue;
     NvnSync          GameDone; // with what is in the picture before us
     NvnCommandBuffer Commands;
-    NvnProgram       Program;
+    NvnProgram       Program, ImageProgram;
     NvnTexturePool   TextureIds;
     NvnSamplerPool   SamplerIds;
     NvnSampler       Sampler;
-    bool             HasPool, HasQueue, HasSyncs, HasCommands, HasProgram, HasIds, HasSampler;
+    bool             HasPool, HasQueue, HasSyncs, HasCommands, HasProgram, HasImageProgram, HasIds, HasSampler;
     Frame            Frames[FrameCount];
     uint32_t         LastFrame;
-    bool             IsChecked, IsBroken; // the gpu can draw this, or not
+    bool             IsChecked, AreImagesChecked, IsBroken; // the gpu can draw this, or not
 
     NvnPolygonState      Polygon;
     NvnColorState        Color;
@@ -94,12 +101,13 @@ static struct
     int              Format, HdrNits;
     bool             IsFlipped; // the first row is at the bottom
     ImVec2           Size;
-    uint16_t         Colors[256], Alphas[256]; // for its format
+    Encoding         ImageEncoding; // for its format, as the next two
+    uint16_t         Colors[256], Alphas[256];
 
     Texture          Textures[MaxTextures];
-    bool             HasUploads, IsEmpty;
+    bool             HasUploads, IsEmpty, HasImages;
     ImVector<DrawCommand> DrawCommands;
-    uint64_t         Projection;
+    uint64_t         Projection, ImageUniforms, LinearImageUniforms;
     uint32_t         LastDrawing;
     uint32_t         ShownBy[FrameCount]; // the last frame of each drawing
     char*            Free;    // of the current drawing's memory
@@ -115,16 +123,20 @@ static uint64_t AddressOf(const void* p) { return g_State.Nvn.MemoryPoolGetBuffe
 
 // ---- start and end
 
-static const char* MakeProgram()
+static const char* MakePrograms()
 {
     auto& s = g_State;
-    NvnShaderControl vertex, fragment;
+    NvnShaderControl vertex, fragment, image;
     if (const char* error = LoadNvnShader(&vertex, g_Memory.VertexShader, imgui_vsh_dksh))
         return error;
     if (const char* error = LoadNvnShader(&fragment, g_Memory.FragmentShader, imgui_fsh_dksh))
         return error;
+    if (const char* error = LoadNvnShader(&image, g_Memory.ImageShader, image_fsh_dksh))
+        return error;
     const NvnShader shaders[] = { { AddressOf(g_Memory.VertexShader), &vertex }, { AddressOf(g_Memory.FragmentShader), &fragment } };
-    return s.Nvn.ProgramSetShaders(&s.Program, IM_COUNTOF(shaders), shaders) ? nullptr : "nvn can't use our shaders";
+    const NvnShader image_shaders[] = { shaders[0], { AddressOf(g_Memory.ImageShader), &image } };
+    return s.Nvn.ProgramSetShaders(&s.Program, IM_COUNTOF(shaders), shaders) &&
+           s.Nvn.ProgramSetShaders(&s.ImageProgram, IM_COUNTOF(image_shaders), image_shaders) ? nullptr : "nvn can't use our shaders";
 }
 
 static void SetStates()
@@ -191,12 +203,13 @@ const char* ImGui_ImplNvn_Init(NvnDevice* device, NvnGetProcAddress get_function
     if (!s.HasCommands)
         return "nvn can't make a command buffer";
     s.HasProgram = nvn.ProgramInitialize(&s.Program, device);
-    if (!s.HasProgram)
+    s.HasImageProgram = nvn.ProgramInitialize(&s.ImageProgram, device);
+    if (!s.HasProgram || !s.HasImageProgram)
         return "nvn can't make a program";
-    if (const char* error = MakeProgram())
+    if (const char* error = MakePrograms())
         return error;
 
-    s.HasIds = nvn.TexturePoolInitialize(&s.TextureIds, &s.Pool, OffsetOf(g_Memory.TextureIds), FirstId + MaxTextures) &&
+    s.HasIds = nvn.TexturePoolInitialize(&s.TextureIds, &s.Pool, OffsetOf(g_Memory.TextureIds), FirstImageId + FrameCount * MaxCommands) &&
                nvn.SamplerPoolInitialize(&s.SamplerIds, &s.Pool, OffsetOf(g_Memory.SamplerIds), FirstId + 1);
     NvnSamplerBuilder sampler;
     nvn.SamplerBuilderSetDefaults(&sampler);
@@ -254,6 +267,8 @@ void ImGui_ImplNvn_Shutdown()
     }
     if (s.HasProgram)
         s.Nvn.ProgramFinalize(&s.Program);
+    if (s.HasImageProgram)
+        s.Nvn.ProgramFinalize(&s.ImageProgram);
     if (s.HasCommands)
         s.Nvn.CommandBufferFinalize(&s.Commands);
     if (s.HasQueue)
@@ -266,19 +281,22 @@ void ImGui_ImplNvn_Shutdown()
     }
     if (s.HasPool)
         s.Nvn.MemoryPoolFinalize(&s.Pool);
-    s.HasSampler = s.HasIds = s.HasProgram = s.HasCommands = s.HasQueue = s.HasSyncs = s.HasPool = false;
+    s.HasSampler = s.HasIds = s.HasProgram = s.HasImageProgram = s.HasCommands = s.HasQueue = s.HasSyncs = s.HasPool = false;
     for (Frame& frame : s.Frames)
         frame.IsBusy = false;
-    s.IsChecked = false;
+    s.IsChecked = s.AreImagesChecked = false;
     s.IsEmpty = true;
 }
 
 // ---- the game's picture
 
-// of a color from 0 to 1, as hdr10 stores it
-static float EncodePq(float linear, int nits)
+// a color from 0 to 1, as the game's picture stores it. image_fsh.glsl does the same
+static float Encode(float color, const Encoding& encoding)
 {
-    const float y = powf(linear * nits / 10000, 0.1593017578125f);
+    color = powf(color, encoding.Gamma) * encoding.Scale;
+    if (encoding.IsPq == 0)
+        return color;
+    const float y = powf(color, 0.1593017578125f);
     return powf((0.8359375f + 18.8515625f * y) / (1 + 18.6875f * y), 78.84375f);
 }
 
@@ -295,11 +313,34 @@ static int WithoutSrgb(int format)
 {
     switch (format)
     {
+        case NvnFormat_BC7_SRGB:   return NvnFormat_BC7;
         case NvnFormat_RGBA8_SRGB: return NvnFormat_RGBA8;
         case NvnFormat_RGBX8_SRGB: return NvnFormat_RGBX8;
         case NvnFormat_BGRA8_SRGB: return NvnFormat_BGRA8;
         case NvnFormat_BGRX8_SRGB: return NvnFormat_BGRX8;
-        default:                   return format;
+    }
+    if (format >= NvnFormat_DXT1_SRGB && format < NvnFormat_DXT1_SRGB + 4)
+        return format - NvnFormat_DXT1_SRGB + NvnFormat_DXT1;
+    if (format >= NvnFormat_ASTC_SRGB && format < NvnFormat_ASTC_SRGB + 14)
+        return format - NvnFormat_ASTC_SRGB + NvnFormat_ASTC;
+    return format;
+}
+
+// games draw their scene in these. the others have colors like imgui's, or none
+static bool IsLinear(int format)
+{
+    switch (format)
+    {
+        case NvnFormat_RGBA16F:
+        case NvnFormat_RGBX16F:
+        case NvnFormat_RGBA32F:
+        case NvnFormat_R11G11B10F:
+        case NvnFormat_RGB9E5F:
+        case NvnFormat_BC6H:
+        case NvnFormat_BC6H_U:
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -307,7 +348,7 @@ static int WithoutSrgb(int format)
 static bool SetEncoding(int format, int hdr_nits)
 {
     auto& s = g_State;
-    bool is_linear = false, is_pq = false;
+    s.ImageEncoding = { 1, 1, 0 };
     switch (WithoutSrgb(format))
     {
         case NvnFormat_RGBA8:
@@ -316,20 +357,20 @@ static bool SetEncoding(int format, int hdr_nits)
         case NvnFormat_BGRX8:
             break;
         case NvnFormat_RGB10A2:
-            is_pq = hdr_nits != 0;
+            if (hdr_nits != 0)
+                s.ImageEncoding = { 2.2f, hdr_nits / 10000.0f, 1 };
             break;
         case NvnFormat_RGBA16F:
         case NvnFormat_RGBX16F:
-            is_linear = true;
+            s.ImageEncoding = { 2.2f, hdr_nits != 0 ? hdr_nits / 80.0f : 1, 0 };
             break;
         default:
             return false;
     }
     for (int i = 0; i < 256; i++)
     {
-        const float color = i / 255.0f, linear = powf(color, 2.2f);
-        s.Colors[i] = ToHalfFloat(is_pq ? EncodePq(linear, hdr_nits) : !is_linear ? color : hdr_nits != 0 ? linear * hdr_nits / 80 : linear);
-        s.Alphas[i] = ToHalfFloat(color);
+        s.Colors[i] = ToHalfFloat(Encode(i / 255.0f, s.ImageEncoding));
+        s.Alphas[i] = ToHalfFloat(i / 255.0f);
     }
     return true;
 }
@@ -366,7 +407,7 @@ const char* ImGui_ImplNvn_SetTarget(const NvnWindow* window, const NvnTexture* p
 
 ImVec2 ImGui_ImplNvn_GetSize() { return g_State.Size; }
 
-bool ImGui_ImplNvn_IsEmpty() { return g_State.IsEmpty; }
+bool ImGui_ImplNvn_IsOutdated() { return g_State.IsEmpty || g_State.HasImages; }
 
 // ---- what imgui drew
 
@@ -380,6 +421,13 @@ static char* Allocate(size_t size)
     s.FreeSize -= size;
     s.Free += size;
     return s.Free - size;
+}
+
+static uint64_t AddUniforms(const Encoding& encoding)
+{
+    char* out = Allocate(sizeof(encoding));
+    memcpy(out, &encoding, sizeof(encoding));
+    return AddressOf(out);
 }
 
 static const char* MakeTexture(ImTextureData* tex)
@@ -463,10 +511,60 @@ static void AlignLetters(Vertex* out, const ImDrawList* list, const ImDrawCmd& c
     }
 }
 
+// the image shader converts them after the texture's, in the same way
+static void UseImageColors(Vertex* out, const ImDrawList* list, const ImDrawCmd& cmd)
+{
+    const uint16_t* plain = g_State.Alphas;
+    const ImDrawIdx* idx = list->IdxBuffer.Data + cmd.IdxOffset;
+    for (unsigned int i = 0; i < cmd.ElemCount; i++)
+    {
+        const ImU32 color = list->VtxBuffer[cmd.VtxOffset + idx[i]].col;
+        const int shifts[] = { IM_COL32_R_SHIFT, IM_COL32_G_SHIFT, IM_COL32_B_SHIFT };
+        for (int channel = 0; channel < 3; channel++)
+            out[idx[i]].Color[channel] = plain[color >> shifts[channel] & 0xFF];
+    }
+}
+
+// the gpu reads what is written here later, so each command has an id of its own
+static const char* RegisterImage(int id, ImTextureID image, uint64_t* uniforms)
+{
+    auto& s = g_State;
+    const NvnFunctions& nvn = s.Nvn;
+    const NvnTexture* texture = (const NvnTexture*)(image & ~(ImTextureID)1);
+    NvnTextureView view;
+    nvn.TextureViewSetDefaults(&view);
+    switch (nvn.TextureGetTarget(texture))
+    {
+        case NvnTextureTarget_2D:
+            break;
+        // their first picture
+        case NvnTextureTarget_2DArray:
+        case NvnTextureTarget_Cubemap:
+        case NvnTextureTarget_CubemapArray:
+            nvn.TextureViewSetTarget(&view, NvnTextureTarget_2D);
+            nvn.TextureViewSetLayers(&view, 0, 1);
+            break;
+        default:
+            return "only 2d textures, cubemaps and arrays of them can be shown";
+    }
+    const int format = nvn.TextureGetFormat(texture);
+    *uniforms = IsLinear(format) ? s.LinearImageUniforms : s.ImageUniforms;
+    if (WithoutSrgb(format) != format)
+        nvn.TextureViewSetFormat(&view, WithoutSrgb(format));
+    if (image & 1)
+    {
+        int r, g, b, a;
+        nvn.TextureGetSwizzle(texture, &r, &g, &b, &a);
+        nvn.TextureViewSetSwizzle(&view, r, g, b, NvnSwizzle_One);
+    }
+    nvn.TexturePoolRegisterTexture(&s.TextureIds, id, texture, &view);
+    return nullptr;
+}
+
 const char* ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data)
 {
     auto& s = g_State;
-    s.IsEmpty = false;
+    s.IsEmpty = s.HasImages = false;
     s.DrawCommands.resize(0);
     const uint32_t index = ++s.LastDrawing % FrameCount;
     // the game can't be that far ahead, so this doesn't take long
@@ -478,9 +576,12 @@ const char* ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data)
     projection[0] = ImVec2(2 / s.Size.x, -2 / s.Size.y);
     projection[1] = ImVec2(-1, 1);
     s.Projection = AddressOf(projection);
+    s.ImageUniforms = AddUniforms(s.ImageEncoding);
+    s.LinearImageUniforms = AddUniforms({ s.ImageEncoding.Gamma / 2.2f, s.ImageEncoding.Scale, s.ImageEncoding.IsPq });
     if (const char* error = UpdateTextures(*draw_data->Textures))
         return error;
 
+    const char* image_error = nullptr;
     static ImVector<Vertex> vertices; // the gpu's memory is slow to read
     const float scale = s.Size.y / 720;
     for (const ImDrawList* list : draw_data->CmdLists)
@@ -499,18 +600,30 @@ const char* ImGui_ImplNvn_RenderDrawData(const ImDrawData* draw_data)
             return "there is too much to draw";
         for (const ImDrawCmd& cmd : list->CmdBuffer)
         {
-            const ImTextureData* tex = cmd.TexRef._TexData;
-            // textures that aren't imgui's can't be drawn
-            if (tex == nullptr || cmd.UserCallback != nullptr || cmd.ElemCount == 0)
+            if (cmd.UserCallback != nullptr || cmd.ElemCount == 0 || cmd.GetTexID() == ImTextureID_Invalid)
                 continue;
-            AlignLetters(vertices.Data + cmd.VtxOffset, list, cmd, ImVec2((float)tex->Width, (float)tex->Height));
-            s.DrawCommands.push_back({ cmd.ClipRect, tex->TexID, AddressOf(gpu_vertices), AddressOf(gpu_indices) + cmd.IdxOffset * sizeof(ImDrawIdx),
-                                       vertices.Size, (int)cmd.ElemCount, (int)cmd.VtxOffset });
+            const ImTextureData* tex = cmd.TexRef._TexData;
+            const int id = tex == nullptr ? FirstImageId + index * MaxCommands + s.DrawCommands.Size : FirstId + (int)tex->TexID - 1;
+            uint64_t image_uniforms = 0;
+            if (tex == nullptr)
+            {
+                if (const char* error = RegisterImage(id, cmd.GetTexID(), &image_uniforms))
+                {
+                    image_error = error;
+                    continue;
+                }
+                UseImageColors(vertices.Data + cmd.VtxOffset, list, cmd);
+                s.HasImages = true;
+            }
+            else
+                AlignLetters(vertices.Data + cmd.VtxOffset, list, cmd, ImVec2((float)tex->Width, (float)tex->Height));
+            s.DrawCommands.push_back({ cmd.ClipRect, id, image_uniforms, AddressOf(gpu_vertices),
+                                       AddressOf(gpu_indices) + cmd.IdxOffset * sizeof(ImDrawIdx), vertices.Size, (int)cmd.ElemCount, (int)cmd.VtxOffset });
         }
         memcpy(gpu_vertices, vertices.Data, vertices.size_in_bytes());
         memcpy(gpu_indices, list->IdxBuffer.Data, list->IdxBuffer.size_in_bytes());
     }
-    return nullptr;
+    return image_error;
 }
 
 // ---- on top of the game's picture
@@ -539,7 +652,6 @@ static void RecordStates()
     nvn.CommandBufferSetSamplerPool(&s.Commands, &s.SamplerIds);
     nvn.CommandBufferSetRenderTargets(&s.Commands, 1, &s.Picture, &view, nullptr, nullptr);
     nvn.CommandBufferSetViewport(&s.Commands, s.View.X, s.View.Y, s.View.Width, s.View.Height);
-    nvn.CommandBufferBindProgram(&s.Commands, &s.Program, NvnStageBits_Graphics);
     nvn.CommandBufferBindPolygonState(&s.Commands, &s.Polygon);
     nvn.CommandBufferBindColorState(&s.Commands, &s.Color);
     nvn.CommandBufferBindChannelMaskState(&s.Commands, &s.ChannelMask);
@@ -557,19 +669,29 @@ static void RecordDraws()
     const NvnFunctions& nvn = s.Nvn;
     const auto get_x = [&](float x) { return ImClamp(Raster_GetFirstPixel(x * s.View.Width / 1280), 0, s.View.Width); };
     const auto get_y = [&](float y) { return ImClamp(Raster_GetFirstPixel(y * s.View.Height / 720), 0, s.View.Height); };
-    ImTextureID texture = ImTextureID_Invalid;
-    uint64_t vertices = 0;
+    const NvnProgram* program = nullptr;
+    int texture = 0;
+    uint64_t vertices = 0, image_uniforms = 0;
     for (const DrawCommand& cmd : s.DrawCommands)
     {
         const int x0 = get_x(cmd.ClipRect.x), x1 = get_x(cmd.ClipRect.z), y0 = get_y(cmd.ClipRect.y), y1 = get_y(cmd.ClipRect.w);
         if (x0 >= x1 || y0 >= y1)
             continue;
         nvn.CommandBufferSetScissor(&s.Commands, s.View.X + x0, s.View.Y + (s.IsFlipped ? s.View.Height - y1 : y0), x1 - x0, y1 - y0);
-        if (cmd.Texture != texture)
-            nvn.CommandBufferBindTexture(&s.Commands, NvnStage_Fragment, 0, nvn.DeviceGetTextureHandle(s.Device, FirstId + (int)cmd.Texture - 1, FirstId));
+        const NvnProgram* new_program = cmd.ImageUniforms != 0 ? &s.ImageProgram : &s.Program;
+        if (new_program != program)
+            nvn.CommandBufferBindProgram(&s.Commands, new_program, NvnStageBits_Graphics);
+        if (cmd.ImageUniforms != 0 && cmd.ImageUniforms != image_uniforms)
+        {
+            nvn.CommandBufferBindUniformBuffer(&s.Commands, NvnStage_Fragment, 0, cmd.ImageUniforms, Alignment);
+            image_uniforms = cmd.ImageUniforms;
+        }
+        if (cmd.TextureId != texture)
+            nvn.CommandBufferBindTexture(&s.Commands, NvnStage_Fragment, 0, nvn.DeviceGetTextureHandle(s.Device, cmd.TextureId, FirstId));
         if (cmd.Vertices != vertices)
             nvn.CommandBufferBindVertexBuffer(&s.Commands, 0, cmd.Vertices, cmd.VertexCount * sizeof(Vertex));
-        texture = cmd.Texture;
+        program = new_program;
+        texture = cmd.TextureId;
         vertices = cmd.Vertices;
         nvn.CommandBufferDrawElementsBaseVertex(&s.Commands, NvnPrimitive_Triangles, NvnIndexType_16Bit, cmd.IndexCount, cmd.Indices, cmd.FirstVertex);
     }
@@ -603,13 +725,14 @@ const char* ImGui_ImplNvn_Show(NvnQueue* game_queue)
     nvn.QueueFenceSync(&s.Queue, &frame.Done, NvnSyncCondition_AllCommands, 0);
     nvn.QueueFlush(&s.Queue);
     // if the gpu can't draw this, the game would wait for it forever
-    if (!s.IsChecked)
+    if (!s.IsChecked || (s.HasImages && !s.AreImagesChecked))
     {
         NvnQueueError error;
         s.IsBroken = nvn.SyncWait(&frame.Done, 1000000000) >= NvnSyncWaitResult_TimedOut || nvn.QueueGetError(&s.Queue, &error) != 0;
         if (s.IsBroken)
             return BrokenError;
         s.IsChecked = true;
+        s.AreImagesChecked |= s.HasImages;
     }
     nvn.QueueWaitSync(game_queue, &frame.Done);
     frame.Number = number;

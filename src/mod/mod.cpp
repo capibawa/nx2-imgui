@@ -203,7 +203,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
     o.Status.Width = (int)ImGui_ImplNvn_GetSize().x;
     o.Status.Height = (int)ImGui_ImplNvn_GetSize().y;
     g.Second.Update(o.Status, now);
-    const bool draw = menu || menu != was_menu || hud != was_hud || now >= g.HudAt || ImGui_ImplNvn_IsEmpty();
+    const bool draw = menu || menu != was_menu || hud != was_hud || now >= g.HudAt || ImGui_ImplNvn_IsOutdated();
     if (draw)
     {
         g.Request = { g.Input, o.Status, menu, hud, (menu && !was_menu) || (hud && was_empty) };

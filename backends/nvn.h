@@ -51,11 +51,22 @@ enum NvnFormat : int
     NvnFormat_RG32F       = 0x16,
     NvnFormat_RGBA8       = 0x25,
     NvnFormat_RGBA16F     = 0x29,
+    NvnFormat_RGBA32F     = 0x2E,
     NvnFormat_RGBX8_SRGB  = 0x37,
     NvnFormat_RGBA8_SRGB  = 0x38,
     NvnFormat_RGB10A2     = 0x3D,
+    NvnFormat_R11G11B10F  = 0x3F,
+    NvnFormat_RGB9E5F     = 0x40,
+    NvnFormat_DXT1        = 0x41, // and those with alpha, DXT3 and DXT5
+    NvnFormat_DXT1_SRGB   = 0x45, // in the same order
+    NvnFormat_BC7         = 0x4D,
+    NvnFormat_BC7_SRGB    = 0x4E,
+    NvnFormat_BC6H        = 0x4F,
+    NvnFormat_BC6H_U      = 0x50,
     NvnFormat_RGBX8       = 0x6D,
     NvnFormat_RGBX16F     = 0x71,
+    NvnFormat_ASTC        = 0x79, // 14 block sizes
+    NvnFormat_ASTC_SRGB   = 0x87, // in the same order
     NvnFormat_BGRX8       = 0x99,
     NvnFormat_BGRA8       = 0x9A,
     NvnFormat_BGRX8_SRGB  = 0x9B,
@@ -70,6 +81,9 @@ enum
     NvnQueueFlags_NoInterlock      = 0x1,
     NvnQueueFlags_NoZcull          = 0x2,
     NvnTextureTarget_2D            = 1,
+    NvnTextureTarget_2DArray       = 4,
+    NvnTextureTarget_Cubemap       = 8,
+    NvnTextureTarget_CubemapArray  = 9,
     NvnSwizzle_One                 = 1,
     NvnSwizzle_Red                 = 2,
     NvnFilter_Linear               = 1,
@@ -137,7 +151,12 @@ using NvnGetProcAddress = void* (*)(const NvnDevice*, const char* name);
     F(int, TextureGetWidth, (const NvnTexture*)) \
     F(int, TextureGetHeight, (const NvnTexture*)) \
     F(int, TextureGetFormat, (const NvnTexture*)) \
+    F(int, TextureGetTarget, (const NvnTexture*)) \
+    F(void, TextureGetSwizzle, (const NvnTexture*, int* r, int* g, int* b, int* a)) \
     F(void, TextureViewSetDefaults, (NvnTextureView*)) \
+    F(void, TextureViewSetTarget, (NvnTextureView*, int target)) \
+    F(void, TextureViewSetLayers, (NvnTextureView*, int first, int count)) \
+    F(void, TextureViewSetSwizzle, (NvnTextureView*, int r, int g, int b, int a)) \
     F(void, TextureViewSetFormat, (NvnTextureView*, int format)) \
     F(uint8_t, TexturePoolInitialize, (NvnTexturePool*, const NvnMemoryPool*, ptrdiff_t offset, int count)) \
     F(void, TexturePoolFinalize, (NvnTexturePool*)) \

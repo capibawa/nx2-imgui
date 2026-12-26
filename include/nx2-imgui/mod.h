@@ -7,3 +7,9 @@
 
 // the last thing that was logged, empty if nothing was. also says why there are no windows
 const char* Mod_GetLog();
+
+// ImGui::Image takes the game's textures, as an NvnTexture*. the game has to keep them until the next picture, so what shows
+// them is drawn again for each, DrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:
+//
+//   ImGui::Image(Mod_WithoutAlpha(texture), ImVec2(320, 180));
+inline void* Mod_WithoutAlpha(void* texture) { return (char*)texture + 1; }

@@ -4,6 +4,7 @@
 #include "../../check.h"
 #include "draw.h"
 #include "imgui.h"
+#include "imgui_impl_nvn_shaders.h"
 #include "nvn.h"
 #include "nx2-imgui/overlay.h"
 #include "stack.h"
@@ -31,7 +32,24 @@ struct FakeTexture
     std::vector<u64> Pixels;
     int              Swizzle[4] = { 2, 3, 4, 5 };
     bool             IsShown; // after the game drew it
+    int              Target = NvnTextureTarget_2D;
 };
+
+struct FakeView
+{
+    int  Format, Target, Layers;
+    bool HasSwizzle;
+    int  Swizzle[4];
+};
+
+// what the gpu reads
+struct FakeDescriptor
+{
+    const FakeTexture* Texture;
+    int                Format, Target;
+    s8                 Swizzle[4];
+};
+static_assert(sizeof(FakeDescriptor) <= 32);
 
 struct FakeCommands
 {
@@ -195,9 +213,15 @@ static void MemoryPoolFinalize(NvnMemoryPool*) { g_Fake.Objects--; }
 static uint64_t MemoryPoolGetBufferAddress(const NvnMemoryPool* pool) { return (uint64_t)Get<char>(pool); }
 static uint8_t ProgramInitialize(NvnProgram*, NvnDevice* device) { UseDevice(device, 1); return 1; }
 static void ProgramFinalize(NvnProgram*) { g_Fake.Objects--; }
-static uint8_t ProgramSetShaders(NvnProgram*, int count, const NvnShader* shaders)
+static uint8_t ProgramSetShaders(NvnProgram* program, int count, const NvnShader* shaders)
 {
     bool is_right = count == 2;
+    // the code is at the end of the file
+    const u32 image_size = ((const u32*)image_fsh_dksh)[3];
+    const bool is_image = shaders[1].Control->TotalSize == image_size;
+    if (is_image)
+        is_right &= memcmp((const void*)shaders[1].Address, image_fsh_dksh + sizeof(image_fsh_dksh) - image_size, image_size) == 0;
+    *(bool*)program = is_image;
     for (int i = 0; i < count; i++)
     {
         // what nvn refuses, and the start of a shader's header: its version and stage
@@ -205,7 +229,7 @@ static uint8_t ProgramSetShaders(NvnProgram*, int count, const NvnShader* shader
         const u32* words = (const u32*)bytes;
         const u32 header = *(const u32*)shaders[i].Address;
         is_right &= (uintptr_t)bytes % 8 == 0 && words[1] == 0xC9 && words[2] == 0 && words[3] == 0xE0170 && bytes[0x56] == i &&
-                    words[0x44 / 4] == 0x200 && words[0x4C / 4] == 24 && shaders[i].Address % 0x100 == 0 && (header >> 10 & 0xF) == (i == 0 ? 1 : 5);
+                    words[0x44 / 4] == (i == 1 && is_image ? image_size : 0x200) && words[0x4C / 4] == 24 && shaders[i].Address % 0x100 == 0 && (header >> 10 & 0xF) == (i == 0 ? 1 : 5);
     }
     Check(is_right, "describes both shaders");
     return is_right;
@@ -251,8 +275,22 @@ static void TextureFinalize(NvnTexture* tex) { delete Get<FakeTexture>(tex); g_F
 static int TextureGetWidth(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Width; }
 static int TextureGetHeight(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Height; }
 static int TextureGetFormat(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Format; }
-static void TextureViewSetDefaults(NvnTextureView* view) { *(int*)view = 0; }
-static void TextureViewSetFormat(NvnTextureView* view, int format) { *(int*)view = format; }
+static int TextureGetTarget(const NvnTexture* tex) { return Get<FakeTexture>(tex)->Target; }
+static void TextureGetSwizzle(const NvnTexture* tex, int* r, int* g, int* b, int* a)
+{
+    const int (&swizzle)[4] = Get<FakeTexture>(tex)->Swizzle;
+    *r = swizzle[0], *g = swizzle[1], *b = swizzle[2], *a = swizzle[3];
+}
+static void TextureViewSetDefaults(NvnTextureView* view) { *(FakeView*)view = {}; }
+static void TextureViewSetFormat(NvnTextureView* view, int format) { ((FakeView*)view)->Format = format; }
+static void TextureViewSetTarget(NvnTextureView* view, int target) { ((FakeView*)view)->Target = target; }
+static void TextureViewSetLayers(NvnTextureView* view, int, int count) { ((FakeView*)view)->Layers = count; }
+static void TextureViewSetSwizzle(NvnTextureView* view, int r, int g, int b, int a)
+{
+    ((FakeView*)view)->HasSwizzle = true;
+    const int swizzle[] = { r, g, b, a };
+    std::copy_n(swizzle, 4, ((FakeView*)view)->Swizzle);
+}
 
 // these are in our memory, 32 bytes for each
 static char* GetDescriptor(const void* pool, int id)
@@ -270,9 +308,13 @@ template <typename P> static uint8_t MakePool(P* pool, const NvnMemoryPool* memo
 }
 static uint8_t TexturePoolInitialize(NvnTexturePool* pool, const NvnMemoryPool* memory, ptrdiff_t offset, int count) { return MakePool(pool, memory, offset, count); }
 static void TexturePoolFinalize(NvnTexturePool*) { g_Fake.Objects--; }
-static void TexturePoolRegisterTexture(const NvnTexturePool* pool, int id, const NvnTexture* tex, const NvnTextureView*)
+static void TexturePoolRegisterTexture(const NvnTexturePool* pool, int id, const NvnTexture* tex, const NvnTextureView* view)
 {
-    *(const FakeTexture**)GetDescriptor(pool, id) = Get<FakeTexture>(tex);
+    const FakeTexture* fake = Get<FakeTexture>(tex);
+    const FakeView v = view != nullptr ? *(const FakeView*)view : FakeView{};
+    FakeDescriptor out = { fake, v.Format != 0 ? v.Format : fake->Format, v.Target != 0 ? v.Target : fake->Target };
+    std::copy_n(v.HasSwizzle ? v.Swizzle : fake->Swizzle, 4, out.Swizzle);
+    memcpy(GetDescriptor(pool, id), &out, sizeof(out));
 }
 static void SamplerBuilderSetDevice(NvnSamplerBuilder* builder, NvnDevice* device) { ((NvnDevice**)builder)[1] = device; }
 static void SamplerBuilderSetDefaults(NvnSamplerBuilder* builder) { *builder = {}; }
@@ -347,11 +389,11 @@ static struct
     NvnTexturePool       Textures;
     NvnSamplerPool       Samplers;
     u64                  Handle;
-    bool                 HasBlend, HasProgram;
+    bool                 HasBlend, HasProgram, IsImage;
     NvnVertexAttribState Attributes[3];
     u32                  Stride;
     const char*          Vertices;
-    const float*         Uniforms;
+    const float          *Uniforms, *ImageUniforms;
 } g_Gpu;
 
 static float ToFloat(u16 half) { return half == 0 ? 0 : ldexpf(1024 + (half & 0x3FF), (half >> 10) - 25); }
@@ -390,14 +432,16 @@ static void BlendPixel(u64& pixel, const FakeLayout& layout, const float (&color
 }
 
 // with a linear filter
-static float Sample(const FakeTexture* tex, int channel, float u, float v)
+static float Sample(const FakeDescriptor& from, int channel, float u, float v)
 {
-    if (tex->Swizzle[channel] == NvnSwizzle_One)
+    if (from.Swizzle[channel] == NvnSwizzle_One)
         return 1;
+    const FakeTexture* tex = from.Texture;
+    const int shift = (from.Swizzle[channel] - NvnSwizzle_Red) * 8;
     const float x = u * tex->Width - 0.5f, y = v * tex->Height - 0.5f, x0 = floorf(x), y0 = floorf(y);
     const auto at = [&](float px, float py)
     {
-        return (tex->Pixels[(size_t)std::clamp((int)py, 0, tex->Height - 1) * tex->Width + std::clamp((int)px, 0, tex->Width - 1)] & 0xFF) / 255.0f;
+        return (tex->Pixels[(size_t)std::clamp((int)py, 0, tex->Height - 1) * tex->Width + std::clamp((int)px, 0, tex->Width - 1)] >> shift & 0xFF) / 255.0f;
     };
     return std::lerp(std::lerp(at(x0, y0), at(x0 + 1, y0), x - x0), std::lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), x - x0), y - y0);
 }
@@ -422,7 +466,7 @@ static FakeVertex ReadVertex(int index)
              { ToFloat(color[0]), ToFloat(color[1]), ToFloat(color[2]), ToFloat(color[3]) } };
 }
 
-static void DrawTriangle(const FakeTexture* tex, FakeVertex a, FakeVertex b, FakeVertex c)
+static void DrawTriangle(const FakeDescriptor& tex, FakeVertex a, FakeVertex b, FakeVertex c)
 {
     const auto& g = g_Gpu;
     const auto cross = [](const FakeVertex& p, const FakeVertex& q, double x, double y) { return (double)(q.X - p.X) * (y - p.Y) - (double)(q.Y - p.Y) * (x - p.X); };
@@ -443,6 +487,14 @@ static void DrawTriangle(const FakeTexture* tex, FakeVertex a, FakeVertex b, Fak
         const float u = mix(a.U, b.U, c.U), v = mix(a.V, b.V, c.V);
         for (int i = 0; i < 4; i++)
             out[i] = mix(a.Color[i], b.Color[i], c.Color[i]) * Sample(tex, i, u, v);
+        // image_fsh.glsl
+        for (int i = 0; i < 3 && g.IsImage; i++)
+        {
+            out[i] = powf(out[i], g.ImageUniforms[0]) * g.ImageUniforms[1];
+            const float y = powf(out[i], 0.1593017578125f);
+            if (g.ImageUniforms[2] != 0)
+                out[i] = powf((0.8359375f + 18.8515625f * y) / (1 + 18.6875f * y), 78.84375f);
+        }
     };
     // most of the pixels are in boxes, and this has to be quick
     const auto is_same = [](const FakeVertex& p, const FakeVertex& q) { return memcmp(&p.U, &q.U, sizeof(p) - offsetof(FakeVertex, U)) == 0; };
@@ -491,11 +543,14 @@ static void DrawTriangles(int count, const u16* indices, int first_vertex)
         return Check(false, "draws inside of the picture");
     if (*(const int*)GetDescriptor(&g.Samplers, (int)(g.Handle >> 20)) != 0x5A5A)
         return Check(false, "draws with a sampler");
-    const FakeTexture* tex = *(const FakeTexture* const*)GetDescriptor(&g.Textures, (int)(g.Handle & 0xFFFFF));
+    FakeDescriptor tex;
+    memcpy(&tex, GetDescriptor(&g.Textures, (int)(g.Handle & 0xFFFFF)), sizeof(tex));
+    if (tex.Target != NvnTextureTarget_2D || tex.Format == NvnFormat_RGBA8_SRGB || g.IsImage != (tex.Format != NvnFormat_R8))
+        return Check(false, "reads textures as they are, with the right shader");
     for (int i = 0; i < count; i += 3)
     {
         const FakeVertex a = ReadVertex(first_vertex + indices[i]), b = ReadVertex(first_vertex + indices[i + 1]), c = ReadVertex(first_vertex + indices[i + 2]);
-        CheckLetter(tex, a, c);
+        CheckLetter(tex.Texture, a, c);
         DrawTriangle(tex, a, b, c);
     }
 }
@@ -515,7 +570,10 @@ static void CommandBufferSetScissor(NvnCommandBuffer* commands, int x, int y, in
 {
     Record(commands, [=] { g_Gpu.Scissor = { x, y, width, height }; });
 }
-static void CommandBufferBindProgram(NvnCommandBuffer* commands, const NvnProgram*, int stages) { Record(commands, [=] { g_Gpu.HasProgram = stages == 3; }); }
+static void CommandBufferBindProgram(NvnCommandBuffer* commands, const NvnProgram* program, int stages)
+{
+    Record(commands, [=, is_image = *(const bool*)program] { g_Gpu.HasProgram = stages == 3; g_Gpu.IsImage = is_image; });
+}
 static void CommandBufferBindPolygonState(NvnCommandBuffer*, const NvnPolygonState*) {}
 static void CommandBufferBindColorState(NvnCommandBuffer* commands, const NvnColorState* state) { Record(commands, [on = *(const bool*)state] { g_Gpu.HasBlend = on; }); }
 static void CommandBufferBindChannelMaskState(NvnCommandBuffer*, const NvnChannelMaskState*) {}
@@ -536,9 +594,9 @@ static void CommandBufferBindVertexBuffer(NvnCommandBuffer* commands, int, uint6
 }
 static void CommandBufferBindUniformBuffer(NvnCommandBuffer* commands, int stage, int index, uint64_t address, size_t size)
 {
-    if (stage != NvnStage_Vertex || index != 0 || address % 0x100 != 0 || size % 0x100 != 0)
+    if (index != 0 || address % 0x100 != 0 || size % 0x100 != 0)
         Check(false, "uniforms have the right alignment");
-    Record(commands, [=] { g_Gpu.Uniforms = (const float*)address; });
+    Record(commands, [=] { (stage == NvnStage_Vertex ? g_Gpu.Uniforms : g_Gpu.ImageUniforms) = (const float*)address; });
 }
 static void CommandBufferBindTexture(NvnCommandBuffer* commands, int, int, uint64_t handle) { Record(commands, [=] { g_Gpu.Handle = handle; }); }
 static void CommandBufferDrawElementsBaseVertex(NvnCommandBuffer* commands, int, int, int count, uint64_t indices, int first_vertex)
@@ -578,6 +636,8 @@ static u64 GetNpadStates(HidNpadCommonState* states, int count, const u32& id)
 
 static int g_OperationMode;
 static int GetOperationMode() { return g_OperationMode; }
+static bool g_IsHdr;
+static Result QueryDisplayHdrStatus(bool* on, u32*, u16*, const void*) { *on = g_IsHdr; return 0; }
 static void Unrelated() {}
 
 // the sdk's fonts, all of them are imgui's
@@ -614,12 +674,13 @@ void Stack_Call(void (*function)(), void*) { function(); }
 
 // ---- the game's module, as the console's loader leaves it
 
-enum { Import_Bootstrap = 1, Import_Npad, Import_Unrelated, Import_Missing, Import_Own, Import_Late, Import_OperationMode, Import_Count };
+enum { Import_Bootstrap = 1, Import_Npad, Import_Unrelated, Import_Missing, Import_Own, Import_Late, Import_OperationMode, Import_HdrStatus, Import_Count };
 static const char* const ImportNames[Import_Count] =
 {
     "", "nvnBootstrapLoader", "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", "_ZN2nn2os10SleepThreadENS_8TimeSpanE",
     "_ZN2nn3hid12GetNpadStateEPNS0_17NpadHandheldStateERKj", "_ZN2nn3hid6detail13GetNpadStatesEPiPNS0_16NpadFullKeyStateEiRKj",
     "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "_ZN2nn2oe16GetOperationModeEv",
+    "_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE",
 };
 
 // a module with functions for others. old and new sdks have different tables to find them with
@@ -654,7 +715,7 @@ alignas(0x1000) static struct
         char       Magic[4];
         s32        Dynamic;
         Elf64_Sym  Symbols[Import_Count];
-        Elf64_Rela Variables[4], Functions[4];
+        Elf64_Rela Variables[5], Functions[4];
         char       Names[1024];
     } Constants;
     alignas(0x1000) struct
@@ -712,6 +773,7 @@ static void BuildModule()
     m.Constants.Variables[1] = link(Import_Npad, R_AARCH64_GLOB_DAT);
     m.Constants.Variables[2] = link(Import_Missing, R_AARCH64_GLOB_DAT);
     m.Constants.Variables[3] = link(Import_OperationMode, R_AARCH64_GLOB_DAT);
+    m.Constants.Variables[4] = link(Import_HdrStatus, R_AARCH64_GLOB_DAT);
     m.Constants.Functions[0] = link(Import_Unrelated, R_AARCH64_JUMP_SLOT);
     m.Constants.Functions[1] = link(Import_Bootstrap, R_AARCH64_JUMP_SLOT);
     m.Constants.Functions[2] = link(Import_Own, R_AARCH64_JUMP_SLOT);
@@ -733,6 +795,7 @@ static void BuildModule()
     m.Data.Slots[Import_Npad] = (void*)GetNpadStates;
     m.Data.Slots[Import_Unrelated] = (void*)Unrelated;
     m.Data.Slots[Import_OperationMode] = (void*)GetOperationMode;
+    m.Data.Slots[Import_HdrStatus] = (void*)QueryDisplayHdrStatus;
     m.Data.Slots[Import_Own] = &m.Code;
     m.Data.Relative = 0x123;
     // how many lists there are, the number of symbols, then the lists
@@ -900,6 +963,7 @@ static bool IsUntouched(const FakeTexture& picture)
 
 static bool g_HasSecondWindow, g_HasText, g_OpenText, g_HasLongBox;
 static char g_Text[8];
+static ImTextureRef g_Image, g_HudImage;
 static int g_Clicks, g_Huds, g_Opens, g_Alpha = 255, g_Boxes, g_LetterSize;
 
 static void DrawMenu()
@@ -916,6 +980,13 @@ static void DrawMenu()
     // out of the window's lower edge
     if (g_HasLongBox)
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(400, 370), ImVec2(500, 400), IM_COL32_WHITE);
+    // at 600, 280, and 100x50. there are letters after it
+    if (g_Image.GetTexID() != 0)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(600, 280));
+        ImGui::Image(g_Image, ImVec2(100, 50));
+        ImGui::Text("text");
+    }
     if (g_LetterSize != 0)
     {
         ImGui::PushFont(nullptr, (float)g_LetterSize);
@@ -949,6 +1020,8 @@ static void DrawHud()
     ImGui::SetNextWindowPos(ImVec2(40, 20));
     ImGui::SetNextWindowSize(ImVec2(100, 50));
     ImGui::Begin("hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs);
+    if (g_HudImage.GetTexID() != 0)
+        ImGui::GetWindowDrawList()->AddImage(g_HudImage, ImVec2(40, 20), ImVec2(140, 70));
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
@@ -1012,6 +1085,140 @@ static void TestFonts()
     Check(get_source(u'Ó') == 1 && get_source('O') == 0, "and uses their letters");
     Check(g_Sdk.Users == 0 && g_Sdk.Handles == 0 && Mod_GetLog()[0] == 0, "without leaving anything open");
     PressSticks();
+}
+
+static void SetHdr(bool is_hdr)
+{
+    g_IsHdr = is_hdr;
+    bool on;
+    u32 format;
+    u16 nits;
+    ((decltype(&QueryDisplayHdrStatus))g_Module.Data.Slots[Import_HdrStatus])(&on, &format, &nits, nullptr);
+}
+
+// a texture with the color of the window has to look like the window, whatever the game's picture is like
+static void CheckImage(int format, const char* name)
+{
+    MakeWindow(1280, 720, format);
+    const FakeTexture& picture = PlayFrames(3);
+    const FakeLayout layout = GetLayout(format == NvnFormat_RGBA8_SRGB ? NvnFormat_RGBA8 : format);
+    const u64 window = At(picture, 500, 300), image = At(picture, 650, 305);
+    bool is_same = window != Background;
+    for (int i = 0; i < 4; i++)
+    {
+        const u64 max = (1ull << layout.Bits[i]) - 1;
+        is_same &= std::abs((s64)(window >> layout.At[i] & max) - (s64)(image >> layout.At[i] & max)) <= 1;
+    }
+    Check(is_same, name);
+}
+
+static void TestImages()
+{
+    // the texture has no alpha, as some of the games' have
+    FakeTexture fake = { NvnFormat_RGBA8_SRGB, 2, 2, std::vector<u64>(4, WindowColor & 0xFFFFFF) };
+    NvnTexture texture;
+    Get<FakeTexture>(&texture) = &fake;
+    MakeWindow(1280, 720, NvnFormat_RGBA8);
+    PressSticks();
+    const std::vector<u64> without = PlayFrame().Pixels;
+    g_Image = &texture;
+    CheckWindow(PlayFrames(2), { 320, 180, 400, 200 }, WindowColor, "a window with an image");
+    fake.Pixels.assign(4, 0x80FFFFFF);
+    const u64 half = At(PlayFrames(2), 650, 305);
+    // half of white, and half of the window's 200, 100, 50
+    Check(half == 0xFF99B2E4, "blends an image with its alpha");
+    g_Image = Mod_WithoutAlpha(&texture);
+    Check(At(PlayFrames(2), 650, 305) == 0xFFFFFFFF && At(PlayFrame(), 600, 280) == 0xFFFFFFFF && At(PlayFrame(), 699, 329) == 0xFFFFFFFF &&
+          At(PlayFrame(), 599, 280) == WindowColor && At(PlayFrame(), 650, 330) != 0xFFFFFFFF, "or ignores it");
+
+    fake.Pixels.assign(4, WindowColor & 0xFFFFFF);
+    CheckImage(NvnFormat_RGBA8, "an image has the right colors");
+    CheckImage(NvnFormat_RGBA8_SRGB, "in an srgb picture too");
+    CheckImage(NvnFormat_RGBA16F, "or a linear one");
+    SetHdr(true);
+    CheckImage(NvnFormat_RGB10A2, "or hdr10");
+    CheckImage(NvnFormat_RGBA16F, "or linear hdr");
+    SetHdr(false);
+    MakeWindow(1280, 720, NvnFormat_RGBA8);
+
+    // 0.22 of linear light is 0.5 in srgb
+    fake = { NvnFormat_R11G11B10F, 1, 1, { 0x383838 } };
+    g_Image = Mod_WithoutAlpha(&texture);
+    const u64 linear = At(PlayFrames(2), 650, 305) & 0xFF;
+    Check(linear >= 127 && linear <= 129, "shows linear textures as bright as they are");
+    fake = { NvnFormat_RGBA8_SRGB, 2, 2, std::vector<u64>(4) };
+
+    fake.Target = NvnTextureTarget_Cubemap;
+    fake.Pixels.assign(4, 0xFFFFFF);
+    Check(At(PlayFrames(2), 650, 305) == 0xFFFFFFFF, "shows a side of a cubemap");
+    fake.Target = 2;
+    Check(PlayFrames(2).Pixels != without && At(PlayFrame(), 650, 305) == WindowColor && strstr(Mod_GetLog(), "2d") != nullptr,
+          "says that it can't show a 3d texture, and draws the rest");
+    fake.Target = NvnTextureTarget_2D;
+
+    // the gpu is behind, and still has to get the texture of each picture
+    FakeTexture others[8];
+    NvnTexture objects[8];
+    g_Fake.IsSlow = true;
+    std::vector<u64> shown;
+    g_Fake.Shown = &shown;
+    for (int i = 0; i < 8; i++)
+    {
+        others[i] = { NvnFormat_RGBA8, 1, 1, { 0xFF000000u | i * 30 } };
+        Get<FakeTexture>(&objects[i]) = &others[i];
+        g_Image = &objects[i];
+        PlayFrame();
+        objects[i] = {}; // as if the game deleted it right after
+    }
+    RunGpu();
+    g_Fake.Shown = nullptr;
+    g_Fake.IsSlow = false;
+    Check(std::set(shown.end() - 8, shown.end()).size() == 8, "a slow gpu still shows each image");
+    g_Image = {};
+    Check(PlayFrames(2).Pixels == without, "and nothing is left of them");
+    PressSticks();
+
+    // the menu is closed. what shows a texture is drawn again for each picture, as the game can delete it
+    Overlay_SetHudShown(true);
+    PlayFrames(2);
+    g_Huds = 0;
+    g_HudImage = Mod_WithoutAlpha(&texture);
+    PlayFrames(40);
+    g_Huds = 0;
+    Check(At(PlayFrames(10), 90, 45) == 0xFFFFFFFF && g_Huds == 10, "draws a hud with an image for each picture");
+    g_HudImage = {};
+    PlayFrame();
+    g_Huds = 0;
+    PlayFrames(10);
+    Check(g_Huds <= 1, "but not without one");
+    Overlay_SetHudShown(false);
+    MakeWindow(1920, 1080, NvnFormat_RGBA8);
+    PlayFrame();
+}
+
+// the font works, and the first image doesn't. in a process of its own, as the mod doesn't try again
+static void TestBrokenImages()
+{
+    fflush(stdout);
+    const pid_t child = fork();
+    if (child != 0)
+    {
+        int status = 1;
+        waitpid(child, &status, 0);
+        return Check(status == 0, "all of these passed");
+    }
+    FakeTexture fake = { NvnFormat_RGBA8, 1, 1, { 0 } };
+    NvnTexture texture;
+    Get<FakeTexture>(&texture) = &fake;
+    PressSticks();
+    Check(!IsUntouched(PlayFrame()), "shows the menu without an image");
+    g_Fake.IsBroken = true;
+    Check(!IsUntouched(PlayFrame()), "and doesn't look for errors anymore");
+    g_Image = &texture;
+    PlayFrame();
+    Check(IsUntouched(PlayFrame()) && strstr(Mod_GetLog(), "can't draw") != nullptr, "says that the gpu can't draw images");
+    fflush(stdout);
+    _exit(g_Failures != 0);
 }
 
 static void TestHud()
@@ -1224,6 +1431,8 @@ int main()
     PlayFrame();
 
     TestHud();
+    TestBrokenImages();
+    TestImages();
 
     MakeWindow(1920, 1080, 0x7FFF);
     PressSticks();

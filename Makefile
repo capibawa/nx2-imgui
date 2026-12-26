@@ -31,7 +31,7 @@ ARCH        := $(SWITCH2_CPU) -mtp=soft -fPIE
 CXXFLAGS    += -g -O2 -Wall -ffunction-sections -fdata-sections -fno-rtti -fno-exceptions $(ARCH)
 LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -L$(PORTLIBS_SWITCH2)/lib -L$(LIBNX)/lib
 HOSTCXX     ?= g++
-HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined
+HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
 APPS        := $(patsubst examples/app/%/main.cpp,%,$(wildcard examples/app/*/main.cpp))
 PLUGINS     := $(notdir $(patsubst %/main.cpp,%,$(wildcard examples/plugin/*/main.cpp plugins/*/main.cpp)))

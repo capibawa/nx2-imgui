@@ -16,7 +16,7 @@ typedef u32 Result;
 #define R_SUCCEEDED(rc) ((rc) == 0)
 #define MAKERESULT(module, description) (((module) & 0x1FF) | ((description) & 0x1FFF) << 9)
 enum { Module_Libnx = 345 };
-enum { LibnxError_OutOfMemory = 2, LibnxError_LibAppletBadExit = 28 };
+enum { LibnxError_OutOfMemory = 2, LibnxError_LibAppletBadExit = 46 };
 
 struct NWindow {};
 struct PadState {};

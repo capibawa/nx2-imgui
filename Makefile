@@ -173,6 +173,7 @@ build/check/tests/src/overlay/system_test:       $(call objects,check,src/overla
 build/check/tests/src/session/session_test:      $(call objects,check,src/overlay/session.cpp)
 build/check/tests/src/mod/hooks_test:            $(call objects,check,src/mod/hooks.cpp src/mod/service.cpp)
 build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/mod.cpp src/mod/service.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
+build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
 build/check/tests/src/plugin/settings_test:      $(call objects,check,src/plugin/log.cpp src/plugin/settings.cpp)
 
@@ -182,12 +183,13 @@ check: $(TESTS)
 $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
-# the backends and the ftp server have fake consoles of their own, and the session test uses the real libounce headers
+# the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
 build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 build/check/plugins/ftp/server.o build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common
 build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends
 build/check/src/overlay/session.o build/check/tests/src/session/%.o: FAKES = -std=gnu++20 -Itests/src/session -Isrc/overlay -I$(LIBNX)/include
+build/check/src/mod/files.o build/check/src/mod/settings.o build/check/tests/src/files/%.o: FAKES = -std=gnu++20 -Itests/src/files -Itests/console -Iinclude -Isrc/mod -I$(LIBNX)/include
 
 build/check/%.o: %.cpp Makefile
 	@mkdir -p $(@D)

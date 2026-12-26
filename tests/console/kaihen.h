@@ -16,6 +16,8 @@ Result kaihenWriteCode(Service* ro, const KaihenCodeWrite* writes, size_t count,
 Result kaihenOpenHomebrewSession(Service* ro, Service* out);
 Result henOpenPlugin(Service* hen, const HenPluginName* name, Service* out);
 
+Result henGetFilesystemRoot(Service* hen, Handle* out);
+
 enum HenLayeredFsPhase { HenLayeredFsPhase_Ready = 10, HenLayeredFsPhase_Failed, HenLayeredFsPhase_Unsafe, HenLayeredFsPhase_Disabled };
 struct HenLayeredFsStatus { HenLayeredFsPhase phase; Result result; };
 Result henGetLayeredFsStatus(Service* hen, HenLayeredFsStatus* out);

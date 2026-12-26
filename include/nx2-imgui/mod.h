@@ -1,9 +1,12 @@
-// shows imgui from inside of a game, for LayeredFS mods. the game has to draw with nvn. use overlay.h as in a plugin,
-// but without what needs the sd card. pressing both sticks opens and closes the menu.
+// shows imgui from inside of a game, for LayeredFS mods. the game has to draw with nvn. use overlay.h as in a plugin.
+// pressing both sticks opens and closes the menu.
 // DrawMenu and DrawHud run on the thread that shows the game's pictures. in these, call functions of the game before
 // those of imgui: newlib's printf changes register x18, which games may use.
 // Overlay_Log, printf and malloc have no locks, so don't use them on other threads
 #pragma once
+#ifndef R_SUCCEEDED // exlaunch has a copy of this in lib.hpp, include that first
+#include <switch.h>
+#endif
 
 // the last thing that was logged, empty if nothing was. also says why there are no windows
 const char* Mod_GetLog();
@@ -13,3 +16,14 @@ const char* Mod_GetLog();
 //
 //   ImGui::Image(Mod_WithoutAlpha(texture), ImVec2(320, 180));
 inline void* Mod_WithoutAlpha(void* texture) { return (char*)texture + 1; }
+
+// files on the sd card, like "/my-mod/values.bin". use these on any thread once Overlay_OpenSdCard worked. Overlay_Run
+// calls that if there is a Name. the thread waits for the sd card, so the game can stutter if it's the one that draws.
+// fopen doesn't work in mods, and to replace a whole file there's Overlay_ReplaceFile. that and Mod_AppendFile create
+// missing folders
+
+static constexpr Result Mod_FileNotFound = 0x202;
+// at most size bytes from the start. file_size is of the whole file
+Result Mod_ReadFile(const char* path, void* out, size_t size, u64* file_size);
+// adds to the end, and creates the file if needed
+Result Mod_AppendFile(const char* path, const void* data, size_t size);

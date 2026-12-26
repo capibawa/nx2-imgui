@@ -297,6 +297,9 @@ static Result ReplaceLinks()
 Result Overlay_Run(const OverlayInfo& info)
 {
     g_Overlay.Info = info;
+    // now, as only the game's own threads can open it later
+    if (info.Name != nullptr)
+        Overlay_OpenSdCard();
     const Result rc = ReplaceLinks();
     return R_SUCCEEDED(rc) && info.DrawMenu != nullptr ? Input_Init() : rc;
 }

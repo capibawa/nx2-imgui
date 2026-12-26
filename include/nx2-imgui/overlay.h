@@ -11,7 +11,7 @@
 
 struct OverlayInfo
 {
-    const char* Name;          // in the list of plugins, and of the log, /logs/<name>.log
+    const char* Name;          // in the list of plugins, and of the settings and the log, /logs/<name>.log
     void      (*DrawMenu)();   // the game gets no input while it's open. can be null
     void      (*DrawHud)();    // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
@@ -39,10 +39,10 @@ bool   Overlay_IsHudShown();
 
 const OverlayStatus& Overlay_GetStatus();
 
-// these use the sd card, so not before the menu or the hud was drawn. the console is still starting.
-// mods only have the first one, see mod.h
+// these use the sd card, so in plugins not before the menu or the hud was drawn. the console is still starting.
+// in mods, after Overlay_Run. they need a Name, and the log isn't a file there, see mod.h
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);
-// for files of your own, in sdmc:/
+// for files of your own, in sdmc:/. mods read them with Mod_ReadFile
 bool   Overlay_OpenSdCard();
 // there is never half a file at the path. the temporary one has to be on the sd card too
 bool   Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size);

@@ -20,16 +20,17 @@ struct FakeRegion
 };
 
 static std::map<u64, FakeRegion> g_Memory;
-static int g_Open;
+static int g_Open, g_OpenGames;
+static bool g_WasOpenTooLong;
 
 u64 armGetSystemTickFreq() { return 1000000000; }
-Result svcCloseHandle(Handle) { g_Open--; return 0; }
+Result svcCloseHandle(Handle) { g_OpenGames--; return 0; }
 Result svcGetInfo(u64* out, u32, Handle, u64) { *out = 0; return 0; }
 void serviceClose(Service*) { g_Open--; }
 Result kaihenOpenProcessMemoryService(Service*) { g_Open++; return 0; }
 Result kaihenGetApplicationProcess(Service*, u64 pid, Handle*)
 {
-    g_Open += pid == Pid;
+    g_OpenGames += pid == Pid;
     return pid == Pid ? 0 : 1;
 }
 Result kaihenQueryApplicationMemory(Service*, Handle, u64 address, MemoryInfo* out)
@@ -56,7 +57,7 @@ Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, siz
     return 0;
 }
 Result kaihenWriteApplicationMemory(Service*, Handle, u64, const void*, size_t) { return 1; }
-void Overlay_Log(const char*, ...) {}
+void Overlay_Log(const char*, ...) { g_WasOpenTooLong |= g_OpenGames != 0; }
 
 static void AddModule(u64 address, size_t size, u8 id, size_t note_at)
 {
@@ -134,7 +135,8 @@ int main()
     AddModule(Small, 0x1000, 0x44, 0);
     Check(Get({ other }) == PatchUse_Unknown, "nor with only the homebrew menu");
     Check(Get({ ips }, Pid + 1) == PatchUse_Unknown, "nor if it can't reach the game");
-    Check(g_Open == 0, "nothing stays open");
+    Check(g_Open == 0 && g_OpenGames == 0, "nothing stays open");
+    Check(!g_WasOpenTooLong, "and it doesn't use the sd card while the game is open");
     if (chdir("/") != 0 || system((std::string("rm -r ") + folder).c_str()) != 0)
         return 1;
     return CheckResult();

@@ -39,47 +39,62 @@ static std::vector<u8> GetId(const std::string& path)
     return id;
 }
 
-static u64 ReadNumber(FILE* f, int bytes)
+static bool ReadFile(const std::string& path, std::string* out)
 {
-    u64 value = 0;
-    for (int i = 0; i < bytes; i++)
-        value = value << 8 | (u8)fgetc(f);
-    return value;
+    FILE* f = fopen(path.c_str(), "rb");
+    if (f == nullptr)
+        return false;
+    char part[0x1000];
+    while (const size_t size = fread(part, 1, sizeof(part), f))
+        out->append(part, size);
+    const bool ok = ferror(f) == 0;
+    fclose(f);
+    return ok;
 }
 
 // each change in it differs from the game's own code, so one that is there is enough. another mod can have others
-static void Compare(Game& game, const Module& module, PatchFile* file)
+static void Compare(Game& game, u64 pid, const Module& module, PatchFile* file)
 {
-    FILE* f = fopen(file->Path.c_str(), "rb");
-    if (f == nullptr)
+    // all of it first, so that the game isn't open for long
+    std::string data;
+    if (!ReadFile(file->Path, &data) || R_FAILED(game.Open(pid)))
         return;
-    char magic[5] = {};
-    const bool is_ips32 = fread(magic, 1, sizeof(magic), f) == sizeof(magic) && memcmp(magic, "IPS32", sizeof(magic)) == 0;
+    const bool is_ips32 = data.starts_with("IPS32");
+    size_t at = 5;
+    const auto read_number = [&](int bytes)
+    {
+        u64 value = 0;
+        for (int i = 0; i < bytes; i++, at++)
+            value = value << 8 | (at < data.size() ? (u8)data[at] : 0);
+        return value;
+    };
+    std::vector<char> found;
     while (true)
     {
-        const u64 offset = ReadNumber(f, is_ips32 ? 4 : 3);
-        if (feof(f) || ferror(f) || offset == (is_ips32 ? 0x45454F46 : 0x454F46)) // EEOF and EOF
+        const u64 offset = read_number(is_ips32 ? 4 : 3);
+        if (at > data.size() || offset == (is_ips32 ? 0x45454F46 : 0x454F46)) // EEOF and EOF
             break;
-        const u64 size = ReadNumber(f, 2), count = size != 0 ? size : ReadNumber(f, 2);
-        std::vector<u8> wanted(count), found(count);
-        if (size != 0)
-            wanted.resize(fread(wanted.data(), 1, count, f));
-        else
-            std::fill(wanted.begin(), wanted.end(), fgetc(f));
+        // without a size it's the same byte many times
+        const u64 size = read_number(2), count = size != 0 ? size : read_number(2);
+        const char* const wanted = data.data() + at;
+        at += size != 0 ? size : 1;
+        if (at > data.size())
+            break;
         const u64 address = module.Start + offset - HeaderSize;
-        if (feof(f) || ferror(f))
-            break;
         // the game changes its data itself
         if (count == 0 || offset < HeaderSize || address + count > module.End)
             continue;
         file->Changes.push_back({ address, address + count });
         if (file->Use == PatchUse_Used)
             continue;
+        found.resize(count);
         if (!game.Read(address, found.data(), count))
             break;
-        file->Use = wanted == found ? PatchUse_Used : PatchUse_NotUsed;
+        const bool is_same = size != 0 ? memcmp(found.data(), wanted, count) == 0 :
+            std::all_of(found.begin(), found.end(), [&](char value) { return value == *wanted; });
+        file->Use = is_same ? PatchUse_Used : PatchUse_NotUsed;
     }
-    fclose(f);
+    game.Close();
 }
 
 // kaihen uses both if two mods change the same code, and then only the last one is there
@@ -121,6 +136,7 @@ std::vector<PatchUse> Patches_Check(u64 pid, const std::vector<std::vector<std::
     std::vector<Module> modules;
     for (const GameModule& module : game.FindModules())
         modules.push_back({ module.Start, module.CodeEnd, game.ReadBuildId(module) });
+    game.Close();
     Overlay_Log("looked for patches in the game, it has %zu parts with code", modules.size());
     bool has_large = false, knows_all = true; // the homebrew menu only has a small part
     for (const Module& module : modules)
@@ -142,7 +158,7 @@ std::vector<PatchUse> Patches_Check(u64 pid, const std::vector<std::vector<std::
                     continue;
                 has_match = true;
                 files.push_back({ i, path, PatchUse_Unknown, {} });
-                Compare(game, module, &files.back());
+                Compare(game, pid, module, &files.back());
             }
         if (!has_match && has_large && knows_all && !mods[i].empty())
         {
@@ -158,7 +174,7 @@ std::vector<PatchUse> Patches_Check(u64 pid, const std::vector<std::vector<std::
             use == PatchUse_NotUsed ? "not used" : "can't tell if it's used";
         Overlay_Log("%s: %s", file.Path.c_str(), text);
     }
-    game.Close();
-    game.Disconnect();
+    if (game.Connected)
+        game.Disconnect();
     return uses;
 }

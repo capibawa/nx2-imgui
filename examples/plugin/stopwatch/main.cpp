@@ -117,6 +117,21 @@ static void DrawHud()
     ImGui::End();
 }
 
+static void DrawCombination()
+{
+    ImGui::TextDisabled("or press");
+    ImGui::SameLine();
+    ButtonIcon(0xE0E4, "L");
+    ImGui::SameLine(0, 6);
+    ImGui::TextDisabled("+");
+    ImGui::SameLine(0, 6);
+    ButtonIcon(0xE0E5, "R");
+    ImGui::SameLine(0, 6);
+    ImGui::TextDisabled("+");
+    ImGui::SameLine(0, 6);
+    ButtonIcon(0xE0EC, "d-pad down");
+}
+
 static void DrawMenu()
 {
     Start();
@@ -131,7 +146,7 @@ static void DrawMenu()
         NextStep();
     ImGui::SameLine();
     if (R_SUCCEEDED(g_Error))
-        ImGui::TextDisabled("or press L + R + d-pad down");
+        DrawCombination();
     else
         ImGui::TextColored(ImColor(ErrorColor), "Can't read controllers: 0x%x", g_Error);
     ImGui::End();

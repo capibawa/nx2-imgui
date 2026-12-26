@@ -1,7 +1,7 @@
 // a dialog to choose a file. copy it into your app, it only needs dear imgui and libounce
 #pragma once
 #include "imgui.h"
-#include "imgui_internal.h" // for RenderTextEllipsis and IsMouseDragPastThreshold
+#include "imgui_internal.h" // for RenderTextEllipsis, IsMouseDragPastThreshold and the glyphs of icons
 #include <switch.h>
 #include <algorithm>
 #include <iterator>
@@ -13,6 +13,7 @@
 
 struct FilePicker
 {
+    static constexpr float IconSpace = 6; // from the icon of a button to its text
     struct Entry { std::string Name; u64 Size; bool IsFolder; };
 
     std::string        Folder = "sdmc:/"; // ends with a /
@@ -154,21 +155,43 @@ struct FilePicker
         return rc;
     }
 
+    // with the icon of the button that goes back, if the font has it and that button does the same
+    static bool DrawBackButton(const char* label, float width, bool has_icon)
+    {
+        const ImWchar icon = ImGui::GetIO().ConfigNavSwapGamepadButtons ? 0xE0E1 : 0xE0E0; // b or a
+        has_icon = has_icon && ImGui::GetFont()->IsGlyphInFont(icon);
+        const float text_width = ImGui::CalcTextSize(label).x, icon_width = has_icon ? ImGui::GetFontSize() + IconSpace : 0;
+        // the text moves to the right, so that both together are in the middle
+        ImGui::PushStyleVarX(ImGuiStyleVar_ButtonTextAlign, 0.5f + icon_width / 2 / (width - 2 * ImGui::GetStyle().FramePadding.x - text_width));
+        const bool is_pressed = ImGui::Button(label, ImVec2(width, 0));
+        ImGui::PopStyleVar();
+        if (has_icon)
+        {
+            // not as text, the console's fonts have another baseline than imgui's
+            const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(icon);
+            const ImVec2 size(glyph->X1 - glyph->X0, glyph->Y1 - glyph->Y0), center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
+            const ImVec2 pos(ImFloor(center.x - (text_width + IconSpace + size.x) / 2), ImFloor(center.y + 2 - size.y / 2)); // letters are a bit below the middle
+            ImGui::GetWindowDrawList()->AddImage(ImGui::GetIO().Fonts->TexRef, pos, ImVec2(pos.x + size.x, pos.y + size.y), ImVec2(glyph->U0, glyph->V0),
+                                                 ImVec2(glyph->U1, glyph->V1), ImGui::GetColorU32(ImGuiCol_Text, 0.6f));
+        }
+        return is_pressed;
+    }
+
     void DrawHeader(bool is_root, bool* goes_up, bool* is_cancelled)
     {
         const ImGuiStyle& style = ImGui::GetStyle();
-        const float button_width = ImGui::CalcTextSize("Cancel").x + 4 * style.FramePadding.x;
+        const float button_width = ImGui::CalcTextSize("Cancel").x + ImGui::GetFontSize() + IconSpace + 4 * style.FramePadding.x;
         if (NewRow >= 0 && Entries.empty())
             ImGui::SetKeyboardFocusHere();
         ImGui::BeginDisabled(is_root);
-        *goes_up = ImGui::Button("Up", ImVec2(button_width, 0));
+        *goes_up = DrawBackButton("Up", button_width, !is_root);
         ImGui::EndDisabled();
         ImGui::SameLine();
         const float path_width = ImGui::GetContentRegionAvail().x - button_width - style.ItemSpacing.x;
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         DrawPath(ImVec2(pos.x, pos.y + style.FramePadding.y), path_width, Folder);
         ImGui::SetCursorScreenPos(ImVec2(pos.x + path_width + style.ItemSpacing.x, pos.y));
-        *is_cancelled = ImGui::Button("Cancel", ImVec2(button_width, 0));
+        *is_cancelled = DrawBackButton("Cancel", button_width, is_root);
     }
 
     // returns the entry that was pressed

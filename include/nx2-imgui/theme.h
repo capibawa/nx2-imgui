@@ -101,6 +101,19 @@ static inline void DrawButtonIcon(ImDrawList* list, ImVec2 center, ImWchar icon,
     list->AddImage(ImGui::GetIO().Fonts->TexRef, pos, ImVec2(pos.x + width, pos.y + height), ImVec2(glyph->U0, glyph->V0), ImVec2(glyph->U1, glyph->V1), color);
 }
 
+// an icon in a line of dim text. shows the name if there's only imgui's font
+static inline void ButtonIcon(ImWchar icon, const char* name)
+{
+    if (!HasButtonIcon(icon))
+        return ImGui::TextDisabled("%s", name);
+    const float size = ImGui::GetFontSize();
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImVec2 pos(window->DC.CursorPos.x, window->DC.CursorPos.y + window->DC.CurrLineTextBaseOffset); // next to a button, text is lower
+    DrawButtonIcon(window->DrawList, ImVec2(pos.x + size / 2, pos.y + size / 2 + 2), icon, DimColor); // letters are a bit below the middle
+    ImGui::ItemSize(ImVec2(size, size), 0);
+    ImGui::ItemAdd(ImRect(pos, ImVec2(pos.x + size, pos.y + size)), 0);
+}
+
 // for what one most likely wants to do
 static inline bool MainButton(const char* label, ImVec2 size)
 {

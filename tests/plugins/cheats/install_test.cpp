@@ -76,6 +76,7 @@ int main()
     g_CommitResult = 0x1234;
     Check(!add() && !Exists(FOLDER "/exefs/subsdk8") && !Exists(FOLDER "/helper.tmp") && ReadFile("sdmc:/logs/test.log").find("0x1234") != std::string::npos,
         "when it can't be written, nothing is left and the log says why");
+    Check(WriteFile(FOLDER "/helper.tmp", "half") && !add() && !Exists(FOLDER "/exefs/subsdk8") && !Exists(FOLDER "/helper.tmp"), "also not half a file from a time that was cut off");
     g_CommitResult = 0;
     g_Commits = 0;
     Check(add() && g_Commits > 0 && (g_Commits = 0, Install_RemoveAll(helper)) == 1 && g_Commits > 0, "both reach the sd card before a restart");

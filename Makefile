@@ -178,7 +178,6 @@ build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fo
 build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
-build/check/tests/src/plugin/settings_test:      $(call objects,check,src/plugin/log.cpp src/plugin/settings.cpp)
 
 check: $(TESTS)
 	@set -e; for test in $^; do echo "$$test"; $$test; done

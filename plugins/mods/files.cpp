@@ -179,9 +179,6 @@ bool ReadLines(const std::string& path, std::vector<std::string>* out)
 
 bool WriteLines(const std::string& path, const std::vector<std::string>& lines)
 {
-    // the temporary one is all there is if the last time was cut off
-    if (GetType(path) == Entry_None && GetType(path + ".tmp") == Entry_File && !Rename(path + ".tmp", path))
-        return false;
     std::string text;
     for (const std::string& line : lines)
         text += line + "\n";

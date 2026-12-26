@@ -27,13 +27,22 @@ bool Overlay_OpenSdCard()
 
 bool Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size)
 {
-    FILE* f = fopen(temporary, "wb");
-    bool ok = f != nullptr && fwrite(data, 1, size, f) == size && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    Result commit = 0;
+    struct stat info;
+    const bool is_missing = stat(path, &info) != 0;
+    bool ok = !is_missing || errno == ENOENT;
+    // if the last time was cut off, the temporary one can be the only copy
+    if (is_missing && ok)
+        ok = rename(temporary, path) == 0 ? R_SUCCEEDED(commit = fsdevCommitDevice("sdmc")) : errno == ENOENT;
+    FILE* f = ok ? fopen(temporary, "wb") : nullptr;
+    ok = f != nullptr && fwrite(data, 1, size, f) == size && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (f != nullptr)
         ok = fclose(f) == 0 && ok;
     // kaihen does this after each change too
-    Result commit = 0;
     ok = ok && R_SUCCEEDED(commit = fsdevCommitDevice("sdmc"));
+    // half a file must not be taken for a copy
+    if (!ok && f != nullptr)
+        remove(temporary);
     // renaming can't replace a file on the sd card
     ok = ok && (remove(path) == 0 || errno == ENOENT) && rename(temporary, path) == 0 && R_SUCCEEDED(commit = fsdevCommitDevice("sdmc"));
     if (!ok)

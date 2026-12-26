@@ -190,6 +190,20 @@ static bool IsListed(const Paths& paths, int slot)
     return is_listed;
 }
 
+// all files share the temporary one. if it's still there, it can be half of another file, and must not be put back as this one
+static bool ReplaceFile(const Paths& paths, const char* path, const void* data, size_t size)
+{
+    if (remove(paths.Temporary) != 0 && errno != ENOENT)
+    {
+        Overlay_Log("can't remove %s: 0x%x", paths.Temporary, fsdevGetLastResult());
+        return false;
+    }
+    const bool ok = Overlay_ReplaceFile(path, paths.Temporary, data, size);
+    if (!ok)
+        remove(paths.Temporary);
+    return ok;
+}
+
 // the helper is in place already, and works without this too. the version can be null
 static void AddModFolder(const Paths& paths, const char* version, int slot)
 {
@@ -206,11 +220,8 @@ static void AddModFolder(const Paths& paths, const char* version, int slot)
     for (const auto& file : files)
     {
         snprintf(path, sizeof(path), "%s/%s", paths.ModFolder, file.Name);
-        if (!Overlay_ReplaceFile(path, paths.Temporary, file.Text, strlen(file.Text)))
-        {
-            remove(paths.Temporary);
+        if (!ReplaceFile(paths, path, file.Text, strlen(file.Text)))
             return RemoveModFolder(paths);
-        }
     }
 }
 
@@ -279,11 +290,8 @@ bool Install_Add(u64 program_id, const HelperFile& helper)
         return false;
     }
     // a game doesn't start with a broken file
-    if (!Overlay_ReplaceFile(path, paths.Temporary, helper.Data, helper.Size))
-    {
-        remove(paths.Temporary);
+    if (!ReplaceFile(paths, path, helper.Data, helper.Size))
         return false;
-    }
     if (ReadSlot(path, helper) != Slot_Helper)
     {
         Overlay_Log("%s is broken", path);

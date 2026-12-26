@@ -6,6 +6,7 @@
 #include "../common/raster.h"
 #include "../common/timing.h"
 #include "../common/ui.h"
+#include "../plugin/control.h"
 #include "../plugin/log.h"
 #include "hud_gate.h"
 #include "imgui.h"
@@ -535,7 +536,7 @@ static void WaitAndDraw(Host& h, u64 deadline)
 
 static void RunLoop(Host& h)
 {
-    while (!Plugins_IsExitRequested())
+    while (!Control_IsExitRequested())
     {
         const u64 start = NowNs(), now = start / 1000000;
         const InputState in = Input_Read();
@@ -590,7 +591,7 @@ int main()
     }
     else
     {
-        while (NowNs() < log_after && !Plugins_IsExitRequested())
+        while (NowNs() < log_after && !Control_IsExitRequested())
             Plugins_Wait(IdleNs);
         if (NowNs() >= log_after)
             Overlay_Log("can't %s: 0x%x", failed, rc);

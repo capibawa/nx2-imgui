@@ -441,5 +441,6 @@ int main()
     OverlayInfo info = {};
     info.Name = OwnName;
     info.OnDrawMenu = DrawMenu;
+    info.OnStop = Server_Stop;
     return Overlay_Run(info);
 }

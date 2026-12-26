@@ -18,6 +18,9 @@ struct OverlayInfo
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
     void      (*OnOpenMenu)(); // right before the first OnDrawMenu each time the menu is opened. can be null
     u64         MenuButtons;   // open and close the menu when all of them are down. 0 for both sticks. only for mods
+    // right before the plugin stops or restarts, to undo what it changed. kaihen reports a problem after 5 seconds.
+    // not after a crash or a forced stop. can be null, not for mods
+    void      (*OnStop)();
 };
 
 struct OverlayStatus

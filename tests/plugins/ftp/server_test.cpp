@@ -588,6 +588,23 @@ static void TestChanges()
     Check(WaitFor([] { return CountClients() == 0; }) && TestClient(false).Gets("PWD", "257"), "and that one works too");
 }
 
+static void TestStopping()
+{
+    TestClient idle, uploading;
+    const int data = uploading.OpenData();
+    uploading.Ask("STOR stopped");
+    const std::string part(700000, 'p');
+    (void)!send(data, part.data(), part.size(), 0);
+    WaitFor([] { return Server_GetStatus().Clients[1].Moved == 700000; });
+    const u64 start = armGetSystemTick();
+    Server_Stop();
+    Check(g_Console.OpenFiles == 0 && CountClients() == 0 && armGetSystemTick() - start < 3000000000, "before the plugin stops, it ends all connections and closes their files");
+    Check(ReadFile("/shared/stopped") == part && uploading.Read().starts_with("426") && idle.Read().starts_with("421"), "what came is kept, and the clients know that it ended");
+    close(data);
+    Server_Stop();
+    Check(Server_GetStatus().State == ServerState_Off, "it doesn't wait if it's off already");
+}
+
 int main()
 {
     signal(SIGPIPE, SIG_IGN);
@@ -620,7 +637,9 @@ int main()
     TestTurningOff();
     TestSleep();
     TestChanges();
-    Server_Set(settings, false);
+    Set(settings);
+    WaitFor(IsOn);
+    TestStopping();
     Check(WaitFor([] { return g_Console.Threads == 1; }) && g_Console.OpenFiles == 0, "nothing stays open at the end");
     if (system((std::string("rm -r ") + folder).c_str()) != 0)
         return 1;

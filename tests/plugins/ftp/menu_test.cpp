@@ -44,6 +44,7 @@ void Server_Set(const ServerSettings& settings, bool is_on)
     g_SetCount++;
     g_Status.State = is_on ? ServerState_On : ServerState_Off;
 }
+void Server_Stop() {}
 ServerStatus Server_GetStatus() { return g_Status; }
 void Server_Disconnect(u32 id) { g_Disconnected = id; }
 

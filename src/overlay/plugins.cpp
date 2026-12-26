@@ -1,32 +1,17 @@
 #include "plugins.h"
+#include "../plugin/control.h"
 #include "../plugin/log.h"
-#include "session.h"
-#include <atomic>
+#include "../plugin/session.h"
 #include <string.h>
-
-// what hen sends, see kaihen/protocol.h. older versions of it don't have all of them
-enum : u32
-{
-    HenCommand_CreateSession,
-    HenCommand_RequestExit,
-    HenCommand_Application,
-};
 
 static constexpr Result BadInput = MAKERESULT(Module_Libnx, LibnxError_BadInput);
 
-static constexpr size_t ControlStackSize = 0x4000;
-static constexpr int ControlPriority = 0x2C;
-
 Plugin g_Plugins[MaxPlugins];
 
-// hen does nothing else until it has its answer, and the main thread can wait for services that
-// wait for hen. so a thread that never waits for anything else answers
-static Thread            g_ControlThread;
-static Handle            g_Control;
-static std::atomic<bool> g_ControlStopped, g_ExitRequested;
-static Mutex             g_NewSessionsLock;
-static Handle            g_NewSessions[MaxPlugins]; // for the main thread
-static bool              g_Changed;
+// from the thread that answers hen, for the main thread
+static Mutex  g_NewSessionsLock;
+static Handle g_NewSessions[MaxPlugins];
+static bool   g_Changed;
 
 static struct
 {
@@ -73,51 +58,12 @@ static Result CreateSession(Handle* out_client)
     return rc;
 }
 
-static void HandleControl(const Message& message)
-{
-    Handle client = INVALID_HANDLE;
-    Result rc = BadInput;
-    switch (message.Command)
-    {
-    case HenCommand_CreateSession: rc = CreateSession(&client); break;
-    case HenCommand_RequestExit:   rc = 0; g_ExitRequested = true; break;
-    case HenCommand_Application:   rc = 0; break; // a game started or ended
-    }
-    (void)Session_Reply(g_Control, rc, nullptr, 0, client);
-    if (client != INVALID_HANDLE)
-        svcCloseHandle(client);
-}
-
-static void ControlThread(void*)
-{
-    // fails when hen is gone, or in Plugins_Exit
-    Message message;
-    int index;
-    while (!g_ControlStopped && R_SUCCEEDED(Session_Receive(&g_Control, 1, UINT64_MAX, &index, &message)))
-    {
-        if (message.Type == MessageType_Close)
-            break;
-        if (message.Type == MessageType_Request)
-            HandleControl(message);
-        if (message.Attached != INVALID_HANDLE)
-            svcCloseHandle(message.Attached);
-    }
-}
-
 Result Plugins_Init(Handle control)
 {
-    g_Control = control;
-    g_ControlStopped = g_ExitRequested = false;
     g_Changed = false;
     g_LoggedErrorCount = 0;
     mutexInit(&g_NewSessionsLock);
-    Result rc = threadCreate(&g_ControlThread, ControlThread, nullptr, nullptr, ControlStackSize, ControlPriority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&g_ControlThread);
-    if (R_FAILED(rc))
-        threadClose(&g_ControlThread);
-    return rc;
+    return Control_Start(control, CreateSession);
 }
 
 static void AddNewSessions()
@@ -144,10 +90,7 @@ static void AddNewSessions()
 
 void Plugins_Exit()
 {
-    g_ControlStopped = true;
-    svcCancelSynchronization(g_ControlThread.handle);
-    threadWaitForExit(&g_ControlThread);
-    threadClose(&g_ControlThread);
+    Control_Stop();
     AddNewSessions();
     for (Plugin& plugin : g_Plugins)
         if (plugin.Session != INVALID_HANDLE)
@@ -307,5 +250,3 @@ bool Plugins_TakeChanges()
     g_Changed = false;
     return changed;
 }
-
-bool Plugins_IsExitRequested() { return g_ExitRequested; }

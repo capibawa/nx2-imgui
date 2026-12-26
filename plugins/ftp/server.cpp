@@ -69,7 +69,7 @@ struct Client
 
 static Thread  g_Thread;
 static Mutex   g_Lock;
-static CondVar g_WasSet;
+static CondVar g_WasSet, g_WasTurnedOff;
 // these need the lock
 static ServerSettings g_Settings;
 static bool           g_IsOn;
@@ -1313,6 +1313,7 @@ static void SetState(ServerState state, OpenError error)
         g_State = state;
         g_Error = error.What;
         g_Code = error.Code;
+        condvarWakeAll(&g_WasTurnedOff);
     }
     mutexUnlock(&g_Lock);
     if (error.What != ServerError_None && (error.What != logged.What || error.Code != logged.Code))
@@ -1408,6 +1409,7 @@ Result Server_Start()
 {
     mutexInit(&g_Lock);
     condvarInit(&g_WasSet);
+    condvarInit(&g_WasTurnedOff);
     Result rc = threadCreate(&g_Thread, ServerThread, nullptr, nullptr, StackSize, Priority, -2);
     if (R_FAILED(rc))
         return rc;
@@ -1430,6 +1432,17 @@ void Server_Set(const ServerSettings& settings, bool is_on)
     g_IsReadOnly = settings.IsReadOnly;
     g_IdleMinutes = settings.IdleMinutes;
     condvarWakeAll(&g_WasSet);
+    mutexUnlock(&g_Lock);
+}
+
+void Server_Stop()
+{
+    mutexLock(&g_Lock);
+    g_IsOn = false;
+    condvarWakeAll(&g_WasSet);
+    // the server's thread sets this once the clients are gone
+    while (g_State != ServerState_Off)
+        condvarWait(&g_WasTurnedOff, &g_Lock);
     mutexUnlock(&g_Lock);
 }
 

@@ -58,5 +58,7 @@ struct ServerStatus
 Result       Server_Start();
 // it never waits. clients stay connected, unless it's turned off or the port, the login or the folder change
 void         Server_Set(const ServerSettings& settings, bool is_on);
+// turns it off, and waits until all files are closed
+void         Server_Stop();
 ServerStatus Server_GetStatus();
 void         Server_Disconnect(u32 id);

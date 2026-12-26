@@ -57,5 +57,3 @@ void Plugins_Ask(Plugin& plugin, const DrawRequest& request);
 bool Plugins_AreDrawing();
 // since the last call, something that is on screen can look different
 bool Plugins_TakeChanges();
-// kaihen wants to stop or restart this plugin
-bool Plugins_IsExitRequested();

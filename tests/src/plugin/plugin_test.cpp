@@ -8,9 +8,11 @@
 #include "link.h"
 #include "log.h"
 #include "picture.h"
+#include "session.h"
 #include "plugin_picture.h"
 #include "ui.h"
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <kaihen.h>
 #include <kaihen/plugin.h>
@@ -38,12 +40,67 @@ static struct
     std::function<Result(int count, DrawRequest* out)> Next;
 } g_Host;
 
+static constexpr Handle ControlSession = 9;
+enum : u32 { Hen_CreateSession, Hen_RequestExit, Hen_Application };
+
+static struct
+{
+    bool               HasService;
+    ThreadFunc         Thread;
+    Result             ThreadError;
+    int                OpenThreads, OpenRuntimes;
+    std::deque<u32>    Requests;
+    std::vector<Result> Answers;
+} g_Hen;
+
 u64 armGetSystemTick() { return g_Host.Ns += 1000; }
 u64 armTicksToNs(u64 tick) { return tick; }
-void svcSleepThread(s64 ns) { g_Host.Ns += ns; }
+static std::function<void()> g_OnSleep;
+void svcSleepThread(s64 ns)
+{
+    g_Host.Ns += ns;
+    if (g_OnSleep)
+        g_OnSleep();
+}
 Result svcSignalEvent(Handle) { return 0; }
-Result pluginRuntimeInitialize(Handle*) { return 0; }
-void pluginRuntimeExit() {}
+Result svcCloseHandle(Handle) { return 0; }
+Result pluginRuntimeInitialize(Handle*) { g_Hen.HasService = false; g_Hen.OpenRuntimes++; return 0; }
+Result pluginRuntimeInitializeWithService(Handle*, Handle* control)
+{
+    g_Hen.HasService = true;
+    g_Hen.OpenRuntimes++;
+    *control = ControlSession;
+    return 0;
+}
+void pluginRuntimeExit() { g_Hen.OpenRuntimes--; }
+// there is no real thread. it runs whenever hen sent something, until it would wait
+Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int)
+{
+    if (R_FAILED(g_Hen.ThreadError))
+        return g_Hen.ThreadError;
+    g_Hen.Thread = entry;
+    g_Hen.OpenThreads++;
+    return 0;
+}
+Result threadStart(Thread*) { return 0; }
+Result threadWaitForExit(Thread*) { return 0; }
+Result threadClose(Thread*) { g_Hen.OpenThreads--; return 0; }
+Result svcCancelSynchronization(Handle) { return 0; }
+Result Session_Receive(const Handle* sessions, int count, u64, int* out_index, Message* out)
+{
+    if (g_Hen.Requests.empty() || count != 1 || sessions[0] != ControlSession)
+        return KERNELRESULT(Cancelled);
+    *out_index = 0;
+    *out = { MessageType_Request, g_Hen.Requests.front() };
+    g_Hen.Requests.pop_front();
+    return 0;
+}
+Result Session_Reply(Handle, Result result, const void*, size_t, Handle) { g_Hen.Answers.push_back(result); return 0; }
+static void SendControl(u32 command)
+{
+    g_Hen.Requests.push_back(command);
+    g_Hen.Thread(nullptr);
+}
 void Log_SetName(const char*) {}
 void Log_Exit() {}
 void Overlay_Log(const char* fmt, ...)
@@ -560,6 +617,71 @@ static void TestNoMemory()
     Check(shown, "and shows the menu again once there is enough, without opening it again");
 }
 
+static int  g_Stops;
+static bool g_WasConnected; // when it stopped
+
+static void Stop()
+{
+    g_Stops++;
+    g_WasConnected = g_Host.OpenServices != 0 || g_Host.OpenMemory != 0;
+    // hen can still ask
+    SendControl(Hen_Application);
+}
+
+static void TestStop()
+{
+    int requests = 0;
+    bool goes_on = false;
+    const auto run = [&](void (*stop)())
+    {
+        g_Stops = g_Host.Requests = 0;
+        g_Hen.Answers.clear();
+        g_Overlay.StopRequested = false;
+        return Overlay_Run({ .Name = "stop", .OnDrawMenu = DrawMenu, .OnStop = stop });
+    };
+    g_Host.Next = [&](int count, DrawRequest*)
+    {
+        requests = count;
+        if (count == 0)
+        {
+            SendControl(Hen_CreateSession);
+            SendControl(Hen_Application);
+        }
+        if (count == 1)
+        {
+            goes_on = g_Stops == 0;
+            SendControl(Hen_RequestExit);
+        }
+        return 0u;
+    };
+    Check(R_SUCCEEDED(run(Stop)) && goes_on && requests == 1 && g_Stops == 1 && !g_WasConnected, "when hen asks it to stop, it calls OnStop once, after its windows are gone");
+    Check(g_Hen.Answers.size() == 4 && R_FAILED(g_Hen.Answers[0]) && R_SUCCEEDED(g_Hen.Answers[1]) && R_SUCCEEDED(g_Hen.Answers[2]) && R_SUCCEEDED(g_Hen.Answers[3]), "hen gets all its answers, but no session with it");
+
+    g_Host.Next = [&](int, DrawRequest*) { Overlay_Stop(); return 0u; };
+    Check(R_SUCCEEDED(run(Stop)) && g_Stops == 1, "also after Overlay_Stop");
+    Check(R_SUCCEEDED(run(nullptr)) && !g_Hen.HasService && g_Hen.OpenThreads == 0, "a plugin without it has no service and no other thread");
+
+    // while it waits to connect again
+    u64 asked_at = 0;
+    g_Host.HostStartsAt = g_Host.Attempts + 1000;
+    g_OnSleep = [&]
+    {
+        if (asked_at != 0)
+            return;
+        asked_at = g_Host.Ns;
+        SendControl(Hen_RequestExit);
+    };
+    (void)run(Stop);
+    g_OnSleep = nullptr;
+    g_Host.HostStartsAt = 0;
+    Check(g_Stops == 1 && g_Host.Ns - asked_at < 500000000, "without the overlay it stops soon too");
+
+    g_Hen.ThreadError = 0x55;
+    Check(run(Stop) == 0x55 && g_Stops == 0, "it doesn't start if it couldn't answer hen");
+    g_Hen.ThreadError = 0;
+    Check(g_Hen.OpenThreads == 0 && g_Hen.OpenRuntimes == 0 && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "nothing stays open");
+}
+
 int main()
 {
     ImGui::SetAllocatorFunctions(Allocate, Free);
@@ -640,6 +762,7 @@ int main()
     ImGui::DestroyContext();
     TestLargePictures();
     TestNoMemory();
+    TestStop();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

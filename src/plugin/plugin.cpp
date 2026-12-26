@@ -4,6 +4,7 @@
 #include "../common/link.h"
 #include "../common/picture.h"
 #include "../common/ui.h"
+#include "control.h"
 #include "heap.h"
 #include "imgui.h"
 #include "log.h"
@@ -24,7 +25,7 @@ extern "C"
     void __appExit() {}
 }
 
-static constexpr u64 ConnectIntervalNs = 3000000000;
+static constexpr u64 ConnectIntervalNs = 3000000000, StopCheckNs = 100000000;
 static constexpr size_t OpenSize = 0x80000; // a new size of the font takes 400 KB
 
 struct PictureMemory
@@ -200,6 +201,8 @@ static LinkDone Draw(DrawRequest request)
     return { (u32)size, !g_Overlay.HudOff };
 }
 
+static bool IsStopping() { return g_Overlay.StopRequested || Control_IsExitRequested(); }
+
 // until the connection breaks
 static Result RunConnected()
 {
@@ -207,7 +210,7 @@ static Result RunConnected()
         Ui_Init();
     Picture_ResetTextures();
     LinkDone done = { 0, !g_Overlay.HudOff };
-    while (!g_Overlay.StopRequested)
+    while (!IsStopping()) // the overlay answers within a second, or the time between two huds
     {
         DrawRequest request;
         const Result rc = serviceDispatchInOut(&g_Link, LinkCommand_NextRequest, done, request);
@@ -229,16 +232,23 @@ Result Overlay_Run(const OverlayInfo& info)
         Overlay_Log("stopped, there isn't enough memory");
         abort();
     });
-    Handle ready = INVALID_HANDLE;
-    Result rc = pluginRuntimeInitialize(&ready);
+    // without the service, hen ends the plugin at once
+    const bool has_control = info.OnStop != nullptr;
+    Handle ready = INVALID_HANDLE, control;
+    Result rc = has_control ? pluginRuntimeInitializeWithService(&ready, &control) : pluginRuntimeInitialize(&ready);
     if (R_FAILED(rc))
         return rc;
+    if (has_control && R_FAILED(rc = Control_Start(control, nullptr)))
+    {
+        pluginRuntimeExit();
+        return rc;
+    }
     // the console waits for this
     svcSignalEvent(ready);
 
     const u64 log_after = NowNs() + LogSafeNs;
     Result last_error = 0;
-    while (!o.StopRequested)
+    while (!IsStopping())
     {
         const char* failed = "can't connect to nx2-imgui, is it installed?";
         rc = Connect();
@@ -257,7 +267,13 @@ Result Overlay_Run(const OverlayInfo& info)
             Overlay_Log("%s 0x%x", failed, rc);
             last_error = rc;
         }
-        svcSleepThread(ConnectIntervalNs);
+        for (const u64 end = NowNs() + ConnectIntervalNs; !IsStopping() && NowNs() < end;)
+            svcSleepThread(StopCheckNs);
+    }
+    if (has_control)
+    {
+        info.OnStop();
+        Control_Stop();
     }
     if (R_SUCCEEDED(rc))
         Overlay_Log("stopped");

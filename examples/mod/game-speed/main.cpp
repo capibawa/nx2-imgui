@@ -314,5 +314,5 @@ int main()
     g_Steady.PerSecond = 1000000000;
     Links_Replace(g_Links, IM_COUNTOF(g_Links), false);
     Links_Replace(&g_BootstrapLoader, 1, true);
-    return Overlay_Run({ .Name = "nx2-imgui-game-speed", .DrawMenu = DrawMenu, .DrawHud = DrawHud });
+    return Overlay_Run({ .Name = "nx2-imgui-game-speed", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud });
 }

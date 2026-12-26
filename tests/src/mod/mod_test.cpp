@@ -1553,7 +1553,7 @@ int main()
 {
     BuildModule();
     Overlay_SetHudShown(false);
-    Check(R_SUCCEEDED(Overlay_Run({ .Name = "test", .DrawMenu = DrawMenu, .DrawHud = DrawHud, .OpenMenu = [] { g_Opens++; } })) && Mod_GetLog()[0] == 0, "finds the game's links");
+    Check(R_SUCCEEDED(Overlay_Run({ .Name = "test", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud, .OnOpenMenu = [] { g_Opens++; } })) && Mod_GetLog()[0] == 0, "finds the game's links");
     Check(g_SdCardOpens == 1 && g_LogFiles == 1, "opens the sd card before the game starts, then writes the log there");
     Check(g_Module.Data.Slots[Import_Unrelated] == (void*)Unrelated && g_Module.Data.Slots[Import_Missing] == nullptr && g_Module.Data.Relative == 0x123,
           "leaves other links alone");

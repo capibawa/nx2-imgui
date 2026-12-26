@@ -10,15 +10,15 @@ void Overlay_Draw(const DrawRequest& request)
     if (request.Opened)
     {
         Ui_Reopen();
-        if (request.Menu && info.OpenMenu != nullptr)
-            info.OpenMenu();
+        if (request.Menu && info.OnOpenMenu != nullptr)
+            info.OnOpenMenu();
     }
     Ui_Draw(request.Input, request.Status, [&]
     {
         if (request.Hud)
-            info.DrawHud();
+            info.OnDrawHud();
         if (request.Menu)
-            info.DrawMenu();
+            info.OnDrawMenu();
     });
 }
 

@@ -33,7 +33,7 @@ static void DrawMenu()
     ImGui::End();
 }
 
-int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
+int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu }); }
 ```
 
 `main` runs from the module's init function, before the game's own.
@@ -72,14 +72,14 @@ int main()
 {
     g_Hooks[0].Function = Code_Find("FD 7B BE A9 F4 4F 01 A9 ?? ?? ?? 94");
     Hooks_Install(g_Hooks, 1);
-    return Overlay_Run({ .DrawMenu = DrawMenu });
+    return Overlay_Run({ .OnDrawMenu = DrawMenu });
 }
 ```
 
 - `Code_Find` looks for a function by its first instructions, up to 128 bytes. Use `??` for addresses, which change with most updates of the game: the first three bytes of `bl`, all of `adrp`, and the middle two of the `add` or `ldr` after it. The bytes have to be in exactly one place.
 - `Code_At(0x123450, 0xA9BE7BFD)` takes the offset from `main` instead, and the instruction that has to be there. After an update, the offset has to be found again.
 - If a function isn't found, `Hooks_Install` replaces none of them, and `Mod_GetLog()` says why.
-- Call `Hooks_Install` in `main`, when the game doesn't use its functions yet. In `DrawMenu`, call it before ImGui's functions.
+- Call `Hooks_Install` in `main`, when the game doesn't use its functions yet. In `OnDrawMenu`, call it before ImGui's functions.
 - The game calls the replacement on any of its threads, also on several at once.
 - kaiHEN 20261201 or later writes the change into the game's code. Functions that start with `bl`, `adr` or a load relative to the PC can't be replaced, and those that jump back to their first instruction would call the replacement again each time.
 - For functions that the game imports from the SDK, like `nn::fs::OpenFile` in the log example, `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) does it without changing code.
@@ -98,15 +98,15 @@ ImGui needs a heap of 4 MB:
 
 ## In your code
 
-- `DrawMenu` and `DrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `DrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
+- `OnDrawMenu` and `OnDrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `OnDrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
 - `MenuButtons` in `OverlayInfo` changes the buttons that open and close the menu, for example `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`. The game still gets them until all of them are down.
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.
-- `ImGui::Image` takes the game's textures as an `NvnTexture*`. If one looks empty, its alpha may not be meant for blending, so use `Mod_WithoutAlpha(texture)` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h). The game has to keep the texture until its next frame, and the texture's memory until the GPU has drawn that, which can be a few frames later. `DrawHud` is called for each frame while it shows one.
+- `ImGui::Image` takes the game's textures as an `NvnTexture*`. If one looks empty, its alpha may not be meant for blending, so use `Mod_WithoutAlpha(texture)` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h). The game has to keep the texture until its next frame, and the texture's memory until the GPU has drawn that, which can be a few frames later. `OnDrawHud` is called for each frame while it shows one.
 - The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory`, like the live values example.
 - A mod can pause the game by not returning from its own `nvnQueuePresentTexture` until `Mod_NeedsPicture()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) is true. See [Game Speed](../examples/mod/game-speed/main.cpp).
-- `Overlay_Log` works on any thread, also in hooks. It never waits for another thread, keeps the last 2048 lines and cuts them off after 239 bytes. Call `Mod_ShowLogWindow()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) in `DrawMenu` to show them in a window with a filter.
+- `Overlay_Log` works on any thread, also in hooks. It never waits for another thread, keeps the last 2048 lines and cuts them off after 239 bytes. Call `Mod_ShowLogWindow()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) in `OnDrawMenu` to show them in a window with a filter.
 - If `OverlayInfo` has a `Name`, the log is also in `/logs/<name>.log`, as in plugins. Another thread writes it a moment later, so the last lines before a crash can be missing. The file has no size limit, so don't log thousands of lines per second.
 - newlib has no locks here, so don't use `malloc` or `printf` on other threads.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, as in plugins. Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`.

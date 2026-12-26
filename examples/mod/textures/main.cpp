@@ -314,7 +314,7 @@ static void DrawHud()
 int main()
 {
     Overlay_SetHudShown(false);
-    const Result rc = Overlay_Run({ .DrawMenu = DrawMenu, .DrawHud = DrawHud });
+    const Result rc = Overlay_Run({ .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud });
     // after it, so that the textures of our windows aren't in the list
     if (R_SUCCEEDED(rc))
         Links_Replace(&g_BootstrapLoader, 1, true);

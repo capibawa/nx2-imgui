@@ -67,4 +67,4 @@ static void DrawMenu()
     PopTheme();
 }
 
-int main() { return Overlay_Run({ .DrawMenu = DrawMenu, .DrawHud = DrawHud, .HudIntervalMs = 1 }); }
+int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud, .HudIntervalMs = 1 }); }

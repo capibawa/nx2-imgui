@@ -112,8 +112,8 @@ static Result Connect()
         LinkConnect in = {};
         in.Version = LinkVersion;
         in.HudIntervalMs = Overlay_GetHudIntervalMs();
-        in.HasMenu = info.DrawMenu != nullptr;
-        in.HasHud = info.DrawHud != nullptr;
+        in.HasMenu = info.OnDrawMenu != nullptr;
+        in.HasHud = info.OnDrawHud != nullptr;
         in.HudOutsideGames = info.HudOutsideGames;
         strncpy(in.Name, info.Name, sizeof(in.Name) - 1);
         rc = serviceDispatchIn(&g_Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { g_Shared.Handle.handle });

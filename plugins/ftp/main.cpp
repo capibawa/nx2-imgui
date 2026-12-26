@@ -440,6 +440,6 @@ int main()
         return rc;
     OverlayInfo info = {};
     info.Name = OwnName;
-    info.DrawMenu = DrawMenu;
+    info.OnDrawMenu = DrawMenu;
     return Overlay_Run(info);
 }

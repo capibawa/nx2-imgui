@@ -1,4 +1,4 @@
-// a window that shows and changes the game's memory, for mods. call these from DrawMenu
+// a window that shows and changes the game's memory, for mods. call these from OnDrawMenu
 #pragma once
 
 // place it with ImGui::SetNextWindowPos(), like other windows. it's 732x610

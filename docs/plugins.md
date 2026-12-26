@@ -23,7 +23,7 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "my-plugin";
-    info.DrawMenu = DrawMenu;
+    info.OnDrawMenu = DrawMenu;
     return Overlay_Run(info);
 }
 ```
@@ -50,11 +50,11 @@ Users need `nx2-imgui.nso` too.
 
 ## In your code
 
-- `DrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and at least 33, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
-- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from `DrawMenu` or `DrawHud`, not before `Overlay_Run`.
+- `OnDrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and at least 33, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
+- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from `OnDrawMenu` or `OnDrawHud`, not before `Overlay_Run`.
 - [`theme.h`](../include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
-- To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `DrawMenu` or `DrawHud`. kaiHEN and all plugins share this setting, so don't use less.
+- To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnDrawMenu` or `OnDrawHud`. kaiHEN and all plugins share this setting, so don't use less.
 - For a button combination that works without the menu, read the controllers in a thread, like the stopwatch. The game gets the buttons too.
 
 ## Limits

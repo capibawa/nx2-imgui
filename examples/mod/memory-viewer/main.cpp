@@ -33,4 +33,4 @@ static void DrawMenu()
     MemoryViewer_Draw();
 }
 
-int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
+int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu }); }

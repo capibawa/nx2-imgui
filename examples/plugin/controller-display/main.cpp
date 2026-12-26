@@ -161,8 +161,8 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-controller-display";
-    info.DrawMenu = DrawMenu;
-    info.DrawHud = DrawHud;
+    info.OnDrawMenu = DrawMenu;
+    info.OnDrawHud = DrawHud;
     info.HudIntervalMs = 33; // the overlay doesn't ask more often
     return Overlay_Run(info);
 }

@@ -127,4 +127,4 @@ static void DrawMenu()
     PopTheme();
 }
 
-int main() { return Overlay_Run({ .Name = "nx2-imgui-notes", .DrawMenu = DrawMenu, .DrawHud = DrawHud }); }
+int main() { return Overlay_Run({ .Name = "nx2-imgui-notes", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud }); }

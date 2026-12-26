@@ -256,5 +256,5 @@ int main()
     // of the sdk. every game calls it
     if (void* function = Links_Find("_ZN2nn2os13GetSystemTickEv"))
         Add(function, "GetSystemTick");
-    return Overlay_Run({ .DrawMenu = DrawMenu, .OpenMenu = OpenMenu });
+    return Overlay_Run({ .OnDrawMenu = DrawMenu, .OnOpenMenu = OpenMenu });
 }

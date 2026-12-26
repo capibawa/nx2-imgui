@@ -191,7 +191,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
 {
     auto& g = g_Mod;
     auto& o = g_Overlay;
-    if (o.Info.DrawMenu != nullptr)
+    if (o.Info.OnDrawMenu != nullptr)
     {
         InputState in = Input_Read();
         const u64 last_buttons = std::exchange(g.Buttons, GetButtons(in));
@@ -206,7 +206,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         in.Buttons |= g.Input.Buttons;
         g.Input = g.Menu.PassInput ? in : InputState{};
     }
-    const bool menu = g.Menu.Open, hud = o.Info.DrawHud != nullptr && !o.HudOff && !o.StopRequested;
+    const bool menu = g.Menu.Open, hud = o.Info.OnDrawHud != nullptr && !o.HudOff && !o.StopRequested;
     if (!menu && !hud)
     {
         g.Request = {};
@@ -338,7 +338,7 @@ Result Overlay_Run(const OverlayInfo& info)
     if (info.Name != nullptr && Overlay_OpenSdCard())
         LogFile_Start();
     Result rc = ReplaceLinks();
-    if (R_SUCCEEDED(rc) && info.DrawMenu != nullptr && R_FAILED(rc = Input_Init()))
+    if (R_SUCCEEDED(rc) && info.OnDrawMenu != nullptr && R_FAILED(rc = Input_Init()))
         SetError("the game doesn't read controllers in a known way");
     return rc;
 }

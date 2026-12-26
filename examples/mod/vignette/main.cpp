@@ -355,7 +355,7 @@ static void DrawMenu()
 
 int main()
 {
-    const Result rc = Overlay_Run({ .DrawMenu = DrawMenu });
+    const Result rc = Overlay_Run({ .OnDrawMenu = DrawMenu });
     // after Overlay_Run, so that this draws first, below the windows
     Links_Replace(&g_BootstrapLoader, 1, true);
     return rc;

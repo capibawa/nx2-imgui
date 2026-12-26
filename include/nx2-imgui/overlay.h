@@ -1,7 +1,7 @@
 // shows imgui on top of games, for kaihen plugins. nx2-imgui.nso has to be installed too, it
 // draws the windows of all plugins. see examples/plugin/demo
 //
-//   int main() { return Overlay_Run({ .Name = "my-plugin", .DrawMenu = DrawMenu }); }
+//   int main() { return Overlay_Run({ .Name = "my-plugin", .OnDrawMenu = DrawMenu }); }
 //
 // src/mod has the same functions for code inside of a game, see mod.h
 #pragma once
@@ -12,11 +12,11 @@
 struct OverlayInfo
 {
     const char* Name;          // in the list of plugins, and of the settings and the log, /logs/<name>.log
-    void      (*DrawMenu)();   // the game gets no input while it's open. can be null
-    void      (*DrawHud)();    // stays on screen during the game. can be null
+    void      (*OnDrawMenu)(); // the game gets no input while it's open. can be null
+    void      (*OnDrawHud)();  // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
     u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
-    void      (*OpenMenu)();   // right before the first DrawMenu each time the menu is opened. can be null
+    void      (*OnOpenMenu)(); // right before the first OnDrawMenu each time the menu is opened. can be null
     u64         MenuButtons;   // open and close the menu when all of them are down. 0 for both sticks. only for mods
 };
 

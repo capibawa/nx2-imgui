@@ -475,7 +475,7 @@ static void TestLargePictures()
             Overlay_Stop();
         return 0u;
     };
-    const Result rc = Overlay_Run({ .Name = "large", .DrawHud = DrawLargeHud });
+    const Result rc = Overlay_Run({ .Name = "large", .OnDrawHud = DrawLargeHud });
     Check(sizes[0] == LinkFirstMemorySize && sizes[1] == 4 * LinkFirstMemorySize && sizes[2] == sizes[1], "it shares more memory when a picture needs it, and keeps that");
     const size_t logged = g_Host.Log.find("there is too much");
     Check(same && works && logged != std::string::npos && g_Host.Log.rfind("there is too much") == logged, "one that is still too large isn't sent, the overlay knows why, and it logs that once");
@@ -506,7 +506,7 @@ static void TestNoMemory()
             Overlay_Stop();
         return 0u;
     };
-    (void)Overlay_Run({ .Name = "no memory", .DrawMenu = DrawMenu, .OpenMenu = OpenMenu });
+    (void)Overlay_Run({ .Name = "no memory", .OnDrawMenu = DrawMenu, .OnOpenMenu = OpenMenu });
     const size_t logged = g_Host.Log.find("there isn't enough memory");
     Check(refused && logged != std::string::npos && g_Host.Log.rfind("there isn't enough memory") == logged, "without enough memory the menu doesn't open, and it logs that once");
 
@@ -526,7 +526,7 @@ static void TestNoMemory()
         }
         return 0u;
     };
-    (void)Overlay_Run({ .Name = "no memory", .DrawMenu = DrawMenu, .DrawHud = DrawHud });
+    (void)Overlay_Run({ .Name = "no memory", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud });
     g_HasRoom = true;
     Check(opened, "it opens once there is enough");
     Check(hud, "a hud goes on after a menu that can't open");
@@ -554,7 +554,7 @@ static void TestNoMemory()
         g_CanShareMore = count == 3;
         return 0u;
     };
-    (void)Overlay_Run({ .Name = "no memory", .DrawMenu = DrawLargeHud, .OpenMenu = OpenMenu });
+    (void)Overlay_Run({ .Name = "no memory", .OnDrawMenu = DrawLargeHud, .OnOpenMenu = OpenMenu });
     g_CanShareMore = true;
     Check(told, "it says so too if an open menu gets too large for what is left");
     Check(shown, "and shows the menu again once there is enough, without opening it again");
@@ -610,9 +610,9 @@ int main()
     };
     OverlayInfo info = {};
     info.Name = "a name that is longer than what fits into the message";
-    info.DrawMenu = DrawMenu;
-    info.OpenMenu = OpenMenu;
-    info.DrawHud = DrawHud;
+    info.OnDrawMenu = DrawMenu;
+    info.OnOpenMenu = OpenMenu;
+    info.OnDrawHud = DrawHud;
     info.HudOutsideGames = true;
     const Result rc = Overlay_Run(info);
 

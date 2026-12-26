@@ -20,7 +20,7 @@ void* Code_At(u64 offset, u32 expected);
 // with updates. null if it's in no place, or in more than one
 void* Code_Find(const char* pattern);
 
-// best in main, as the game doesn't use its functions yet. in DrawMenu, call it before imgui's functions, see mod.h.
+// best in main, as the game doesn't use its functions yet. in OnDrawMenu, call it before imgui's functions, see mod.h.
 // it replaces none of them if one wasn't found or can't be replaced. not for functions that jump back to their first
 // instruction, like very short loops. if kaihen refuses one of them, those with an Original stay replaced. when a function
 // here fails, Mod_GetLog() says why

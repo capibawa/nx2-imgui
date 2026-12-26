@@ -1,6 +1,6 @@
 // shows imgui from inside of a game, for LayeredFS mods. the game has to draw with nvn. use overlay.h as in a plugin.
 // pressing both sticks opens and closes the menu, or the MenuButtons in OverlayInfo.
-// DrawMenu and DrawHud run on the thread that shows the game's pictures. in these, call functions of the game before
+// OnDrawMenu and OnDrawHud run on the thread that shows the game's pictures. in these, call functions of the game before
 // those of imgui: newlib's printf changes register x18, which games may use.
 // printf and malloc have no locks, so don't use them on other threads. Overlay_Log works on all of them, also in hooks.
 // if there is a Name, the log is also written to /logs/<name>.log, a moment later
@@ -11,7 +11,7 @@
 
 // the last thing that was logged, empty if nothing was. also says why there are no windows
 const char* Mod_GetLog();
-// a window with the last 2048 lines that were logged. call it in DrawMenu, like ImGui::ShowDemoWindow
+// a window with the last 2048 lines that were logged. call it in OnDrawMenu, like ImGui::ShowDemoWindow
 void Mod_ShowLogWindow(bool* open = nullptr);
 
 // for a mod that pauses the game by keeping it in nvnQueuePresentTexture, after the picture was shown. true if the windows
@@ -20,7 +20,7 @@ bool Mod_NeedsPicture();
 
 // ImGui::Image takes the game's textures, as an NvnTexture*. the game has to keep them until the next picture, and
 // their memory until the gpu has drawn this one, which can be a few pictures later. what shows them is drawn again for each
-// picture, DrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:
+// picture, OnDrawHud too. games often don't use a texture's alpha, or keep something else in it. this ignores it:
 //
 //   ImGui::Image(Mod_WithoutAlpha(texture), ImVec2(320, 180));
 inline void* Mod_WithoutAlpha(void* texture) { return (char*)texture + 1; }

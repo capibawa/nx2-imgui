@@ -150,8 +150,8 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-fps";
-    info.DrawMenu = DrawMenu;
-    info.DrawHud = DrawHud;
+    info.OnDrawMenu = DrawMenu;
+    info.OnDrawHud = DrawHud;
     info.HudIntervalMs = IntervalMs;
     g_SamplerError = Sampler_Start(); // the log can't be used yet
     System_Start();

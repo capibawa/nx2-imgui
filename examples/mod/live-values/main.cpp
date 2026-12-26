@@ -106,4 +106,4 @@ static void DrawMenu()
     PopTheme();
 }
 
-int main() { return Overlay_Run({ .DrawMenu = DrawMenu }); }
+int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu }); }

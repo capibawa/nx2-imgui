@@ -391,6 +391,11 @@ static void TestLimits()
     Set(settings);
     TestClient idle, stranger(false);
     Check(stranger.ReadAfter(1000 * 60000).starts_with("421") && idle.Gets("NOOP", "200"), "or forever, if it's logged in");
+    TestClient busy(false);
+    SkipMs(40000);
+    const bool is_allowed = busy.Gets("SYST", "215");
+    SkipMs(25000);
+    Check(is_allowed && busy.Read().starts_with("421"), "one that never logs in has to go, whatever it sends");
     settings.IdleMinutes = 5;
     Set(settings);
 }
@@ -441,14 +446,14 @@ static void TestTransfers()
     g_Console.ThreadError = 1;
     Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "failed" && client.Gets("PWD", "257"), "without enough memory nothing moves");
     g_Console.ThreadError = 0;
+    g_HasRoom = false;
+    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "failed", "nor if the menu would have too little");
+    g_HasRoom = true;
     Check(ReadFile("/shared/kept") == "old" && client.Get("RETR kept") == "old", "and the old file stays");
 
     g_Console.WriteWaitMs = 20;
     TestClient others[3];
     int uploads[4];
-    g_HasRoom = false;
-    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "failed", "nor if the menu would have too little");
-    g_HasRoom = true;
     TestClient* const all[] = { &client, &others[0], &others[1], &others[2] };
     for (int i = 0; i < 4; i++)
     {

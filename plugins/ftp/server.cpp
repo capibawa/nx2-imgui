@@ -346,6 +346,7 @@ private:
     Client&     m_Client;
     int         m_Control, m_Passive = -1, m_Data = -1;
     bool        m_HasLogin;
+    const u64   m_ConnectedAt = NowMs();
     int         m_WrongLogins = 0;
     std::string m_User;
     std::string m_Folder = "/";
@@ -457,7 +458,8 @@ bool Session::ReplyMoved(Result rc, bool ok)
 Session::LineResult Session::ReadLine()
 {
     m_Line.clear();
-    const u64 start = NowMs();
+    // logging in has to be done in time, not only the next line
+    const u64 start = m_HasLogin ? NowMs() : m_ConnectedAt;
     while (true)
     {
         while (m_ReceivedUsed < m_ReceivedSize)

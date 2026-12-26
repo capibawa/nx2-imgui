@@ -43,7 +43,6 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 | File | What it shows |
 |---|---|
 | [`mod-demo.nso`](../examples/plugin/demo/main.cpp) | The Dear ImGui demo, from the same code as the plugin |
-| [`mod-file-log.nso`](../examples/mod/file-log/main.cpp) | The files that the game opens |
 | [`mod-log.nso`](../examples/mod/log/main.cpp) | The log window, with how long the game takes to open its files |
 | [`mod-live-values.nso`](../examples/mod/live-values/main.cpp) | Values in the game's memory, by their offset from `main` |
 | [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
@@ -81,7 +80,7 @@ int main()
 - Call `Hooks_Install` in `main`, when the game doesn't use its functions yet. In `DrawMenu`, call it before ImGui's functions.
 - The game calls the replacement on any of its threads, also on several at once.
 - kaiHEN 20261201 or later writes the change into the game's code. Functions that start with `bl`, `adr` or a load relative to the PC can't be replaced, and those that jump back to their first instruction would call the replacement again each time.
-- For functions that the game imports from the SDK, like `nn::fs::OpenFile` in the file log, `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) does it without changing code.
+- For functions that the game imports from the SDK, like `nn::fs::OpenFile` in the log example, `Links_Replace` from [`nx2-imgui/links.h`](../include/nx2-imgui/links.h) does it without changing code.
 
 ## A mod you already have
 

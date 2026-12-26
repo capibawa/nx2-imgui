@@ -31,7 +31,7 @@ static void*  g_Next; // to add before the next picture
 static double g_LastTime;
 static char   g_Error[128];
 
-// one for each function. a replacement usually is a function in c++ that calls Original, like the one in examples/mod/file-log.
+// one for each function. a replacement usually is a function in c++ that calls Original, like the one in examples/mod/log.
 // these don't know what the game's function takes and returns, so they only use the two registers that every function may change
 asm(R"(
     .pushsection .text.OnCall, "ax"

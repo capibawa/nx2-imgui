@@ -134,12 +134,6 @@ Logs how long the game takes to open its files, and shows the log in a window.
 
 ![Filtering the log](../docs/examples/log.webp)
 
-### [File Log](mod/file-log/main.cpp)
-
-Lists the files that the game opens.
-
-![Filtering the list of files](../docs/examples/file-log.webp)
-
 ### [Notes](mod/notes/main.cpp)
 
 Keeps notes for each game on the SD card, and shows them during the game.

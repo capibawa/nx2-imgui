@@ -1,5 +1,5 @@
 // modules call the functions of others through links, which the game's loader fills in, many of them only at the first call.
-// this makes them point somewhere else, so no code has to change. only for mods, see examples/mod/file-log
+// this makes them point somewhere else, so no code has to change. only for mods, see examples/mod/log
 #pragma once
 #ifndef R_SUCCEEDED // exlaunch has a copy of this in lib.hpp, include that first
 #include <switch.h>

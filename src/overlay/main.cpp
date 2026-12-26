@@ -595,9 +595,10 @@ int main()
     }
     else
     {
-        while (NowNs() < log_after)
+        while (NowNs() < log_after && !Plugins_IsExitRequested())
             Plugins_Wait(IdleNs);
-        Overlay_Log("can't %s: 0x%x", failed, rc);
+        if (NowNs() >= log_after)
+            Overlay_Log("can't %s: 0x%x", failed, rc);
     }
     Plugins_Exit();
     Log_Exit();

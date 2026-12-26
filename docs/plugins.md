@@ -30,7 +30,7 @@ int main()
 
 Users need `nx2-imgui.nso` too.
 
-`make` also builds these examples:
+`make` also builds these [examples](../examples/README.md#plugins):
 
 | File | What it shows |
 |---|---|

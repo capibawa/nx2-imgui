@@ -27,7 +27,7 @@ int main()
 
 [`app.h`](../examples/app/common/app.h) has the setup and the frame loop. Files in the app's `romfs/` folder are at `romfs:/` after `romfsInit()`.
 
-`make` also builds these examples:
+`make` also builds these [examples](../examples/README.md#apps):
 
 | Example | What it shows |
 |---|---|

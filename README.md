@@ -42,6 +42,7 @@ The FPS and cheat plugins only work in Switch 2 games. If something doesn't work
 - [ImGui in an app](docs/apps.md)
 - [ImGui in a plugin](docs/plugins.md)
 - [ImGui inside of a game](docs/game-mods.md), from a LayeredFS mod
+- [Examples](examples/README.md) of all three, with clips
 
 ## Building
 

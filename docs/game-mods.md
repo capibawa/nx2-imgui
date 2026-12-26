@@ -38,7 +38,7 @@ Copy it to the SD card as `/kaihen/contents/<title id>/exefs/subsdk9`, or into t
 
 A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mod already uses `subsdk9`, rename yours to a free one. The cheat helper uses `subsdk8` if it's free.
 
-`make mods` also builds these examples:
+`make mods` also builds these [examples](../examples/README.md#game-mods):
 
 | File | What it shows |
 |---|---|

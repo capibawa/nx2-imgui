@@ -20,6 +20,7 @@ struct App
     dk::Fence          Fences[FramesInFlight];
     uint32_t           Slice = 0;
     Swapchain          Chain;
+    bool               PlusCloses = true;
 
     static void Check(Result rc)
     {
@@ -69,13 +70,13 @@ struct App
         return dk::MemBlockMaker{Device, size}.setFlags(flags).create();
     }
 
-    // false when the app should close, also after pressing +. call EndFrame() if it's true
+    // false when the app should close, also after pressing + if PlusCloses is set. call EndFrame() if it's true
     bool BeginFrame()
     {
         if (!appletMainLoop())
             return false;
         padUpdate(&Pad);
-        if (padGetButtonsDown(&Pad) & HidNpadButton_Plus)
+        if (PlusCloses && padGetButtonsDown(&Pad) & HidNpadButton_Plus)
             return false;
 
         Check(ImGui_ImplOunce_NewFrame());

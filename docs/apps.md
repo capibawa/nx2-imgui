@@ -37,6 +37,7 @@ int main()
 | [`scene`](../examples/app/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
 | [`folder-sizes`](../examples/app/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
 | [`file-picker`](../examples/app/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/app/file-picker/file_picker.h) to copy |
+| [`text-editor`](../examples/app/text-editor/main.cpp) | Editing a text file with the console's keyboard, and saving it safely with [one header](../examples/app/text-editor/text_file.h) to copy |
 | [`download`](../examples/app/download/main.cpp) | A picture or a text from the internet, over HTTPS |
 
 All but the demo use [`theme.h`](../include/nx2-imgui/theme.h), which has the colors and widgets of our plugins.

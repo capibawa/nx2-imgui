@@ -42,6 +42,12 @@ A dialog to choose a file, in [one header](app/file-picker/file_picker.h) to cop
 
 ![Choosing a text file in a folder](../docs/examples/file-picker.webp)
 
+### [Text Editor](app/text-editor/main.cpp)
+
+Changes text files line by line with the console's keyboard. [One header](app/text-editor/text_file.h) to copy saves them without losing the old file if the console is turned off.
+
+![Changing a line of a settings file, adding another one and saving it](../docs/examples/text-editor.webp)
+
 ### [Download](app/download/main.cpp)
 
 Gets a picture or a text from the internet, over HTTPS.

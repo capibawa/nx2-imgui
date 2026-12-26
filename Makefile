@@ -68,7 +68,8 @@ build/app/%.nacp: Makefile
 $(APPS:%=build/app$(DEBUG)/%.elf): build/app$(DEBUG)/%.elf: $$(call objects,app$(DEBUG),$$(wildcard examples/app/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI))
 	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@
 
-build/app$(DEBUG)/%.o: %.cpp Makefile
+# the dockerfile has the versions of the toolchain
+build/app$(DEBUG)/%.o: %.cpp Makefile Dockerfile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) $(NO_SHELL) $(NDEBUG) -Iinclude -Ibackends $(CXXFLAGS) -std=gnu++17 -c $< -o $@
 
@@ -77,7 +78,7 @@ $(patsubst %,build/app$(DEBUG)/examples/app/%/main.o,image download): CPPFLAGS +
 
 # ---- mods for games
 
-MODULE       := src/startup/start.s src/startup/module.ld Makefile
+MODULE       := src/startup/start.s src/startup/module.ld Makefile Dockerfile
 # games may use x18
 MODULE_FLAGS := $(SWITCH2_CPU) -mtp=soft -fPIC -ffixed-x18 -Wall -fvisibility=hidden -fno-rtti -fno-exceptions -fno-asynchronous-unwind-tables -fno-threadsafe-statics
 MODULE_LINK  := -nostdlib -shared -Wl,-T,src/startup/module.ld -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv -Wl,--exclude-libs=ALL -Wl,-z,defs
@@ -88,7 +89,7 @@ $(MODS:%=mod-%.nso): mod-%.nso: build/mod/%.elf
 $(MODS:%=build/mod/%.elf): build/mod/%.elf: $$(call objects,mod,$$(wildcard examples/plugin/$$*/*.cpp examples/mod/$$*/*.cpp src/mod/*.cpp src/startup/*.cpp) backends/imgui_impl_nvn.cpp $(COMMON) $(IMGUI)) $(MODULE)
 	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -Wl,-init=ModuleInit -Wl,--build-id $(filter %.o %.s,$^) -L$(LIBNX)/lib -lounce_core -lc -lm -lgcc -o $@
 
-build/mod/%.o: %.cpp Makefile
+build/mod/%.o: %.cpp Makefile Dockerfile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) -DIMGUI_USER_CONFIG='"nx2-imgui/mod_config.h"' -Iinclude -g -O2 -ffunction-sections -fdata-sections $(MODULE_FLAGS) -std=gnu++20 -c $< -o $@
 
@@ -111,7 +112,7 @@ build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) 
 $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
 
-build/overlay/%.o: %.cpp Makefile
+build/overlay/%.o: %.cpp Makefile Dockerfile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) $(USER_CONFIG) -Iinclude $(CXXFLAGS) -std=gnu++20 -c $< -o $@
 

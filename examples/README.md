@@ -92,6 +92,12 @@ L + R + d-pad down starts, stops and clears it, also during a game. The controll
 
 [ImGui inside of a game](../docs/game-mods.md) explains how to make your own.
 
+### [Game Speed](mod/game-speed/main.cpp)
+
+Slows a game down, speeds it up or pauses it, by replacing the SDK's clocks. Games that move by a fixed step in each frame can only be slowed down, with "Lower the frame rate too".
+
+![A bouncing ball that gets slower, stops and gets faster](../docs/examples/game-speed.webp)
+
 ### [Function Calls](mod/function-calls/main.cpp)
 
 Counts how often the game calls a function, and finds what calls it.

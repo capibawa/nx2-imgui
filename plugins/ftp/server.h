@@ -4,7 +4,8 @@
 #include <switch.h>
 #include <vector>
 
-static constexpr int MaxServerClients = 8;
+// ftp programs use one to browse, and one for each file they copy at once
+static constexpr int MaxServerClients = 12;
 
 struct ServerSettings
 {
@@ -13,7 +14,6 @@ struct ServerSettings
     std::string User, Password;
     bool        IsReadOnly = false;
     std::string Folder = "/";  // clients can't leave it
-    int         MaxClients = 4;
     int         IdleMinutes = 5; // then a client is disconnected. 0 for never
 
     bool operator==(const ServerSettings&) const = default;

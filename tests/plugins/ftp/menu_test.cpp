@@ -71,7 +71,7 @@ static void Press(u64 button)
 }
 
 // in the order of the menu
-enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_ReadOnly, Row_Connections, Row_Idle, Row_Clients };
+enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_ReadOnly, Row_Idle, Row_Clients };
 
 static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP server"); }
 static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (RowHeight - ControlHeight) / 2; }
@@ -157,9 +157,8 @@ static void CheckSettings()
     Check(!g_Set.NeedsLogin && g_Set.Password == last, "without a login, they can't be changed");
     TapRow(Row_Login, 20);
 
-    TapRow(Row_Connections, 8);
     TapRow(Row_Idle, ControlWidth - 8);
-    Check(g_Set.MaxClients == MaxServerClients && g_Set.IdleMinutes == 0, "the limits can be changed");
+    Check(g_Set.IdleMinutes == 0, "clients can stay as long as they want");
     Press(HidNpadButton_Down); // only shows the highlight
     Press(HidNpadButton_A);
     Press(HidNpadButton_Right);

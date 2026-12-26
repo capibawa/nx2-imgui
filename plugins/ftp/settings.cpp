@@ -48,8 +48,6 @@ static void ParseLine(const std::string& name, const std::string& text, Settings
         ParseSwitch(value, &server.IsReadOnly);
     else if (name == "folder" && value.starts_with('/'))
         server.Folder = value;
-    else if (name == "connections")
-        ParseNumber(value, 1, MaxServerClients, &server.MaxClients);
     else if (name == "idle_minutes")
         ParseNumber(value, 0, MaxIdleMinutes, &server.IdleMinutes);
 }
@@ -80,7 +78,6 @@ std::string Settings_Format(const Settings& settings)
     add("password", server.Password);
     add("read_only", std::to_string(server.IsReadOnly));
     add("folder", server.Folder);
-    add("connections", std::to_string(server.MaxClients));
     add("idle_minutes", std::to_string(server.IdleMinutes));
     return text;
 }

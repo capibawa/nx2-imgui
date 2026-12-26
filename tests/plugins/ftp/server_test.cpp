@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <memory>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -17,6 +18,8 @@
 static Mutex       g_LogLock;
 static std::string g_Log;
 
+static std::atomic<bool> g_HasRoom = true;
+bool Heap_HasRoom(size_t) { return g_HasRoom; }
 bool Overlay_OpenSdCard() { return true; }
 void Overlay_Log(const char* fmt, ...)
 {
@@ -340,19 +343,41 @@ static void TestReadOnly()
 static void TestLimits()
 {
     ServerSettings settings = g_Settings;
-    settings.MaxClients = 2;
-    Set(settings);
     WaitFor([] { return CountClients() == 0; });
-    usleep(600000); // it reads the settings between two waits
-    TestClient first, second;
     {
-        TestClient third(false);
-        Check(third.Greeting.starts_with("421") && CountClients() == 2, "there can't be more clients than allowed");
+        // like a client that keeps one connection to browse, and copies with all others at once
+        std::vector<std::unique_ptr<TestClient>> clients;
+        while (clients.size() < MaxServerClients)
+            clients.push_back(std::make_unique<TestClient>());
+        const std::string part(1500000, 'x');
+        std::vector<int> data;
+        for (size_t i = 1; i < clients.size(); i++)
+        {
+            data.push_back(clients[i]->OpenData());
+            clients[i]->Send("STOR part " + std::to_string(i) + "\r\n");
+        }
+        bool ok = true;
+        for (size_t i = 1; i < clients.size(); i++)
+            ok = clients[i]->Read().starts_with("150") && ok;
+        Check(ok && clients[0]->Gets("NOOP", "200"), "many files can be copied at once");
+        for (size_t i = 1; i < clients.size(); i++)
+        {
+            ok = send(data[i - 1], part.data(), part.size(), 0) == (ssize_t)part.size() && ok;
+            close(data[i - 1]);
+            const std::string name = "part " + std::to_string(i);
+            ok = clients[i]->Read().starts_with("226") && ReadFile("/shared/" + name) == part && clients[i]->Gets("DELE " + name, "250") && ok;
+        }
+        Check(ok, "and all of them arrive");
+        TestClient other(false);
+        Check(other.Greeting.starts_with("421") && CountClients() == MaxServerClients, "there can't be more clients than that");
+        clients[1]->Ask("QUIT");
+        clients.erase(clients.begin() + 2); // without a word
+        WaitFor([] { return CountClients() == MaxServerClients - 2; });
+        TestClient third, fourth;
+        Check(third.Gets("PWD", "257") && fourth.Gets("PWD", "257"), "one that leaves makes room");
     }
-    second.Ask("QUIT");
-    WaitFor([] { return CountClients() == 1; });
-    TestClient fourth;
-    Check(fourth.Gets("PWD", "257"), "one that leaves makes room");
+    WaitFor([] { return CountClients() == 0; });
+    TestClient first, fourth;
     const ServerStatus status = Server_GetStatus();
     Check(status.Clients.size() == 2 && status.Clients[0].Address == "127.0.0.1" && status.Clients[0].Id != status.Clients[1].Id, "the menu sees them");
     // the places are reused, so the newest one can be the first
@@ -366,7 +391,6 @@ static void TestLimits()
     Set(settings);
     TestClient idle, stranger(false);
     Check(stranger.ReadAfter(1000 * 60000).starts_with("421") && idle.Gets("NOOP", "200"), "or forever, if it's logged in");
-    settings.MaxClients = 4;
     settings.IdleMinutes = 5;
     Set(settings);
 }
@@ -422,6 +446,9 @@ static void TestTransfers()
     g_Console.WriteWaitMs = 20;
     TestClient others[3];
     int uploads[4];
+    g_HasRoom = false;
+    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "failed", "nor if the menu would have too little");
+    g_HasRoom = true;
     TestClient* const all[] = { &client, &others[0], &others[1], &others[2] };
     for (int i = 0; i < 4; i++)
     {

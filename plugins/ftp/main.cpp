@@ -11,8 +11,8 @@
 #include <strings.h>
 #include <utility>
 
-// at most. the server needs 1.5 MB for the network and 4 MB for transfers, 6 if more get allowed meanwhile. the menu gets the rest
-extern "C" { size_t __nx_heap_size = 0xC00000; }
+// at most. the server needs 2 MB for the network, 1 MB for its threads and up to 7 MB for transfers. the menu gets the rest
+extern "C" { size_t __nx_heap_size = 0xE00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-ftp";
 static constexpr float Width = 560, ControlWidth = 280, ButtonWidth = 128, PageButtonWidth = 104, NewWidth = 64;
@@ -273,7 +273,6 @@ static void DrawMain(const ServerStatus& status)
     ImGui::EndDisabled();
     DrawFolder(s.Folder);
     DrawSwitch("Read-only", "##readonly", &s.IsReadOnly);
-    DrawSlider("Connections at once", "##connections", &s.MaxClients, 1, MaxServerClients, "%d");
     DrawSlider("Disconnect when idle", "##idle", &s.IdleMinutes, 0, MaxIdleMinutes, s.IdleMinutes == 0 ? "Never" : "%d min");
     const int count = status.Clients.size();
     char label[48];

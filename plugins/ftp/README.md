@@ -14,6 +14,8 @@ To install it and open the menu, see [Installing](../../README.md#installing).
 
 Keep the console awake until the files are copied. An upload that breaks off leaves a damaged file, so keep a copy of what you replace. Don't replace files of the game that is running.
 
+Up to 12 connections work at once. FTP programs use one to browse, and one for each file they copy in parallel.
+
 The server only has passive mode, and no TLS. Passwords and files aren't encrypted, so only use it in a network you trust.
 
 ## Settings
@@ -22,7 +24,6 @@ The server only has passive mode, and no TLS. Passwords and files aren't encrypt
 - **Ask for a login:** without it, everyone in your network can open the SD card.
 - **Folder:** the root folder for FTP programs. They can't leave it.
 - **Read-only:** refuses uploads, and changing or deleting files.
-- **Connections at once:** up to 8. FTP programs use several to copy files in parallel.
 - **Disconnect when idle:** ends connections that do nothing for this long.
 
 ## If it doesn't work

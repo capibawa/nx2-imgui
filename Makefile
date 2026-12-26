@@ -188,7 +188,7 @@ $(TESTS): %: %.o
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
 build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
-build/check/plugins/ftp/server.o build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common
+build/check/plugins/ftp/server.o build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common -Isrc/plugin
 build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends
 build/check/src/overlay/session.o build/check/tests/src/session/%.o: FAKES = -std=gnu++20 -Itests/src/session -Isrc/overlay -I$(LIBNX)/include
 build/check/src/mod/files.o build/check/src/mod/log_file.o build/check/src/mod/settings.o build/check/tests/src/files/%.o: FAKES = -std=gnu++20 -Itests/src/files -Itests/console -Iinclude -Isrc/mod -I$(LIBNX)/include

@@ -2,6 +2,7 @@
 
 #include "server.h"
 #include "clock.h"
+#include "heap.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -25,9 +26,6 @@
 #include <unistd.h>
 #include <utility>
 
-// so that a transfer doesn't wait for another one's sd card
-extern "C" { u32 __nx_fs_num_sessions = 3; }
-
 static constexpr int    Priority = 0x2C; // the same as the menu
 static constexpr size_t StackSize = 0x8000, WorkerStackSize = 0x4000;
 
@@ -43,7 +41,8 @@ static constexpr int MaxFailures = 3; // of the listener, then all sockets are o
 static constexpr u32    SocketBufferSize = 0x40000, SmallSocketBufferSize = 0x10000;
 static constexpr int    ChunkCount = 2;
 static constexpr size_t MaxChunkSize = 0x80000;
-// more clients only get half of both, or the memory of the sockets and of the plugin isn't enough for all of them
+static constexpr size_t FreeSize = 0x80000; // stays for the menu, which can't go on without memory
+// with more clients each one gets less of both, or the memory of the sockets and of the plugin isn't enough for all of them
 static constexpr int    MaxFastClients = 4;
 static constexpr size_t ListSize = 0x8000, LineSize = 1024;
 
@@ -80,6 +79,12 @@ static u32            g_Code;
 static u32            g_Address;
 
 static Client            g_Clients[MaxServerClients];
+
+static int CountClients()
+{
+    return std::count_if(g_Clients, g_Clients + MaxServerClients, [](const Client& client) { return client.State != ClientState_Free; });
+}
+
 // clients read these often, so without the lock
 static std::atomic<bool> g_IsReadOnly;
 static std::atomic<int>  g_IdleMinutes;
@@ -211,6 +216,8 @@ struct Pipe
 
 bool Pipe::Start(ThreadFunc worker)
 {
+    if (!Heap_HasRoom(ChunkCount * ChunkSize + FreeSize))
+        return false;
     for (u8*& chunk : Chunks)
         if ((chunk = (u8*)memalign(0x1000, ChunkSize)) == nullptr)
             return false;
@@ -276,6 +283,13 @@ static void ReadWorker(void* arg)
 
 // ---- a client
 
+// for the next transfer. those that run keep what they have
+static size_t GetBufferSize(size_t size)
+{
+    const int count = CountClients();
+    return count <= MaxFastClients ? size : count <= 2 * MaxFastClients ? size / 2 : size / 4;
+}
+
 enum ListFormat
 {
     ListFormat_Long,
@@ -322,7 +336,6 @@ private:
     bool       OpenData(bool* is_open);
     bool       GetPath(const std::string& path, FsPath* out) const { return GetFsPath(m_Client.Settings.Folder, JoinPath(m_Folder, path), out); }
     std::string GetFacts(const FsPath& path, bool is_folder, s64 size);
-    size_t     GetBufferSize(size_t size) const { return m_Client.Settings.MaxClients > MaxFastClients ? size / 2 : size; }
     // false if the connection was lost
     bool       MoveUpload(Pipe& pipe);
     bool       MoveDownload(Pipe& pipe);
@@ -1118,11 +1131,6 @@ static void ClientThread(void* arg)
 
 // ---- the server
 
-static int CountClients()
-{
-    return std::count_if(g_Clients, g_Clients + MaxServerClients, [](const Client& client) { return client.State != ClientState_Free; });
-}
-
 static void CloseEndedClients()
 {
     for (Client& client : g_Clients)
@@ -1149,16 +1157,14 @@ static void AddClient(int socket, const sockaddr_in& from, const ServerSettings&
 {
     static u32 last_id;
     CloseEndedClients();
-    Client* client = nullptr;
-    if (CountClients() < settings.MaxClients)
-        client = std::find_if(g_Clients, g_Clients + MaxServerClients, [](const Client& c) { return c.State == ClientState_Free; });
+    Client* client = std::find_if(g_Clients, g_Clients + MaxServerClients, [](const Client& c) { return c.State == ClientState_Free; });
     const auto refuse = [&]
     {
         static constexpr char text[] = "421 Too many connections\r\n";
         send(socket, text, sizeof(text) - 1, 0);
         close(socket);
     };
-    if (client == nullptr)
+    if (client == g_Clients + MaxServerClients)
         return refuse();
 
     const int on = 1;
@@ -1195,18 +1201,20 @@ static Result OpenSockets()
     Result rc = 0;
     for (const u32 size : { SocketBufferSize, SmallSocketBufferSize })
         // each thread that waits needs one, with less they take turns
-        for (const u32 sessions : { MaxServerClients + 1u, 5u, 2u })
+        for (const u32 sessions : { MaxServerClients + 1u, 9u, 5u, 2u })
         {
             SocketInitConfig config = {};
             config.tcp_tx_buf_size = config.tcp_rx_buf_size = SmallSocketBufferSize;
             config.tcp_tx_buf_max_size = config.tcp_rx_buf_max_size = size;
-            config.sb_efficiency = 3; // the memory for all sockets is enough for this many with the largest buffers
+            config.sb_efficiency = MaxFastClients; // the memory for all sockets is enough for this many with the largest buffers in both directions
             config.num_bsd_sessions = sessions;
             config.bsd_service_type = BsdServiceType_Auto;
             rc = socketInitialize(&config);
             if (R_SUCCEEDED(rc))
             {
                 g_SocketBufferSize = size;
+                if (size != SocketBufferSize || sessions <= MaxServerClients)
+                    Overlay_Log("the network only has %u sessions and buffers of %u KB, so copying can be slower", sessions, size / 1024);
                 return 0;
             }
         }

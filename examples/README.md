@@ -30,6 +30,12 @@ Draws a 3D cube below the windows, with its own shaders.
 
 ![Changing the color and size of a turning cube](../docs/examples/scene.webp)
 
+### [Sound](app/sound/main.cpp)
+
+Plays WAV files with the console's audio renderer. [`wav.h`](app/sound/wav.h) and [`player.h`](app/sound/player.h) are there to copy.
+
+![Playing a sound, jumping to another part and turning it down](../docs/examples/sound.webp)
+
 ### [Folder Sizes](app/folder-sizes/main.cpp)
 
 Adds up the files of each folder in a thread, with progress and a cancel button.

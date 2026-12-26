@@ -35,6 +35,7 @@ int main()
 | [`image`](../examples/app/image/main.cpp) | A picture from a PNG file |
 | [`input`](../examples/app/input/main.cpp) | Sticks, buttons, motion, touch and mouse, shared with ImGui |
 | [`scene`](../examples/app/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
+| [`sound`](../examples/app/sound/main.cpp) | Sound from a WAV file, with [`wav.h`](../examples/app/sound/wav.h) and [`player.h`](../examples/app/sound/player.h) to copy |
 | [`folder-sizes`](../examples/app/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
 | [`file-picker`](../examples/app/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/app/file-picker/file_picker.h) to copy |
 | [`text-editor`](../examples/app/text-editor/main.cpp) | Editing a text file with the console's keyboard, and saving it safely with [one header](../examples/app/text-editor/text_file.h) to copy |

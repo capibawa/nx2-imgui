@@ -1,19 +1,30 @@
-This release is for people who make game mods. The plugins only got borders around empty checkboxes, so if you just use those, you can stay on 0.7.0.
+The overlay and its plugins now need less than half the memory, number fields have a number pad, FTP programs can copy more files at once, and there are three new examples for developers.
 
-## Game mods
+**Replace `nx2-imgui.nso` and all plugins.** Plugins from 0.9.0 don't work with an older `nx2-imgui.nso`. If you use the cheats plugin, open it once in each of your games, press "Replace it" and restart the game. If you skipped 0.8.0, also read [its notes](https://github.com/capibawa/nx2-imgui/releases/tag/v0.8.0).
 
-- **Hooks:** replace functions of the game itself, found by their first instructions, so your mod can survive game updates.
-- **Shaders:** load your own shaders, compiled with uam2. This also works in mods without the rest of nx2-imgui.
-- **Textures:** `ImGui::Image` shows the game's textures.
-- **Memory viewer:** browse and change the game's memory in a window.
-- **Log:** `Overlay_Log` works on any thread. It has a window with a filter, and is saved to the SD card if your mod has a `Name`.
-- **Settings:** save settings and other files on the SD card, as in plugins.
-- **Memory:** ImGui takes about 12 MB of the game's memory instead of 19.
-- **Examples:** there are six new ones, with the look of our plugins.
+## What's new
 
-[The guide](https://github.com/capibawa/nx2-imgui/blob/v0.8.0/docs/game-mods.md) explains all of this.
+- **Memory:** the overlay and our plugins take about 34 MB together instead of 78, so more plugins fit. They only take more while they need it, like the FTP server while it's on.
+- **Full memory:** if there isn't enough left to open a plugin's menu, the overlay tells you to stop another plugin.
+- **Number pad:** number fields, like the port of the FTP server, open a number pad instead of the whole keyboard. The first digit you type replaces the old number.
+- **FTP:** up to 12 connections work at once, so programs that copy several files in parallel no longer stall. The setting for it is gone.
+- **Cheat codes:** a cheat with an endless loop no longer stops the ones after it, and the menu says which one it is.
+- **Touch:** taps in our menus land where your finger is, even after another program changed the touchscreen's resolution.
+- **Saving:** plugins no longer lose their settings if the console turns off twice in a row while they save.
 
-## Updating
+## Download
 
-- **Plugins:** replace `nx2-imgui.nso` and all plugins. Then press "Replace it" in the cheats menu, once in each game you use cheats in, and restart the game.
-- **Your own mod:** copy `include/`, `src/common/` and `src/mod/` again, and [the files from `backends/`](https://github.com/capibawa/nx2-imgui/blob/v0.8.0/docs/game-mods.md#a-mod-you-already-have), which are two more now. It also needs libkaihen's headers, and with LibHakkun a few more `svc` functions, both listed there too.
+Extract the zip, copy `kaihen` and `switch` to the SD card and restart kaiHEN. The [README](https://github.com/capibawa/nx2-imgui/blob/v0.9.0/README.md#installing) says what each file does, so you can leave out what you don't need.
+
+- You need kaiHEN from December 19, 2026 or later. Its last release, 20261201.1, is older, so [build it from source](https://github.com/ouncebrew/kaihen).
+- Remove Ultrahand first, unless you only want the app or game mods.
+
+## For developers
+
+- **Examples:** Game Speed is a mod that slows a game down, speeds it up or pauses it. Text Editor and Sound are apps, with headers to copy for saving text files and playing WAV files. [See all examples](https://github.com/capibawa/nx2-imgui/blob/v0.9.0/examples/README.md), which also look tidier now. File Log is gone, because Log does the same.
+- **Memory:** a plugin's heap starts at 2 MB and grows when it has to. `__nx_heap_size` is now the most it can take.
+- **Number fields:** `InputInt`, `InputFloat` and similar open the number pad by themselves. Set `ImGuiInputTextFlags_CharsHexadecimal` for hexadecimal numbers, so that it has A to F.
+- **`theme.h`:** `BeginHud` starts a window that stays on screen during a game, in the corner you choose, and `ButtonIcon` shows a button of the controller in a line of text.
+- **`mod.h`:** with `Mod_NeedsPicture`, a mod can pause the game and still show its menu.
+
+To update a project of your own, copy `include/`, `src/common/`, and `src/plugin/` or `src/mod/` again. Plugins built for 0.6.0 to 0.8.0 still work.

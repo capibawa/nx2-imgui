@@ -25,10 +25,19 @@ struct LinkConnect
     char Name[32];
 };
 
+// why a plugin can't show its windows
+enum LinkProblem : u8
+{
+    LinkProblem_None,
+    LinkProblem_NoMemory,
+    LinkProblem_TooLarge, // the picture
+};
+
 struct LinkDone
 {
-    u32  PictureSize; // of the picture in the memory, 0 for nothing
-    bool HudShown;
+    u32         PictureSize; // of the picture in the memory, 0 for nothing
+    bool        HudShown;
+    LinkProblem Problem; // not in LinkVersion_FixedMemory
 };
 
 struct LinkMemory

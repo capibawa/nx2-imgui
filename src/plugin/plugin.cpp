@@ -4,11 +4,14 @@
 #include "../common/link.h"
 #include "../common/picture.h"
 #include "../common/ui.h"
+#include "heap.h"
 #include "imgui.h"
 #include "log.h"
 #include <kaihen.h>
 #include <kaihen/plugin.h>
 #include <malloc.h>
+#include <new>
+#include <stdlib.h>
 #include <string.h>
 #include <utility>
 
@@ -22,6 +25,7 @@ extern "C"
 }
 
 static constexpr u64 ConnectIntervalNs = 3000000000;
+static constexpr size_t OpenSize = 0x80000; // a new size of the font takes 400 KB
 
 struct PictureMemory
 {
@@ -150,14 +154,31 @@ static void AddSystemFonts()
     serviceClose(plGetServiceSession());
 }
 
-static LinkDone Draw(const DrawRequest& request)
+// imgui can't go on without memory, so better don't open the menu or the hud
+static bool CanOpen()
 {
+    static bool was_logged;
+    const bool has_room = Heap_HasRoom(OpenSize);
+    if (!has_room && !was_logged)
+        Overlay_Log("can't open, there isn't enough memory. stop another plugin");
+    was_logged = !has_room;
+    return has_room;
+}
+
+static LinkDone Draw(DrawRequest request)
+{
+    static bool is_hud_refused, is_menu_refused; // a hud goes on if only the menu can't open
     static bool was_too_large;
     static Result last_error;
     g_Overlay.Status = request.Status;
     size_t size = 0;
     if (request.Menu || request.Hud)
     {
+        bool& is_refused = request.Menu ? is_menu_refused : is_hud_refused;
+        request.Opened |= is_refused;
+        is_refused = request.Opened && !CanOpen();
+        if (is_refused)
+            return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
         if (request.Opened)
             AddSystemFonts();
         Overlay_Draw(request);
@@ -166,15 +187,15 @@ static LinkDone Draw(const DrawRequest& request)
         if (too_large && !was_too_large)
             Overlay_Log("can't show the windows, there is too much in them");
         was_too_large = too_large;
-        if (!too_large)
-        {
-            const Result rc = needed > g_Shared.Handle.size ? ShareMore(needed) : 0;
-            if (R_FAILED(rc) && rc != last_error)
-                Overlay_Log("can't share enough memory for the windows: 0x%x", rc);
-            last_error = rc;
-            if (R_SUCCEEDED(rc))
-                size = Picture_Write(g_Shared.Data, g_Shared.Handle.size);
-        }
+        if (too_large)
+            return { 0, !g_Overlay.HudOff, LinkProblem_TooLarge };
+        const Result rc = needed > g_Shared.Handle.size ? ShareMore(needed) : 0;
+        if (R_FAILED(rc) && rc != last_error)
+            Overlay_Log("can't share enough memory for the windows: 0x%x", rc);
+        last_error = rc;
+        if (R_FAILED(rc))
+            return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
+        size = Picture_Write(g_Shared.Data, g_Shared.Handle.size);
     }
     return { (u32)size, !g_Overlay.HudOff };
 }
@@ -202,6 +223,12 @@ Result Overlay_Run(const OverlayInfo& info)
     auto& o = g_Overlay;
     o.Info = info;
     Log_SetName(info.Name);
+    // or a plugin that stops because of this would leave no trace
+    std::set_new_handler([]
+    {
+        Overlay_Log("stopped, there isn't enough memory");
+        abort();
+    });
     Handle ready = INVALID_HANDLE;
     Result rc = pluginRuntimeInitialize(&ready);
     if (R_FAILED(rc))

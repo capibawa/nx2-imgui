@@ -1,4 +1,4 @@
-// the heap starts with 2 MB and grows when malloc needs more, up to __nx_heap_size. what is free at its end goes back
+#include "heap.h"
 #include <algorithm>
 #include <errno.h>
 #include <reent.h>
@@ -58,4 +58,14 @@ extern "C" void* _sbrk_r(_reent* reent, ptrdiff_t change)
         (void)Resize(wanted);
     g_End = g_Start + used;
     return last;
+}
+
+bool Heap_HasRoom(size_t size)
+{
+    if (heapGetFreeSize() >= size)
+        return true;
+    u64 total, used;
+    return g_Size + StepSize <= __nx_heap_size &&
+           R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
+           R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) && total >= used + StepSize;
 }

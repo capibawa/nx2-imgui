@@ -66,13 +66,17 @@ Result henOpenPlugin(Service*, const HenPluginName* name, Service*)
     g_Host.OpenServices++;
     return 0;
 }
+static bool g_HasRoom = true, g_CanShareMore = true;
 Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 perm)
 {
+    if (size > LinkFirstMemorySize && !g_CanShareMore)
+        return 1;
     g_Host.OpenMemory++;
     *t = { (Handle)(g_Host.Shared[1] == nullptr ? 1 : 2), size, perm };
     g_Host.Shared[t->handle] = memory;
     return 0;
 }
+bool Heap_HasRoom(size_t) { return g_HasRoom; }
 Result plInitialize(PlServiceType) { g_Host.OpenServices++; return 0; }
 Service* plGetServiceSession() { return nullptr; }
 Result plGetSharedFontByType(PlFontData* font, PlSharedFontType type)
@@ -461,7 +465,8 @@ static void TestLargePictures()
         if (count >= 1 && count <= 3)
             sizes[count - 1] = g_Host.MemorySize;
         if (count < 6)
-            same &= g_Host.PictureError == nullptr && (g_Host.Done.PictureSize != 0) == (count >= 1 && count <= 3);
+            same &= g_Host.PictureError == nullptr && (g_Host.Done.PictureSize != 0) == (count >= 1 && count <= 3) &&
+                (g_Host.Done.Problem == LinkProblem_TooLarge) == (count >= 4);
         if (count == 6)
             works = g_Host.Done.PictureSize != 0;
         if (count < 6)
@@ -473,8 +478,86 @@ static void TestLargePictures()
     const Result rc = Overlay_Run({ .Name = "large", .DrawHud = DrawLargeHud });
     Check(sizes[0] == LinkFirstMemorySize && sizes[1] == 4 * LinkFirstMemorySize && sizes[2] == sizes[1], "it shares more memory when a picture needs it, and keeps that");
     const size_t logged = g_Host.Log.find("there is too much");
-    Check(same && works && logged != std::string::npos && g_Host.Log.rfind("there is too much") == logged, "one that is still too large isn't sent, and it logs that once");
+    Check(same && works && logged != std::string::npos && g_Host.Log.rfind("there is too much") == logged, "one that is still too large isn't sent, the overlay knows why, and it logs that once");
     Check(R_SUCCEEDED(rc) && g_Host.OpenMemory == 0, "it leaves no memory shared");
+}
+
+static void TestNoMemory()
+{
+    g_Host.Log.clear();
+    g_Host.Requests = g_Menus = 0;
+    g_MenusAtOpen.clear();
+    g_StopNow = false;
+    g_Overlay.StopRequested = false;
+    bool refused = true, opened = false, stays = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Menu = true;
+        out->Opened = count == 0;
+        if (count == 1 || count == 2)
+            refused &= g_Host.Done.Problem == LinkProblem_NoMemory && g_Host.Done.PictureSize == 0 && g_Menus == 0;
+        if (count == 3)
+            opened = g_Host.Done.Problem == LinkProblem_None && g_Host.Done.PictureSize != 0 && g_MenusAtOpen.size() == 1;
+        if (count == 4)
+            stays = g_Host.Done.Problem == LinkProblem_None && g_Menus == 2 && g_MenusAtOpen.size() == 1;
+        g_HasRoom = count == 2;
+        if (count == 4)
+            Overlay_Stop();
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "no memory", .DrawMenu = DrawMenu, .OpenMenu = OpenMenu });
+    const size_t logged = g_Host.Log.find("there isn't enough memory");
+    Check(refused && logged != std::string::npos && g_Host.Log.rfind("there isn't enough memory") == logged, "without enough memory the menu doesn't open, and it logs that once");
+
+    bool hud = false;
+    g_Host.Requests = g_Huds = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Hud = true;
+        out->Menu = out->Opened = count == 1;
+        g_HasRoom = false;
+        if (count == 3)
+        {
+            hud = g_Huds == 2 && g_Host.Done.PictureSize != 0;
+            Overlay_Stop();
+        }
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "no memory", .DrawMenu = DrawMenu, .DrawHud = DrawHud });
+    g_HasRoom = true;
+    Check(opened, "it opens once there is enough");
+    Check(hud, "a hud goes on after a menu that can't open");
+    Check(stays, "and stays open when another plugin takes the rest");
+
+    bool told = true, shown = false;
+    g_Host.Requests = g_RectCount = 0;
+    g_MenusAtOpen.clear();
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Menu = true;
+        out->Opened = count == 0;
+        if (count == 1)
+            told &= g_Host.Done.Problem == LinkProblem_None && g_Host.Done.PictureSize != 0;
+        if (count == 2 || count == 3)
+            told &= g_Host.Done.Problem == LinkProblem_NoMemory && g_Host.Done.PictureSize == 0;
+        if (count == 4)
+        {
+            shown = g_Host.Done.Problem == LinkProblem_None && g_Host.Done.PictureSize != 0 && g_MenusAtOpen.size() == 1;
+            Overlay_Stop();
+        }
+        g_RectCount = count == 0 ? 10 : 1500;
+        g_CanShareMore = count == 3;
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "no memory", .DrawMenu = DrawLargeHud, .OpenMenu = OpenMenu });
+    g_CanShareMore = true;
+    Check(told, "it says so too if an open menu gets too large for what is left");
+    Check(shown, "and shows the menu again once there is enough, without opening it again");
 }
 
 int main()
@@ -556,6 +639,7 @@ int main()
     TestScrollingAround();
     ImGui::DestroyContext();
     TestLargePictures();
+    TestNoMemory();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

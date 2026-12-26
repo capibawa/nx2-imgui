@@ -449,6 +449,10 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
         AlignFirstText();
         if (h.MenuPlugin == nullptr)
             DrawList(h, now);
+        else if (h.MenuPlugin->Problem == LinkProblem_NoMemory)
+            ImGui::TextWrapped("There isn't enough memory to open %s. Stop another plugin first.", h.MenuPlugin->Info.Name);
+        else if (h.MenuPlugin->Problem == LinkProblem_TooLarge)
+            ImGui::TextWrapped("%s can't be shown, there is too much in its menu.", h.MenuPlugin->Info.Name);
         else
             ImGui::TextWrapped("Waiting for %s", h.MenuPlugin->Info.Name);
         ImGui::End();
@@ -483,6 +487,9 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
     const bool was_own_shown = h.IsOwnShown;
     h.IsOwnShown = h.Shown == View_Menu && (h.MenuPlugin == nullptr || (!h.MenuPlugin->IsShown() && now - h.MenuAt >= MenuWaitMs));
     h.NeedsDraw |= h.IsOwnShown != was_own_shown;
+    // or buttons would press something in a menu that nobody sees
+    if (h.MenuPlugin != nullptr && h.MenuPlugin->Problem != LinkProblem_None)
+        h.Menu.HoldInput();
     if (h.IsOwnShown)
         DrawOwnMenu(h, h.Menu.PassInput ? in : InputState{}, now);
     SetWanted(h);

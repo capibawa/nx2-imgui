@@ -34,6 +34,7 @@ struct Plugin
     int            InputCount;
     u64            DrawAt;
     bool           HasPicture;
+    LinkProblem    Problem; // it can't show what it was asked
     PluginPicture  Picture;
 
     bool IsConnected() const { return Session != INVALID_HANDLE && Info.Version != 0; }

@@ -929,6 +929,23 @@ static void TestBrokenPlugins()
     });
     Check(!early && waiting && gone, "a menu that never comes shows a message instead, which can be closed");
 
+    bool has_room = false, pressed = false;
+    after = true;
+    Run({ First() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A);
+        has_room = ms > 6000;
+        if (ms > 4900)
+            Plugin0().Damage = [&](u8*, LinkDone* done) { if (!has_room) *done = { 0, true, LinkProblem_NoMemory }; };
+        pressed |= ms > 5400 && ms < 6000 && Plugin0().Last.Input.Buttons != 0;
+        if (ms > 5700 && ms < 6000)
+            after &= g_Console.Route && IsOwnMenuShown() && !IsMenuShown(100);
+        opened = IsMenuShown(100) && !IsOwnMenuShown();
+        return ms < 6500;
+    });
+    Check(after && opened, "a menu without enough memory shows a message until there is enough");
+    Check(!pressed, "and gets no buttons while nobody sees it");
+
     FakePlugin old = First();
     old.Version = LinkVersion + 1;
     Run({ old, Second() }, [&](u64 ms) { after = !IsHudShown(100) && IsHudShown(200); return ms < 5000; });

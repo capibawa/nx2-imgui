@@ -1,5 +1,6 @@
 // grows and shrinks the heap of a plugin, with a fake console
 
+#include "heap.h"
 #include "../../check.h"
 #include <errno.h>
 #include <reent.h>
@@ -24,6 +25,7 @@ static struct
     size_t Size;
     int    Calls;
     bool   Fails;
+    size_t Free, Left; // of the heap, and of the console
 } g_Console;
 
 // what the heap doesn't have can't be used
@@ -44,6 +46,12 @@ Result svcSetHeapSize(void** out, u64 size)
     return 0;
 }
 void diagAbortWithResult(Result) { abort(); }
+u64 heapGetFreeSize() { return g_Console.Free; }
+Result svcGetInfo(u64* out, u32 id, Handle, u64)
+{
+    *out = id == InfoType_TotalMemorySize ? g_Console.Size + g_Console.Left : g_Console.Size;
+    return 0;
+}
 
 static _reent g_Reent;
 static char* Move(ptrdiff_t change) { return (char*)_sbrk_r(&g_Reent, change); }
@@ -78,5 +86,13 @@ int main()
     Check(IsFailed(Move(Step)) && Move(0) == end && c.Size == Step, "malloc is told when the console has no memory left");
     g_Console.Fails = false;
     Check(Move(Step) == end && c.Size == 2 * Step, "and it can grow again later");
+
+    g_Console.Free = 1000;
+    g_Console.Left = Step - 1;
+    Check(Heap_HasRoom(1000) && !Heap_HasRoom(1001), "there is only room in the heap if the console has nothing left");
+    g_Console.Left = Step;
+    Check(Heap_HasRoom(1001), "or more if it can grow");
+    (void)Move(Step);
+    Check(c.Size == 3 * Step && !Heap_HasRoom(1001), "but not above its maximum");
     return CheckResult();
 }

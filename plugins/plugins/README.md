@@ -10,7 +10,7 @@ To install it and open the menu, see [Installing](../../README.md#installing).
 - **Restart:** also loads a new version of the `.nso` from the SD card.
 - **At boot:** whether the plugin starts with kaiHEN. Turning it off creates `flags/manual.flag` in the plugin's folder.
 
-All plugins share the same memory. If there isn't enough left to start one, stop another.
+All plugins share the same memory. If there isn't enough left to start one or to open its menu, stop another.
 
 If a plugin doesn't start, the list says why. Its log is in `/logs`.
 

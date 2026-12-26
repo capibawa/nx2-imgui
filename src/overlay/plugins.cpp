@@ -198,6 +198,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
     const bool has_drawn = plugin.State == PluginState_Drawing;
     plugin.State = PluginState_Waiting;
     plugin.HudShown = done.HudShown;
+    plugin.Problem = has_drawn && plugin.Info.Version == LinkVersion ? done.Problem : LinkProblem_None;
     if (!has_drawn)
         return nullptr;
     static constexpr PictureHeader nothing = {};
@@ -205,7 +206,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
         return "its picture is too large";
     const char* error = done.PictureSize != 0 ? plugin.Picture.Read(plugin.Shared.map_addr, done.PictureSize) : plugin.Picture.Read(&nothing, sizeof(nothing));
     // it can be too late for what it was asked. its textures still count, they are only sent once
-    plugin.HasPicture = error == nullptr && plugin.Asked == plugin.Wanted;
+    plugin.HasPicture = error == nullptr && plugin.Asked == plugin.Wanted && plugin.Problem == LinkProblem_None;
     g_Changed = true;
     return error;
 }

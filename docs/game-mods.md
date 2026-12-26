@@ -50,6 +50,7 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 | [`mod-textures.nso`](../examples/mod/textures/main.cpp) | The game's textures, with a list to choose from |
 | [`mod-notes.nso`](../examples/mod/notes/main.cpp) | Notes for each game, saved on the SD card |
 | [`mod-memory-viewer.nso`](../examples/mod/memory-viewer/main.cpp) | The memory viewer below, opened at a struct of the mod |
+| [`mod-vignette.nso`](../examples/mod/vignette/main.cpp) | Darkens the edges of the game's picture with its own shaders |
 
 ## A mod you already have
 
@@ -97,6 +98,34 @@ static void DrawMenu()
 - To get to another window, hold Y and press L or R.
 
 It checks each address before it reads or writes. The game can still crash if it unmaps the memory at that moment, or if it can't handle the new value.
+
+## Your own shaders
+
+Most games don't come with a shader compiler, so compile your shaders on the PC with [uam2](https://github.com/ouncebrew/uam2). [`nx2-imgui/nvn_shader.h`](../include/nx2-imgui/nvn_shader.h) loads its `.dksh` files into the game's NVN. It doesn't need the rest of nx2-imgui, so you can copy it into any mod that makes its own NVN calls, also one with LibHakkun.
+
+In this repository, put `glow_vsh.glsl` and `glow_fsh.glsl` next to your mod's `main.cpp`. This compiles them into a `shaders.h`:
+
+```sh
+docker build -t nx2-imgui-shaders --target shaders .
+docker run --rm -v "${PWD}:/work" nx2-imgui-shaders make shaders
+```
+
+Load each one into a memory pool for shader code, then create the program as usual:
+
+```cpp
+#include "nx2-imgui/nvn_shader.h"
+#include "shaders.h"
+
+NvnShaderControl control;
+if (const char* error = LoadNvnShader(&control, memory, glow_fsh_dksh))
+    Overlay_Log("%s", error);
+// nvnProgramSetShaders takes the GPU address of the memory, and &control
+```
+
+- A `binding` in GLSL is the index in `nvnCommandBufferBindTexture` and `nvnCommandBufferBindUniformBuffer`.
+- Only vertex and fragment shaders work, without `gl_FragDepth`, `early_fragment_tests` and `post_depth_coverage`.
+- If `control.ScratchSize` isn't 0, the shader also needs `nvnCommandBufferSetShaderScratchMemory`.
+- Your mod decides when and where to draw. The vignette example draws right before the ImGui windows, with an NVN queue of its own.
 
 ## Limits
 

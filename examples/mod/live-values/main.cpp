@@ -1,6 +1,7 @@
 // shows and changes values in the game's memory
 
 #include "imgui.h"
+#include "nx2-imgui/hooks.h"
 #include "nx2-imgui/overlay.h"
 #include <stdlib.h>
 #include <string.h>
@@ -12,22 +13,6 @@ static constexpr struct { const char* Name; ImGuiDataType Type; u64 Size; } Type
 
 struct Value { char Offsets[64]; int Type = 2; };
 static Value g_Values[6];
-
-// the first module is the loader, and the second one the game's own code
-static u64 FindMain()
-{
-    MemoryInfo region = {};
-    u32 page;
-    int modules = 0;
-    for (u64 address = 0; R_SUCCEEDED(svcQueryMemory(&region, &page, address)); address = region.addr + region.size)
-    {
-        if (region.type == MemType_CodeStatic && region.perm == Perm_Rx && ++modules == 2)
-            return region.addr;
-        if (region.addr + region.size <= address)
-            break;
-    }
-    return 0;
-}
 
 // the game stops at an address that isn't mapped, so ask first
 static bool CanUse(u64 address, u64 size, u32 permission)
@@ -87,7 +72,7 @@ static void DrawValue(u64 start, Value& value)
 
 static void DrawMenu()
 {
-    static const u64 start = FindMain();
+    static const u64 start = Code_GetMain().addr;
     ImGui::Begin("Live Values", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (ImGui::BeginTable("values", 3)) // not if the window is collapsed
     {

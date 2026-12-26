@@ -44,6 +44,7 @@ A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mo
 |---|---|
 | [`mod-demo.nso`](../examples/plugin/demo/main.cpp) | The Dear ImGui demo, from the same code as the plugin |
 | [`mod-file-log.nso`](../examples/mod/file-log/main.cpp) | The files that the game opens |
+| [`mod-log.nso`](../examples/mod/log/main.cpp) | The log window, with how long the game takes to open its files |
 | [`mod-live-values.nso`](../examples/mod/live-values/main.cpp) | Values in the game's memory, by their offset from `main` |
 | [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
 | [`mod-textures.nso`](../examples/mod/textures/main.cpp) | The game's textures, with a list to choose from |

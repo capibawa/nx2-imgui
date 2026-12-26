@@ -23,11 +23,10 @@ static bool GetTextureChange(const ImTextureData* tex, PictureTexture* out)
 
 static size_t SizeOf(const PictureTexture& change) { return sizeof(change) + Picture_Align((size_t)change.W * change.H); }
 
-size_t Picture_Write(void* out, size_t capacity)
+static size_t Measure(PictureHeader* out)
 {
-    const ImDrawData* draw_data = ImGui::GetDrawData();
     PictureHeader header = {};
-    for (const ImDrawList* list : draw_data->CmdLists)
+    for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
     {
         for (const ImDrawCmd& cmd : list->CmdBuffer)
             header.CmdCount += cmd.UserCallback == nullptr;
@@ -42,8 +41,24 @@ size_t Picture_Write(void* out, size_t capacity)
             header.TextureCount++;
             size += SizeOf(change);
         }
+    *out = header;
+    return size;
+}
+
+size_t Picture_GetSize()
+{
+    PictureHeader header;
+    return Measure(&header);
+}
+
+size_t Picture_Write(void* out, size_t capacity)
+{
+    const ImDrawData* draw_data = ImGui::GetDrawData();
+    PictureHeader header;
+    const size_t size = Measure(&header);
     if (size > capacity)
         return 0;
+    PictureTexture change;
     for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
         if (tex->Status == ImTextureStatus_WantCreate)
             tex->SetTexID((ImTextureID)tex->UniqueID + 1);

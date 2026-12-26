@@ -28,6 +28,8 @@ static struct
     int         HostStartsAt; // attempts until then fail
     int         Attempts, Requests, OpenServices, OpenMemory;
     void*       Memory;
+    size_t      MemorySize; // that the overlay mapped
+    void*       Shared[3]; // by handle
     LinkConnect Info;
     LinkDone    Done;
     std::string Log;
@@ -66,9 +68,9 @@ Result henOpenPlugin(Service*, const HenPluginName* name, Service*)
 }
 Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 perm)
 {
-    *t = { 5, size, perm };
-    g_Host.Memory = memory;
     g_Host.OpenMemory++;
+    *t = { (Handle)(g_Host.Shared[1] == nullptr ? 1 : 2), size, perm };
+    g_Host.Shared[t->handle] = memory;
     return 0;
 }
 Result plInitialize(PlServiceType) { g_Host.OpenServices++; return 0; }
@@ -81,7 +83,7 @@ Result plGetSharedFontByType(PlFontData* font, PlSharedFontType type)
     *font = { .size = (u32)real.FontDataSize, .address = real.FontData };
     return 0;
 }
-Result tmemClose(TransferMemory*) { g_Host.OpenMemory--; return 0; }
+Result tmemClose(TransferMemory* t) { g_Host.OpenMemory--; g_Host.Shared[t->handle] = nullptr; return 0; }
 
 Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, size_t, ServiceDispatchParams params)
 {
@@ -91,11 +93,22 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
         g_Host.Picture.Clear();
         if (g_Host.Attempts == g_Host.HostStartsAt + 1)
             return LinkResult_WrongVersion;
-        return params.in_num_handles == 1 && params.in_handles[0] == 5 ? 0 : 1;
+        g_Host.Memory = g_Host.Shared[params.in_handles[0]];
+        g_Host.MemorySize = LinkFirstMemorySize;
+        return params.in_num_handles == 1 && g_Host.Memory != nullptr ? 0 : 1;
+    }
+    if (id == LinkCommand_SetMemory)
+    {
+        LinkMemory memory;
+        memcpy(&memory, in, sizeof(memory));
+        const bool is_other = params.in_num_handles == 1 && g_Host.Shared[params.in_handles[0]] != g_Host.Memory;
+        g_Host.Memory = g_Host.Shared[params.in_handles[0]];
+        g_Host.MemorySize = memory.Size;
+        return is_other && g_Host.Memory != nullptr ? 0 : 1;
     }
     memcpy(&g_Host.Done, in, sizeof(g_Host.Done));
     if (g_Host.Done.PictureSize != 0)
-        g_Host.PictureError = g_Host.Picture.Read(g_Host.Memory, g_Host.Done.PictureSize);
+        g_Host.PictureError = g_Host.Done.PictureSize <= g_Host.MemorySize ? g_Host.Picture.Read(g_Host.Memory, g_Host.Done.PictureSize) : "it's larger than the memory";
     DrawRequest request = {};
     const Result rc = g_Host.Next(g_Host.Requests++, &request);
     memcpy(out, &request, sizeof(request));
@@ -105,6 +118,8 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
 static int  g_Huds, g_Menus;
 static bool g_StopNow;
 static std::vector<int> g_MenusAtOpen; // how many were drawn before each opening
+
+static int  g_RectCount;
 
 static void OpenMenu() { g_MenusAtOpen.push_back(g_Menus); }
 
@@ -126,7 +141,7 @@ static void DrawMenu()
 // returns how often it was drawn, or 0 if it's too large to send
 static int DrawPicture(const InputState& in, const std::function<void()>& draw)
 {
-    static std::string picture(LinkMemorySize, 0);
+    static std::string picture(LinkMaxMemorySize, 0);
     int count = 0;
     Ui_Draw(in, { .Width = 1280, .Height = 720 }, [&] { draw(); count++; });
     g_Host.Ns += 16000000;
@@ -425,6 +440,43 @@ static void TestManySizes()
     Check(g_MaxMemory - before < 0x300000, "old sizes of the font don't fill the memory");
 }
 
+static void DrawLargeHud()
+{
+    for (int i = 0; i < g_RectCount; i++)
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2(10, 10), IM_COL32_WHITE);
+}
+
+static void TestLargePictures()
+{
+    g_Host.Log.clear();
+    size_t sizes[3] = {};
+    bool same = true, works = false;
+    g_Host.Requests = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        static constexpr int rects[] = { 10, 1500, 1800, 10000, 10000, 10 };
+        out->Status.Height = 1080;
+        out->Hud = true;
+        if (count >= 1 && count <= 3)
+            sizes[count - 1] = g_Host.MemorySize;
+        if (count < 6)
+            same &= g_Host.PictureError == nullptr && (g_Host.Done.PictureSize != 0) == (count >= 1 && count <= 3);
+        if (count == 6)
+            works = g_Host.Done.PictureSize != 0;
+        if (count < 6)
+            g_RectCount = rects[count];
+        else
+            Overlay_Stop();
+        return 0u;
+    };
+    const Result rc = Overlay_Run({ .Name = "large", .DrawHud = DrawLargeHud });
+    Check(sizes[0] == LinkFirstMemorySize && sizes[1] == 4 * LinkFirstMemorySize && sizes[2] == sizes[1], "it shares more memory when a picture needs it, and keeps that");
+    const size_t logged = g_Host.Log.find("there is too much");
+    Check(same && works && logged != std::string::npos && g_Host.Log.rfind("there is too much") == logged, "one that is still too large isn't sent, and it logs that once");
+    Check(R_SUCCEEDED(rc) && g_Host.OpenMemory == 0, "it leaves no memory shared");
+}
+
 int main()
 {
     ImGui::SetAllocatorFunctions(Allocate, Free);
@@ -502,6 +554,8 @@ int main()
     TestFullTexture();
     TestManySizes();
     TestScrollingAround();
+    ImGui::DestroyContext();
+    TestLargePictures();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

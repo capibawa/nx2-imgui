@@ -8,12 +8,15 @@
 #include "session.h"
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <new>
+#include <optional>
 #include <set>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 // ---- fake console
@@ -39,7 +42,9 @@ struct FakePlugin
     DrawRequest           Last = {};
     int                   Requests = 0;
     float                 DeltaTime = 0;
-    std::vector<u8>       Memory = std::vector<u8>(LinkMemorySize);
+    std::vector<u8>       Memory = std::vector<u8>(LinkMaxMemorySize);
+    size_t                MemorySize = 0; // that it shares
+    std::optional<LinkDone> Pending;      // until the overlay has larger memory
 
     bool IsKeyDown(ImGuiKey key)
     {
@@ -81,6 +86,7 @@ static struct
     std::deque<FakeMessage> Messages;
     std::set<Handle> Handles;
     Handle     LastHandle;
+    std::map<Handle, FakePlugin*> Shared;
     int        Mapped;
     bool       HandleError;
     ThreadFunc ControlThread;
@@ -170,6 +176,14 @@ static FakePlugin& AddPlugin(FakePlugin plugin)
     return *g_Console.Plugins.back();
 }
 
+static Handle Share(FakePlugin& plugin, size_t size)
+{
+    plugin.MemorySize = size;
+    const Handle handle = NewHandle();
+    g_Console.Shared[handle] = &plugin;
+    return handle;
+}
+
 static void Answer(FakePlugin& plugin, const DrawRequest& request)
 {
     plugin.Last = request;
@@ -198,12 +212,21 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
     if (request.Menu)
         plugin.DrawMenu();
     Ui_Render();
+    size_t size = plugin.MemorySize;
+    while (size < Picture_GetSize() && plugin.Version == LinkVersion)
+        size *= 2;
     LinkDone done = { (u32)Picture_Write(plugin.Memory.data(), plugin.Memory.size()), plugin.HudShown };
     ImGui::SetCurrentContext(before);
     if (plugin.Damage)
         plugin.Damage(plugin.Memory.data(), &done);
     if (plugin.Stops)
         Crash(plugin);
+    else if (size != plugin.MemorySize)
+    {
+        plugin.Pending = done;
+        const Handle handle = Share(plugin, size);
+        Send(plugin, LinkCommand_SetMemory, LinkMemory{ (u32)size }, handle);
+    }
     else
         Send(plugin, LinkCommand_NextRequest, done);
 }
@@ -250,14 +273,14 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         plugin->Session = attached - 1;
         LinkConnect info = { plugin->Version, 500, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, plugin->HudOutsideGames, {} };
         strncpy(info.Name, plugin->Name.c_str(), sizeof(info.Name) - 1);
-        Send(*plugin, LinkCommand_Connect, info, NewHandle());
+        Send(*plugin, LinkCommand_Connect, info, Share(*plugin, plugin->Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize));
         return 0;
     }
     FakePlugin* plugin = FindPlugin(session);
     if (R_FAILED(result))
         plugin->IsRefused = true;
     else if (size == 0)
-        Send(*plugin, LinkCommand_NextRequest, LinkDone{ 0, plugin->HudShown });
+        Send(*plugin, LinkCommand_NextRequest, std::exchange(plugin->Pending, std::nullopt).value_or(LinkDone{ 0, plugin->HudShown }));
     else
     {
         DrawRequest request;
@@ -270,8 +293,11 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
 void tmemLoadRemote(TransferMemory* t, Handle handle, size_t size, u32 perm) { *t = { handle, size, perm }; }
 Result tmemMap(TransferMemory* t)
 {
-    // the memory's handle is the first one after both ends of the session
-    t->map_addr = FindPlugin(t->handle - 2)->Memory.data();
+    // the console only maps all of it
+    FakePlugin* plugin = g_Console.Shared[t->handle];
+    if (t->size != plugin->MemorySize)
+        return 1;
+    t->map_addr = plugin->Memory.data();
     g_Console.Mapped++;
     return 0;
 }
@@ -802,6 +828,12 @@ static void TestTouchingList()
     Check(before >= 0 && after > before, "a long list can be dragged without opening one");
 }
 
+static void DrawLargeMenu()
+{
+    for (int i = 0; i < 4000; i++)
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(995, 395), ImVec2(1005, 405), IM_COL32_WHITE);
+}
+
 static void TestBrokenPlugins()
 {
     bool before = false, after = false;
@@ -857,7 +889,7 @@ static void TestBrokenPlugins()
     Run({ First(), Second() }, [&](u64 ms)
     {
         if (ms > 5000)
-            Plugin0().Damage = [](u8*, LinkDone* done) { done->PictureSize = LinkMemorySize + 4; };
+            Plugin0().Damage = [](u8*, LinkDone* done) { done->PictureSize = LinkFirstMemorySize + 4; };
         after = !IsHudShown(100) && IsHudShown(200);
         return ms < 6000;
     });
@@ -867,7 +899,7 @@ static void TestBrokenPlugins()
     {
         for (auto& plugin : g_Console.Plugins)
             if (ms > 5000)
-                plugin->Damage = [](u8*, LinkDone* done) { done->PictureSize = LinkMemorySize + 4; };
+                plugin->Damage = [](u8*, LinkDone* done) { done->PictureSize = LinkFirstMemorySize + 4; };
         // both come back once
         if (ms > 7000 && g_Console.Plugins.size() == 2)
         {
@@ -901,6 +933,18 @@ static void TestBrokenPlugins()
     old.Version = LinkVersion + 1;
     Run({ old, Second() }, [&](u64 ms) { after = !IsHudShown(100) && IsHudShown(200); return ms < 5000; });
     Check(after && Plugin0().IsRefused, "a plugin for another version isn't let in");
+
+    old.Version = LinkVersion_FixedMemory;
+    Run({ old, Second() }, [&](u64 ms) { after = IsHudShown(100) && IsHudShown(200); return ms < 5000; });
+    Check(after && Plugin0().MemorySize == LinkMaxMemorySize, "but one for 0.6.0 to 0.8.0 is");
+
+    Run({ { "large", DrawLargeMenu } }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo);
+        after = ms > 1500 && PixelAt(1000, 400) != 0;
+        return ms < 2000;
+    });
+    Check(after && Plugin0().MemorySize > LinkFirstMemorySize && Plugin0().Requests > 10, "a plugin can share more memory for a large picture");
 }
 
 static int CountPixels(int x0, int y0, int x1, int y1)

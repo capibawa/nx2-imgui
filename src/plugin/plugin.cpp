@@ -10,6 +10,7 @@
 #include <kaihen/plugin.h>
 #include <malloc.h>
 #include <string.h>
+#include <utility>
 
 extern "C"
 {
@@ -22,9 +23,14 @@ extern "C"
 
 static constexpr u64 ConnectIntervalNs = 3000000000;
 
-static void*          g_Memory;
-static TransferMemory g_Shared;
-static Service        g_Link;
+struct PictureMemory
+{
+    void*          Data;
+    TransferMemory Handle;
+};
+
+static PictureMemory g_Shared;
+static Service      g_Link;
 
 Result Link_OpenHen(Service* out)
 {
@@ -52,17 +58,51 @@ static Result OpenLink(Service* out)
     return rc;
 }
 
+static Result Share(PictureMemory* out, size_t size)
+{
+    void* data = memalign(0x1000, size);
+    if (data == nullptr)
+        return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    const Result rc = tmemCreateFromMemory(&out->Handle, data, size, Perm_Rw);
+    if (R_FAILED(rc))
+        free(data);
+    else
+        out->Data = data;
+    return rc;
+}
+
+static void Unshare(PictureMemory* memory)
+{
+    tmemClose(&memory->Handle);
+    free(memory->Data);
+}
+
+// for a picture of this size
+static Result ShareMore(size_t picture_size)
+{
+    size_t size = g_Shared.Handle.size;
+    while (size < picture_size)
+        size *= 2;
+    // both at once, because the console doesn't share a part twice, and the overlay still has the last one
+    PictureMemory larger;
+    Result rc = Share(&larger, size);
+    if (R_FAILED(rc))
+        return rc;
+    const LinkMemory in = { (u32)size };
+    rc = serviceDispatchIn(&g_Link, LinkCommand_SetMemory, in, .in_num_handles = 1, .in_handles = { larger.Handle.handle });
+    if (R_SUCCEEDED(rc))
+        std::swap(larger, g_Shared);
+    Unshare(&larger);
+    return rc;
+}
+
 static Result Connect()
 {
     const OverlayInfo& info = g_Overlay.Info;
-    if (g_Memory == nullptr)
-        g_Memory = memalign(0x1000, LinkMemorySize);
-    if (g_Memory == nullptr)
-        return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
     Result rc = OpenLink(&g_Link);
     if (R_FAILED(rc))
         return rc;
-    rc = tmemCreateFromMemory(&g_Shared, g_Memory, LinkMemorySize, Perm_Rw);
+    rc = Share(&g_Shared, LinkFirstMemorySize);
     if (R_SUCCEEDED(rc))
     {
         LinkConnect in = {};
@@ -72,9 +112,9 @@ static Result Connect()
         in.HasHud = info.DrawHud != nullptr;
         in.HudOutsideGames = info.HudOutsideGames;
         strncpy(in.Name, info.Name, sizeof(in.Name) - 1);
-        rc = serviceDispatchIn(&g_Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { g_Shared.handle });
+        rc = serviceDispatchIn(&g_Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { g_Shared.Handle.handle });
         if (R_FAILED(rc))
-            tmemClose(&g_Shared);
+            Unshare(&g_Shared);
     }
     if (R_FAILED(rc))
         serviceClose(&g_Link);
@@ -84,7 +124,7 @@ static Result Connect()
 static void Disconnect()
 {
     serviceClose(&g_Link);
-    tmemClose(&g_Shared);
+    Unshare(&g_Shared);
 }
 
 // not earlier, the console can still be starting
@@ -112,7 +152,8 @@ static void AddSystemFonts()
 
 static LinkDone Draw(const DrawRequest& request)
 {
-    static bool too_large;
+    static bool was_too_large;
+    static Result last_error;
     g_Overlay.Status = request.Status;
     size_t size = 0;
     if (request.Menu || request.Hud)
@@ -120,10 +161,20 @@ static LinkDone Draw(const DrawRequest& request)
         if (request.Opened)
             AddSystemFonts();
         Overlay_Draw(request);
-        size = Picture_Write(g_Memory, LinkMemorySize);
-        if (size == 0 && !too_large)
+        const size_t needed = Picture_GetSize();
+        const bool too_large = needed > LinkMaxMemorySize;
+        if (too_large && !was_too_large)
             Overlay_Log("can't show the windows, there is too much in them");
-        too_large = size == 0;
+        was_too_large = too_large;
+        if (!too_large)
+        {
+            const Result rc = needed > g_Shared.Handle.size ? ShareMore(needed) : 0;
+            if (R_FAILED(rc) && rc != last_error)
+                Overlay_Log("can't share enough memory for the windows: 0x%x", rc);
+            last_error = rc;
+            if (R_SUCCEEDED(rc))
+                size = Picture_Write(g_Shared.Data, g_Shared.Handle.size);
+        }
     }
     return { (u32)size, !g_Overlay.HudOff };
 }

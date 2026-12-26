@@ -1,17 +1,20 @@
 // how plugins talk to nx2-imgui. a plugin connects through hen and shares some memory. then it asks
-// for the next request over and over. the answer comes once a new picture is needed
+// for the next request over and over. the answer comes once a new picture is needed. if that doesn't fit, it shares
+// larger memory first
 #pragma once
 #include "draw.h"
 
 static constexpr char   LinkPluginName[] = "nx2-imgui"; // its folder in /kaihen/plugins
-static constexpr u32    LinkVersion = 2;                // change it with anything here, in picture.h or in DrawRequest
-static constexpr size_t LinkMemorySize = 0x200000;
+static constexpr u32    LinkVersion = 3;                // change it with anything here, in picture.h or in DrawRequest
+static constexpr u32    LinkVersion_FixedMemory = 2;    // plugins built for 0.6.0 to 0.8.0. always shares LinkMaxMemorySize
+static constexpr size_t LinkFirstMemorySize = 0x20000, LinkMaxMemorySize = 0x200000; // doubled until a picture fits
 static constexpr Result LinkResult_WrongVersion = MAKERESULT(Module_Libnx, LibnxError_IncompatSysVer);
 
 enum : u32
 {
     LinkCommand_Connect,     // LinkConnect and the memory
     LinkCommand_NextRequest, // LinkDone, returns DrawRequest
+    LinkCommand_SetMemory,   // LinkMemory and the memory, instead of the last one
 };
 
 struct LinkConnect
@@ -26,6 +29,11 @@ struct LinkDone
 {
     u32  PictureSize; // of the picture in the memory, 0 for nothing
     bool HudShown;
+};
+
+struct LinkMemory
+{
+    u32 Size; // the console can only map all of it
 };
 
 // hen knows all plugins, and ro knows hen

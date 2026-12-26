@@ -35,13 +35,19 @@ static struct
 } g_LoggedErrors[MaxPlugins];
 static int g_LoggedErrorCount;
 
+static void CloseMemory(TransferMemory* memory)
+{
+    if (memory->map_addr != nullptr)
+        (void)tmemUnmap(memory);
+    if (memory->handle != INVALID_HANDLE)
+        svcCloseHandle(memory->handle);
+    *memory = {};
+}
+
 static void Remove(Plugin& plugin)
 {
     g_Changed |= plugin.IsShown();
-    if (plugin.Shared.map_addr != nullptr)
-        (void)tmemUnmap(&plugin.Shared);
-    if (plugin.Shared.handle != INVALID_HANDLE)
-        svcCloseHandle(plugin.Shared.handle);
+    CloseMemory(&plugin.Shared);
     svcCloseHandle(plugin.Session);
     plugin.Picture.Clear();
     plugin = {};
@@ -148,21 +154,38 @@ void Plugins_Exit()
             Remove(plugin);
 }
 
+static Result OpenMemory(Plugin& plugin, Message& message, size_t size)
+{
+    CloseMemory(&plugin.Shared);
+    tmemLoadRemote(&plugin.Shared, message.Attached, size, Perm_Rw);
+    message.Attached = INVALID_HANDLE;
+    return tmemMap(&plugin.Shared);
+}
+
 static Result Connect(Plugin& plugin, Message& message)
 {
     LinkConnect info;
     if (message.Size < sizeof(info) || message.Attached == INVALID_HANDLE || plugin.IsConnected())
         return BadInput;
     memcpy(&info, message.Data, sizeof(info));
-    if (info.Version != LinkVersion)
+    if (info.Version != LinkVersion && info.Version != LinkVersion_FixedMemory)
         return LinkResult_WrongVersion;
-    tmemLoadRemote(&plugin.Shared, message.Attached, LinkMemorySize, Perm_Rw);
-    message.Attached = INVALID_HANDLE;
-    if (const Result rc = tmemMap(&plugin.Shared); R_FAILED(rc))
+    if (const Result rc = OpenMemory(plugin, message, info.Version == LinkVersion ? LinkFirstMemorySize : LinkMaxMemorySize); R_FAILED(rc))
         return rc;
     info.Name[sizeof(info.Name) - 1] = 0;
     plugin.Info = info;
     return 0;
+}
+
+static Result SetMemory(Plugin& plugin, Message& message)
+{
+    LinkMemory memory;
+    if (message.Size < sizeof(memory) || message.Attached == INVALID_HANDLE || !plugin.IsConnected())
+        return BadInput;
+    memcpy(&memory, message.Data, sizeof(memory));
+    if (memory.Size > LinkMaxMemorySize)
+        return BadInput;
+    return OpenMemory(plugin, message, memory.Size);
 }
 
 // returns what is wrong, or null
@@ -178,7 +201,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
     if (!has_drawn)
         return nullptr;
     static constexpr PictureHeader nothing = {};
-    if (done.PictureSize > LinkMemorySize)
+    if (done.PictureSize > plugin.Shared.size)
         return "its picture is too large";
     const char* error = done.PictureSize != 0 ? plugin.Picture.Read(plugin.Shared.map_addr, done.PictureSize) : plugin.Picture.Read(&nothing, sizeof(nothing));
     // it can be too late for what it was asked. its textures still count, they are only sent once
@@ -213,7 +236,11 @@ static void HandlePlugin(Plugin& plugin, Message& message)
         }
         return;
     }
-    const Result rc = message.Command == LinkCommand_Connect ? Connect(plugin, message) : BadInput;
+    Result rc = BadInput;
+    if (message.Command == LinkCommand_Connect)
+        rc = Connect(plugin, message);
+    else if (message.Command == LinkCommand_SetMemory)
+        rc = SetMemory(plugin, message);
     if (R_FAILED(Session_Reply(plugin.Session, rc, nullptr, 0, INVALID_HANDLE)) || R_FAILED(rc))
         Remove(plugin);
 }

@@ -28,7 +28,9 @@ static_assert(sizeof(ImDrawVert) == 20 && sizeof(ImDrawIdx) == 2, "imgui's verte
 
 static constexpr size_t Picture_Align(size_t size) { return (size + 3) & ~(size_t)3; }
 
-// call after ImGui::Render(). returns the size, or 0 if it doesn't fit
+// call them after ImGui::Render()
+size_t Picture_GetSize();
+// returns the size, or 0 if it doesn't fit
 size_t Picture_Write(void* out, size_t capacity);
 
 // after a break in the connection, so that the next picture has all textures again

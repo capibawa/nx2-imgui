@@ -2,9 +2,7 @@
 
 An FTP server for the SD card. It also runs while you play.
 
-![FTP server settings with an example address and login](../../docs/ftp-menu.png)
-
-[Copying files and choosing the folder that FTP programs can open](../../docs/ftp.webp) (earlier menu)
+![Copying files and choosing the folder that FTP programs can open](../../docs/ftp.webp)
 
 To install it and open the menu, see [Installing](../../README.md#installing).
 

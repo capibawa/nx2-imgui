@@ -2,9 +2,7 @@
 
 Searches the memory of a Switch 2 game for a value, and edits or freezes it. It also runs cheat codes.
 
-![Memory search with one edited value and its Freeze switch](../../docs/cheats-menu.png)
-
-[Finding a number and changing it](../../docs/cheats.webp) (earlier menu)
+![Finding a number and changing it](../../docs/cheats.webp)
 
 To install it and open the menu, see [Installing](../../README.md#installing).
 
@@ -31,9 +29,7 @@ You can change up to 8 values at a time. The addresses are different after each 
 
 ## Memory around a value
 
-![An edited value in blue with the next value highlighted](../../docs/cheat-memory-menu.png)
-
-[Looking at the memory around a value, and changing one next to it](../../docs/cheat-memory.webp) (earlier menu)
+![Looking at the memory around a value, and changing one next to it](../../docs/cheat-memory.webp)
 
 Games often keep related values next to each other, like your health and its maximum. To look for them, tap an address and press "View memory".
 
@@ -41,9 +37,7 @@ The page shows 128 bytes, or 64 for 8-bit integers. "Up" and "Down" show the one
 
 ## Cheat codes
 
-![Cheat codes with Save and Load above the list](../../docs/cheat-codes-menu.png)
-
-[Turning on cheat codes from a file, and searching for one](../../docs/cheat-codes.webp) (earlier menu)
+![Turning on cheat codes from a file, and searching for one](../../docs/cheat-codes.webp)
 
 The cheat helper also runs cheat codes in [Atmosphère's format](https://github.com/Atmosphere-NX/Atmosphere/blob/master/docs/features/cheats.md). Each file is for one version of a game, and is named after the first 16 digits of its build ID.
 

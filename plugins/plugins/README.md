@@ -2,9 +2,7 @@
 
 Starts and stops kaiHEN plugins without restarting the console.
 
-![Running plugins and their At boot switches](../../docs/plugins-menu.png)
-
-[Stopping, starting and restarting a plugin](../../docs/plugins.webp) (earlier menu)
+![Stopping, starting and restarting a plugin](../../docs/plugins.webp)
 
 To install it and open the menu, see [Installing](../../README.md#installing).
 

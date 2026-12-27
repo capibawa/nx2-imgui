@@ -365,6 +365,9 @@ static bool HasLostFocus()
     const ImGuiWindow* window = g.NavWindow;
     if (window == nullptr || !window->Active || window->SkipItems)
         return false;
+    // a menu can leave out what is out of view, so it isn't gone. the d-pad and a go on from what is in view
+    if (g.NavId != 0 && !g.NavIdIsAlive && (GetShownDirection() == ImGuiDir_Up || GetShownDirection() == ImGuiDir_Down))
+        return false;
     // there can be only text in it, and in the window around it
     if (g.NavId == 0 && (window->RootWindowForNav->DC.NavLayersActiveMaskNext & (1 << g.NavLayer)) == 0)
         return false;

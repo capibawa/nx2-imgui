@@ -346,6 +346,27 @@ static void TestScrolling()
     const bool was_out = !is_in_view();
     Check(was_out && press_a() == 0 && is_in_view() && GetWindow()->Scroll.y == pressed_y, "a only brings the highlight back into view");
     Check(press_a() == 1, "and the next one presses what has it");
+    // a menu that only draws what is in view
+    const auto culled = [&]
+    {
+        BeginWindow();
+        for (int i = 0; i < 100; i++)
+            if (ImGui::IsRectVisible(ImVec2(100, 40)))
+                ImGui::Button(std::to_string(i).c_str(), ImVec2(100, 40));
+            else
+                ImGui::Dummy(ImVec2(100, 40));
+        ImGui::End();
+    };
+    start(culled);
+    for (int i = 0; i < 40; i++)
+        DrawPicture(i < 30 ? down : InputState{}, culled);
+    const float culled_y = GetWindow()->Scroll.y;
+    for (int i = 0; i < 5; i++)
+        DrawPicture({ .Buttons = i == 0 ? (u64)HidNpadButton_Down : 0 }, culled);
+    Check(culled_y > 500 && is_in_view() && fabsf(GetWindow()->Scroll.y - culled_y) < 50, "also if the menu leaves out what is out of view");
+    start(counted);
+    for (int i = 0; i < 20; i++)
+        DrawPicture(down, counted);
     // y goes to the title bar
     for (int i = 0; i < 10; i++)
         DrawPicture({ .Buttons = i < 2 ? (u64)HidNpadButton_Y : 0 }, counted);

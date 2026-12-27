@@ -2,7 +2,9 @@
 
 Turns LayeredFS mods on and off, for Switch and Switch 2 games.
 
-![Turning on mods and saving them as a set](../../docs/mods.webp)
+![Two mods enabled, with Details beside each switch and Sets and All off in the footer](../../docs/mods-menu.png)
+
+[Turning on mods and saving them as a set](../../docs/mods.webp) (earlier menu)
 
 To install it and open the menu, see [Installing](../../README.md#installing).
 

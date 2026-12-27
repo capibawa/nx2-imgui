@@ -2,7 +2,9 @@
 
 Shows the frame rate and frame times of a Switch 2 game while you play, with the CPU and GPU load, temperatures and battery.
 
-![The three layouts of the FPS overlay, and its settings](../../docs/fps.webp)
+![FPS settings with the graph turned off](../../docs/fps-menu.png)
+
+[The three layouts of the FPS overlay, and its settings](../../docs/fps.webp) (earlier menu)
 
 To install it and open the menu, see [Installing](../../README.md#installing).
 

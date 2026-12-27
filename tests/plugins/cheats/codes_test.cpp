@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #define FOLDER "sdmc:/kaihen/contents/0400f2c0115b6000/cheats"
+#define SAVED "sdmc:/config/nx2-imgui-cheats/AB02030405060708.txt"
 
 static constexpr u64 Pid = 5;
 static constexpr size_t CodeSize = 0x2000;
@@ -32,6 +33,11 @@ static u64 g_JumpEnd;
 
 void Overlay_Log(const char*, ...) {}
 bool Overlay_OpenSdCard() { return true; }
+bool Overlay_ReplaceFile(const char* path, const char*, const void* data, size_t size)
+{
+    FILE* f = fopen(path, "wb");
+    return f != nullptr && fwrite(data, 1, size, f) == size && fclose(f) == 0;
+}
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
 u64 Keys_Read() { return g_Keys; }
@@ -132,6 +138,13 @@ static void RestartPlugin()
     Cheats_Update(0);
     Update();
     CodeList_Read();
+}
+
+static void RestartGame()
+{
+    g_Link = { .Magic = CheatMagic, .Version = CheatVersion };
+    memset(g_Main + CodeSize, 0, sizeof(g_Main) - CodeSize);
+    RestartPlugin();
 }
 
 static void Turn(const char* name, bool is_on)
@@ -257,6 +270,75 @@ static void TestFile()
     WriteCheats(text.c_str());
     RestartPlugin();
     Check(CodeList_SetOn(0, true) && !CodeList_SetOn(1, true) && IsOn("a") && !IsOn("b"), "too many can't be turned on");
+}
+
+static void TestLast()
+{
+    const std::string text = "{Master}\n04000000 00002000 00000001\n[a]\n04000000 00002010 00000001\n[b]\n04000000 00002014 00000002\n[c]\n04000000 00002018 00000003\n[Same]\n04000000 0000201C 00000004\n[Same]\n04000000 0000201C 00000004\n";
+    const auto& last = CodeList_Get().Last;
+    const auto are_last = [&](const std::vector<size_t>& wanted) { return last == wanted; };
+    unlink(SAVED);
+    WriteCheats(text.c_str());
+    RestartGame();
+    Check(last.empty(), "at first, there are none from the last time");
+    Turn("a", true);
+    Turn("b", true);
+    RestartPlugin();
+    Check(IsOn("a") && IsOn("b") && last.empty(), "those that still run aren't from the last time");
+    RestartGame();
+    Check(!IsOn("a") && !IsOn("b") && are_last({ 1, 2 }) && Data<u32>(0x10) == 0, "after the game was restarted, they are off, but known");
+    RestartGame();
+    Check(are_last({ 1, 2 }), "also if none was turned on in between");
+    const bool ok = CodeList_TurnOnLast();
+    Update();
+    Check(ok && IsOn("a") && IsOn("b") && !IsOn("c") && last.empty() && Data<u32>(0) == 1 && Data<u32>(0x10) == 1 && Data<u32>(0x14) == 2, "they can be turned on together");
+    Turn("a", false);
+    Check(last.empty(), "one that is turned off isn't offered again");
+    RestartGame();
+    Check(are_last({ 2 }), "and the next time, it's not there");
+
+    Turn("c", true);
+    Check(are_last({ 2 }), "turning on another one doesn't change them");
+    Turn("b", true);
+    Turn("b", false);
+    Check(last.empty(), "but turning on one of them does");
+    RestartGame();
+    Check(are_last({ 3 }), "the last ones are always those that were on at the end");
+    Turn("c", true);
+    Turn("c", false);
+    RestartGame();
+    Check(last.empty(), "that can be none");
+
+    CodeList_SetOn(5, true);
+    RestartGame();
+    Check(are_last({ 4 }), "if the same one is in the file twice, only one of them was on");
+    CodeList_TurnOnLast();
+    Turn("a", true);
+    std::string changed = text;
+    changed.replace(changed.find("00002010 00000001"), 17, "00002010 00000009");
+    WriteCheats(changed.c_str());
+    RestartGame();
+    Check(are_last({ 4 }), "one that is changed in the file isn't offered");
+
+    rename(SAVED, SAVED ".tmp");
+    RestartGame();
+    Check(are_last({ 4 }), "they aren't lost if saving was cut off");
+    unlink(SAVED ".tmp");
+
+    std::string large = "[a]\n[b]\n";
+    for (const size_t i : { large.size(), (size_t)4 })
+        for (int j = 0; j < CheatWordCount / 2; j++)
+            large.insert(i, "20000000\n");
+    WriteCheats(large.c_str());
+    RestartGame();
+    Turn("a", true);
+    RestartGame();
+    Turn("b", true);
+    Check(!CodeList_TurnOnLast() && !IsOn("a") && IsOn("b") && are_last({ 0 }), "if they don't fit, they stay off");
+    Turn("b", false);
+    Check(CodeList_TurnOnLast() && IsOn("a"), "until another one is off");
+    unlink(SAVED);
+    RestartGame();
 }
 
 static void TestMemory()
@@ -483,6 +565,7 @@ int main()
         mkdir(path, 0700);
     g_Link = { .Magic = CheatMagic, .Version = CheatVersion };
     TestFile();
+    TestLast();
     TestMemory();
     TestConditions();
     TestMath();

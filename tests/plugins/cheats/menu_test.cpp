@@ -47,6 +47,11 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 }
 
 bool Overlay_OpenSdCard() { return true; }
+bool Overlay_ReplaceFile(const char* path, const char*, const void* data, size_t size)
+{
+    FILE* f = fopen(path, "wb");
+    return f != nullptr && fwrite(data, 1, size, f) == size && fclose(f) == 0;
+}
 u64 Keys_Read() { return 0; }
 Result kaihenWriteCode(Service*, const KaihenCodeWrite*, size_t, const void*, size_t, u32*) { return 0; }
 std::vector<GameModule> Game::FindModules() { return { {}, { (u64)g_Heap, (u64)g_Heap + sizeof(g_Heap) } }; }
@@ -524,6 +529,9 @@ int main()
     Type("7");
     PressPad("Change");
     Check(!CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 0, "in the next game, they are off");
+    Press(InMenu("###last"));
+    Check(CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 2 && CodeList_Get().Last.empty() && HasFocus("/codes_", "##code", 1), "a button turns on those from the last time, and the first one gets the focus");
+    PressCode(1);
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
     search_for(n, n);
     const ImVec2 empty = GetList("/codes_")->Pos;

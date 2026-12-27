@@ -14,6 +14,7 @@ struct CodeList
     std::string              Path; // empty if the version of the game isn't known
     bool                     HasFile, HasError; // the error is that it can't be read
     std::vector<ListedCheat> Cheats;
+    std::vector<size_t>      Last; // the indexes of those that were on when the game ran the last time, and are off since then
 };
 
 // link is the address of a CheatLink. call it once the helper was found, it may already run some. false if it can't be read
@@ -25,3 +26,4 @@ void CodeList_Read();
 const CodeList& CodeList_Get();
 // false if there are too many
 bool CodeList_SetOn(size_t index, bool is_on);
+bool CodeList_TurnOnLast();

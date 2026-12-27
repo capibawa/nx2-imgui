@@ -46,6 +46,7 @@ static struct
     u64  CodesDrawnAt;
     bool HasTooManyCodes;
     ListSearch CodeSearch;
+    size_t NextCode; // gets the focus after those from the last time were turned on. counts from 1
     int  NextEdit; // gets the focus of one that was removed. counts from 1
     // the page with the memory around a value
     u64  Viewed; // its address, 0 while the page is closed
@@ -632,6 +633,8 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     // not disabled, or the list can't be dragged by it
     if (ListRow("##code", width, false) && cheat.IsValid)
         g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
+    if (g_Menu.NextCode == index + 1)
+        ImGui::FocusItem();
     ImGui::PopID();
     // some files have so many that the picture would get too large
     if (!ImGui::IsItemVisible())
@@ -651,6 +654,21 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     ImGui::RenderFrame(control, ImVec2(control.x + MarkSize, control.y + MarkSize), ImGui::GetColorU32(cheat.IsOn ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg), true, ImGui::GetStyle().FrameRounding);
     if (cheat.IsOn)
         ImGui::RenderCheckMark(list, ImVec2(control.x + 6, control.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), MarkSize - 12);
+}
+
+static void DrawLastCodes(const std::vector<size_t>& last)
+{
+    if (last.empty())
+        return;
+    char label[48] = "Turn on the one from last time###last";
+    if (last.size() > 1)
+        snprintf(label, sizeof(label), "Turn on the %d from last time###last", (int)last.size());
+    const size_t first = last[0];
+    if (!ImGui::Button(label, ImVec2(Width, ControlHeight)))
+        return;
+    g_Menu.HasTooManyCodes = !CodeList_TurnOnLast();
+    if (!g_Menu.HasTooManyCodes)
+        g_Menu.NextCode = first + 1;
 }
 
 static void DrawCodes(const Cheats& cheats)
@@ -695,6 +713,7 @@ static void DrawCodes(const Cheats& cheats)
         shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", SearchWidth);
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
+    DrawLastCodes(codes.Last);
     const float shown_rows = g_Menu.HasMatches ? 3.5f : 6.5f;
     ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, shown_rows) * MatchHeight), ImGuiChildFlags_NavFlattened);
     if (shown.empty())
@@ -704,6 +723,7 @@ static void DrawCodes(const Cheats& cheats)
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)
         DrawCode(codes.Cheats[i], i, width);
+    g_Menu.NextCode = 0; // a search can hide it
     ImGui::PopStyleVar();
     ImGui::EndChild();
     if (shows_list)

@@ -3,14 +3,18 @@
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <errno.h>
-#include <functional>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string_view>
+#include <sys/stat.h>
 
-static CodeList   g_List;
-static CheatCodes g_Codes; // what the helper runs, or will run
-static bool       g_NeedsSend;
+#define SAVE_FOLDER "sdmc:/config/nx2-imgui-cheats"
+
+static CodeList         g_List;
+static CheatCodes       g_Codes; // what the helper runs, or will run
+static bool             g_NeedsSend, g_HasReadLast;
+static std::vector<u32> g_LastIds; // from the last time, without those that were turned on or off since then
 
 static std::string GetPath(u64 program_id, std::vector<u8> build_id)
 {
@@ -26,7 +30,8 @@ static std::string GetPath(u64 program_id, std::vector<u8> build_id)
 bool CodeList_Connect(Game& game, u64 link, u64 program_id)
 {
     g_List = {};
-    g_NeedsSend = false;
+    g_LastIds.clear();
+    g_NeedsSend = g_HasReadLast = false;
     if (!game.Read(link + offsetof(CheatLink, Codes), &g_Codes, sizeof(g_Codes)))
         return false;
     const std::vector<GameModule> modules = game.FindModules();
@@ -70,10 +75,15 @@ static bool ReadFile(const std::string& path, std::string* out)
     return ok;
 }
 
+// fnv-1a. it's saved too, so it has to stay the same in all versions
 static u32 GetId(const CodeCheat& cheat)
 {
     const std::string_view words((const char*)cheat.Words.data(), cheat.Words.size() * sizeof(u32));
-    return std::hash<std::string>()(cheat.Name + std::string(words));
+    u32 id = 0x811C9DC5;
+    for (const std::string_view part : { std::string_view(cheat.Name), words })
+        for (const char value : part)
+            id = (id ^ (u8)value) * 0x01000193;
+    return id;
 }
 
 static std::vector<u32> GetRunning()
@@ -108,6 +118,56 @@ static bool PackCodes()
     return true;
 }
 
+// next to the settings of other plugins, with the build id as its name
+static std::string GetSavePath() { return SAVE_FOLDER + g_List.Path.substr(g_List.Path.rfind('/')); }
+
+static void Save()
+{
+    std::string text;
+    for (const ListedCheat& cheat : g_List.Cheats)
+    {
+        if (!cheat.IsOn)
+            continue;
+        char line[16];
+        snprintf(line, sizeof(line), "%08X\n", cheat.Id);
+        text += line;
+    }
+    // if this fails, opening the file does too
+    mkdir("sdmc:/config", 0777);
+    mkdir(SAVE_FOLDER, 0777);
+    const std::string path = GetSavePath();
+    Overlay_ReplaceFile(path.c_str(), (path + ".tmp").c_str(), text.data(), text.size());
+}
+
+static void ReadLast()
+{
+    const std::string path = GetSavePath();
+    std::string text;
+    // the second one is still there if saving was cut off
+    if (!ReadFile(path, &text) || (text.empty() && !ReadFile(path + ".tmp", &text)))
+        Overlay_Log("can't read %s", path.c_str());
+    const char* start = text.c_str();
+    char* end;
+    for (u32 id; id = strtoul(start, &end, 16), end != start; start = end)
+        g_LastIds.push_back(id);
+}
+
+static void FindLast()
+{
+    std::vector<u32> ids = g_LastIds;
+    g_List.Last.clear();
+    for (size_t i = 0; i < g_List.Cheats.size() && !ids.empty(); i++)
+    {
+        const ListedCheat& cheat = g_List.Cheats[i];
+        const auto found = std::find(ids.begin(), ids.end(), cheat.Id);
+        if (found == ids.end() || cheat.IsMaster || !cheat.IsValid)
+            continue;
+        ids.erase(found);
+        if (!cheat.IsOn)
+            g_List.Last.push_back(i);
+    }
+}
+
 void CodeList_Read()
 {
     if (g_List.Path.empty())
@@ -134,6 +194,10 @@ void CodeList_Read()
         g_List.Cheats.push_back({ std::move(cheat), id, is_on });
     }
     PackCodes();
+    if (!g_HasReadLast)
+        ReadLast();
+    g_HasReadLast = true;
+    FindLast();
 }
 
 const CodeList& CodeList_Get() { return g_List; }
@@ -142,8 +206,29 @@ bool CodeList_SetOn(size_t index, bool is_on)
 {
     ListedCheat& cheat = g_List.Cheats[index];
     cheat.IsOn = is_on;
-    if (PackCodes())
-        return true;
-    cheat.IsOn = false;
-    return false;
+    if (!PackCodes())
+    {
+        cheat.IsOn = false;
+        return false;
+    }
+    if (const auto found = std::find(g_LastIds.begin(), g_LastIds.end(), cheat.Id); found != g_LastIds.end())
+        g_LastIds.erase(found);
+    FindLast();
+    Save();
+    return true;
+}
+
+bool CodeList_TurnOnLast()
+{
+    const auto set_all = [](bool is_on) { for (const size_t i : g_List.Last) g_List.Cheats[i].IsOn = is_on; };
+    set_all(true);
+    if (!PackCodes())
+    {
+        set_all(false);
+        return false;
+    }
+    g_LastIds.clear();
+    g_List.Last.clear();
+    Save();
+    return true;
 }

@@ -58,6 +58,7 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 
 // codes_test is for the cheat codes
 bool Overlay_OpenSdCard() { return false; }
+bool Overlay_ReplaceFile(const char*, const char*, const void*, size_t) { return false; }
 u64 Keys_Read() { return 0; }
 Result kaihenWriteCode(Service*, const KaihenCodeWrite*, size_t, const void*, size_t, u32*) { return 0; }
 std::vector<GameModule> Game::FindModules() { return {}; }

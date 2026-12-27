@@ -10,7 +10,7 @@ namespace Theme
 {
 // Even coordinates stay on whole pixels at 1080p.
 inline constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, WindowPadding = 16;
-inline constexpr float RowPadding = 6; // from what is in a row to the sides of its highlight
+inline constexpr float RowPadding = 10; // from what is in a row to the sides of its highlight
 inline constexpr float ControlRadius = 6;
 inline constexpr float SmallTextSize = 16;
 

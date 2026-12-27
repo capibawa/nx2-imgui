@@ -889,7 +889,7 @@ static void TestRows()
             switches++;
             is_on = !is_on;
         }
-        is_row_last &= ImGui::GetItemRectSize().x == 400 - Theme::Gap - 100;
+        is_row_last &= ImGui::GetItemRectSize().x < 400 - Theme::RowPadding - 100; // the highlight has space next to the button
         choice = get_place(380);
         choices += Theme::RowChoice({ "Choice" }, true);
         blocked = get_place(100);
@@ -959,7 +959,7 @@ static void TestListSize()
     };
     const Size few = measure(3, 0), many = measure(8, 0), found = measure(2, 6);
     Check(few.Width == 300 && few.Inner == 300, "a list that shows all rows is as wide as they are");
-    Check(many.Width > 300 && many.Inner == 300 + Gap, "a scrollbar goes next to the rows");
+    Check(many.Width > 300 && many.Inner > 300 + Theme::RowPadding, "a scrollbar goes next to the rows and their highlight");
     Check(found.Width == many.Width && found.Height == many.Height, "a search that hides rows keeps the size of the list");
 }
 

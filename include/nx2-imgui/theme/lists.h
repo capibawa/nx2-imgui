@@ -18,6 +18,10 @@ struct RowInfo
 
 namespace Detail
 {
+inline constexpr float HighlightHeight = 52; // of a row
+inline constexpr float HighlightSpace = (HighlightHeight - ControlHeight) / 2; // above and below what can be pressed
+inline constexpr float RowGap = RowPadding + 6; // from what is in a row to what is next to its highlight
+
 // a name and a smaller text below it if there is one, from start to end of a row
 inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
@@ -61,11 +65,11 @@ inline void DrawHighlight(const ImRect& row, ImGuiID id, bool is_filled)
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     if (!is_filled && !(g.NavId == id && g.NavCursorVisible))
         return;
-    static constexpr float inset = (RowHeight - ControlHeight) / 2 - RowPadding;
+    static constexpr float inset = (RowHeight - HighlightHeight) / 2;
     const ImRect box(row.Min.x - RowPadding, row.Min.y + inset, row.Max.x + RowPadding, row.Max.y - inset);
     // imgui scrolls to the button, so the highlight can extend beyond the list
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
-    ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowPadding), ImVec2(clip.Max.x, clip.Max.y + RowPadding), false);
+    ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - HighlightSpace), ImVec2(clip.Max.x, clip.Max.y + HighlightSpace), false);
     DrawFocus(ImGui::GetWindowDrawList(), box, g.ActiveId == id);
     ImGui::PopClipRect();
 }
@@ -100,7 +104,7 @@ template<typename F> inline void DrawControls(ImVec2 start, float x, float width
     ImGui::PopStyleVar();
 }
 
-inline float GetRowEnd(float width, float controls_width) { return width - (controls_width > 0 ? controls_width + Gap : 0); }
+inline float GetRowEnd(float width, float controls_width) { return width - (controls_width > 0 ? controls_width + RowGap : 0); }
 
 struct NoControls { void operator()() const {} };
 
@@ -122,7 +126,7 @@ template<typename M, typename F> inline bool PressRow(const RowInfo& row, bool i
     DrawRowInfo(row, pos, width, end - mark_width);
     ImGui::PopStyleColor();
     if (controls_width > 0)
-        DrawControls(start, end + Gap, controls_width, draw);
+        DrawControls(start, width - controls_width, controls_width, draw);
     ImGui::PopID();
     EndRow(start);
     g.LastItemData = item;
@@ -137,7 +141,7 @@ inline float GetListHeight(int rows) { return rows * RowHeight - (RowHeight - Co
 inline void KeepFocus() { ImGui::GetCurrentContext()->NavIdIsAlive = true; }
 
 // what a list needs in addition to its rows
-inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Gap + ImGui::GetStyle().ScrollbarSize : 0; }
+inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Detail::RowGap + ImGui::GetStyle().ScrollbarSize : 0; }
 
 // call it at the start of a list that isn't from BeginList(). once it's scrolled, the line of its first row is gone, and rows would touch what is above it
 inline void DrawListTop(float width)
@@ -159,7 +163,7 @@ inline void BeginList(const char* name, float width, int rows, float shown_rows,
     // highlights are a bit wider than the list, and the last row is a bit lower
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     const bool is_at_end = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
-    ImGui::PushClipRect(ImVec2(clip.Min.x - RowPadding, clip.Min.y), ImVec2(clip.Max.x + RowPadding, clip.Max.y + (is_at_end ? RowPadding : 0)), false);
+    ImGui::PushClipRect(ImVec2(clip.Min.x - RowPadding, clip.Min.y), ImVec2(clip.Max.x + RowPadding, clip.Max.y + (is_at_end ? HighlightSpace : 0)), false);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushItemWidth(item_width);
 }
@@ -192,7 +196,7 @@ template<typename F> inline void Row(const RowInfo& row, float controls_width, F
     Detail::PushRowId(row);
     Detail::DrawRowInfo(row, pos, width, end);
     Detail::DragArea(end);
-    Detail::DrawControls(start, end + Gap, controls_width, draw);
+    Detail::DrawControls(start, width - controls_width, controls_width, draw);
     ImGui::PopID();
     const ImGuiLastItemData item = g.LastItemData;
     Detail::EndRow(start);
@@ -235,7 +239,7 @@ template<typename F> inline void Header(const RowInfo& row, float width, float c
     const ImVec2 start = ImGui::GetCursorPos();
     const float end = Detail::GetRowEnd(width, controls_width);
     Detail::DrawRowInfo(row, ImGui::GetCursorScreenPos(), 0, end);
-    Detail::DrawControls(start, end + Gap, controls_width, draw);
+    Detail::DrawControls(start, width - controls_width, controls_width, draw);
     Detail::EndRow(start);
 }
 
@@ -290,6 +294,9 @@ inline bool Selectable(const char* label, bool selected = false, ImGuiSelectable
 {
     const bool select_on_focus = flags & ImGuiSelectableFlags_SelectOnNav, is_dragging = Detail::IsDragging();
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
+    // imgui extends the highlight by half of it at each side
+    if (size.x == 0)
+        ImGui::PushStyleVarX(ImGuiStyleVar_ItemSpacing, 16);
     // a marked one stays distinct with the highlight
     if (select_on_focus)
         ImGui::PushStyleColor(ImGuiCol_Header, HighlightColor);
@@ -300,7 +307,7 @@ inline bool Selectable(const char* label, bool selected = false, ImGuiSelectable
             ImGui::PushStyleColor(color, selected ? ImGui::GetStyleColorVec4(ImGuiCol_Header) : ImVec4(0, 0, 0, 0));
     const bool pressed = ImGui::Selectable(label, selected, flags & ~ImGuiSelectableFlags_SelectOnNav, size) && !WasDragged();
     ImGui::PopStyleColor((select_on_focus || selected ? 1 : 0) + (is_dragging ? 2 : 0));
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(size.x == 0 ? 2 : 1);
     DragList();
     // a touch gives the item focus too, even at the start of a drag
     return pressed || (select_on_focus && ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible);

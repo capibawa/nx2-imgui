@@ -63,7 +63,7 @@ public:
         const Item item = DrawItem(name, ImGui::IsPopupOpen(popup, 0) ? Look_Open : Look_Plain);
         if (item.Pressed)
             ImGui::OpenPopupEx(popup);
-        const bool changed = Detail::DrawChoices(popup, value, count, get_name, ImRect(m_Pos.x - Space, m_Pos.y, GetRight() + Space, m_Pos.y + m_Height), m_Width);
+        const bool changed = Detail::DrawChoices(popup, value, count, get_name, ImRect(m_Pos.x - RowPadding, m_Pos.y, GetRight() + RowPadding, m_Pos.y + m_Height), m_Width);
         Detail::DrawArrow(GetRight(), GetCenter(), item.Highlighted);
         const std::string text = get_name(*value);
         DrawValue(GetNameEnd(name), text.c_str(), Detail::ArrowWidth, item.Highlighted);
@@ -186,7 +186,6 @@ private:
     {
         bool Pressed, Highlighted;
     };
-    static constexpr float Space = 10; // from the contents to the highlight
 
     float GetRight() const { return m_Pos.x + m_Width; }
     float GetCenter() const { return m_Pos.y + m_Height / 2; }
@@ -214,7 +213,7 @@ private:
     void DrawBack(Look look, bool held)
     {
         const float line = 2 * GetPixelSize();
-        const ImRect box(m_Pos.x - Space, m_Pos.y - line / 2, GetRight() + Space, m_Pos.y + m_Height + line / 2);
+        const ImRect box(m_Pos.x - RowPadding, m_Pos.y - line / 2, GetRight() + RowPadding, m_Pos.y + m_Height + line / 2);
         if (look == Look_Highlighted)
             Detail::DrawFocus(ImGui::GetWindowDrawList(), box, held);
         else if (look == Look_Open)

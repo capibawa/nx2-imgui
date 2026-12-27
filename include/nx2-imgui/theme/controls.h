@@ -45,7 +45,7 @@ inline float GetSwitchWidth(const char* label)
 inline bool PressSwitch(const char* label, float width)
 {
     // in a column, the highlight is as wide as that is
-    return FlatButton(label, ImVec2(width > 0 ? width : GetSwitchWidth(label), ControlHeight), ImVec2(width > 0 ? 0 : -4, -2));
+    return FlatButton(label, ImVec2(width > 0 ? width : GetSwitchWidth(label), ControlHeight), ImVec2(width > 0 ? 0 : -8, -2));
 }
 
 inline void DrawPressedSwitch(const char* label, bool is_on)

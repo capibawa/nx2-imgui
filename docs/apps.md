@@ -72,7 +72,7 @@ ImGui::Image(id, ImVec2(256, 256));
 
 ## Closing
 
-`BeginFrame()` returns false after you press +. Clean up after the loop, then return from `main` to go back to hbmenu:
+`BeginFrame()` returns false after you press +. Clean up after the loop, like the [download example](../examples/app/download/main.cpp) does:
 
 ```cpp
 worker.join();   // your own thread, after you told it to stop
@@ -81,12 +81,10 @@ app.Destroy();   // waits for the GPU, then shuts down ImGui
 return 0;
 ```
 
-- Stop threads first, because they can still use everything else. Destroying a `std::thread` without `join()` crashes the app.
+- Destroying a `std::thread` without `join()` crashes the app.
 - Free textures and other GPU memory after `app.Destroy()`. drako3d's `Unique` types do it by themselves if you declare them after `app`.
-- Call the exit function of each service you initialized. libounce closes services and files that are still open, but not other handles, like events. Those stay open in hbmenu, which runs in the same process.
-- Closing the software from the HOME menu skips all of this. To clean up there too, call `appletLockExit()` at the start and `appletUnlockExit()` at the end. `BeginFrame()` then returns false, and you have 15 seconds.
-
-The [download example](../examples/app/download/main.cpp) has a thread, services and a picture to clean up.
+- Call the exit function of each service you initialized. Handles that you leave open, like events, stay open in hbmenu.
+- Closing the software from the HOME menu skips all of this, unless you call `appletLockExit()` at the start and `appletUnlockExit()` at the end. You then have 15 seconds.
 
 ## Limits
 

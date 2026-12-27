@@ -6,7 +6,7 @@ This is experimental and was only tested in a few games.
 
 For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
 
-Press both sticks to open or close the menu, unless the mod [chooses other buttons](#in-your-code). The menu works with a controller, with the Joy-Con 2 as a mouse, and with the touch screen when the console isn't docked. The game keeps running, but gets no buttons, sticks, touches or mouse movement while the menu is open. Motion still reaches it.
+Press both sticks to open or close the menu. It works with a controller, touch and the Joy-Con 2 as a mouse. The game keeps running, but gets no input except motion while the menu is open.
 
 ## Installing the demo
 
@@ -15,8 +15,6 @@ Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2
 ## How it works
 
 `Overlay_Run` replaces the game's GOT entries for functions like `nvnBootstrapLoader` and `nn::hid::GetNpadStates`. It doesn't patch code, only [`Hooks_Install`](#replacing-the-games-functions) does. Before each `nvnQueuePresentTexture`, it draws the windows into the game's texture with an NVN queue of its own, so the state of the game's queue stays as it is.
-
-In a game that doesn't use touch or the mouse, the mod turns them on when the menu opens for the first time.
 
 ## A new mod
 
@@ -99,7 +97,7 @@ ImGui needs a heap of 4 MB:
 ## In your code
 
 - `OnDrawMenu` and `OnDrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `OnDrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
-- `MenuButtons` in `OverlayInfo` changes the buttons that open and close the menu, for example `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`. The game still gets them until all of them are down.
+- `MenuButtons` in `OverlayInfo` changes the buttons that open the menu, like `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`.
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.

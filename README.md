@@ -19,7 +19,7 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 3. Copy `kaihen` and `switch` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) to the SD card. You can leave out plugins you don't want.
 4. Restart kaiHEN.
 
-Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. The menus work with a controller, the touch screen and the Joy-Con 2 as a mouse.
+Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. The menus also work with touch and the Joy-Con 2 as a mouse.
 
 These are the files in `kaihen/plugins`:
 
@@ -33,7 +33,7 @@ These are the files in `kaihen/plugins`:
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 | [`nx2-imgui-demo.nso`](examples/plugin/demo/README.md) | Shows the Dear ImGui demo |
 
-To update, open the menu and choose the version at the bottom. It looks for a new release on GitHub, and replaces the plugins you have. It only goes online by itself if you turn on "Check automatically". If you only have one plugin with a menu, that menu opens right away. Then you have to replace the files on the SD card yourself.
+To update, choose the version at the bottom of the menu. You can also turn on automatic checks there.
 
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 

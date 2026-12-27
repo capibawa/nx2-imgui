@@ -51,10 +51,9 @@ Users need `nx2-imgui.nso` too.
 ## In your code
 
 - `OnDrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and at least 33, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
-- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from one of the `On...` functions, not before `Overlay_Run`.
-- A plugin can be stopped at any moment, so save settings when they change.
-- `Title` is what the list of plugins shows, or `Name` without it. `OnDescribe` returns a few words for next to it, like `On`. It's called while the list is open, once a second or with each `OnDrawHud`.
-- `OnStop` is called right before the plugin stops or restarts. Use it to undo what would stay otherwise, like changes in the running game. It should take less than 5 seconds, or kaiHEN reports that the plugin is still running. It isn't called after a crash or a forced stop, or when the console turns off.
+- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from one of the `On...` functions, not before `Overlay_Run`, and save when something changes.
+- `Title` is the name in the list of plugins. `OnDescribe` returns a few words to show next to it, like `On`.
+- `OnStop` is called before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop.
 - [`theme.h`](../include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnDrawMenu` or `OnDrawHud`. kaiHEN and all plugins share this setting, so don't use less.
@@ -64,7 +63,6 @@ Users need `nx2-imgui.nso` too.
 
 - `DisplaySize` is always 1280x720, and the overlay draws at 1920x1080.
 - The game keeps running while the menu is open, but gets no input.
-- With the Joy-Con 2 as a mouse, ZL or ZR is the left button, L or R the right one, and the stick scrolls. Plugins built with 0.9.1 or older have to be built again for it.
 - Large areas that change in each frame are slow, because the CPU draws them.
 - Only ImGui's own font textures work. Draw callbacks are ignored.
 - The vertices, indices and new glyphs of a frame have to fit into 2 MB.

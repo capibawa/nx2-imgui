@@ -8,13 +8,17 @@ static std::string Trim(const std::string& text)
     return start == std::string::npos ? "" : text.substr(start, text.find_last_not_of(" \t") - start + 1);
 }
 
-static void ParseNumber(const std::string& text, int min, int max, int* out)
+static bool ParseNumber(const std::string& text, int min, int max, int* out)
 {
     char* end;
     const long value = strtol(text.c_str(), &end, 10);
-    if (end != text.c_str() && *end == 0 && value >= min && value <= max)
-        *out = value;
+    if (end == text.c_str() || *end != 0 || value < min || value > max)
+        return false;
+    *out = value;
+    return true;
 }
+
+bool Settings_ParsePort(const std::string& text, int* out) { return ParseNumber(text, 1, MaxPort, out); }
 
 static void ParseSwitch(const std::string& text, bool* out)
 {
@@ -37,7 +41,7 @@ static void ParseLine(const std::string& name, const std::string& text, Settings
     if (name == "at_boot")
         ParseSwitch(value, &out->StartsAtBoot);
     else if (name == "port")
-        ParseNumber(value, 1, MaxPort, &server.Port);
+        Settings_ParsePort(value, &server.Port);
     else if (name == "login")
         ParseSwitch(value, &server.NeedsLogin);
     else if (name == "user")

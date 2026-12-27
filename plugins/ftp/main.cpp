@@ -36,6 +36,7 @@ enum Page
 
 static Settings g_Settings, g_Saved;
 static bool     g_IsOn, g_CanSave, g_HasSaveFailed;
+static bool     g_HasBadPort; // was typed, until something else is pressed
 static Page     g_Page, g_LastPage;
 static bool     g_IsNewPage; // or another folder
 
@@ -164,18 +165,16 @@ static void DrawText(const char* id, std::string* value)
 
 static void DrawPort(SettingRows& rows, int* value)
 {
-    // the server only gets it once it was typed
-    static int port;
-    static bool is_active;
-    if (!is_active)
-        port = *value;
-    rows.Field("Port", "##Port", FieldWidth, []
+    if (ImGui::IsAnyItemActive())
+        g_HasBadPort = false;
+    // not InputInt(), that one takes 12.5 as 12. there's space for more than a port has, or a longer number would be cut off to one
+    char text[16];
+    snprintf(text, sizeof(text), "%d", *value);
+    rows.Field("Port", "##Port", FieldWidth, [&]
     {
-        ImGui::InputInt("##Port", &port, 0, 0, ImGuiInputTextFlags_CharsDecimal);
-        is_active = ImGui::IsItemActive();
+        if (ImGui::InputText("##Port", text, sizeof(text), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue))
+            g_HasBadPort = !Settings_ParsePort(text, value);
     });
-    if (!is_active && port >= 1 && port <= MaxPort)
-        *value = port;
 }
 
 static void Browse(const std::string& path)
@@ -392,6 +391,8 @@ static void DrawMenu()
         case Page_Folders: DrawFolders(); break;
         }
         SaveSettings();
+        if (g_HasBadPort)
+            ImGui::TextColored(ImColor(ErrorColor), "The port has to be from 1 to %d", MaxPort);
         if (!g_CanSave)
             ImGui::TextColored(ImColor(ErrorColor), "Can't read the settings, so changes aren't saved");
         else if (g_HasSaveFailed)
@@ -431,6 +432,7 @@ int main()
     info.Author = "capibawa";
     info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
+    info.OnOpenMenu = [] { g_HasBadPort = false; };
     info.OnDescribe = Describe;
     info.OnStop = Server_Stop;
     return Overlay_Run(info);

@@ -15,3 +15,5 @@ struct Settings
 // what's missing or wrong gets the default. there is none for the password, it's empty then
 Settings    Settings_Parse(const char* text);
 std::string Settings_Format(const Settings& settings);
+// false if any part of the text is wrong, then out stays what it was
+bool        Settings_ParsePort(const std::string& text, int* out);

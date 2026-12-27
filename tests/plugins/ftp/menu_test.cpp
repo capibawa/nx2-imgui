@@ -131,12 +131,34 @@ static void CheckSettings()
     TypePort("2122");
     PressPortOk();
     Check(g_Set.Port == 2122, "a tap on its name works too");
-    TapRow(Row_Port, 200);
-    TypePort("70000");
-    PressPortOk();
-    Check(g_Set.Port == 2122, "one that doesn't exist is refused");
-
     bool works = true;
+    for (const char* port : { "1", "65535", "2122" })
+    {
+        TapRow(Row_Port, 200);
+        TypePort(port);
+        PressPortOk();
+        works &= g_Set.Port == atoi(port) && !g_HasBadPort;
+    }
+    Check(works, "all ports can be used");
+    count = g_SetCount;
+    TapRow(Row_Port, 200);
+    TypePort("80");
+    TapPortKey(1, 3); // cancel
+    Check(g_SetCount == count && !g_HasBadPort, "or the old one is kept");
+    works = true;
+    for (const char* port : { "0", "65536", "12.5", "-80", "80-", "4294969418", "99999999999999999999", "." })
+    {
+        TapRow(Row_Port, 200);
+        TypePort(port);
+        PressPortOk();
+        works &= g_Set.Port == 2122 && g_SetCount == count && g_HasBadPort;
+    }
+    Check(works, "what isn't a port is refused, and never becomes another one");
+    TapRow(Row_ReadOnly, 20);
+    TapRow(Row_ReadOnly, 20);
+    Check(!g_HasBadPort, "it says so until something else is pressed");
+
+    works = true;
     for (const int row : { Row_Port, Row_User })
     {
         for (int i = 0; i <= 5; i++)

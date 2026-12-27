@@ -861,7 +861,7 @@ static void TestDetails()
         {
             const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui");
             g_Console.In.TouchX = window->WorkRect.Min.x + 50;
-            g_Console.In.TouchY = window->WorkRect.Max.y - 180; // the third one
+            g_Console.In.TouchY = window->WorkRect.Min.y + 3.5f * RowHeight; // below the header, on the third plugin
         }
         if (ms == 0 || !g_Plugins[2].IsConnected())
             return ms < 4000;
@@ -885,6 +885,35 @@ static void TestDetails()
     Check(page, "the details are of all plugins, also those without a menu");
     Check(moved && tapped, "they show the plugin with the highlight, or the one that was tapped");
     Check(list && again, "b goes back to the list, with the highlight on the details");
+
+    std::vector<FakePlugin> plugins;
+    for (char c = 'A'; c <= 'L'; c++)
+        plugins.push_back({ std::string("Plugin ") + c, DrawBoxMenu<100> });
+    bool dragged = false, selected = false, reopened = false;
+    Run(std::move(plugins), [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 4000, HidNpadButton_B);
+        const bool opens = (ms >= 2000 && ms < 2100) || (ms >= 4500 && ms < 4600);
+        const bool drags = ms >= 2500 && ms < 3000, taps = (ms >= 3500 && ms < 3600) || (ms >= 5000 && ms < 5100);
+        g_Console.In.Touching = opens || drags || taps;
+        if (g_Console.In.Touching)
+        {
+            const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
+            g_Console.In.TouchX = area.Min.x + 50;
+            g_Console.In.TouchY = opens ? area.Max.y - 80 : area.Min.y + 1.5f * RowHeight;
+            if (drags)
+                g_Console.In.TouchY += 2 * RowHeight * ImMax(0.0f, 1 - (ms - 2500) / 400.0f);
+        }
+        if (ms > 3200 && ms < 3500)
+            dragged = g_Page == Page_Details && g_DetailsOf == "Plugin A";
+        if (ms > 3700 && ms < 4000)
+            selected = g_DetailsOf == "Plugin C";
+        if (ms > 5200)
+            reopened = g_Page == Page_Details && g_DetailsOf == "Plugin A";
+        return ms < 5400;
+    });
+    Check(dragged && selected, "dragging the details list keeps the selection until a tap chooses a visible plugin");
+    Check(reopened, "after reopening details, tapping the top row chooses the first plugin again");
 }
 
 static void TestUpdates()

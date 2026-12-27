@@ -52,11 +52,12 @@ static void DrawWave(Viewer& viewer, float height)
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 2 * (WaveSpace - 2)); // it goes from the first to the last bar
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, 0);
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, 0);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImGui::GetColorU32(ImGuiCol_FrameBgHovered)); // or all of it gets bright while it's held
     ImGui::SetNextItemWidth(width);
     ImGui::BeginDisabled(length == 0);
     ImGui::SliderFloat("##Position", &position, 0, 1, "", ImGuiSliderFlags_NoInput);
     ImGui::EndDisabled();
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(2);
     // not while it moves, or the sound would start again in each frame
     if (ImGui::IsItemDeactivatedAfterEdit())

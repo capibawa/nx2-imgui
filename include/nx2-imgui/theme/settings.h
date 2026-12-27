@@ -198,7 +198,7 @@ private:
         const float line = 2 * GetPixelSize();
         const ImRect box(m_Pos.x - Space, m_Pos.y - line / 2, GetRight() + Space, m_Pos.y + Height + line / 2);
         if (look == Look_Highlighted)
-            DrawFocus(ImGui::GetWindowDrawList(), box, held);
+            Detail::DrawFocus(ImGui::GetWindowDrawList(), box, held);
         else if (look == Look_Open)
             ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, HighlightColor, ControlRadius);
         else if (m_HasLine)

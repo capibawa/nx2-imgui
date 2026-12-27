@@ -56,7 +56,7 @@ static void DrawMenuHeader()
     ImGui::PushFont(nullptr, 26);
     list->AddText(pos + ImVec2(60, 18), IM_COL32_WHITE, "nx2-imgui");
     ImGui::PopFont();
-    ImGui::PushFont(nullptr, Theme::MenuText);
+    ImGui::PushFont(nullptr, Theme::Detail::MenuText);
     const char* version = "v" APP_VERSION;
     list->AddText(pos + ImVec2(MenuWidth - 24 - ImGui::CalcTextSize(version).x, 22), Theme::DimColor, version);
     ImGui::PopFont();
@@ -106,7 +106,7 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
         // even the longest title leaves room for "Update needed"
         const float min_x = left + std::min(ImGui::CalcTextSize(title).x, width / 2) + 2 * Theme::Gap;
         const bool on = strcmp(item.Text, "On") == 0;
-        ImGui::PushFont(nullptr, Theme::MenuText);
+        ImGui::PushFont(nullptr, Theme::Detail::MenuText);
         const float start = right - ImGui::CalcTextSize(item.Text).x;
         const float x = item.IsRefused() ? start : std::max(min_x, start);
         if (on)
@@ -186,7 +186,7 @@ static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 co
     const bool pressed = Theme::FlatButton(label, ImVec2(MenuWidth / 2, FooterHeight), ImVec2(8, 8), &highlighted);
     const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    ImGui::PushFont(nullptr, Theme::MenuText);
+    ImGui::PushFont(nullptr, Theme::Detail::MenuText);
     const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, status.empty() ? 0 : 10);
     const ImU32 icon_color = highlighted ? IM_COL32_WHITE : Theme::AccentColor;
     if (page == Page_Details)
@@ -221,7 +221,7 @@ static void DrawFooter(const Updater& u)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(pos, pos + ImVec2(MenuWidth, FooterHeight), Theme::PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
+    list->AddRectFilled(pos, pos + ImVec2(MenuWidth, FooterHeight), Theme::Detail::PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
     Theme::DrawLine(pos, MenuWidth);
     list->AddLine(pos + ImVec2(MenuWidth / 2, 20), pos + ImVec2(MenuWidth / 2, FooterHeight - 20), Theme::LineColor, 2 * Theme::GetPixelSize());
 
@@ -264,7 +264,7 @@ static void DrawDetailsOf(const ListItem& item, float height)
     ImGui::BeginChild("details", ImVec2(0, height), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar();
     Theme::AlignFirstText();
-    ImGui::PushFont(nullptr, Theme::TitleText);
+    ImGui::PushFont(nullptr, Theme::Detail::TitleText);
     ImGui::TextWrapped("%s", info.GetTitle());
     ImGui::PopFont();
     if (strcmp(info.GetTitle(), info.Name) != 0)

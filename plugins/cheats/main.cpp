@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
+static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height, AddressWidth = 100, ValueHeight = 44, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 3.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
 static constexpr float SaveAndLoadWidth = 280, ShownCodes = 9.5f;
 static constexpr int ViewRows = 8;
@@ -362,15 +362,15 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     // not disabled, or the list can't be dragged by it
-    if (ListRow(label, ImVec2(width, Theme::ListButtonHeight), is_changed) && edit >= 0)
+    if (ListRow(label, ImVec2(width, ValueHeight), is_changed) && edit >= 0)
         OpenEditPad(edit, match.Address, command.Type, current, is_changed && command.Edits[edit].Frozen);
     if (match.Address == g_Menu.LastViewed)
         ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddText(ImVec2(pos.x + Theme::Gap, pos.y + (Theme::ListButtonHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : IM_COL32_WHITE, value);
+    list->AddText(ImVec2(pos.x + Theme::Gap, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, Theme::SmallText);
-    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Theme::Gap, pos.y + (Theme::ListButtonHeight - Theme::SmallText) / 2), Theme::DimColor, address);
+    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Theme::Gap, pos.y + (ValueHeight - Theme::SmallText) / 2), Theme::DimColor, address);
     ImGui::PopFont();
 }
 
@@ -383,7 +383,7 @@ static void DrawMatches(const Cheats& cheats)
     ImGui::Text(count == 1 ? "1 result" : "%d results", count);
     ImGui::SameLine(start + width - Theme::Gap - ImGui::CalcTextSize("Address").x);
     ImGui::TextColored(ImColor(Theme::DimColor), "Address");
-    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * Theme::ListButtonHeight), ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ValueHeight), ImGuiChildFlags_NavFlattened);
     Theme::DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < count; i++)
@@ -583,14 +583,14 @@ static void DrawValues(Cheats& cheats)
         char address[24];
         snprintf(address, sizeof(address), "%lX", (unsigned long)(g_Menu.Page + i * row_size));
         Theme::DrawLine(pos, Width);
-        ImGui::GetWindowDrawList()->AddText(nullptr, Theme::SmallText, ImVec2(pos.x, pos.y + (Theme::ListButtonHeight - Theme::SmallText) / 2), Theme::DimColor, address);
+        ImGui::GetWindowDrawList()->AddText(nullptr, Theme::SmallText, ImVec2(pos.x, pos.y + (ValueHeight - Theme::SmallText) / 2), Theme::DimColor, address);
         // next to each other, those that were changed would look like one
         ImGui::SetCursorPos(ImVec2(start + AddressWidth + ValueSpace, ImGui::GetCursorPosY() + ValueSpace));
         for (int j = 0; j < columns; j++)
         {
             if (j > 0)
                 ImGui::SameLine(0, ValueSpace);
-            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns - ValueSpace, Theme::ListButtonHeight - ValueSpace));
+            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns - ValueSpace, ValueHeight - ValueSpace));
         }
     }
     ImGui::PopStyleVar();

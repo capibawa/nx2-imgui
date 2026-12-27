@@ -49,14 +49,14 @@ inline bool WasDragged()
     return ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold * io.MouseDragThreshold;
 }
 
+namespace Detail
+{
 inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)
 {
     list->AddRectFilled(box.Min, box.Max, held ? MainActiveColor : HighlightColor, ControlRadius);
     list->AddRect(box.Min, box.Max, AccentColor, ControlRadius, 2.6f);
 }
 
-namespace Detail
-{
 // a finger that scrolls a list doesn't press what it started on, so that must not look pressed
 inline bool IsDragging() { return ImGui::IsMouseDragging(ImGuiMouseButton_Left) || WasDragged(); }
 
@@ -85,7 +85,7 @@ inline bool FlatButton(const char* label, ImVec2 size, ImVec2 inset, bool* highl
     if (*highlighted)
     {
         box.Expand(ImVec2(-inset.x, -inset.y));
-        DrawFocus(ImGui::GetWindowDrawList(), box, ImGui::IsItemActive());
+        Detail::DrawFocus(ImGui::GetWindowDrawList(), box, ImGui::IsItemActive());
     }
     return pressed;
 }
@@ -180,7 +180,7 @@ inline void DrawHighlight(const ImRect& row, ImGuiID id, bool is_filled)
     // imgui scrolls to the button, so the highlight can extend beyond the list
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowSpace), ImVec2(clip.Max.x, clip.Max.y + RowSpace), false);
-    DrawFocus(ImGui::GetWindowDrawList(), box, g.ActiveId == id);
+    Detail::DrawFocus(ImGui::GetWindowDrawList(), box, g.ActiveId == id);
     ImGui::PopClipRect();
 }
 
@@ -235,7 +235,7 @@ template<typename F> inline void Footer(F&& draw)
     const ImVec2 start = ImGui::GetCursorPos();
     const ImVec2 pos(window->Pos.x, ImGui::GetCursorScreenPos().y), end(window->Pos.x + window->Size.x, pos.y + RowHeight);
     ImGui::PushClipRect(pos, end, false);
-    ImGui::GetWindowDrawList()->AddRectFilled(pos, end, PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
+    ImGui::GetWindowDrawList()->AddRectFilled(pos, end, Detail::PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
     DrawLine(pos, window->Size.x);
     ImGui::PopClipRect();
     ImGui::SetCursorPos(ImVec2(start.x, start.y + space));

@@ -10,14 +10,10 @@
 namespace Theme
 {
 // Even coordinates stay on whole pixels at 1080p.
-inline constexpr float RowHeight = 60, ControlHeight = 40, ListButtonHeight = 44, Gap = 12;
-inline constexpr float SmallText = 16, MenuText = 18, TitleText = 24;
-inline constexpr float WindowRadius = 10, ControlRadius = 6;
+inline constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12;
+inline constexpr float SmallText = 16, ControlRadius = 6;
 inline constexpr float RowSpace = 6; // from what is in a row to its highlight
 
-inline constexpr ImU32 MenuColor = IM_COL32(32, 35, 41, 255);
-inline constexpr ImU32 PanelColor = IM_COL32(43, 47, 54, 255);
-inline constexpr ImU32 FieldColor = IM_COL32(22, 25, 30, 255);
 inline constexpr ImU32 AccentColor = IM_COL32(103, 186, 255, 255);
 inline constexpr ImU32 HighlightColor = IM_COL32(32, 59, 86, 255);
 inline constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
@@ -29,13 +25,19 @@ inline constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
 inline constexpr ImU32 GoodColor = IM_COL32(110, 210, 130, 255);
 inline constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
 inline constexpr ImU32 DimColor = IM_COL32(174, 183, 198, 255);
-inline constexpr ImU32 OutlineColor = IM_COL32(255, 255, 255, 70);
 inline constexpr ImU32 LineColor = IM_COL32(255, 255, 255, 25);
 
 inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.y; }
 
+// only for the overlay itself. what's in here can change with each version
 namespace Detail
 {
+inline constexpr float MenuText = 18, TitleText = 24, WindowRadius = 10;
+inline constexpr ImU32 MenuColor = IM_COL32(32, 35, 41, 255);
+inline constexpr ImU32 PanelColor = IM_COL32(43, 47, 54, 255);
+inline constexpr ImU32 FieldColor = IM_COL32(22, 25, 30, 255);
+inline constexpr ImU32 OutlineColor = IM_COL32(255, 255, 255, 70);
+
 struct StyleColor { ImGuiCol Id; ImU32 Color; };
 inline constexpr StyleColor Colors[] =
 {
@@ -76,8 +78,8 @@ inline void Push()
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap, 8));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(Gap, 4)); // or a highlight touches the label next to it
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ControlRadius);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, WindowRadius);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, WindowRadius);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Detail::WindowRadius);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Detail::WindowRadius);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f);
     for (const auto& entry : Detail::Colors)
@@ -93,8 +95,8 @@ inline void Pop()
 // the title starts where the content does
 inline bool BeginFixedWindow(const char* title, bool* open, ImGuiWindowFlags flags = 0)
 {
-    ImGui::PushFont(nullptr, TitleText);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (ControlHeight - TitleText) / 2));
+    ImGui::PushFont(nullptr, Detail::TitleText);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (ControlHeight - Detail::TitleText) / 2));
     const bool is_shown = ImGui::Begin(title, open, flags | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
     ImGui::PopFont();

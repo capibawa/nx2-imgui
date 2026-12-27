@@ -618,9 +618,9 @@ static void DrawKey(const Key& key)
     const bool is_main = is_accent || key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
     const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
-    const ImU32 color = is_accent ? Theme::MainActiveColor : is_main ? Theme::MainColor : key.Label != nullptr ? Theme::PanelColor : Theme::ButtonColor;
+    const ImU32 color = is_accent ? Theme::MainActiveColor : is_main ? Theme::MainColor : key.Label != nullptr ? Theme::Detail::PanelColor : Theme::ButtonColor;
     if (has_highlight)
-        Theme::DrawFocus(list, rect, is_touched);
+        Theme::Detail::DrawFocus(list, rect, is_touched);
     else
         list->AddRectFilled(rect.Min, rect.Max, is_touched ? Theme::MainActiveColor : color, Theme::ControlRadius);
 
@@ -656,7 +656,7 @@ static void DrawText(ImVec2 pos)
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const float width = GetLayout().GetWidth();
     const ImVec2 end = pos + ImVec2(width, TextHeight);
-    list->AddRectFilled(pos, end, Theme::FieldColor, Theme::ControlRadius);
+    list->AddRectFilled(pos, end, Theme::Detail::FieldColor, Theme::ControlRadius);
     // or the text would move once the name is there
     if (k.NameFrames != 0)
         return;
@@ -716,8 +716,8 @@ void Keyboard_Draw()
     const Layout layout = GetLayout();
     const ImVec2 start(layout.GetLeft(), layout.GetTop()), text_pos = start - ImVec2(0, KeySpace + TextHeight), pos = text_pos - ImVec2(Padding, Padding);
     const ImVec2 end = start + ImVec2(layout.GetWidth() + Padding, layout.GetHeight() + Padding);
-    list->AddRectFilled(pos, end, Theme::MenuColor, Theme::WindowRadius);
-    list->AddRect(pos, end, Theme::OutlineColor, Theme::WindowRadius, Theme::GetPixelSize());
+    list->AddRectFilled(pos, end, Theme::Detail::MenuColor, Theme::Detail::WindowRadius);
+    list->AddRect(pos, end, Theme::Detail::OutlineColor, Theme::Detail::WindowRadius, Theme::GetPixelSize());
     DrawText(text_pos);
     Key key;
     for (int y = 0; y < layout.Rows; y++)

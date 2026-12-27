@@ -12,9 +12,9 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     static constexpr float space = 4, radius = SwitchSize.y / 2;
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 pos(center.x - SwitchSize.x / 2, center.y - radius), end(pos.x + SwitchSize.x, pos.y + SwitchSize.y);
-    list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : FieldColor), radius);
+    list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : Detail::FieldColor), radius);
     if (!is_on)
-        list->AddRect(pos, end, ImGui::GetColorU32(OutlineColor), radius, 2 * GetPixelSize());
+        list->AddRect(pos, end, ImGui::GetColorU32(Detail::OutlineColor), radius, 2 * GetPixelSize());
     list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? IM_COL32_WHITE : DimColor));
 }
 
@@ -29,13 +29,16 @@ template<typename T, typename F> inline bool Switch(const char* label, float wid
     return before != bool(is_on);
 }
 
-// a switch and its label share one target in a toolbar
+namespace Detail
+{
 inline float SwitchWidth(const char* label) { return ImGui::CalcTextSize(label).x + Gap + SwitchSize.x; }
+}
 
+// a switch and its label share one target in a toolbar
 template<typename T> inline bool Switch(const char* label, T* value)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float width = SwitchWidth(label);
+    const float width = Detail::SwitchWidth(label);
     bool highlighted;
     const bool pressed = FlatButton(label, ImVec2(width, ControlHeight), ImVec2(-4, -2), &highlighted);
     if (pressed)
@@ -211,9 +214,9 @@ template<typename F> inline bool Choice(const char* id, int* value, int count, F
     const bool open = ImGui::IsPopupOpen(popup, 0);
     ImDrawList* list = ImGui::GetWindowDrawList();
     if (highlighted && !open)
-        DrawFocus(list, box, ImGui::IsItemActive());
+        Detail::DrawFocus(list, box, ImGui::IsItemActive());
     else
-        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(open ? HighlightColor : PanelColor), ControlRadius);
+        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(open ? HighlightColor : Detail::PanelColor), ControlRadius);
     const bool changed = Detail::DrawChoices(popup, value, count, get_name, box);
     const float y = box.GetCenter().y, right = box.Max.x - ImGui::GetStyle().FramePadding.x;
     Detail::DrawArrow(right, y, highlighted || open);

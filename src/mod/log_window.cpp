@@ -49,7 +49,7 @@ static void RemoveOldLines()
 static void DrawTools(float width)
 {
     static constexpr float clear_width = 100;
-    const float x = ImGui::GetCursorPosX(), search_width = width - Theme::SwitchWidth("Auto-scroll") - clear_width - 2 * Theme::Gap;
+    const float x = ImGui::GetCursorPosX(), search_width = width - Theme::Detail::SwitchWidth("Auto-scroll") - clear_width - 2 * Theme::Gap;
     if (ListSearch_DrawFilter(g_Filter, "Filter, such as open or -.bin", search_width))
     {
         g_Shown.clear();

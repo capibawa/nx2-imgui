@@ -83,17 +83,16 @@ void Ui_AddSystemFont(SystemFont type, void* data, int size)
     ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, size, 0.0f, &config);
 }
 
+// how far a stick is tilted in one direction, from 0 at the end of its dead zone to 1
+static float GetTilt(int value) { return ImSaturate(((float)value / JOYSTICK_MAX - StickDeadZone) / (1.0f - StickDeadZone)); }
+
 static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, ImGuiKey up, ImGuiKey down)
 {
-    const auto add = [](ImGuiKey key, float v)
-    {
-        v = ImSaturate((v / JOYSTICK_MAX - StickDeadZone) / (1.0f - StickDeadZone));
-        ImGui::GetIO().AddKeyAnalogEvent(key, v > 0.0f, v);
-    };
-    add(left, -(float)stick.x);
-    add(right, (float)stick.x);
-    add(up, (float)stick.y);
-    add(down, -(float)stick.y);
+    const auto add = [](ImGuiKey key, float tilt) { ImGui::GetIO().AddKeyAnalogEvent(key, tilt > 0.0f, tilt); };
+    add(left, GetTilt(-stick.x));
+    add(right, GetTilt(stick.x));
+    add(up, GetTilt(stick.y));
+    add(down, GetTilt(-stick.y));
 }
 
 u64 Ui_GetDirection(HidAnalogStickState stick, u64 last)
@@ -148,23 +147,25 @@ static void MoveFocusIntoView()
     ImGui::NavMoveRequestForward(dir, dir, ImGuiNavMoveFlags_AlsoScoreVisibleSet | keep_height, ImGuiScrollFlags_None);
 }
 
-// call it after ImGui::NewFrame(). at the end of a list, the right stick goes on with the window around it, like a finger
-static void ScrollAround(float stick)
+// call it after ImGui::NewFrame(). at the end of a list, the right stick goes on with the window around it, like a finger.
+// tilt is negative for down
+static void ScrollAround(float tilt)
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     ImGuiWindow* window = g.NavWindow;
     // those that imgui doesn't scroll either
     if (window == nullptr || window->Flags & ImGuiWindowFlags_NoNavInputs || g.NavWindowingTarget != nullptr)
         return;
-    const auto is_at_end = [&](const ImGuiWindow* window) { return stick > 0 ? window->Scroll.y <= 0 : window->Scroll.y >= window->ScrollMax.y; };
+    const auto is_at_end = [&](const ImGuiWindow* window) { return tilt > 0 ? window->Scroll.y <= 0 : window->Scroll.y >= window->ScrollMax.y; };
     while (window->Flags & ImGuiWindowFlags_ChildWindow && is_at_end(window))
     {
         // or imgui scrolls it past its end once it's out of view
-        ImGui::SetScrollY(window, stick > 0 ? 0 : window->ScrollMax.y);
+        ImGui::SetScrollY(window, tilt > 0 ? 0 : window->ScrollMax.y);
         window = window->ParentWindow;
     }
+    // as fast as imgui scrolls the list
     if (window != g.NavWindow && !is_at_end(window))
-        ImGui::SetScrollY(window, ImTrunc(window->Scroll.y - window->FontRefSize * 100 * g.IO.DeltaTime * stick));
+        ImGui::SetScrollY(window, ImTrunc(window->Scroll.y - IM_ROUND(window->FontRefSize * 100 * g.IO.DeltaTime) * tilt));
 }
 
 // call it before the next picture. between items that are far apart, imgui would scroll to the next one, or to the top
@@ -328,8 +329,8 @@ void Ui_NewFrame(InputState in, const OverlayStatus& status)
     DropOldSizes();
     DropLettersIfFull();
     ImGui::NewFrame();
-    if (abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
-        ScrollAround((float)in.StickR.y / JOYSTICK_MAX);
+    if (const float tilt = GetTilt(in.StickR.y) - GetTilt(-in.StickR.y); tilt != 0)
+        ScrollAround(tilt);
     RestoreFocus();
 }
 

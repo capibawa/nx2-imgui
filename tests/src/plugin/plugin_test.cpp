@@ -619,6 +619,21 @@ static void TestScrollingAround()
         return window->Scroll.y;
     };
     Check(scroll(-JOYSTICK_MAX) == window->ScrollMax.y && window->ScrollMax.y > 0 && scroll(JOYSTICK_MAX) == 0, "at the end of a list, the right stick goes on with the window around it");
+
+    const auto& windows = ImGui::GetCurrentContext()->Windows;
+    const ImGuiWindow* child = *std::find_if(windows.begin(), windows.end(), [&](const ImGuiWindow* w) { return w->ParentWindow == window; });
+    // at half tilt
+    const auto get_move = [&](const ImGuiWindow* scrolled)
+    {
+        const float before = scrolled->Scroll.y;
+        for (int i = 0; i < 5; i++)
+            DrawPicture({ .StickR = { 0, -JOYSTICK_MAX / 2 } }, list);
+        return scrolled->Scroll.y - before;
+    };
+    const float list_move = get_move(child);
+    for (int i = 0; i < 100 && child->Scroll.y < child->ScrollMax.y; i++)
+        DrawPicture({ .StickR = { 0, -JOYSTICK_MAX } }, list);
+    Check(list_move > 0 && get_move(window) == list_move, "and as fast as in the list");
 }
 
 static void TestStick()

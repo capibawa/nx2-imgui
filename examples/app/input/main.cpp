@@ -53,7 +53,7 @@ static ImVec2 ReadStick(const PadState& pad, int index)
 // a button, and what it does
 static void DrawButtonHint(ImWchar icon, const char* name, const char* text)
 {
-    ButtonIcon(icon, name);
+    Theme::ButtonIcon(icon, name);
     ImGui::SameLine(0, 6);
     ImGui::TextDisabled("%s", text);
 }
@@ -62,13 +62,13 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
 {
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    BeginWindow("Input");
-    SettingRows(420).Switch("ImGui uses the controller", is_imguis);
+    Theme::BeginWindow("Input");
+    Theme::Settings(420).Switch("ImGui uses the controller", is_imguis);
     ImGui::Spacing();
     DrawButtonHint(0xE0F0, "-", "Switch");
-    ImGui::SameLine(0, 2 * Gap);
+    ImGui::SameLine(0, 2 * Theme::Gap);
     DrawButtonHint(0xE0EF, "+", "Close");
-    Separator();
+    Theme::Separator();
     for (const int i : { 0, 1 })
     {
         const ImVec2 stick = ReadStick(app.Pad, i);
@@ -118,9 +118,9 @@ int main(int, char**)
         list->AddCircleFilled(ball, Radius, IM_COL32(55, 120, 205, 255));
         list->AddLine(ball, ImVec2(ball.x + cosf(angle) * Radius, ball.y - sinf(angle) * Radius), IM_COL32_WHITE, 4);
 
-        PushTheme();
+        Theme::Push();
         DrawValues(app, state, &is_imguis);
-        PopTheme();
+        Theme::Pop();
         if (is_imguis)
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         else

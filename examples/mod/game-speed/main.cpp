@@ -242,7 +242,7 @@ static void DrawHud()
     if (!Overlay_IsHudShown() || GetSpeed() == 1)
         return;
     // behind the menu, which shows it too
-    BeginHud("Speed hud", 0, 0);
+    Theme::BeginHud("Speed hud", 0, 0);
     if (g_IsPaused)
         ImGui::TextUnformatted("Paused");
     else
@@ -253,13 +253,13 @@ static void DrawHud()
 static void DrawMenu()
 {
     LoadSettings();
-    static constexpr float width = 500, button_width = (width - Gap) / 2;
+    static constexpr float width = 500, button_width = (width - Theme::Gap) / 2;
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
-    PushTheme();
-    BeginWindow("Game Speed");
-    SettingRows(width).Slider("Speed", &g_Speed, 0, IM_COUNTOF(Percents) - 1, [](int i) { return std::to_string(Percents[i]) + "%"; });
+    Theme::Push();
+    Theme::BeginWindow("Game Speed");
+    Theme::Settings(width).Slider("Speed", &g_Speed, 0, IM_COUNTOF(Percents) - 1, [](int i) { return std::to_string(Percents[i]) + "%"; });
     ImGui::Spacing();
-    if (MainButton(g_IsPaused ? "Resume###pause" : "Pause###pause", ImVec2(button_width, 0)))
+    if (Theme::MainButton(g_IsPaused ? "Resume###pause" : "Pause###pause", ImVec2(button_width, 0)))
         g_IsPaused = !g_IsPaused;
     ImGui::SameLine();
     if (ImGui::Button("Normal speed", ImVec2(button_width, 0)))
@@ -268,14 +268,14 @@ static void DrawMenu()
         g_IsPaused = false;
     }
     ImGui::Spacing();
-    SwitchWithHint("Change the frame rate too", "Some games are smoother without it", width, g_ChangeFrames, []
+    Theme::SwitchWithHint("Change the frame rate too", "Some games are smoother without it", width, g_ChangeFrames, []
     {
         g_ChangeFrames = !g_ChangeFrames;
         SaveSettings();
     });
-    DrawLine(ImGui::GetCursorScreenPos(), width);
+    Theme::DrawLine(ImGui::GetCursorScreenPos(), width);
     bool is_shown = Overlay_IsHudShown();
-    if (SettingRows(width).Switch("Show the speed during the game", &is_shown))
+    if (Theme::Settings(width).Switch("Show the speed during the game", &is_shown))
     {
         Overlay_SetHudShown(is_shown);
         SaveSettings();
@@ -283,16 +283,16 @@ static void DrawMenu()
     if (g_HasSaveFailed)
     {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        ImGui::TextColored(ImColor(ErrorColor), "%s", Mod_GetLog());
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "%s", Mod_GetLog());
         ImGui::PopTextWrapPos();
     }
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImColor(ErrorColor), "This game reads the time in an unknown way");
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "This game reads the time in an unknown way");
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main()

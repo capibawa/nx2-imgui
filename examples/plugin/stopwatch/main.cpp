@@ -112,7 +112,7 @@ static void DrawHud()
     // the hud stays on without a window. after Overlay_SetHudShown it could take seconds until the time is on screen
     if (stopwatch.StartedAt == 0)
         return;
-    BeginHud("Stopwatch hud", 1, 1);
+    Theme::BeginHud("Stopwatch hud", 1, 1);
     DrawTime(stopwatch);
     ImGui::End();
 }
@@ -121,36 +121,36 @@ static void DrawCombination()
 {
     ImGui::TextDisabled("or press");
     ImGui::SameLine();
-    ButtonIcon(0xE0E4, "L");
+    Theme::ButtonIcon(0xE0E4, "L");
     ImGui::SameLine(0, 6);
     ImGui::TextDisabled("+");
     ImGui::SameLine(0, 6);
-    ButtonIcon(0xE0E5, "R");
+    Theme::ButtonIcon(0xE0E5, "R");
     ImGui::SameLine(0, 6);
     ImGui::TextDisabled("+");
     ImGui::SameLine(0, 6);
-    ButtonIcon(0xE0EC, "d-pad down");
+    Theme::ButtonIcon(0xE0EC, "d-pad down");
 }
 
 static void DrawMenu()
 {
     Start();
     const Stopwatch stopwatch = GetStopwatch();
-    PushTheme();
-    BeginWindow("Stopwatch");
+    Theme::Push();
+    Theme::BeginWindow("Stopwatch");
     ImGui::PushFont(nullptr, 48);
     DrawTime(stopwatch);
     ImGui::PopFont();
     // ### makes it the same button with each name, so it keeps the focus
-    if (MainButton(stopwatch.StartedAt == 0 ? "Start###step" : stopwatch.StoppedAt == 0 ? "Stop###step" : "Clear###step", ImVec2(100, 0)))
+    if (Theme::MainButton(stopwatch.StartedAt == 0 ? "Start###step" : stopwatch.StoppedAt == 0 ? "Stop###step" : "Clear###step", ImVec2(100, 0)))
         NextStep();
     ImGui::SameLine();
     if (R_SUCCEEDED(g_Error))
         DrawCombination();
     else
-        ImGui::TextColored(ImColor(ErrorColor), "Can't read controllers: 0x%x", g_Error);
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read controllers: 0x%x", g_Error);
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main()

@@ -69,7 +69,7 @@ static void DrawWave(Viewer& viewer, float height)
     if (!viewer.Error.empty())
     {
         const ImVec2 size = ImGui::CalcTextSize(viewer.Error.c_str());
-        list->AddText(ImVec2(pos.x + ImFloor((width - size.x) / 2), center - size.y / 2), ErrorColor, viewer.Error.c_str());
+        list->AddText(ImVec2(pos.x + ImFloor((width - size.x) / 2), center - size.y / 2), Theme::ErrorColor, viewer.Error.c_str());
         return;
     }
     const ImU32 played_color = ImGui::GetColorU32(ImGuiCol_SliderGrab);
@@ -93,7 +93,7 @@ static void DrawControls(Viewer& viewer)
 {
     static constexpr ImVec2 button_size(120, 0);
     const float y = ImGui::GetCursorPosY();
-    ImGui::SetCursorPosY(y + (SettingRows::Height - ImGui::GetFrameHeight()) / 2);
+    ImGui::SetCursorPosY(y + (Theme::Settings::Height - ImGui::GetFrameHeight()) / 2);
     SoundPlayer& player = viewer.Player;
     ImGui::BeginDisabled(player.Length == 0);
     // it stays the same button for imgui, or the controller's highlight would be gone
@@ -102,7 +102,7 @@ static void DrawControls(Viewer& viewer)
         if (ImGui::Button("Pause###Play", button_size))
             player.Pause();
     }
-    else if (MainButton("Play###Play", button_size))
+    else if (Theme::MainButton("Play###Play", button_size))
         player.Play();
     ImGui::SetItemDefaultFocus();
     ImGui::EndDisabled();
@@ -117,7 +117,7 @@ static void DrawControls(Viewer& viewer)
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - width);
     ImGui::SetCursorPosY(y);
     float volume = player.Volume * 100;
-    SettingRows(width).Slider("Volume", &volume, 0, 100, "%3.0f%%");
+    Theme::Settings(width).Slider("Volume", &volume, 0, 100, "%3.0f%%");
     player.Volume = volume / 100;
 }
 
@@ -128,13 +128,13 @@ static void DrawWindow(Viewer& viewer)
     if (std::exchange(viewer.IsFailed, false))
         ImGui::SetKeyboardFocusHere(); // what had the highlight could be disabled now
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    if (IconButton("Open a file", 180, 0xE0E2)) // x
+    if (Theme::IconButton("Open a file", 180, 0xE0E2)) // x
         viewer.Picker.Open();
     ImGui::SameLine();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     FilePicker::DrawPath(ImVec2(pos.x, pos.y + ImGui::GetStyle().FramePadding.y), ImGui::GetContentRegionAvail().x, viewer.Path);
     ImGui::NewLine();
-    DrawWave(viewer, ImGui::GetContentRegionAvail().y - SettingRows::Height - ImGui::GetStyle().ItemSpacing.y);
+    DrawWave(viewer, ImGui::GetContentRegionAvail().y - Theme::Settings::Height - ImGui::GetStyle().ItemSpacing.y);
     DrawControls(viewer);
     ImGui::PopStyleVar();
 
@@ -160,9 +160,9 @@ int main(int, char**)
     while (app.BeginFrame())
     {
         App::Check(viewer.Player.Update());
-        PushTheme();
+        Theme::Push();
         DrawWindow(viewer);
-        PopTheme();
+        Theme::Pop();
         app.EndFrame();
     }
     viewer.Player.Destroy();

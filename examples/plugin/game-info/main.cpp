@@ -72,7 +72,7 @@ static void DrawModules()
         const GameModule& module = g_Info.Modules[i];
         DrawName(GetModuleName(i));
         ImGui::Text("%lX", module.Start);
-        const std::string size = GetSizeText(module.End - module.Start);
+        const std::string size = Theme::GetSizeText(module.End - module.Start);
         ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + Width - ImGui::CalcTextSize(size.c_str()).x);
         ImGui::TextUnformatted(size.c_str());
     }
@@ -81,16 +81,16 @@ static void DrawModules()
 static void DrawValue()
 {
     static u64 offset;
-    SettingRows(Width).Field("Offset from main", "##Offset from main", Width - ValueX, []
+    Theme::Settings(Width).Field("Offset from main", Width - ValueX, [](const char* id)
     {
-        ImGui::InputScalar("##Offset from main", ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+        return ImGui::InputScalar(id, ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
     });
     ImGui::Spacing();
     DrawName("Value");
     // not open for longer than needed. the console can freeze when the game is closed, and other plugins need the connection
     Game game;
     if (R_FAILED(game.Open(g_Info.Pid)))
-        return ImGui::TextColored(ImColor(ErrorColor), "Can't reach the game");
+        return ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't reach the game");
     u32 value;
     const bool is_read = game.Read(g_Info.Modules[1].Start + offset, &value, sizeof(value));
     game.Close();
@@ -106,28 +106,28 @@ static void DrawMenu()
     // an error can be gone the next time, other programs use the same services
     if (const u64 pid = Overlay_GetStatus().GamePid; pid != g_Info.Pid || R_FAILED(g_Info.Error))
         ReadInfo(pid);
-    PushTheme();
-    BeginWindow("Game Info");
+    Theme::Push();
+    Theme::BeginWindow("Game Info");
     if (g_Info.Pid == 0)
         ImGui::Text("No game is running");
     else if (R_FAILED(g_Info.Error))
-        ImGui::TextColored(ImColor(ErrorColor), "Can't read the game: 0x%x", g_Info.Error);
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read the game: 0x%x", g_Info.Error);
     else
     {
         DrawName("Title ID");
         ImGui::Text("%016lX", g_Info.TitleId);
         DrawName("Build ID");
         ImGui::TextUnformatted(g_Info.BuildId.empty() ? "not found" : g_Info.BuildId.c_str());
-        Separator();
+        Theme::Separator();
         DrawModules();
         if (g_Info.Modules.size() > 1)
         {
-            Separator();
+            Theme::Separator();
             DrawValue();
         }
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main()

@@ -12,7 +12,7 @@
 static constexpr char  OwnName[] = "nx2-imgui-plugins";
 static constexpr float Width = 760, ButtonWidth = 104, BootWidth = 80, ShownRows = 8.5f; // half of one shows that there are more
 // from the left
-static constexpr float NameX = 28, BootX = Width - BootWidth, RunX = BootX - Gap - ButtonWidth, RestartX = RunX - Gap - ButtonWidth;
+static constexpr float NameX = 28, BootX = Width - BootWidth, RunX = BootX - Theme::Gap - ButtonWidth, RestartX = RunX - Theme::Gap - ButtonWidth;
 
 struct StateText
 {
@@ -32,7 +32,7 @@ static StateText GetErrorText(const char* what, Result rc)
     case HenResult_UnknownProcess: why = "restart the console instead"; break;
     case HenResult_StillRunning:   why = "it needs longer"; break;
     }
-    StateText state = { ErrorColor, {} };
+    StateText state = { Theme::ErrorColor, {} };
     if (why != nullptr)
         snprintf(state.Text, sizeof(state.Text), "%s: %s", what, why);
     else
@@ -45,15 +45,15 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
     static constexpr const char* doing[] = { "", "Starting...", "Stopping...", "Restarting...", "Stopping..." };
     static constexpr const char* cant[] = { "", "Can't start", "Can't stop", "Can't restart", "Can't stop" };
     const bool is_last = strcmp(m.ActionName.name, plugin.Name.name) == 0;
-    StateText state = { BusyColor, {} };
+    StateText state = { Theme::BusyColor, {} };
     if (is_last && m.IsBusy)
         strcpy(state.Text, doing[m.Action]);
     else if (is_last && R_FAILED(m.ActionError))
         return GetErrorText(cant[m.Action], m.ActionError);
     else if (!plugin.IsKnown)
-        state = { DimColor, "..." };
+        state = { Theme::DimColor, "..." };
     else if (plugin.State == HenState_Running)
-        state = { GoodColor, "Running" };
+        state = { Theme::GoodColor, "Running" };
     else if (plugin.State == HenState_Closing)
         strcpy(state.Text, "Closing...");
     else if (plugin.State == HenState_Unknown)
@@ -61,15 +61,15 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
     else if (plugin.StartsAtBoot && !plugin.WasRunning && R_FAILED(plugin.BootError))
         return GetErrorText("Failed at boot", plugin.BootError);
     else
-        state = { DimColor, "Off" };
+        state = { Theme::DimColor, "Off" };
     return state;
 }
 
 static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos)
 {
     if (!plugin.IsKnown)
-        return KeepFocus();
-    static constexpr ImVec2 size(ButtonWidth, ControlHeight);
+        return Theme::KeepFocus();
+    static constexpr ImVec2 size(ButtonWidth, Theme::ControlHeight);
     ImGui::BeginDisabled(plugin.State == HenState_Unknown);
     // only looks disabled, or a controller would go to the checkboxes meanwhile
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (m.IsBusy ? ImGui::GetStyle().DisabledAlpha : 1));
@@ -95,7 +95,7 @@ static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos
     // one that was asked to close already is ended without waiting for it
     else if (plugin.State == HenState_Closing)
     {
-        if (DangerButton("End now###run", size))
+        if (Theme::DangerButton("End now###run", size))
             run(HenActionType_ForceStop);
     }
     else if (ImGui::Button("Stop###run", size))
@@ -112,17 +112,17 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     const ImVec2 start = ImGui::GetCursorPos();
     const StateText state = GetStateText(m, plugin);
     const ImVec2 screen = ImGui::GetCursorScreenPos();
-    DrawStatusDot(ImVec2(screen.x + 8, screen.y + RowHeight / 2), state.Color);
+    Theme::DrawStatusDot(ImVec2(screen.x + 8, screen.y + Theme::RowHeight / 2), state.Color);
     // only a running one has two buttons
-    const float end = (plugin.State == HenState_Running ? RestartX : RunX) - Gap;
-    DrawRowText(screen, Width, NameX, end, state.Color, plugin.Name.name, state.Text);
-    DragArea(end);
+    const float end = (plugin.State == HenState_Running ? RestartX : RunX) - Theme::Gap;
+    Theme::DrawRowText(screen, Width, NameX, end, state.Color, plugin.Name.name, state.Text);
+    Theme::DragArea(end);
 
-    const ImVec2 controls(start.x, start.y + (RowHeight - ControlHeight) / 2);
+    const ImVec2 controls(start.x, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2);
     ImGui::SetCursorPos(ImVec2(controls.x + BootX, controls.y));
-    SwitchButton("##boot", BootWidth, plugin.StartsAtBoot, [&] { Manager_SetStartsAtBoot(plugin, !plugin.StartsAtBoot); });
+    Theme::Switch("##boot", BootWidth, plugin.StartsAtBoot, [&] { Manager_SetStartsAtBoot(plugin, !plugin.StartsAtBoot); });
     DrawButtons(m, plugin, controls);
-    EndRow(start);
+    Theme::EndRow(start);
     ImGui::PopID();
 }
 
@@ -147,20 +147,20 @@ static void DrawList(Manager& m)
     }
 
     const float start = ImGui::GetCursorPosX(), boot = BootX + (BootWidth - ImGui::CalcTextSize("At boot").x) / 2;
-    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+    ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
     DrawFreeMemory();
     ImGui::SameLine(start + boot);
     ImGui::Text("At boot");
     ImGui::PopStyleColor();
 
-    BeginList("list", Width + GetScrollbarSpace(rows, ShownRows), rows, ShownRows);
+    Theme::BeginList("list", Width + Theme::GetScrollbarSpace(rows, ShownRows), rows, ShownRows);
     for (int i = 0; i < m.Count; i++)
         if (!shows_menu(m.Plugins[i]))
             DrawPlugin(m, m.Plugins[i]);
-    EndList();
+    Theme::EndList();
     if (m.HasMore)
     {
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
         ImGui::TextDisabled("There are more plugins than fit in this list");
     }
 }
@@ -168,29 +168,29 @@ static void DrawList(Manager& m)
 static void DrawMenu()
 {
     Manager& m = Manager_Update();
-    PushTheme();
+    Theme::Push();
     ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     // as wide as its text, but even
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
-    if (BeginWindow("Plugins", ImGuiWindowFlags_NoMove))
+    if (Theme::BeginWindow("Plugins", ImGuiWindowFlags_NoMove))
     {
-        AlignFirstText();
+        Theme::AlignFirstText();
         if (!m.CanRead)
-            ImGui::TextColored(ImColor(ErrorColor), "Can't read /kaihen/plugins");
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read /kaihen/plugins");
         else if (m.Error == HenResult_UnknownCommand)
-            ImGui::TextColored(ImColor(ErrorColor), "This kaiHEN is too old, update it first");
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "This kaiHEN is too old, update it first");
         else if (R_FAILED(m.Error))
-            ImGui::TextColored(ImColor(ErrorColor), "Can't reach kaiHEN: error 0x%x", m.Error);
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't reach kaiHEN: error 0x%x", m.Error);
         else
             DrawList(m);
         if (m.CantSave)
         {
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
-            ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/%s.log", OwnName);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see /logs/%s.log", OwnName);
         }
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main()

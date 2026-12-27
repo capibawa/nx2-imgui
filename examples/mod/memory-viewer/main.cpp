@@ -13,8 +13,8 @@ static void DrawMenu()
 {
     static bool shows_memory;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    PushTheme();
-    BeginWindow("Player");
+    Theme::Push();
+    Theme::BeginWindow("Player");
     ImGui::Text("Money  %d", g_Player.Money);
     ImGui::Text("Speed  %g", g_Player.Speed);
     ImGui::Text("Name   %s", g_Player.Name);
@@ -25,7 +25,7 @@ static void DrawMenu()
         shows_memory = true;
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 
     if (!shows_memory)
         return;

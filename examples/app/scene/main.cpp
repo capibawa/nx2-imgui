@@ -66,11 +66,11 @@ int main(int, char**)
     float speed = 1, tilt = 30;
     while (app.BeginFrame())
     {
-        PushTheme();
+        Theme::Push();
         ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-        BeginWindow("Scene");
-        SettingRows rows(400);
-        static constexpr float color_width = SettingRows::TrackWidth + SettingRows::NumberWidth;
+        Theme::BeginWindow("Scene");
+        Theme::Settings rows(400);
+        static constexpr float color_width = Theme::Settings::TrackWidth + Theme::Settings::NumberWidth;
         rows.Controls("Color", color_width, [&]
         {
             ImGui::SetNextItemWidth(color_width);
@@ -80,7 +80,7 @@ int main(int, char**)
         rows.Slider("Speed", &speed, 0, 5, "%.2f");
         rows.Slider("Tilt", &tilt, -90, 90, "%4.0f");
         ImGui::End();
-        PopTheme();
+        Theme::Pop();
 
         uniforms.Turn.x = tilt * (float)M_PI / 180;
         uniforms.Turn.y = fmodf(uniforms.Turn.y + speed * ImGui::GetIO().DeltaTime, 2 * (float)M_PI);

@@ -70,7 +70,7 @@ static void DrawHud()
     Start();
     if (!g_IsShown || g_Notes.empty())
         return;
-    BeginHud("Notes hud", 1, 0);
+    Theme::BeginHud("Notes hud", 1, 0);
     for (const Note& note : g_Notes)
         ImGui::TextUnformatted(note.Text);
     ImGui::End();
@@ -80,12 +80,12 @@ static void DrawMenu()
 {
     Start();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    PushTheme();
-    BeginWindow("Notes");
+    Theme::Push();
+    Theme::BeginWindow("Notes");
     static constexpr float button_width = 90;
     float width = 440;
     for (const Note& note : g_Notes)
-        width = ImMax(width, ImGui::CalcTextSize(note.Text).x + Gap + button_width);
+        width = ImMax(width, ImGui::CalcTextSize(note.Text).x + Theme::Gap + button_width);
     static Note note;
     ImGui::BeginDisabled(g_Notes.Size >= MaxNotes);
     ImGui::SetNextItemWidth(width);
@@ -96,14 +96,14 @@ static void DrawMenu()
         SaveNotes();
     }
     ImGui::EndDisabled();
-    SettingRows rows(width);
+    Theme::Settings rows(width);
     int removed = -1; // the next note gets its id, so that has to wait until all are drawn
     for (int i = 0; i < g_Notes.Size; i++)
     {
         ImGui::PushID(i);
         rows.Controls(g_Notes[i].Text, button_width, [&]
         {
-            if (DangerButton("Remove", ImVec2(button_width, ControlHeight)))
+            if (Theme::DangerButton("Remove", ImVec2(button_width, Theme::ControlHeight)))
                 removed = i;
         });
         ImGui::PopID();
@@ -120,9 +120,9 @@ static void DrawMenu()
             Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     }
     if (Mod_GetLog()[0] != 0)
-        ImGui::TextColored(ImColor(ErrorColor), "%s", Mod_GetLog());
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "%s", Mod_GetLog());
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main() { return Overlay_Run({ .Name = "nx2-imgui-notes", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud }); }

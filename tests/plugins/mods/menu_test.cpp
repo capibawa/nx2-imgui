@@ -751,7 +751,7 @@ int main()
     Check(m.Game.Sets.empty() && !Exists(GAME "/mods/A + 1 more.set"), "then it's gone");
     PressMain("Back");
     const int before = CountOn();
-    const InputState on_switch = { .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth - Gap - SwitchSize.x / 2, .TouchY = name.y + RowHeight };
+    const InputState on_switch = { .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth - Gap - Theme::SwitchSize.x / 2, .TouchY = name.y + RowHeight };
     Frame(on_switch);
     Frame(on_switch);
     Frames(4);

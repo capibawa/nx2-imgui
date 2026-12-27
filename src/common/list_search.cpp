@@ -8,8 +8,8 @@
 static void DrawMagnifier(ImVec2 center)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddCircle(ImVec2(center.x - 2, center.y - 2), 6, DimColor, 0, 2);
-    list->AddLine(ImVec2(center.x + 2, center.y + 2), ImVec2(center.x + 8, center.y + 8), DimColor, 2);
+    list->AddCircle(ImVec2(center.x - 2, center.y - 2), 6, Theme::DimColor, 0, 2);
+    list->AddLine(ImVec2(center.x + 2, center.y + 2), ImVec2(center.x + 8, center.y + 8), Theme::DimColor, 2);
 }
 
 static void DrawCross(ImVec2 center)
@@ -23,29 +23,29 @@ bool ListSearch_Draw(ListSearch& search, const char* hint, float width)
 {
     ImGuiContext& g = *ImGui::GetCurrentContext();
     const ImVec2 start = ImGui::GetCursorPos(), pos = ImGui::GetCursorScreenPos();
-    const float text_width = search.Text[0] != 0 ? width - ControlHeight : width;
+    const float text_width = search.Text[0] != 0 ? width - Theme::ControlHeight : width;
     bool was_cleared = false;
     // or the keyboard would stay open for the search of another page
     ImGui::PushID(hint);
     // a controller should start at the list
     ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
     // the cross is in the same frame
-    ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + ControlHeight), ImGui::GetColorU32(ImGuiCol_FrameBg), ImGui::GetStyle().FrameRounding);
-    DrawMagnifier(ImVec2(pos.x + ControlHeight / 2, pos.y + ControlHeight / 2));
+    ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + Theme::ControlHeight), ImGui::GetColorU32(ImGuiCol_FrameBg), ImGui::GetStyle().FrameRounding);
+    DrawMagnifier(ImVec2(pos.x + Theme::ControlHeight / 2, pos.y + Theme::ControlHeight / 2));
     if (text_width != width)
     {
         ImGui::SetCursorPosX(start.x + text_width);
         ImGui::PushStyleColor(ImGuiCol_Button, 0);
-        was_cleared = ImGui::Button("##clear", ImVec2(ControlHeight, ControlHeight));
+        was_cleared = ImGui::Button("##clear", ImVec2(Theme::ControlHeight, Theme::ControlHeight));
         ImGui::PopStyleColor();
-        DrawCross(ImVec2(pos.x + text_width + ControlHeight / 2, pos.y + ControlHeight / 2));
+        DrawCross(ImVec2(pos.x + text_width + Theme::ControlHeight / 2, pos.y + Theme::ControlHeight / 2));
         ImGui::SetCursorPos(start);
         if (was_cleared)
             search = {};
     }
     ImGui::SetNextItemWidth(text_width);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
-    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ControlHeight);
+    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, Theme::ControlHeight);
     const bool has_changed = ImGui::InputTextWithHint("##Search", hint, search.Text, sizeof(search.Text)) || was_cleared;
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();

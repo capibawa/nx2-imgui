@@ -703,18 +703,25 @@ static void TestTaps()
 
 static void TestSettings()
 {
-    int changes = 0;
+    int changes = 0, strength_changes = 0, layout_changes = 0, switch_changes = 0;
     float strength = 0, volume = 0;
-    int choice = 0;
-    bool released = false;
-    ImVec2 slider, field;
+    int choice = 0, layout = 0;
+    bool released = false, shown = false;
+    u32 frozen = 0;
+    int attempts = 0, freeze_changes = 0;
+    ImVec2 slider, field, layouts, show, freeze;
     const auto setting = [&]
     {
         PushTheme();
         BeginWindow("Setting");
         changes += BeginSetting("Label", 300, ControlHeight);
         ImGui::Button("##button", ImVec2(ControlHeight, ControlHeight));
-        SettingRows(440).Slider("Strength", &strength, 0, 1, "%.2f");
+        Theme::Settings rows(440);
+        strength_changes += rows.Slider("Strength", &strength, 0, 1, "%.2f");
+        layouts = ImGui::GetCursorPos();
+        layout_changes += rows.Choice("Layout", &layout, { "Panel", "Bar" });
+        show = ImGui::GetCursorPos();
+        switch_changes += rows.Switch("Show", &shown);
         slider = ImGui::GetCursorPos();
         ImGui::SetNextItemWidth(200);
         ThemeSlider("Volume", &volume, 0, 100, "%.0f%%");
@@ -722,6 +729,12 @@ static void TestSettings()
         field = ImGui::GetCursorPos();
         ImGui::SetNextItemWidth(140);
         ThemeCombo("Units", &choice, 2, [](int i) { return i ? "Frames" : "Time"; });
+        freeze = ImGui::GetCursorPos();
+        freeze_changes += Theme::Switch("##freeze", 64, frozen, [&]
+        {
+            if (++attempts == 2)
+                frozen = 1;
+        });
         ImGui::End();
         PopTheme();
     };
@@ -741,18 +754,35 @@ static void TestSettings()
     press(264, 72, 0);
     Check(strength > 0.49f && strength < 0.51f, "the middle of the strength slider gives half strength");
 
+    press(264, 72, 0);
+    Check(strength_changes == 1, "holding and tapping the same slider position reports just one change");
+
     const float top = label.y - settings->Pos.y;
+    press(20, show.y - top + Theme::Settings::Height / 2, 0);
+    Check(shown && switch_changes == 1, "a tap on the switch label changes it once");
+    const auto choose_second = [&](float y)
+    {
+        press(20, y, 0);
+        if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
+            return false;
+        const ImGuiWindow* popup = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+        press(popup->WorkRect.Min.x - label.x + 20, popup->WorkRect.Min.y - label.y + ControlHeight * 1.5f, 0);
+        return !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+    };
+    const float layout_y = layouts.y - top + Theme::Settings::Height / 2;
+    Check(choose_second(layout_y) && layout == 1 && layout_changes == 1, "a choice reports the new selection once");
+    Check(choose_second(layout_y) && layout_changes == 1, "selecting the current choice closes the list without a change");
+
     press(100, slider.y - top + ControlHeight / 2, 0);
     Check(released && volume > 49 && volume < 51, "a standalone slider keeps its width and reports the end of an edit");
     press(20, field.y - top + ControlHeight / 2, 10);
     Check(!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup), "a drag over a compact choice doesn't open it");
-    press(20, field.y - top + ControlHeight / 2, 0);
-    if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
-    {
-        const ImGuiWindow* popup = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
-        press(popup->WorkRect.Min.x - label.x + 20, popup->WorkRect.Min.y - label.y + ControlHeight * 1.5f, 0);
-    }
-    Check(choice == 1 && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup), "a tap opens the compact choice and another chooses the second entry");
+    Check(choose_second(field.y - top + ControlHeight / 2) && choice == 1, "a tap opens the compact choice and another chooses the second entry");
+
+    press(20, freeze.y - top + ControlHeight / 2, 0);
+    Check(attempts == 1 && freeze_changes == 0, "a rejected switch press reports no change");
+    press(20, freeze.y - top + ControlHeight / 2, 0);
+    Check(frozen == 1 && freeze_changes == 1, "the switch reports an accepted change to an integer flag");
 }
 
 // as a slider does it

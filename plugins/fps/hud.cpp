@@ -126,7 +126,7 @@ static int GetRowTextY(int y, int height)
 // ---- parts
 
 static ImU32 GetLoadColor(int load) { return load >= 90 ? IM_COL32(210, 60, 60, 255) : load >= 70 ? IM_COL32(190, 130, 30, 255) : IM_COL32(50, 140, 80, 255); }
-static ImU32 GetChipColor(int temp) { return temp >= 85 ? ErrorColor : temp >= 75 ? BusyColor : TextColor; }
+static ImU32 GetChipColor(int temp) { return temp >= 85 ? Theme::ErrorColor : temp >= 75 ? Theme::BusyColor : TextColor; }
 
 static int GetOverallLoad(const GameStats& stats)
 {
@@ -170,7 +170,7 @@ static void DrawGraph(int x, int y, int width, int height, const HudData& data)
         if (column.SlowestMs > average + SlowFrameMs)
         {
             const int slow = get_height(column.SlowestMs);
-            DrawRect(x, bottom - slow, g_Column, slow - level, BusyColor);
+            DrawRect(x, bottom - slow, g_Column, slow - level, Theme::BusyColor);
         }
     }
 }
@@ -209,7 +209,7 @@ static int DrawBatteryIcon(int x, int y, const SystemStats& system)
     DrawRect(x + width - line, top + line, line, height - 2 * line, g_LabelColor);
     const int tip = height / 4;
     DrawRect(x + width, top + tip, line, height - 2 * tip, g_LabelColor);
-    const ImU32 color = system.Charging ? GoodColor : system.BatteryCharge <= 20 ? ErrorColor : TextColor;
+    const ImU32 color = system.Charging ? Theme::GoodColor : system.BatteryCharge <= 20 ? Theme::ErrorColor : TextColor;
     DrawRect(x + space, top + space, std::max((inside * system.BatteryCharge + 50) / 100, 1), height - 2 * space, color);
     return x + width + line;
 }
@@ -290,7 +290,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
     {
         y += g_Gap;
         DrawText(x, GetRowTextY(y, g_RowHeight), g_Size.Text, g_LabelColor, "GPU");
-        DrawMeter(x + name, y, width - name, system.GpuLoad, MainColor);
+        DrawMeter(x + name, y, width - name, system.GpuLoad, Theme::MainColor);
         y += g_RowHeight;
     }
     const int text_height = GetTextHeight(g_Size.Text);
@@ -446,7 +446,7 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
             DrawText(x, y, g_Size.Text, g_LabelColor, "Battery");
         else
             DrawBatteryIcon(x, y, system);
-        DrawTextRight(right, y, g_Size.Text, system.Charging ? GoodColor : system.BatteryCharge <= 20 ? ErrorColor : TextColor, Text("%d%%", system.BatteryCharge).Data);
+        DrawTextRight(right, y, g_Size.Text, system.Charging ? Theme::GoodColor : system.BatteryCharge <= 20 ? Theme::ErrorColor : TextColor, Text("%d%%", system.BatteryCharge).Data);
     }
     return { right + g_Pad, EndLayout(y) };
 }

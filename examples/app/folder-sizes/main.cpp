@@ -102,7 +102,7 @@ struct Scan
         const std::lock_guard lock(Mutex);
         std::stable_sort(Folders.begin(), Folders.end(), [](const Folder& a, const Folder& b) { return a.Size > b.Size; });
         const Folder total = GetTotal();
-        Status = (IsCancelled ? "Cancelled after " : "") + GetCountText(total.Files) + ", " + GetSizeText(total.Size);
+        Status = (IsCancelled ? "Cancelled after " : "") + GetCountText(total.Files) + ", " + Theme::GetSizeText(total.Size);
         if (total.Unreadable != 0)
         {
             char text[80];
@@ -176,7 +176,7 @@ static void DrawFolders(const std::vector<Folder>& folders)
 {
     ImGui::BeginChild("Folders", ImVec2(), ImGuiChildFlags_FrameStyle);
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 10));
-    ImGui::PushStyleColor(ImGuiCol_TableBorderLight, LineColor);
+    ImGui::PushStyleColor(ImGuiCol_TableBorderLight, Theme::LineColor);
     if (ImGui::BeginTable("Folders", 3, ImGuiTableFlags_BordersInnerH))
     {
         ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch);
@@ -189,7 +189,7 @@ static void DrawFolders(const std::vector<Folder>& folders)
             if (folder.Unreadable != 0)
                 ImGui::TextDisabled("%lu unreadable", folder.Unreadable);
             DrawNumber(GetCountText(folder.Files));
-            DrawNumber(GetSizeText(folder.Size));
+            DrawNumber(Theme::GetSizeText(folder.Size));
         }
         ImGui::EndTable();
     }
@@ -207,7 +207,7 @@ static void DrawWindow(Scan& scan)
     const bool is_running = scan.IsRunning;
     if (is_running && ImGui::Button("Cancel###Start", button_size))
         scan.IsCancelled = true;
-    if (!is_running && MainButton("Start###Start", button_size))
+    if (!is_running && Theme::MainButton("Start###Start", button_size))
         scan.Start();
     ImGui::SameLine();
 
@@ -236,9 +236,9 @@ int main(int, char**)
     Scan scan;
     while (app.BeginFrame())
     {
-        PushTheme();
+        Theme::Push();
         DrawWindow(scan);
-        PopTheme();
+        Theme::Pop();
         app.EndFrame();
     }
 

@@ -112,8 +112,8 @@ static std::string GetClientText(const ServerClient& client)
 {
     if (client.File.empty())
         return "Connected";
-    const std::string done = client.Size != 0 ? std::to_string(client.Moved * 100 / client.Size) + '%' : GetSizeText(client.Moved);
-    return (client.IsUpload ? "Receiving " : "Sending ") + done + ", " + GetSizeText(client.Speed) + "/s: " + client.File.substr(client.File.rfind('/') + 1);
+    const std::string done = client.Size != 0 ? std::to_string(client.Moved * 100 / client.Size) + '%' : Theme::GetSizeText(client.Moved);
+    return (client.IsUpload ? "Receiving " : "Sending ") + done + ", " + Theme::GetSizeText(client.Speed) + "/s: " + client.File.substr(client.File.rfind('/') + 1);
 }
 
 static StateText GetErrorText(const ServerStatus& status)
@@ -122,58 +122,63 @@ static StateText GetErrorText(const ServerStatus& status)
     snprintf(text, sizeof(text), "Error 0x%x, see /logs/%s.log", status.Code, OwnName);
     switch (status.Error)
     {
-    case ServerError_SdCard:   return { ErrorColor, "Can't open the SD card", text };
-    case ServerError_Port:     return { ErrorColor, "Can't use port " + std::to_string(g_Settings.Server.Port), "Choose another one" };
-    case ServerError_NoFolder: return { ErrorColor, "Can't open the folder", "It's gone, choose another one" };
-    default:                   return { ErrorColor, "Can't use the network", text };
+    case ServerError_SdCard:   return { Theme::ErrorColor, "Can't open the SD card", text };
+    case ServerError_Port:     return { Theme::ErrorColor, "Can't use port " + std::to_string(g_Settings.Server.Port), "Choose another one" };
+    case ServerError_NoFolder: return { Theme::ErrorColor, "Can't open the folder", "It's gone, choose another one" };
+    default:                   return { Theme::ErrorColor, "Can't use the network", text };
     }
 }
 
 static StateText GetStateText(const ServerStatus& status)
 {
     if (status.State == ServerState_Off)
-        return { DimColor, "Off", "Turn it on to open the SD card on a PC" };
+        return { Theme::DimColor, "Off", "Turn it on to open the SD card on a PC" };
     if (status.Error != ServerError_None)
         return GetErrorText(status);
     if (status.State == ServerState_Starting)
-        return { BusyColor, "Starting...", "" };
+        return { Theme::BusyColor, "Starting...", "" };
     if (status.Address.empty())
-        return { BusyColor, "No network", "Connect the console to your network" };
+        return { Theme::BusyColor, "No network", "Connect the console to your network" };
     const std::string address = AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port);
     const auto is_moving = [](const ServerClient& client) { return !client.File.empty(); };
     const int count = std::count_if(status.Clients.begin(), status.Clients.end(), is_moving);
     if (count == 0)
-        return { GoodColor, address, "On" };
+        return { Theme::GoodColor, address, "On" };
     if (count == 1)
-        return { GoodColor, address, GetClientText(*std::find_if(status.Clients.begin(), status.Clients.end(), is_moving)) };
+        return { Theme::GoodColor, address, GetClientText(*std::find_if(status.Clients.begin(), status.Clients.end(), is_moving)) };
     u64 speed = 0;
     for (const ServerClient& client : status.Clients)
         speed += is_moving(client) ? client.Speed : 0;
-    return { GoodColor, address, GetSizeText(speed) + "/s, " + std::to_string(count) + " files" };
+    return { Theme::GoodColor, address, Theme::GetSizeText(speed) + "/s, " + std::to_string(count) + " files" };
 }
 
 // ---- the main page
 
 // an empty text is refused
-static void DrawText(const char* id, std::string* value)
+static bool DrawText(const char* id, std::string* value)
 {
     char text[MaxLoginLength + 1];
     snprintf(text, sizeof(text), "%s", value->c_str());
-    if (ImGui::InputText(id, text, sizeof(text), ImGuiInputTextFlags_EnterReturnsTrue) && text[0] != 0)
-        *value = text;
+    if (!ImGui::InputText(id, text, sizeof(text), ImGuiInputTextFlags_EnterReturnsTrue) || !text[0] || text == *value)
+        return false;
+    *value = text;
+    return true;
 }
 
-static void DrawPort(SettingRows& rows, int* value)
+static void DrawPort(Theme::Settings& rows, int* value)
 {
     if (ImGui::IsAnyItemActive())
         g_HasBadPort = false;
     // not InputInt(), that one takes 12.5 as 12. there's space for more than a port has, or a longer number would be cut off to one
     char text[16];
     snprintf(text, sizeof(text), "%d", *value);
-    rows.Field("Port", "##Port", FieldWidth, [&]
+    rows.Field("Port", FieldWidth, [&](const char* id)
     {
-        if (ImGui::InputText("##Port", text, sizeof(text), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue))
-            g_HasBadPort = !Settings_ParsePort(text, value);
+        if (!ImGui::InputText(id, text, sizeof(text), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue))
+            return false;
+        const int before = *value;
+        g_HasBadPort = !Settings_ParsePort(text, value);
+        return *value != before;
     });
 }
 
@@ -205,7 +210,7 @@ static std::string ShortenPath(const std::string& path, float width)
     return text;
 }
 
-static void DrawFolder(SettingRows& rows, const std::string& folder)
+static void DrawFolder(Theme::Settings& rows, const std::string& folder)
 {
     if (rows.Link("Folder", ShortenPath(folder, FieldWidth).c_str(), g_IsNewPage && g_LastPage == Page_Folders))
     {
@@ -219,33 +224,33 @@ static void DrawFolder(SettingRows& rows, const std::string& folder)
 static void DrawState(const StateText& state)
 {
     const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    DrawStatusDot(ImVec2(screen.x + 8, screen.y + RowHeight / 2), state.Color);
-    DrawRowText(screen, 0, NameX, Width - ButtonWidth - Gap, state.Color, state.Name.c_str(), state.Text.c_str());
-    ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (RowHeight - ControlHeight) / 2));
-    const ImVec2 size(ButtonWidth, ControlHeight);
-    if (g_IsOn ? ImGui::Button("Turn off###on", size) : MainButton("Turn on###on", size))
+    Theme::DrawStatusDot(ImVec2(screen.x + 8, screen.y + Theme::RowHeight / 2), state.Color);
+    Theme::DrawRowText(screen, 0, NameX, Width - ButtonWidth - Theme::Gap, state.Color, state.Name.c_str(), state.Text.c_str());
+    ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
+    const ImVec2 size(ButtonWidth, Theme::ControlHeight);
+    if (g_IsOn ? ImGui::Button("Turn off###on", size) : Theme::MainButton("Turn on###on", size))
         g_IsOn = !g_IsOn;
-    EndRow(start);
-    DrawLine(ImVec2(screen.x, screen.y + RowHeight - 2 * GetPixelSize()), Width);
+    Theme::EndRow(start);
+    Theme::DrawLine(ImVec2(screen.x, screen.y + Theme::RowHeight - 2 * Theme::GetPixelSize()), Width);
 }
 
 static void DrawMain(const ServerStatus& status)
 {
     ServerSettings& s = g_Settings.Server;
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (RowHeight - ControlHeight) / 2);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (Theme::RowHeight - Theme::ControlHeight) / 2);
     DrawState(GetStateText(status));
-    SettingRows rows(Width);
+    Theme::Settings rows(Width);
     rows.Switch("Turn on with the console", &g_Settings.StartsAtBoot);
     DrawPort(rows, &s.Port);
     rows.Switch("Ask for a login", &s.NeedsLogin);
     ImGui::BeginDisabled(!s.NeedsLogin);
-    rows.Field("User name", "##User name", FieldWidth, [&] { DrawText("##User name", &s.User); });
+    rows.Field("User name", FieldWidth, [&](const char* id) { return DrawText(id, &s.User); });
     rows.Controls("Password", FieldWidth, [&]
     {
-        ImGui::SetNextItemWidth(FieldWidth - NewWidth - Gap);
+        ImGui::SetNextItemWidth(FieldWidth - NewWidth - Theme::Gap);
         DrawText("##Password", &s.Password);
-        ImGui::SameLine(0, Gap);
-        if (ImGui::Button("New", ImVec2(NewWidth, ControlHeight)))
+        ImGui::SameLine(0, Theme::Gap);
+        if (ImGui::Button("New", ImVec2(NewWidth, Theme::ControlHeight)))
             s.Password = MakePassword();
     });
     ImGui::EndDisabled();
@@ -266,13 +271,13 @@ static void DrawClient(const ServerClient& client)
 {
     ImGui::PushID(client.Id);
     const ImVec2 start = ImGui::GetCursorPos();
-    const float end = Width - ButtonWidth - Gap;
-    DrawRowText(ImGui::GetCursorScreenPos(), Width, 0, end, client.File.empty() ? DimColor : GoodColor, client.Address.c_str(), GetClientText(client).c_str());
-    DragArea(end);
-    ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (RowHeight - ControlHeight) / 2));
-    if (ImGui::Button("Disconnect", ImVec2(ButtonWidth, ControlHeight)))
+    const float end = Width - ButtonWidth - Theme::Gap;
+    Theme::DrawRowText(ImGui::GetCursorScreenPos(), Width, 0, end, client.File.empty() ? Theme::DimColor : Theme::GoodColor, client.Address.c_str(), GetClientText(client).c_str());
+    Theme::DragArea(end);
+    ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
+    if (ImGui::Button("Disconnect", ImVec2(ButtonWidth, Theme::ControlHeight)))
         Server_Disconnect(client.Id);
-    EndRow(start);
+    Theme::EndRow(start);
     ImGui::PopID();
 }
 
@@ -280,25 +285,25 @@ template<typename F> static void DrawList(const char* id, int count, F&& draw_ro
 {
     if (g_IsNewPage)
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
-    BeginList(id, Width + GetScrollbarSpace(count, ShownRows), count, ShownRows);
+    Theme::BeginList(id, Width + Theme::GetScrollbarSpace(count, ShownRows), count, ShownRows);
     for (int i = 0; i < count; i++)
         draw_row(i);
-    EndList();
+    Theme::EndList();
 }
 
 static void DrawClients(const ServerStatus& status)
 {
     const StateText state = GetStateText(status);
-    const bool goes_back = DrawPage(Width, PageButtonWidth, state.Color, state.Name.c_str(), state.Text.c_str(), "Back", [&]
+    const bool goes_back = Theme::DrawPage(Width, PageButtonWidth, state.Color, state.Name.c_str(), state.Text.c_str(), "Back", [&]
     {
         if (status.Clients.empty())
         {
             // as high as one row, or the window would get smaller with the last one
             const ImVec2 start = ImGui::GetCursorPos();
-            DrawLine(ImGui::GetCursorScreenPos(), Width);
-            ImGui::SetCursorPosY(start.y + (RowHeight - ImGui::GetFontSize()) / 2);
+            Theme::DrawLine(ImGui::GetCursorScreenPos(), Width);
+            ImGui::SetCursorPosY(start.y + (Theme::RowHeight - ImGui::GetFontSize()) / 2);
             ImGui::TextDisabled("No connections");
-            ImGui::SetCursorPos(ImVec2(start.x, start.y + (RowHeight + ControlHeight) / 2));
+            ImGui::SetCursorPos(ImVec2(start.x, start.y + (Theme::RowHeight + Theme::ControlHeight) / 2));
             ImGui::Dummy(ImVec2(0, 0));
         }
         else
@@ -312,13 +317,13 @@ static bool DrawFolderRow(const char* name, bool gets_focus)
 {
     ImGui::PushID(name, name + strlen(name)); // all of it, also with ### in it
     const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    const bool pressed = RowButton(ImVec2(Width, RowHeight), true);
+    const bool pressed = Theme::RowButton(ImVec2(Width, Theme::RowHeight), true);
     if (gets_focus)
         ImGui::FocusItem();
-    DragList();
-    DrawRowText(screen, Width, Gap, Width - 32, DimColor, name, "");
-    DrawChevron(ImVec2(screen.x + Width - 16, screen.y + RowHeight / 2), ImGui::IsItemHovered());
-    EndRow(start);
+    Theme::DragList();
+    Theme::DrawRowText(screen, Width, Theme::Gap, Width - 32, Theme::DimColor, name, "");
+    Theme::DrawChevron(ImVec2(screen.x + Width - 16, screen.y + Theme::RowHeight / 2), ImGui::IsItemHovered());
+    Theme::EndRow(start);
     ImGui::PopID();
     return pressed;
 }
@@ -340,9 +345,9 @@ static void DrawFolders()
                 if (DrawFolderRow(name.c_str(), g_IsNewPage && g_LastPage == Page_Folders && path == b.LastPath))
                     next = path;
             });
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
         ImGui::BeginDisabled(!b.CanRead);
-        if (MainButton("Use this folder", ImVec2(Width, ControlHeight)))
+        if (Theme::MainButton("Use this folder", ImVec2(Width, Theme::ControlHeight)))
         {
             g_Settings.Server.Folder = b.Path;
             g_Page = Page_Main;
@@ -350,7 +355,7 @@ static void DrawFolders()
         ImGui::EndDisabled();
     };
     const char* text = b.CanRead ? "FTP programs can only open what's in this folder" : "Can't open this folder";
-    if (DrawPage(Width, PageButtonWidth, b.CanRead ? DimColor : ErrorColor, ShortenPath(b.Path, Width - PageButtonWidth - Gap).c_str(), text, "Back", draw))
+    if (Theme::DrawPage(Width, PageButtonWidth, b.CanRead ? Theme::DimColor : Theme::ErrorColor, ShortenPath(b.Path, Width - PageButtonWidth - Theme::Gap).c_str(), text, "Back", draw))
         g_Page = Page_Main;
     if (!next.empty())
         Browse(next);
@@ -377,11 +382,11 @@ static void DrawMenu()
     LoadSettings();
     const ServerStatus status = Server_GetStatus();
     const std::pair old(g_Settings.Server, g_IsOn);
-    PushTheme();
+    Theme::Push();
     // in the middle, but on whole pixels even if a list makes it wider
     ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - ImGui::GetStyle().WindowPadding.x, 40));
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * ImGui::GetStyle().WindowPadding.x, 0), ImVec2(FLT_MAX, FLT_MAX));
-    if (BeginWindow("FTP server", ImGuiWindowFlags_NoMove))
+    if (Theme::BeginWindow("FTP server", ImGuiWindowFlags_NoMove))
     {
         ResetFocus();
         switch (g_Page)
@@ -392,14 +397,14 @@ static void DrawMenu()
         }
         SaveSettings();
         if (g_HasBadPort)
-            ImGui::TextColored(ImColor(ErrorColor), "The port has to be from 1 to %d", MaxPort);
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "The port has to be from 1 to %d", MaxPort);
         if (!g_CanSave)
-            ImGui::TextColored(ImColor(ErrorColor), "Can't read the settings, so changes aren't saved");
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read the settings, so changes aren't saved");
         else if (g_HasSaveFailed)
-            ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/%s.log", OwnName);
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see /logs/%s.log", OwnName);
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
     if (old != std::pair(g_Settings.Server, g_IsOn))
         Server_Set(g_Settings.Server, g_IsOn);
 }

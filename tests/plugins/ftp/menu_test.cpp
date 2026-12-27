@@ -76,7 +76,7 @@ enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_Re
 
 static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP server"); }
 static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (RowHeight - ControlHeight) / 2; }
-static float GetRowY(int row) { return GetTop() + RowHeight + 8 + (row + 0.5f) * SettingRows::Height; }
+static float GetRowY(int row) { return GetTop() + RowHeight + 8 + (row + 0.5f) * Theme::Settings::Height; }
 static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + 16 + Width - from_right, GetRowY(row)); }
 static void TapTopButton() { Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + RowHeight / 2); }
 static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + RowHeight + (row + 0.5f) * RowHeight); }
@@ -195,7 +195,7 @@ static void CheckSettings()
     Check(!g_Set.NeedsLogin && g_Set.Password == last, "without a login, they can't be changed");
     TapRow(Row_Login, 20);
 
-    TapRow(Row_Idle, SettingRows::NumberWidth + SettingRows::TrackWidth - 8);
+    TapRow(Row_Idle, Theme::Settings::NumberWidth + Theme::Settings::TrackWidth - 8);
     Check(g_Set.IdleMinutes == 0, "clients can stay as long as they want");
     Press(HidNpadButton_Down); // only shows the highlight
     Press(HidNpadButton_A);

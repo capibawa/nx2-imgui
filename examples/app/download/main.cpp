@@ -78,7 +78,7 @@ struct Viewer
 static void DrawReceived(const HttpDownload& http)
 {
     const size_t received = http.Received, size = http.Size;
-    const std::string text = received == 0 ? "Connecting" : GetSizeText(received) + (size == 0 ? "" : " of " + GetSizeText(size));
+    const std::string text = received == 0 ? "Connecting" : Theme::GetSizeText(received) + (size == 0 ? "" : " of " + Theme::GetSizeText(size));
     DrawProgress(size == 0 ? -(float)ImGui::GetTime() : (float)received / size, ImGui::CalcTextSize("999.9 KB of 99.9 MB").x, text);
 }
 
@@ -96,7 +96,7 @@ static void DrawResult(App& app, Viewer& viewer)
     {
         const std::string pixels = job.Width == 0 ? "" : ", " + std::to_string(job.Width) + " x " + std::to_string(job.Height);
         const char* type = job.Http.Type.empty() ? "Unknown type" : job.Http.Type.c_str();
-        ImGui::Text("%.80s, %s%s", type, GetSizeText(job.Http.Body.size()).c_str(), pixels.c_str());
+        ImGui::Text("%.80s, %s%s", type, Theme::GetSizeText(job.Http.Body.size()).c_str(), pixels.c_str());
     }
     if (job.Pixels != nullptr)
     {
@@ -109,7 +109,7 @@ static void DrawResult(App& app, Viewer& viewer)
         DrawPicture(viewer.Image);
     else if (!job.Error.empty())
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, job.Http.IsCancelled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : ErrorColor);
+        ImGui::PushStyleColor(ImGuiCol_Text, job.Http.IsCancelled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : Theme::ErrorColor);
         ImGui::TextWrapped("%s", job.Error.c_str());
         ImGui::PopStyleColor();
     }
@@ -134,7 +134,7 @@ static void DrawWindow(App& app, Viewer& viewer)
     // it stays the same button for imgui, or the controller's highlight would be gone
     if (was_running && ImGui::Button("Cancel###Download", button_size))
         Http_Cancel(&viewer.Current->Http);
-    if (!was_running && MainButton("Download###Download", button_size))
+    if (!was_running && Theme::MainButton("Download###Download", button_size))
         is_start = true;
     ImGui::SetItemDefaultFocus();
     if (is_start)
@@ -160,9 +160,9 @@ int main(int, char**)
     Viewer viewer;
     while (app.BeginFrame())
     {
-        PushTheme();
+        Theme::Push();
         DrawWindow(app, viewer);
-        PopTheme();
+        Theme::Pop();
         app.EndFrame();
     }
 

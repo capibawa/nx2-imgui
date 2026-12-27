@@ -201,7 +201,7 @@ static void UpdateShown()
 
 static void DrawList()
 {
-    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ControlHeight - ImGui::GetFontSize());
+    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, Theme::ControlHeight - ImGui::GetFontSize());
     ImGuiListClipper clipper;
     clipper.Begin(g_Shown.Size);
     while (clipper.Step())
@@ -213,7 +213,7 @@ static void DrawList()
             GetLabel(label, g_Textures[i]);
             ImGui::PushID(i);
             // moving through the list is enough
-            if (ThemeListItem(label, ImVec2(), i == g_Selected && object == g_SelectedObject, true))
+            if (Theme::ListItem(label, ImVec2(), i == g_Selected && object == g_SelectedObject, true))
             {
                 g_Selected = i;
                 g_SelectedObject = object;
@@ -254,8 +254,8 @@ static void DrawTexture(ImVec2 size)
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
-    PushTheme();
-    BeginWindow("Textures");
+    Theme::Push();
+    Theme::BeginWindow("Textures");
     static constexpr float list_width = 380, height = 400;
     static int changes = -1;
     if (ListSearch_DrawFilter(g_Filter, "Filter, such as 1920 or depth", list_width) || changes != g_Changes)
@@ -264,13 +264,13 @@ static void DrawMenu()
         UpdateShown();
     }
     ImGui::SameLine();
-    static constexpr float space = 2 * Gap; // or a name is as close to the previous switch as to its own
-    InlineSwitch("Alpha", &g_HasAlpha);
+    static constexpr float space = 2 * Theme::Gap; // or a name is as close to the previous switch as to its own
+    Theme::Switch("Alpha", &g_HasAlpha);
     ImGui::SameLine(0, space);
-    InlineSwitch("Upside down", &g_IsFlipped);
+    Theme::Switch("Upside down", &g_IsFlipped);
     ImGui::SameLine(0, space);
     bool is_shown = Overlay_IsHudShown();
-    if (InlineSwitch("Keep on screen", &is_shown))
+    if (Theme::Switch("Keep on screen", &is_shown))
         Overlay_SetHudShown(is_shown);
 
     ImGui::BeginChild("list", ImVec2(list_width, height), ImGuiChildFlags_FrameStyle);
@@ -296,9 +296,9 @@ static void DrawMenu()
         snprintf(text, sizeof(text), "%d of %d textures%s", g_Shown.Size, g_Count, end);
     else
         snprintf(text, sizeof(text), "%d texture%s%s", g_Count, g_Count == 1 ? "" : "s", end);
-    SmallHint(text);
+    Theme::SmallHint(text);
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 static void DrawHud()
@@ -306,7 +306,7 @@ static void DrawHud()
     const Texture* texture = GetSelected();
     if (texture == nullptr)
         return;
-    BeginHud("Texture hud", 1, 1);
+    Theme::BeginHud("Texture hud", 1, 1);
     DrawTexture(GetShownSize(*texture, ImVec2(320, 180)));
     ImGui::End();
 }

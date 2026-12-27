@@ -204,7 +204,7 @@ static void DrawPlace(bool has_focus)
     auto& g = g_Viewer;
     int area = g.AreaIndex;
     ImGui::SetNextItemWidth(AreaWidth);
-    ThemeCombo("##area", &area, (int)g.Areas.size(), [](int i) { return g_Viewer.Areas[i].Name; });
+    Theme::Choice("##area", &area, (int)g.Areas.size(), [](int i) { return g_Viewer.Areas[i].Name; });
     if (area != g.AreaIndex && area != 0)
         GoTo(g.Areas[area].Start);
     g.AreaIndex = area;
@@ -213,7 +213,7 @@ static void DrawPlace(bool has_focus)
     const u64 start = g.Areas[g.AreaIndex].Start;
     snprintf(text, sizeof(text), "%lX", (unsigned long)(g.Page - start));
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(Width - AreaWidth - ButtonWidth - 2 * Gap);
+    ImGui::SetNextItemWidth(Width - AreaWidth - ButtonWidth - 2 * Theme::Gap);
     const ImGuiInputTextFlags flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue;
     // its name is shown by the keyboard
     if (ImGui::InputText(g.AreaIndex == 0 ? "##Address" : "##Offset", text, sizeof(text), flags) && text[0] != 0)
@@ -223,7 +223,7 @@ static void DrawPlace(bool has_focus)
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(g.Places.empty());
-    const bool goes_back = IconButton("Back", ButtonWidth, 0xE0E1);
+    const bool goes_back = Theme::IconButton("Back", ButtonWidth, 0xE0E1);
     ImGui::EndDisabled();
     if (goes_back || (has_focus && !g.Places.empty() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)))
     {
@@ -236,12 +236,12 @@ static void DrawPageButtons(bool has_focus)
 {
     auto& g = g_Viewer;
     ImGui::SetNextItemWidth(TypeWidth);
-    ThemeCombo("##type", &g.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
-    ImGui::SameLine(ImGui::GetCursorStartPos().x + Width - 2 * ButtonWidth - Gap);
-    if (IconButton("Up", ButtonWidth, 0xE0E4) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadL1)))
+    Theme::Choice("##type", &g.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
+    ImGui::SameLine(ImGui::GetCursorStartPos().x + Width - 2 * ButtonWidth - Theme::Gap);
+    if (Theme::IconButton("Up", ButtonWidth, 0xE0E4) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadL1)))
         SetPage(g.Page > PageSize ? g.Page - PageSize : 0);
     ImGui::SameLine();
-    if (IconButton("Down", ButtonWidth, 0xE0E5) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadR1)))
+    if (Theme::IconButton("Down", ButtonWidth, 0xE0E5) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadR1)))
         SetPage(std::min(g.Page + PageSize, LastPage));
 }
 
@@ -283,7 +283,7 @@ static bool DrawValue(int index, u64 address, u64 value, ImVec2 size)
     const bool is_pointer = type.Type == ImGuiDataType_U64, is_likely = IsLikely(g.Type, value);
     const ImVec2 pos = ImGui::GetCursorScreenPos(), end(pos.x + size.x, pos.y + size.y);
     if (g.Target >= address && g.Target - address < type.Size)
-        ImGui::GetWindowDrawList()->AddRectFilled(pos, end, ButtonColor, ImGui::GetStyle().SelectableRounding);
+        ImGui::GetWindowDrawList()->AddRectFilled(pos, end, Theme::ButtonColor, ImGui::GetStyle().SelectableRounding);
     // the keyboard shows the address, but the id is the same on each page, so that the highlight stays
     char label[40], text[32];
     snprintf(label, sizeof(label), "##%lX###%d", (unsigned long)address, index);
@@ -313,7 +313,7 @@ static bool DrawValue(int index, u64 address, u64 value, ImVec2 size)
     if (is_edited)
     {
         const int digits = g.Type == Type_Hex ? 3 : sizeof(text);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, (LineHeight - SmallText) / 2)); // or it's higher than its line
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, (LineHeight - Theme::SmallText) / 2)); // or it's higher than its line
         const bool is_done = ImGui::TempInputText(rect, id, label, text, digits, type.Flags | ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopStyleVar();
         if (is_done)
@@ -323,7 +323,7 @@ static bool DrawValue(int index, u64 address, u64 value, ImVec2 size)
         }
         return false;
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, is_likely ? IM_COL32_WHITE : DimColor);
+    ImGui::PushStyleColor(ImGuiCol_Text, is_likely ? IM_COL32_WHITE : Theme::DimColor);
     ImGui::RenderTextClipped(pos, ImVec2(end.x - (type.Size == 1 ? 0 : CellPadding), end.y), text, nullptr, nullptr, ImVec2(type.Size == 1 ? 0.5f : 1, 0.5f));
     ImGui::PopStyleColor();
     return is_pressed && is_pointer && is_likely;
@@ -334,7 +334,7 @@ static void DrawLetters(ImVec2 pos, const u8* bytes)
     char text[LineSize + 1] = {};
     for (u64 i = 0; i < LineSize; i++)
         text[i] = bytes[i] >= ' ' && bytes[i] <= '~' ? bytes[i] : '.';
-    ImGui::GetWindowDrawList()->AddText(pos, DimColor, text);
+    ImGui::GetWindowDrawList()->AddText(pos, Theme::DimColor, text);
 }
 
 // below the values, for the one that has the focus
@@ -344,7 +344,7 @@ static void DrawStatus(u64 address)
     GetPlaceText(address, text, sizeof(text));
     ImGui::Dummy(ImVec2(Width, LineHeight));
     const ImVec2 pos = ImGui::GetItemRectMin(), end = ImGui::GetItemRectMax();
-    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+    ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
     ImGui::RenderTextClipped(pos, end, text, nullptr, nullptr, ImVec2(0, 1));
     if (!CanUse(address, 1, Perm_Rw))
         ImGui::RenderTextClipped(pos, end, "Read-only", nullptr, nullptr, ImVec2(1, 1));
@@ -358,7 +358,7 @@ static void DrawValues()
     const int columns = LineSize / size;
     const bool is_hex = g.Type == Type_Hex;
     const ImVec2 cell(is_hex ? ByteWidth : (Width - AddressWidth) / columns, LineHeight);
-    const float text_y = (LineHeight - SmallText) / 2;
+    const float text_y = (LineHeight - Theme::SmallText) / 2;
     const ImVec2 first = ImGui::GetCursorPos();
     u64 followed = 0, leads_to = 0, focused = UINT64_MAX;
     bool is_empty = false;
@@ -369,12 +369,12 @@ static void DrawValues()
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         char text[20];
         snprintf(text, sizeof(text), "%08lX", (unsigned long)(address - start));
-        ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x, pos.y + text_y), DimColor, text);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x, pos.y + text_y), Theme::DimColor, text);
         const bool was_empty = std::exchange(is_empty, !CanUse(address, LineSize, Perm_R));
         if (is_empty)
         {
             if (!was_empty)
-                ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + AddressWidth + CellPadding, pos.y + text_y), DimColor, "Nothing there");
+                ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + AddressWidth + CellPadding, pos.y + text_y), Theme::DimColor, "Nothing there");
             ImGui::Dummy(ImVec2(Width, LineHeight));
             continue;
         }
@@ -386,7 +386,7 @@ static void DrawValues()
             u64 value = 0;
             memcpy(&value, &bytes[j * size], size);
             if (j > 0)
-                ImGui::SameLine(0, is_hex && j == columns / 2 ? Gap : 0);
+                ImGui::SameLine(0, is_hex && j == columns / 2 ? Theme::Gap : 0);
             if (DrawValue(i * columns + j, address + j * size, value, cell))
             {
                 followed = address + j * size;
@@ -396,7 +396,7 @@ static void DrawValues()
                 focused = address + j * size;
         }
         if (is_hex)
-            DrawLetters(ImVec2(pos.x + Width - LettersWidth + Gap, pos.y + text_y), bytes);
+            DrawLetters(ImVec2(pos.x + Width - LettersWidth + Theme::Gap, pos.y + text_y), bytes);
     }
     ImGui::SetCursorPos(ImVec2(first.x, first.y + LineCount * LineHeight));
     g.FocusTarget = false; // it can be where nothing is
@@ -419,7 +419,7 @@ static void DrawMemory()
     const bool has_focus = std::exchange(g_Viewer.HadFocus, is_focused) && is_focused;
     DrawPlace(has_focus);
     DrawPageButtons(has_focus);
-    ImGui::PushFont(nullptr, SmallText);
+    ImGui::PushFont(nullptr, Theme::SmallText);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 4.0f);
     DrawValues();
@@ -434,10 +434,10 @@ void MemoryViewer_Draw()
     UpdateAreas();
     if (!g.IsOpened)
         MemoryViewer_GoTo((const void*)g.Areas[std::min((int)g.Areas.size() - 1, 2)].Start);
-    PushTheme();
+    Theme::Push();
     ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
-    if (BeginWindow("Memory"))
+    if (Theme::BeginWindow("Memory"))
         DrawMemory();
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }

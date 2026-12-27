@@ -209,12 +209,12 @@ static void DrawMenu()
         Add(g_Next, nullptr);
     g_Next = nullptr;
     Update(main);
-    PushTheme();
+    Theme::Push();
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
-    BeginWindow("Function Calls");
+    Theme::BeginWindow("Function Calls");
     static float width;
     ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 6); // or a full list is higher than the screen
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Gap / 2, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Theme::Gap / 2, 4));
     if (ImGui::BeginTable("functions", 4))
     {
         ImGui::TableSetupColumn("Function", ImGuiTableColumnFlags_WidthFixed, 190);
@@ -246,9 +246,9 @@ static void DrawMenu()
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (g_Error[0] != 0)
-        ImGui::TextColored(ImColor(ErrorColor), "%s", g_Error);
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "%s", g_Error);
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main()

@@ -22,8 +22,8 @@ static void DrawPicture(const Picture& picture)
     static float zoom = 12;
     static bool is_smooth;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    BeginWindow("Image");
-    SettingRows rows(400);
+    Theme::BeginWindow("Image");
+    Theme::Settings rows(400);
     rows.Slider("Zoom", &zoom, 1, 16, "%4.1f");
     rows.Switch("Smooth", &is_smooth);
     ImGui::Spacing();
@@ -49,17 +49,17 @@ int main(int, char**)
     const bool is_loaded = LoadPicture(app, "romfs:/duck.png", &picture);
     while (app.BeginFrame())
     {
-        PushTheme();
+        Theme::Push();
         if (is_loaded)
             DrawPicture(picture);
         else
         {
             ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-            BeginWindow("Image");
-            ImGui::TextColored(ImColor(ErrorColor), "Can't read the picture: %s", stbi_failure_reason());
+            Theme::BeginWindow("Image");
+            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read the picture: %s", stbi_failure_reason());
             ImGui::End();
         }
-        PopTheme();
+        Theme::Pop();
         app.EndFrame();
     }
 

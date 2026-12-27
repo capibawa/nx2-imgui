@@ -42,7 +42,7 @@ static void DrawHud()
     if (g_Place == Place_Off || !ReadTime(&time))
         return;
     const bool is_right = g_Place == Place_TopRight || g_Place == Place_BottomRight, is_bottom = g_Place >= Place_BottomLeft;
-    BeginHud("Clock hud", is_right, is_bottom);
+    Theme::BeginHud("Clock hud", is_right, is_bottom);
     ImGui::Text("%02d:%02d", time.hour, time.minute);
     ImGui::End();
 }
@@ -50,12 +50,10 @@ static void DrawHud()
 static void DrawMenu()
 {
     Start();
-    PushTheme();
-    BeginWindow("Clock");
+    Theme::Push();
+    Theme::BeginWindow("Clock");
     static constexpr const char* places[] = { "Off", "Top left", "Top right", "Bottom left", "Bottom right" };
-    const int place = g_Place;
-    SettingRows(320).Choice("Corner", &g_Place, Place_COUNT, [](int i) { return places[i]; });
-    if (g_Place != place)
+    if (Theme::Settings(320).Choice("Corner", &g_Place, places))
     {
         Overlay_SetHudShown(g_Place != Place_Off);
         char text[64];
@@ -63,9 +61,9 @@ static void DrawMenu()
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(text);
     }
     if (!g_CanSave || g_HasSaveFailed)
-        ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see\n/logs/nx2-imgui-clock.log");
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see\n/logs/nx2-imgui-clock.log");
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 int main()

@@ -4,7 +4,6 @@
 #include "hud.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
-#include <initializer_list>
 #include <stdio.h>
 #include <string>
 
@@ -89,23 +88,19 @@ static void DrawHud()
 
 static void DrawSettings(Settings& s)
 {
-    SettingRows rows(MenuWidth);
-    const auto draw_choice = [&](const char* name, int* value, std::initializer_list<const char*> choices)
-    {
-        rows.Choice(name, value, choices.size(), [&](int i) { return choices.begin()[i]; });
-    };
+    Theme::Settings rows(MenuWidth);
     rows.Switch("Show", &s.Shown);
     ImGui::BeginDisabled(!s.Shown);
-    draw_choice("Layout", &s.Layout, { "Panel", "Bar", "Compact" });
-    draw_choice("Lows", &s.Lows, { "Off", "1% low", "Min and max" });
+    rows.Choice("Layout", &s.Layout, { "Panel", "Bar", "Compact" });
+    rows.Choice("Lows", &s.Lows, { "Off", "1% low", "Min and max" });
     rows.Switch("Graph", &s.Graph);
-    draw_choice("CPU load", &s.CpuLoad, { "Off", "Each core", "Overall" });
+    rows.Choice("CPU load", &s.CpuLoad, { "Off", "Each core", "Overall" });
     rows.Switch("GPU load", &s.GpuLoad);
-    draw_choice("Temperature", &s.Temperature, { "Off", "Chip", "All" });
+    rows.Choice("Temperature", &s.Temperature, { "Off", "Chip", "All" });
     rows.Switch("Battery", &s.Battery);
-    draw_choice("Corner", &s.Corner, { "Top left", "Top right", "Bottom left", "Bottom right" });
-    draw_choice("Size", &s.TextSize, { "Small", "Medium", "Large" });
-    rows.Slider("Background", &s.Background, 0, 100, [](int percent) { return std::to_string(percent) + "%"; });
+    rows.Choice("Corner", &s.Corner, { "Top left", "Top right", "Bottom left", "Bottom right" });
+    rows.Choice("Size", &s.TextSize, { "Small", "Medium", "Large" });
+    rows.Slider("Background", &s.Background, 0, 100, "%d%%");
     ImGui::EndDisabled();
 }
 
@@ -115,39 +110,39 @@ static void DrawFooter()
     const ImVec2 pos = ImGui::GetCursorPos();
     if (!g_CanSave || g_HasSaveFailed)
     {
-        ImGui::SetCursorPosY(pos.y + ControlHeight / 2 - SmallText);
-        ImGui::PushFont(nullptr, SmallText);
-        ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see\n/logs/nx2-imgui-fps.log");
+        ImGui::SetCursorPosY(pos.y + Theme::ControlHeight / 2 - Theme::SmallText);
+        ImGui::PushFont(nullptr, Theme::SmallText);
+        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see\n/logs/nx2-imgui-fps.log");
         ImGui::PopFont();
     }
     else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
     {
-        ImGui::SetCursorPosY(pos.y + (ControlHeight - SmallText) / 2);
-        SmallHint("Shows up when a game is running.");
+        ImGui::SetCursorPosY(pos.y + (Theme::ControlHeight - Theme::SmallText) / 2);
+        Theme::SmallHint("Shows up when a game is running.");
     }
     ImGui::SetCursorPos(ImVec2(pos.x + MenuWidth - button_width, pos.y));
-    if (ImGui::Button("Reset", ImVec2(button_width, ControlHeight)))
+    if (ImGui::Button("Reset", ImVec2(button_width, Theme::ControlHeight)))
         g_Settings = Settings();
 }
 
 static void DrawMenu()
 {
     LoadSettings();
-    PushTheme();
+    Theme::Push();
     // in the middle, but on whole pixels even if a hint makes it higher
     ImGui::SetNextWindowPos(ImVec2(640 - MenuWidth / 2 - ImGui::GetStyle().WindowPadding.x, 40));
     ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
-    if (BeginWindow("FPS", ImGuiWindowFlags_NoMove))
+    if (Theme::BeginWindow("FPS", ImGuiWindowFlags_NoMove))
     {
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Gap / 2);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Theme::Gap / 2);
         DrawSettings(g_Settings);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap / 2);
-        ThemeFooter(DrawFooter);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap / 2);
+        Theme::Footer(DrawFooter);
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 }
 
 static const char* Describe()

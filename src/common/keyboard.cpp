@@ -603,7 +603,7 @@ static void FindName()
 // instead of < and >, there are keys that type those
 static void DrawArrow(ImDrawList* list, ImVec2 center, float dir)
 {
-    const float half = GetPixelSize();
+    const float half = Theme::GetPixelSize();
     const ImVec2 tip = center + ImVec2(10 * dir, 0), head[] = { tip + ImVec2(-7 * dir, -7), tip, tip + ImVec2(-7 * dir, 7) };
     list->AddPolyline(head, IM_COUNTOF(head), IM_COL32_WHITE, 2);
     list->AddRectFilled(center - ImVec2(10, half), center + ImVec2(10, half), IM_COL32_WHITE);
@@ -618,11 +618,11 @@ static void DrawKey(const Key& key)
     const bool is_main = is_accent || key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
     const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
-    const ImU32 color = is_accent ? MainActiveColor : is_main ? MainColor : key.Label != nullptr ? PanelColor : ButtonColor;
+    const ImU32 color = is_accent ? Theme::MainActiveColor : is_main ? Theme::MainColor : key.Label != nullptr ? Theme::PanelColor : Theme::ButtonColor;
     if (has_highlight)
-        DrawFocus(list, rect, is_touched);
+        Theme::DrawFocus(list, rect, is_touched);
     else
-        list->AddRectFilled(rect.Min, rect.Max, is_touched ? MainActiveColor : color, ControlRadius);
+        list->AddRectFilled(rect.Min, rect.Max, is_touched ? Theme::MainActiveColor : color, Theme::ControlRadius);
 
     char letter[5];
     ImTextCharToUtf8(letter, key.Letter);
@@ -640,11 +640,11 @@ static void DrawKey(const Key& key)
     ImGui::PopFont();
     if (key.Button == 0)
         return;
-    const ImU32 button_color = IsEnabled(key) ? DimColor : DisabledColor;
-    const bool has_icon = HasButtonIcon(key.ButtonIcon);
-    ImGui::PushFont(nullptr, has_icon ? SmallText : ButtonSize);
+    const ImU32 button_color = IsEnabled(key) ? Theme::DimColor : DisabledColor;
+    const bool has_icon = Theme::HasButtonIcon(key.ButtonIcon);
+    ImGui::PushFont(nullptr, has_icon ? Theme::SmallText : ButtonSize);
     if (has_icon)
-        DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, button_color);
+        Theme::DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, button_color);
     else
         list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), button_color, key.ButtonName);
     ImGui::PopFont();
@@ -656,18 +656,18 @@ static void DrawText(ImVec2 pos)
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const float width = GetLayout().GetWidth();
     const ImVec2 end = pos + ImVec2(width, TextHeight);
-    list->AddRectFilled(pos, end, FieldColor, ControlRadius);
+    list->AddRectFilled(pos, end, Theme::FieldColor, Theme::ControlRadius);
     // or the text would move once the name is there
     if (k.NameFrames != 0)
         return;
-    float left = pos.x + Gap;
+    float left = pos.x + Theme::Gap;
     const float y = pos.y + (TextHeight - LetterSize) / 2;
     if (!k.Name.empty())
     {
         const float bottom = ImGui::GetFont()->GetFontBaked(LetterSize)->Ascent - ImGui::GetFontBaked()->Ascent;
         const ImVec2 name_pos(left, ImFloor(y + bottom)), name_size = ImGui::CalcTextSize(k.Name.c_str());
         left += ImMin(name_size.x, ImMin(MaxNameWidth, ImFloor(width * 0.4f)));
-        ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+        ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
         ImGui::RenderTextEllipsis(list, name_pos, ImVec2(left, end.y), left, k.Name.c_str(), nullptr, &name_size);
         ImGui::PopStyleColor();
         left += NameSpace;
@@ -682,15 +682,15 @@ static void DrawText(ImVec2 pos)
     ImGui::PushFont(nullptr, LetterSize);
     const float before = ImGui::CalcTextSize(text.c_str(), text.c_str() + cursor).x;
     // keeps the cursor in view
-    const float x = ImFloor(left - ImMax(before - (end.x - Gap - left), 0.0f));
-    list->PushClipRect(ImVec2(left - Gap / 2, pos.y), ImVec2(end.x - Gap / 2, end.y), true);
+    const float x = ImFloor(left - ImMax(before - (end.x - Theme::Gap - left), 0.0f));
+    list->PushClipRect(ImVec2(left - Theme::Gap / 2, pos.y), ImVec2(end.x - Theme::Gap / 2, end.y), true);
     if (k.Selected)
-        list->AddRectFilled(ImVec2(x - 2, y - 2), ImVec2(x + before + 2, y + LetterSize + 2), MainColor, 4);
+        list->AddRectFilled(ImVec2(x - 2, y - 2), ImVec2(x + before + 2, y + LetterSize + 2), Theme::MainColor, 4);
     list->AddText(ImVec2(x, y), IM_COL32_WHITE, text.c_str());
     // in the space between two letters, on whole pixels
-    const float pixel = GetPixelSize(), cursor_x = (ImFloor((x + before) / pixel) - 1) * pixel;
+    const float pixel = Theme::GetPixelSize(), cursor_x = (ImFloor((x + before) / pixel) - 1) * pixel;
     if (!k.Selected)
-        list->AddRectFilled(ImVec2(cursor_x, y), ImVec2(cursor_x + 2, y + LetterSize), AccentColor);
+        list->AddRectFilled(ImVec2(cursor_x, y), ImVec2(cursor_x + 2, y + LetterSize), Theme::AccentColor);
     list->PopClipRect();
     ImGui::PopFont();
 }
@@ -716,8 +716,8 @@ void Keyboard_Draw()
     const Layout layout = GetLayout();
     const ImVec2 start(layout.GetLeft(), layout.GetTop()), text_pos = start - ImVec2(0, KeySpace + TextHeight), pos = text_pos - ImVec2(Padding, Padding);
     const ImVec2 end = start + ImVec2(layout.GetWidth() + Padding, layout.GetHeight() + Padding);
-    list->AddRectFilled(pos, end, MenuColor, WindowRadius);
-    list->AddRect(pos, end, OutlineColor, WindowRadius, GetPixelSize());
+    list->AddRectFilled(pos, end, Theme::MenuColor, Theme::WindowRadius);
+    list->AddRect(pos, end, Theme::OutlineColor, Theme::WindowRadius, Theme::GetPixelSize());
     DrawText(text_pos);
     Key key;
     for (int y = 0; y < layout.Rows; y++)

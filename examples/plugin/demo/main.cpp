@@ -32,10 +32,10 @@ static void DrawMenu()
 
     const OverlayStatus& status = Overlay_GetStatus();
     ImGui::SetNextWindowPos(ImVec2(20, 100), ImGuiCond_Once);
-    PushTheme();
-    if (BeginWindow("nx2-imgui overlay"))
+    Theme::Push();
+    if (Theme::BeginWindow("nx2-imgui overlay"))
     {
-        AlignFirstText();
+        Theme::AlignFirstText();
         ImGui::Text("%s, %dx%d", status.Handheld ? "Handheld" : "Docked", status.Width, status.Height);
         ImGui::Text("Redraws per second: %.0f", status.Redraws);
         ImGui::Text("UI %.2f ms, draw %.2f ms, present %.2f ms", status.UiMs, status.DrawMs, status.PresentMs);
@@ -43,7 +43,7 @@ static void DrawMenu()
             Overlay_Stop();
     }
     ImGui::End();
-    PopTheme();
+    Theme::Pop();
 
     ImGui::SetNextWindowPos(ImVec2(600, 20), ImGuiCond_Once);
     ImGui::SetNextWindowSize(ImVec2(660, 680), ImGuiCond_Once);

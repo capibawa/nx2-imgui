@@ -55,7 +55,7 @@ static void Open(Editor& e, std::string path)
     RestoreTextFile(&path);
     const std::string error = ReadTextFile(path, MaxSize, &e.Text);
     e.Message = error.empty() ? "" : "Can't open: " + error;
-    e.MessageColor = ErrorColor;
+    e.MessageColor = Theme::ErrorColor;
     if (!error.empty())
         return;
     e.Path = path;
@@ -71,7 +71,7 @@ static bool Save(Editor& e)
     const std::string error = SaveTextFile(e.Path, e.Text);
     e.IsChanged = !error.empty();
     e.Message = e.IsChanged ? "Can't save: " + error : "Saved";
-    e.MessageColor = e.IsChanged ? ErrorColor : GoodColor;
+    e.MessageColor = e.IsChanged ? Theme::ErrorColor : Theme::GoodColor;
     e.NeedsFocus = true;
     return !e.IsChanged;
 }
@@ -106,7 +106,7 @@ static void SplitLines(Editor& e, float width)
     }
 
     e.NumberWidth = ImGui::CalcTextSize(std::string(std::to_string(count).size(), '0').c_str()).x;
-    e.TextX = RowSpace + e.NumberWidth + Gap + RowSpace;
+    e.TextX = Theme::RowSpace + e.NumberWidth + Theme::Gap + Theme::RowSpace;
     float y = 0;
     for (Line& line : e.Lines)
     {
@@ -177,7 +177,7 @@ static void StartEditing(Editor& e, bool is_new)
         if ((code < 0x20 && code != '\t') || code == 0x7F || (code >= 0xE000 && code <= 0xF8FF) || code > 0xFFFF)
         {
             e.Message = "Can't edit: it has special characters";
-            e.MessageColor = ErrorColor;
+            e.MessageColor = Theme::ErrorColor;
             return;
         }
     }
@@ -207,7 +207,7 @@ static void DrawField(Editor& e, ImVec2 size)
 {
     if (!e.IsFieldActive)
         ImGui::SetKeyboardFocusHere();
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(RowSpace, LineSpace));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(Theme::RowSpace, LineSpace));
     const bool is_done = ImGui::InputTextMultiline("##Line", e.Field, sizeof(e.Field), size,
         ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AllowTabInput | ImGuiInputTextFlags_WordWrap);
     ImGui::PopStyleVar();
@@ -249,8 +249,8 @@ static void KeepCurrentInView(Editor& e)
 static void DrawNumber(const Editor& e, ImVec2 line, int number, bool is_current)
 {
     const std::string text = std::to_string(number);
-    const float x = line.x + RowSpace + e.NumberWidth - ImGui::CalcTextSize(text.c_str()).x;
-    ImGui::GetWindowDrawList()->AddText(ImVec2(x, line.y + LineSpace), is_current ? ImGui::GetColorU32(ImGuiCol_Text) : DimColor, text.c_str());
+    const float x = line.x + Theme::RowSpace + e.NumberWidth - ImGui::CalcTextSize(text.c_str()).x;
+    ImGui::GetWindowDrawList()->AddText(ImVec2(x, line.y + LineSpace), is_current ? ImGui::GetColorU32(ImGuiCol_Text) : Theme::DimColor, text.c_str());
 }
 
 static void DrawLine(Editor& e, int index, float width)
@@ -263,13 +263,13 @@ static void DrawLine(Editor& e, int index, float width)
     ImGui::PushID(index);
     const bool is_pressed = ImGui::Selectable("##line", index == e.Current, 0, ImVec2(0, line.Height));
     ImGui::PopID();
-    DragList();
+    Theme::DragList();
     // with a finger, the first tap only chooses the line
     if (ImGui::IsItemClicked())
         e.IsSecondTap = index == e.Current;
     if (ImGui::IsItemFocused())
         e.Current = index;
-    if (is_pressed && !WasDragged() && (e.IsSecondTap || !ImGui::IsMouseReleased(ImGuiMouseButton_Left)))
+    if (is_pressed && !Theme::WasDragged() && (e.IsSecondTap || !ImGui::IsMouseReleased(ImGuiMouseButton_Left)))
         StartEditing(e, false);
 
     if (line.Number != 0)
@@ -309,7 +309,7 @@ static void DrawText(Editor& e, float height)
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, style.FrameRounding);
     // only the field is highlighted while there is one
-    ImGui::PushStyleColor(ImGuiCol_Header, is_editing ? 0 : ButtonColor);
+    ImGui::PushStyleColor(ImGuiCol_Header, is_editing ? 0 : Theme::ButtonColor);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, is_editing ? 0 : ImGui::GetColorU32(ImGuiCol_HeaderHovered));
     // one more on both sides, or the controller wouldn't get there
     const auto is_above = [](float y, const Line& line) { return y < line.Y; };
@@ -320,7 +320,7 @@ static void DrawText(Editor& e, float height)
     if (is_editing)
     {
         const Line& line = e.Lines[e.EditedLine];
-        const float x = e.TextX - RowSpace;
+        const float x = e.TextX - Theme::RowSpace;
         ImGui::SetCursorPos(ImVec2(style.FramePadding.x, style.FramePadding.y + line.Y + (e.IsNewLine ? line.Height : 0)));
         if (e.IsNewLine)
         {
@@ -348,17 +348,17 @@ static void DrawMessage(const Editor& e)
 static void DrawButtons(Editor& e)
 {
     static constexpr float width = 110;
-    const bool edits = IconButton("Edit", width, 0xE0E0);
+    const bool edits = Theme::IconButton("Edit", width, 0xE0E0);
     ImGui::SameLine();
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    const bool adds = IconButton("Add", width, 0xE0E2);
+    const bool adds = Theme::IconButton("Add", width, 0xE0E2);
     ImGui::SameLine();
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceLeft);
-    const bool deletes = IconButton("Delete", width, 0xE0E3);
+    const bool deletes = Theme::IconButton("Delete", width, 0xE0E3);
     ImGui::SameLine();
     ImGui::BeginDisabled(e.Changes.empty());
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadL2);
-    const bool undoes = IconButton("Undo", width, 0xE0E6);
+    const bool undoes = Theme::IconButton("Undo", width, 0xE0E6);
     ImGui::EndDisabled();
     ImGui::SameLine();
     DrawMessage(e);
@@ -398,12 +398,12 @@ static void DrawQuestion(Editor& e)
     if (!is_open)
         return;
     static constexpr ImVec2 size(140, 0);
-    const bool saves = MainButton("Save", size);
+    const bool saves = Theme::MainButton("Save", size);
     ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
     const bool goes_on = ImGui::Button("Don't save", size);
     ImGui::SameLine();
-    const bool is_cancelled = BackButton("Cancel", size.x);
+    const bool is_cancelled = Theme::BackButton("Cancel", size.x);
     if (saves || goes_on || is_cancelled)
         ImGui::CloseCurrentPopup();
     if (goes_on || (saves && Save(e)))
@@ -427,8 +427,8 @@ static void DrawWindow(Editor& e, bool closes)
     const ImGuiStyle& style = ImGui::GetStyle();
     BeginLargeWindow("Text Editor");
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadL1);
-    const ImVec2 size(button_width, ControlHeight);
-    const bool opens = e.Path.empty() ? MainButton("Open", size, 0xE0E4) : IconButton("Open", button_width, 0xE0E4);
+    const ImVec2 size(button_width, Theme::ControlHeight);
+    const bool opens = e.Path.empty() ? Theme::MainButton("Open", size, 0xE0E4) : Theme::IconButton("Open", button_width, 0xE0E4);
     ImGui::SameLine();
     if (e.Path.empty())
     {
@@ -444,11 +444,11 @@ static void DrawWindow(Editor& e, bool closes)
         ImGui::SetCursorScreenPos(ImVec2(pos.x + path_width + style.ItemSpacing.x, pos.y));
         ImGui::BeginDisabled(!e.IsChanged);
         ImGui::SetNextItemShortcut(ImGuiKey_GamepadR1);
-        const bool saves = e.IsChanged ? MainButton("Save", size, 0xE0E5) : IconButton("Save", button_width, 0xE0E5);
+        const bool saves = e.IsChanged ? Theme::MainButton("Save", size, 0xE0E5) : Theme::IconButton("Save", button_width, 0xE0E5);
         ImGui::EndDisabled();
         if (saves && e.EditedLine < 0)
             Save(e);
-        DrawText(e, ImGui::GetContentRegionAvail().y - ControlHeight - style.ItemSpacing.y);
+        DrawText(e, ImGui::GetContentRegionAvail().y - Theme::ControlHeight - style.ItemSpacing.y);
         DrawButtons(e);
     }
     if ((opens || closes) && e.EditedLine < 0)
@@ -470,9 +470,9 @@ int main(int, char**)
     Editor editor;
     while (!editor.IsDone && app.BeginFrame())
     {
-        PushTheme();
+        Theme::Push();
         DrawWindow(editor, padGetButtonsDown(&app.Pad) & HidNpadButton_Plus);
-        PopTheme();
+        Theme::Pop();
         app.EndFrame();
     }
     app.Destroy();

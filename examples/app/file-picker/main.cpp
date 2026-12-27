@@ -65,7 +65,7 @@ static void DrawWindow(Viewer& viewer)
 {
     BeginLargeWindow("File Picker");
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    if (MainButton("Open a file", ImVec2(180, ControlHeight), 0xE0E2)) // x
+    if (Theme::MainButton("Open a file", ImVec2(180, Theme::ControlHeight), 0xE0E2)) // x
         viewer.Picker.Open();
     ImGui::SameLine();
     if (viewer.Path.empty())
@@ -93,9 +93,9 @@ int main(int, char**)
     Viewer viewer;
     while (app.BeginFrame())
     {
-        PushTheme();
+        Theme::Push();
         DrawWindow(viewer);
-        PopTheme();
+        Theme::Pop();
         app.EndFrame();
     }
     app.Destroy();

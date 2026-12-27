@@ -198,6 +198,9 @@ int main()
     OverlayInfo info = {};
     info.Name = OwnName;
     info.Title = "Plugins";
+    info.Version = APP_VERSION;
+    info.Author = "capibawa";
+    info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
     info.OnOpenMenu = Manager_Open;
     return Overlay_Run(info);

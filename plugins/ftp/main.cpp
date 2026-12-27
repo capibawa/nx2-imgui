@@ -453,6 +453,9 @@ int main()
     OverlayInfo info = {};
     info.Name = OwnName;
     info.Title = "FTP server";
+    info.Version = APP_VERSION;
+    info.Author = "capibawa";
+    info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
     info.OnDescribe = Describe;
     info.OnStop = Server_Stop;

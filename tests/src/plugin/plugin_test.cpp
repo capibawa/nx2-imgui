@@ -851,8 +851,9 @@ static void TestDescribe()
             Overlay_Stop();
         return 0u;
     };
-    (void)Overlay_Run({ .Name = "describe", .OnDrawMenu = DrawMenu, .Title = "Title", .OnDescribe = Describe });
+    (void)Overlay_Run({ .Name = "describe", .OnDrawMenu = DrawMenu, .Title = "Title", .OnDescribe = Describe, .Version = "1.2.3", .Author = "somebody", .Repository = "github.com/somebody/describe" });
     Check(strcmp(g_Host.Info.Title, "Title") == 0 && strcmp(g_Host.Info.Name, "describe") == 0, "the overlay gets the title");
+    Check(strcmp(g_Host.Info.PluginVersion, "1.2.3") == 0 && strcmp(g_Host.Info.Author, "somebody") == 0 && strcmp(g_Host.Info.Repository, "github.com/somebody/describe") == 0, "and the version, author and repository");
     Check(!early && g_Menus == 0 && texts[0] == "On" && texts[1].empty() && texts[2] == "a text that is longer than what", "and what's next to it when it asks, without the menu, cut off if it's too long");
 }
 

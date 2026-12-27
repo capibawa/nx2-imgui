@@ -3,6 +3,7 @@
 #include "../plugin/log.h"
 #include "../plugin/session.h"
 #include <algorithm>
+#include <initializer_list>
 #include <string.h>
 
 static constexpr Result BadInput = MAKERESULT(Module_Libnx, LibnxError_BadInput);
@@ -108,15 +109,21 @@ static Result OpenMemory(Plugin& plugin, Message& message, size_t size)
     return tmemMap(&plugin.Shared);
 }
 
-// older plugins don't have the last field
-template<typename T> static bool ReadOlder(const Message& message, size_t last_field, T* out)
+// older plugins don't have the last fields. older_sizes are without them, the smallest first
+template<typename T> static bool ReadOlder(const Message& message, std::initializer_list<size_t> older_sizes, T* out)
 {
     *out = {};
-    if (message.Size < last_field)
-        return false;
-    memcpy(out, message.Data, message.Size < sizeof(T) ? last_field : sizeof(T));
-    return true;
+    size_t size = 0;
+    for (const size_t older : older_sizes)
+        if (message.Size >= older)
+            size = older;
+    if (message.Size >= sizeof(T))
+        size = sizeof(T);
+    memcpy(out, message.Data, size);
+    return size != 0;
 }
+
+template<size_t Size> static void EndText(char (&text)[Size]) { text[Size - 1] = 0; }
 
 // for the menu
 static void RememberRefused(const LinkConnect& info)
@@ -132,9 +139,13 @@ static void RememberRefused(const LinkConnect& info)
 static Result Connect(Plugin& plugin, Message& message)
 {
     LinkConnect info;
-    if (!ReadOlder(message, offsetof(LinkConnect, Title), &info) || plugin.IsConnected())
+    if (!ReadOlder(message, { offsetof(LinkConnect, Title), offsetof(LinkConnect, PluginVersion) }, &info) || plugin.IsConnected())
         return BadInput;
-    info.Name[sizeof(info.Name) - 1] = info.Title[sizeof(info.Title) - 1] = 0;
+    EndText(info.Name);
+    EndText(info.Title);
+    EndText(info.PluginVersion);
+    EndText(info.Author);
+    EndText(info.Repository);
     if (info.Version > LinkVersion)
         RememberRefused(info);
     if (info.Version < LinkVersion_FixedMemory || info.Version > LinkVersion)
@@ -162,9 +173,9 @@ static Result SetMemory(Plugin& plugin, Message& message)
 static const char* HandleDone(Plugin& plugin, const Message& message)
 {
     LinkDone done;
-    if (!ReadOlder(message, offsetof(LinkDone, Summary), &done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
+    if (!ReadOlder(message, { offsetof(LinkDone, Summary) }, &done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
         return "it sent a wrong message";
-    done.Summary[sizeof(done.Summary) - 1] = 0;
+    EndText(done.Summary);
     if (plugin.Describes)
         strcpy(plugin.Summary, done.Summary);
     const bool has_drawn = plugin.State == PluginState_Drawing;

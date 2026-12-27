@@ -29,6 +29,10 @@ struct LinkConnect
     bool HasMenu, HasHud, HudOutsideGames;
     char Name[32];
     char Title[32]; // can be empty, and older plugins don't have it
+    // can be empty, and plugins built for 0.10.0 or before don't have them
+    char PluginVersion[16];
+    char Author[32];
+    char Repository[64];
 
     const char* GetTitle() const { return Title[0] != 0 ? Title : Name; }
 };

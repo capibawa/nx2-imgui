@@ -51,6 +51,9 @@ int main()
     OverlayInfo info = {};
     info.Name = "nx2-imgui-demo";
     info.Title = "ImGui Demo";
+    info.Version = APP_VERSION;
+    info.Author = "capibawa";
+    info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
     return Overlay_Run(info);
 }

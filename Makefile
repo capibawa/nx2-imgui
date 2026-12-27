@@ -26,7 +26,7 @@ DRAKO3D     := -ldrako3d
 NDEBUG      := -DNDEBUG
 endif
 
-CPPFLAGS    += -I$(IMGUI_DIR) -I$(LIBNX)/include
+CPPFLAGS    += -I$(IMGUI_DIR) -I$(LIBNX)/include -DAPP_VERSION='"$(APP_VERSION)"'
 ARCH        := $(SWITCH2_CPU) -mtp=soft -fPIE
 CXXFLAGS    += -g -O2 -Wall -ffunction-sections -fdata-sections -fno-rtti -fno-exceptions $(ARCH)
 LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -L$(PORTLIBS_SWITCH2)/lib -L$(LIBNX)/lib
@@ -112,7 +112,7 @@ HTTP         := examples/app/download/http.cpp
 build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) $(patsubst %,src/plugin/%.cpp,control heap link log session settings system_fonts) $(COMMON) $(HTTP) $(IMGUI))
 	$(LINK_PLUGIN)
 
-build/overlay/src/overlay/%.o: CPPFLAGS += -Isrc/common -Iexamples/app/download -DAPP_VERSION='"$(APP_VERSION)"'
+build/overlay/src/overlay/%.o: CPPFLAGS += -Isrc/common -Iexamples/app/download
 
 $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
@@ -136,7 +136,7 @@ build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_li
 	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -I$(PORTLIBS_SWITCH2)/include -I$(LIBNX)/include -std=gnu++20 -O3 -Wl,-init=HelperInit -Wl,--build-id=$(HELPER_ID) \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
 
-build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay -DAPP_VERSION='"$(APP_VERSION)"'
+build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
 build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
 # for vector instructions
@@ -196,8 +196,8 @@ $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
 
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
-FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
-build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/download -DAPP_VERSION='"0.10.0"'
+FAKES        = -std=gnu++20 $(USER_CONFIG) -DAPP_VERSION='"0.10.0"' -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
+build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/download
 build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 $(call objects,check,$(FTP)) build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common -Isrc/plugin
 build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends

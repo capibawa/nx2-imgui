@@ -36,7 +36,8 @@ struct FakePlugin
     bool                  Hangs = false, Stops = false;
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
-    std::string           Title, Summary;
+    std::string           Title, Summary, PluginVersion, Author, Repository;
+    size_t                InfoSize = 0; // of an older LinkConnect
 
     ImGuiContext*         Context = nullptr;
     Handle                Session = INVALID_HANDLE;
@@ -298,8 +299,11 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         LinkConnect info = { plugin->Version, 500, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, plugin->HudOutsideGames, {} };
         strncpy(info.Name, plugin->Name.c_str(), sizeof(info.Name) - 1);
         strncpy(info.Title, plugin->Title.c_str(), sizeof(info.Title) - 1);
+        strncpy(info.PluginVersion, plugin->PluginVersion.c_str(), sizeof(info.PluginVersion));
+        strncpy(info.Author, plugin->Author.c_str(), sizeof(info.Author));
+        strncpy(info.Repository, plugin->Repository.c_str(), sizeof(info.Repository));
         const Handle memory = Share(*plugin, plugin->Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize);
-        Send(*plugin, LinkCommand_Connect, info, memory, plugin->Version <= LinkVersion_NoMouse ? 60 : sizeof(info));
+        Send(*plugin, LinkCommand_Connect, info, memory, plugin->Version <= LinkVersion_NoMouse ? 60 : plugin->InfoSize != 0 ? plugin->InfoSize : sizeof(info));
         return 0;
     }
     FakePlugin* plugin = FindPlugin(session);
@@ -835,15 +839,63 @@ static void TestList()
     Check(again, "the next time, the highlight is on the plugin that was chosen the last time");
 }
 
+static void TestDetails()
+{
+    FakePlugin first = First(), second = Second(), older = HudOnly();
+    first.PluginVersion = "1.2.3";
+    first.Author = "somebody";
+    first.Repository = "github.com/somebody/first";
+    second.PluginVersion = std::string(16, '1');
+    second.Repository = std::string(64, 'r');
+    // like a plugin built for 0.10.0, whose message is a few bytes too large
+    older.Title = "Older";
+    older.PluginVersion = older.Author = older.Repository = "not in the message";
+    older.InfoSize = 80;
+    bool said = false, cut = false, none = false, page = false, list = false, again = false, moved = false, tapped = false;
+    Run({ first, second, older }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_Down) | Press(ms, 5700, HidNpadButton_Down) | Press(ms, 6000, HidNpadButton_A) |
+                               Press(ms, 7000, HidNpadButton_B) | Press(ms, 8000, HidNpadButton_A) | Press(ms, 8500, HidNpadButton_Down);
+        g_Console.In.Touching = ms > 9000 && ms < 9100;
+        if (g_Console.In.Touching)
+        {
+            const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui");
+            g_Console.In.TouchX = window->WorkRect.Min.x + 50;
+            g_Console.In.TouchY = window->WorkRect.Max.y - 180; // the third one
+        }
+        if (ms == 0 || !g_Plugins[2].IsConnected())
+            return ms < 4000;
+        const LinkConnect &a = g_Plugins[0].Info, &b = g_Plugins[1].Info, &c = g_Plugins[2].Info;
+        said = a.PluginVersion == first.PluginVersion && a.Author == first.Author && a.Repository == first.Repository;
+        cut = strlen(b.PluginVersion) == 15 && b.Author[0] == 0 && strlen(b.Repository) == 63;
+        none = strcmp(c.Title, "Older") == 0 && c.PluginVersion[0] == 0 && c.Author[0] == 0 && c.Repository[0] == 0;
+        if (ms > 6500 && ms < 7000)
+            page = g_Page == Page_Details && IsOwnMenuShown() && GetItems(false).size() == 3 && g_DetailsOf == "first";
+        if (ms > 7500 && ms < 8000)
+            list = g_Page == Page_List && IsOwnMenuShown();
+        if (ms > 8300 && ms < 8500)
+            again = g_Page == Page_Details;
+        if (ms > 8800 && ms < 9000)
+            moved = g_DetailsOf == "hud only";
+        tapped = g_DetailsOf == "second";
+        return ms < 9500;
+    });
+    Check(said && cut, "plugins say their version, author and repository, and can leave them out");
+    Check(none, "plugins built for 0.10.0 have none, but still a title");
+    Check(page, "the details are of all plugins, also those without a menu");
+    Check(moved && tapped, "they show the plugin with the highlight, or the one that was tapped");
+    Check(list && again, "b goes back to the list, with the highlight on the details");
+}
+
 static void TestUpdates()
 {
-    // presses the version below two plugins, and then what the page has first
+    // presses the version below two plugins and their details, and then what the page has first
     const auto run = [](UpdateState state, std::function<bool(u64 ms)> script)
     {
         g_FakeUpdater = { .State = state, .Version = "1.0.0", .Size = 1000 };
         Run({ First(), Second() }, [&](u64 ms)
         {
-            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2000, HidNpadButton_Down) | Press(ms, 2200, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
+            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1800, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_Down) | Press(ms, 2200, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
             return script(ms);
         });
     };
@@ -872,12 +924,12 @@ static void TestUpdates()
     {
         g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_B) | Press(ms, 4000, HidNpadButton_A) | Press(ms, 5000, OpenCombo) | Press(ms, 6000, OpenCombo);
         if (ms > 2700 && ms < 3000)
-            page = g_ShowsUpdates;
+            page = g_Page == Page_Updates;
         if (ms > 3500 && ms < 4000)
-            list = !g_ShowsUpdates && IsOwnMenuShown();
+            list = g_Page != Page_Updates && IsOwnMenuShown();
         if (ms > 4500 && ms < 5000)
-            again = g_ShowsUpdates;
-        reopened = g_ShowsUpdates;
+            again = g_Page == Page_Updates;
+        reopened = g_Page == Page_Updates;
         return ms < 7000;
     });
     Check(page && list && again, "b goes back to the list, with the highlight on the version");
@@ -899,8 +951,8 @@ static void TestUpdates()
                 g_Console.In.MouseY = is_back ? area.Min.y + RowHeight / 2 : ms < 3000 ? area.Max.y - 20 : area.Min.y + RowHeight + 30;
             }
         if (ms > 3000 && ms < 3500)
-            page = g_ShowsUpdates && g_Updates == "open ";
-        list = !g_ShowsUpdates;
+            page = g_Page == Page_Updates && g_Updates == "open ";
+        list = g_Page != Page_Updates;
         return ms < 5500;
     });
     Check(page && list && g_Updates == "open install exit", "the pages work with the mouse too");
@@ -939,7 +991,7 @@ static void TestRefusedPlugins()
             RetryRefused(Plugin0(), ms, &next);
         if (ms > 100 && ms < 14000)
             known &= is_known();
-        const bool is_page = g_Refused.Version != 0;
+        const bool is_page = g_Page == Page_Refused;
         if (ms > 5500 && ms < 6000)
             list = IsOwnMenuShown() && !IsMenuShown(200) && !is_page && g_Updates == "open ";
         if (ms > 6500 && ms < 7000)
@@ -1340,6 +1392,7 @@ int main()
     TestList();
     TestUpdates();
     TestRefusedPlugins();
+    TestDetails();
     TestWindowPosition();
     TestTouchingList();
     TestBrokenPlugins();

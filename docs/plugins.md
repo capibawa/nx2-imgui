@@ -24,6 +24,9 @@ int main()
     OverlayInfo info = {};
     info.Name = "my-plugin";
     info.OnDrawMenu = DrawMenu;
+    info.Version = "1.0.0";
+    info.Author = "you";
+    info.Repository = "github.com/you/my-plugin";
     return Overlay_Run(info);
 }
 ```
@@ -58,6 +61,7 @@ From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosi
 - `OnDrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and at least 33, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from one of the `On...` functions, not before `Overlay_Run`, and save when something changes.
 - `Title` is the name in the list of plugins. `OnDescribe` returns a few words to show next to it, like `On`.
+- `Version`, `Author` and `Repository` are shown under **Plugin details** in the menu. Please set them, so that users know what they have and where to find updates.
 - `OnStop` is called before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop.
 - [`theme.h`](../include/nx2-imgui/theme.h) has the colors and widgets of our plugins.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.

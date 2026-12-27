@@ -823,6 +823,9 @@ int main()
     OverlayInfo info = {};
     info.Name = "nx2-imgui-cheats";
     info.Title = "Cheats";
+    info.Version = APP_VERSION;
+    info.Author = "capibawa";
+    info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
     info.OnDescribe = Describe;
     return Overlay_Run(info);

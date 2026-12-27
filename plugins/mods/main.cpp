@@ -574,6 +574,9 @@ int main()
     OverlayInfo info = {};
     info.Name = OwnName;
     info.Title = "Mods";
+    info.Version = APP_VERSION;
+    info.Author = "capibawa";
+    info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
     info.OnOpenMenu = OpenMenu;
     return Overlay_Run(info);

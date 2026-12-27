@@ -89,6 +89,13 @@ static Result ShareMore(size_t picture_size)
     return rc;
 }
 
+// text can be null
+template<size_t Size> static void CopyText(char (&out)[Size], const char* text)
+{
+    if (text != nullptr)
+        strncpy(out, text, Size - 1);
+}
+
 static Result Connect()
 {
     const OverlayInfo& info = g_Overlay.Info;
@@ -104,9 +111,11 @@ static Result Connect()
         in.HasMenu = info.OnDrawMenu != nullptr;
         in.HasHud = info.OnDrawHud != nullptr;
         in.HudOutsideGames = info.HudOutsideGames;
-        strncpy(in.Name, info.Name, sizeof(in.Name) - 1);
-        if (info.Title != nullptr)
-            strncpy(in.Title, info.Title, sizeof(in.Title) - 1);
+        CopyText(in.Name, info.Name);
+        CopyText(in.Title, info.Title);
+        CopyText(in.PluginVersion, info.Version);
+        CopyText(in.Author, info.Author);
+        CopyText(in.Repository, info.Repository);
         rc = serviceDispatchIn(&g_Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { g_Shared.Handle.handle });
         if (R_FAILED(rc))
             Unshare(&g_Shared);

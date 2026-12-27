@@ -346,6 +346,18 @@ static void TestScrolling()
     const bool was_out = !is_in_view();
     Check(was_out && press_a() == 0 && is_in_view() && GetWindow()->Scroll.y == pressed_y, "a only brings the highlight back into view");
     Check(press_a() == 1, "and the next one presses what has it");
+    int tall_presses = 0;
+    const auto tall = [&]
+    {
+        BeginWindow();
+        tall_presses += ImGui::Button("tall", ImVec2(100, 1000));
+        ImGui::End();
+    };
+    start(tall);
+    for (int i = 0; i < 5; i++)
+        DrawPicture({ .Buttons = i < 2 ? (u64)HidNpadButton_A : 0 }, tall);
+    Check(tall_presses == 1, "a presses an item that is taller than the window");
+
     // a menu that only draws what is in view
     const auto culled = [&]
     {

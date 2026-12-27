@@ -110,10 +110,13 @@ static ImGuiDir GetShownDirection()
     // a title bar or menu bar doesn't scroll
     if (window == nullptr || g.NavId == 0 || g.NavLayer != ImGuiNavLayer_Main)
         return ImGuiDir_None;
-    const float y = ImGui::WindowRectRelToAbs(g.NavWindow, window->NavRectRel[g.NavLayer]).GetCenter().y;
+    const ImRect item = ImGui::WindowRectRelToAbs(g.NavWindow, window->NavRectRel[g.NavLayer]);
     // the windows around a list can hide it too
     for (;; window = window->ParentWindow)
     {
+        // half of a taller one may never be in view
+        const bool is_taller = item.GetHeight() > window->InnerRect.GetHeight();
+        const float y = is_taller ? ImClamp(window->InnerRect.GetCenter().y, item.Min.y, item.Max.y) : item.GetCenter().y;
         // if it can't be scrolled there, the item is only gone for a moment and the window got smaller
         if (y < window->InnerRect.Min.y && window->Scroll.y > 0)
             return ImGuiDir_Down;

@@ -170,8 +170,8 @@ static ImGuiID InMemory(int index) { return ImHashStr("##value", 0, ImGui::GetID
 
 static void ChooseType(int index)
 {
-    Press(InMenu("##type"));
-    Press(ImHashStr(Types[index].Name, 0, ImGui::GetCurrentContext()->OpenPopupStack[0].Window->ID));
+    Press(InMenu("Type"));
+    Press(ImHashStr("choice", 0, ImGui::GetIDWithSeed(index, ImGui::GetCurrentContext()->OpenPopupStack[0].Window->ID)));
 }
 
 static void PressCode(int index)
@@ -405,9 +405,8 @@ int main()
     PressPad("Change");
     Check(can_choose, "a controller can choose one, b doesn't take the focus away");
     const auto is_at_same = [] { return ImGui::GetCurrentContext()->NavId == InMenu("Same"); };
-    for (int i = 0; i < 20 && !HasFocus("/cheats_", "##freeze", 0); i++)
+    for (int i = 0; i < 20 && !HasFocus("/cheats_", "Change", 0); i++)
         PressButton(HidNpadButton_Down);
-    PressButton(HidNpadButton_Right);
     PressButton(HidNpadButton_Right);
     const bool at_remove = HasFocus("/cheats_", "Remove", 0);
     PressButton(HidNpadButton_A);
@@ -475,7 +474,7 @@ int main()
     Ui_Reopen();
     Frames(5);
     const ImGuiWindow* codes = GetList("/codes_");
-    Check(codes->ContentSize.y == 2001 * 44 && ImGui::GetDrawData()->TotalVtxCount < 10000, "a long list only draws what is shown");
+    Check(codes->ContentSize.y == 2001 * CodeHeight && ImGui::GetDrawData()->TotalVtxCount < 10000, "a long list only draws what is shown");
     for (int i = 0; i < 40 && !HasFocus("/codes_", "##code", 1); i++)
         PressButton(HidNpadButton_Down);
     PressButton(HidNpadButton_A);
@@ -493,12 +492,12 @@ int main()
     };
     search_for(o, n, e);
     PressButton(HidNpadButton_Down);
-    const bool was_found = codes->ContentSize.y == 44 && HasFocus("/codes_", "##code", 1);
+    const bool was_found = codes->ContentSize.y == CodeHeight && HasFocus("/codes_", "##code", 1);
     PressButton(HidNpadButton_A);
     Check(was_found && !CodeList_Get().Cheats[1].IsOn, "one that was searched for can be turned off");
     PressCode(1);
     Press(ImHashStr("##clear", 0, InMenu("Search")));
-    Check(CodeList_Get().Cheats[1].IsOn && codes->ContentSize.y == 2001 * 44, "and all are shown again");
+    Check(CodeList_Get().Cheats[1].IsOn && codes->ContentSize.y == 2001 * CodeHeight, "and all are shown again");
     Press(ImHashStr("##Search", 0, InMenu("Search")));
     PressButton(HidNpadButton_Minus);
     PressButton(HidNpadButton_Down);
@@ -556,7 +555,21 @@ int main()
     const ImVec2 empty = GetList("/codes_")->Pos;
     Frames(2, { .Touching = true, .TouchX = empty.x + 100, .TouchY = empty.y + 100 });
     Frames(6);
-    Check(GetList("/codes_")->ContentSize.y < 44 && ImGui::GetFocusID() != 0, "if nothing is found, a tap there doesn't take the focus away");
+    Check(GetList("/codes_")->ContentSize.y < CodeHeight && ImGui::GetFocusID() != 0, "if nothing is found, a tap there doesn't take the focus away");
+
+    for (int i = 0; i < 10; i++)
+        At<u32>(0x3000 + i * 8) = 4242;
+    Find(0, "4242");
+    for (int i = 0; i < CheatEditCount; i++)
+    {
+        PressMatch(i);
+        PressPad("Change");
+    }
+    const auto fits = [] { return ImGui::FindWindowByName("Cheats")->ScrollMax.y == 0; };
+    const bool fits_results = FindEdit(g_Link.Command, 0) < 0 && fits();
+    PressMatch(0);
+    PressPad("View memory");
+    Check(fits_results && g_Menu.Viewed != 0 && fits(), "the menu also fits on the screen when all slots are in use");
 
     g_HasHelper = false;
     const int made_mods = g_MadeMods;

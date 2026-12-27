@@ -6,20 +6,20 @@
 #include "install.h"
 #include "list_search.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "setting_rows.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MarkSize = 32, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
-static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
-static constexpr float SaveAndLoadWidth = 280, ShownCodes = 10.5f;
+static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, FreezeWidth = 80, CodeHeight = SettingRows::Height, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
+static constexpr float ShownMatches = 3.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
+static constexpr float SaveAndLoadWidth = 280, ShownCodes = 9.5f;
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
 // from the left
-static constexpr float RemoveX = Width - ButtonWidth, ChangeX = RemoveX - Gap - ButtonWidth, FreezeX = ChangeX - 70;
+static constexpr float FreezeX = Width - FreezeWidth, RemoveX = FreezeX - Gap - ButtonWidth, ChangeX = RemoveX - Gap - ButtonWidth;
 
 static constexpr struct { CheatType Type; const char* Name; } Types[] =
 {
@@ -82,18 +82,13 @@ static bool MainShortcutButton(const char* label, ImVec2 size, Shortcut shortcut
     return MainButton(label, size, shortcut.Icon);
 }
 
-// the icon is between the box and the label, like in a button
-static void ShortcutCheckbox(const char* label, bool* value, Shortcut shortcut)
+static void ShortcutSwitch(const char* name, bool* value, float width, Shortcut shortcut)
 {
-    const bool has_icon = HasButtonIcon(shortcut.Icon);
-    const float space = ImGui::GetStyle().ItemInnerSpacing.x, size = ImGui::GetFontSize();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::PushStyleVarX(ImGuiStyleVar_ItemInnerSpacing, has_icon ? space + size + 6 : space);
     ImGui::SetNextItemShortcut(shortcut.Key);
-    ThemeCheckbox(label, value);
-    ImGui::PopStyleVar();
-    if (has_icon)
-        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(pos.x + ControlHeight + space + size / 2, pos.y + ControlHeight / 2 + 2), shortcut.Icon, DimColor); // letters are a bit below the middle
+    SettingRows(width).Switch(name, value);
+    if (HasButtonIcon(shortcut.Icon))
+        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(pos.x + ImGui::CalcTextSize(name).x + Gap + ImGui::GetFontSize() / 2, pos.y + SettingRows::Height / 2 + 2), shortcut.Icon, DimColor); // letters are a bit below the middle
 }
 
 static void OpenSearchPad()
@@ -174,6 +169,7 @@ static bool DrawPad(Cheats& cheats, u32* out)
     bool done = false;
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const ImVec2 key_size(76, 52), wide((key_size.x * 3 + gap) / 2, 52);
+    const float width = key_size.x * 3 + 2 * gap;
     AlignFirstText();
     char hint[40] = "New value";
     if (g_Pad.Edit < 0)
@@ -201,7 +197,7 @@ static bool DrawPad(Cheats& cheats, u32* out)
             ImGui::SetItemDefaultFocus();
     }
     if (g_Pad.Edit >= 0)
-        ShortcutCheckbox("Freeze", &g_Pad.Freeze, ShortcutL);
+        ShortcutSwitch("Freeze", &g_Pad.Freeze, width, ShortcutL);
     if (ShortcutButton("Delete", wide, ShortcutY, ImGuiInputFlags_Repeat))
         DeleteKey();
     ImGui::SameLine();
@@ -215,7 +211,7 @@ static bool DrawPad(Cheats& cheats, u32* out)
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();
-    if (g_Pad.Edit >= 0 && ShortcutButton("View memory", ImVec2(key_size.x * 3 + 2 * gap, ControlHeight), ShortcutX))
+    if (g_Pad.Edit >= 0 && ShortcutButton("View memory", ImVec2(width, ControlHeight), ShortcutX))
     {
         ViewMemory(cheats, g_Pad.Address, g_Pad.Type);
         ImGui::CloseCurrentPopup();
@@ -310,8 +306,7 @@ static void StartSearch(Cheats& cheats, CheatSearch search, u32 value)
 static bool DrawTypes(int* type, float width)
 {
     const int last = *type;
-    ImGui::SetNextItemWidth(width);
-    ThemeCombo("##type", type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
+    SettingRows(width).Choice("Type", type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
     return *type != last;
 }
 
@@ -319,6 +314,7 @@ static void DrawNewSearch()
 {
     SmallHint("Save your game first, a search can crash it in rare cases.");
     DrawTypes(&g_Menu.Type, Width);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap / 2);
     if (MainShortcutButton("Enter value", ImVec2(Width, ControlHeight), ShortcutX))
         OpenSearchPad();
 }
@@ -337,11 +333,20 @@ static int FindEdit(const CheatCommand& command, u64 address)
     return empty;
 }
 
-static bool ListRow(const char* label, float width, bool is_marked)
+// a value that was changed isn't as bright as what has the highlight or the main button
+static bool ListItem(const char* label, ImVec2 size, bool is_changed)
 {
-    if (ImGui::IsRectVisible(ImVec2(width, ListButtonHeight)))
-        DrawLine(ImGui::GetCursorScreenPos(), width);
-    return ThemeListItem(label, ImVec2(width, ListButtonHeight), is_marked);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    if (is_changed)
+        ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), HighlightColor, ControlRadius);
+    return ThemeListItem(label, size, false);
+}
+
+static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
+{
+    if (ImGui::IsRectVisible(size))
+        DrawLine(ImGui::GetCursorScreenPos(), size.x);
+    return ListItem(label, size, is_changed);
 }
 
 static void DrawMatch(const Cheats& cheats, int index, float width)
@@ -359,13 +364,13 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     // not disabled, or the list can't be dragged by it
-    if (ListRow(label, width, is_changed) && edit >= 0)
+    if (ListRow(label, ImVec2(width, ListButtonHeight), is_changed) && edit >= 0)
         OpenEditPad(edit, match.Address, command.Type, current, is_changed && command.Edits[edit].Frozen);
     if (match.Address == g_Menu.LastViewed)
         ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddText(ImVec2(pos.x + Gap, pos.y + (ListButtonHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : IM_COL32_WHITE, value);
+    list->AddText(ImVec2(pos.x + Gap, pos.y + (ListButtonHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : is_changed ? AccentColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, SmallText);
     list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Gap, pos.y + (ListButtonHeight - SmallText) / 2), DimColor, address);
     ImGui::PopFont();
@@ -456,17 +461,9 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
     char value[16], address[24];
     Cheats_FormatValue(edit.Type, current, value, sizeof(value));
     snprintf(address, sizeof(address), "%lX", (unsigned long)edit.Address);
-    DrawRowText(ImGui::GetCursorScreenPos(), width, 0, FreezeX + offset - Gap, DimColor, value, address);
-    DragArea(FreezeX + offset - Gap);
+    DrawRowText(ImGui::GetCursorScreenPos(), width, 0, ChangeX + offset - Gap, DimColor, value, address);
+    DragArea(ChangeX + offset - Gap);
 
-    ImGui::SetCursorPos(ImVec2(start.x + FreezeX + offset, y));
-    bool frozen = edit.Frozen;
-    if (ThemeCheckbox("##freeze", &frozen))
-    {
-        edit.Value = current;
-        edit.Frozen = frozen;
-        Cheats_Send();
-    }
     ImGui::SetCursorPos(ImVec2(start.x + ChangeX + offset, y));
     if (ImGui::Button("Change", ImVec2(ButtonWidth, ControlHeight)))
         OpenEditPad(index, edit.Address, edit.Type, current, edit.Frozen);
@@ -482,6 +479,13 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
         ImGui::FocusItem();
         g_Menu.NextEdit = 0;
     }
+    ImGui::SetCursorPos(ImVec2(start.x + FreezeX + offset, y));
+    SwitchButton("##freeze", FreezeWidth, edit.Frozen, [&]
+    {
+        edit.Value = current;
+        edit.Frozen = !edit.Frozen;
+        Cheats_Send();
+    });
     EndRow(start);
     ImGui::PopID();
 }
@@ -495,7 +499,7 @@ static void DrawEdits(Cheats& cheats, float shown)
     const float width = Width - GetScrollbarSpace(count, shown), start = ImGui::GetCursorPosX();
     Separator();
     ImGui::Text("Edited values");
-    ImGui::SameLine(start + FreezeX + width - Width + (ControlHeight - ImGui::CalcTextSize("Freeze").x) / 2);
+    ImGui::SameLine(start + FreezeX + width - Width + (FreezeWidth - ImGui::CalcTextSize("Freeze").x) / 2);
     ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
     ImGui::Text("Freeze");
     ImGui::PopStyleColor();
@@ -534,7 +538,7 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
         ImGui::GetWindowDrawList()->AddRectFilled(pos, end, ButtonColor, ImGui::GetStyle().FrameRounding);
     ImGui::PushID(index);
     // not disabled, or a controller can't get past it
-    if (ThemeListItem("##value", size, is_changed) && is_known && edit >= 0)
+    if (ListItem("##value", size, is_changed) && is_known && edit >= 0)
         OpenEditPad(edit, address, type, value, is_changed && cheats.Command.Edits[edit].Frozen);
     ImGui::PopID();
     if (is_viewed && g_Menu.GoToViewed)
@@ -551,7 +555,7 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
     char text[16];
     Cheats_FormatValue(type, value, text, sizeof(text));
     ImGui::PushFont(nullptr, SmallText);
-    ImGui::PushStyleColor(ImGuiCol_Text, edit < 0 || (!is_likely && !is_changed) ? DimColor : IM_COL32_WHITE);
+    ImGui::PushStyleColor(ImGuiCol_Text, is_changed ? AccentColor : edit < 0 || !is_likely ? DimColor : IM_COL32_WHITE);
     if (ImGui::CalcTextSize(text).x > size.x - 2 * ValuePadding)
         Cheats_FormatValue(type, value, text, sizeof(text), 4);
     // level with the address
@@ -563,10 +567,12 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
 static void DrawValues(Cheats& cheats)
 {
     const s64 last_size = GetViewRowSize();
-    if (DrawTypes(&g_Menu.ViewType, Width - 2 * (ButtonWidth + Gap)))
+    const ImVec2 top = ImGui::GetCursorPos();
+    static constexpr float buttons_x = Width - 2 * ButtonWidth - Gap;
+    if (DrawTypes(&g_Menu.ViewType, buttons_x - 2 * Gap))
         GoToPage(cheats, g_Menu.Page + ViewRows / 2 * (last_size - GetViewRowSize())); // the middle stays there
     const u32 row_size = GetViewRowSize();
-    ImGui::SameLine();
+    ImGui::SetCursorPos(ImVec2(top.x + buttons_x, top.y + (SettingRows::Height - ControlHeight) / 2));
     if (ShortcutButton("Up", ImVec2(ButtonWidth, ControlHeight), ShortcutL, ImGuiInputFlags_Repeat))
         GoToPage(cheats, g_Menu.Page - ViewRows * row_size);
     ImGui::SameLine();
@@ -614,7 +620,7 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushID((int)index);
     // not disabled, or the list can't be dragged by it
-    if (ListRow("##code", width, false) && cheat.IsValid)
+    if (ListRow("##code", ImVec2(width, CodeHeight)) && cheat.IsValid)
         g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
     ImGui::PopID();
     // some files have so many that the picture would get too large
@@ -623,16 +629,16 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
 
     static constexpr char mistake[] = "Invalid code";
     ImGui::PushFont(nullptr, SmallText);
-    const float control_width = cheat.IsValid ? MarkSize : ImGui::CalcTextSize(mistake).x;
+    const float control_width = cheat.IsValid ? SwitchSize.x : ImGui::CalcTextSize(mistake).x;
     ImGui::PopFont();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 text(pos.x + Gap, pos.y + (ListButtonHeight - ImGui::GetFontSize()) / 2), control(pos.x + width - Gap - control_width, pos.y + (ListButtonHeight - MarkSize) / 2);
+    const float center = pos.y + CodeHeight / 2, control = pos.x + width - Gap - control_width;
     ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : DimColor);
-    ImGui::RenderTextEllipsis(list, text, ImVec2(control.x - Gap, pos.y + ListButtonHeight), control.x - Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
+    ImGui::RenderTextEllipsis(list, ImVec2(pos.x + Gap, center - ImGui::GetFontSize() / 2), ImVec2(control - Gap, pos.y + CodeHeight), control - Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
     ImGui::PopStyleColor();
     if (!cheat.IsValid)
-        return list->AddText(nullptr, SmallText, ImVec2(control.x, pos.y + (ListButtonHeight - SmallText) / 2), DimColor, mistake);
-    DrawCheckbox(control, MarkSize, cheat.IsOn);
+        return list->AddText(nullptr, SmallText, ImVec2(control, center - SmallText / 2), DimColor, mistake);
+    DrawSwitch(ImVec2(control + SwitchSize.x / 2, center), cheat.IsOn);
 }
 
 static void DrawSaveAndLoad(const CodeList& codes, float width)
@@ -688,10 +694,10 @@ static void DrawCodes(const Cheats& cheats)
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
     DrawSaveAndLoad(codes, has_search ? SaveAndLoadWidth : Width);
-    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, ShownCodes) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, ShownCodes) * CodeHeight), ImGuiChildFlags_NavFlattened);
     if (shown.empty())
         ListSearch_DrawNothing();
-    const float width = Width - GetScrollbarSpace(count, ShownCodes); // the same while searching, or the boxes would move
+    const float width = Width - GetScrollbarSpace(count, ShownCodes); // the same while searching, or the switches would move
     DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)

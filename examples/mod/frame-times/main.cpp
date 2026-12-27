@@ -51,21 +51,19 @@ static void DrawHud()
     DrawMark(1000 / 30.0f, "30 fps");
     ImGui::SameLine(0, 8);
     ImGui::Dummy(ImGui::CalcTextSize("60 fps"));
-    ImGui::End();
+    Theme::EndHud();
 }
 
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(16, 236), ImGuiCond_Once);
-    Theme::Push();
     Theme::BeginWindow("Frame Times");
     bool is_shown = Overlay_IsHudShown();
     Theme::Settings rows(500);
     if (rows.Switch("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);
     rows.Slider("Highest time", &g_Highest, 20, 100, "%3.0f ms");
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 }
 
 int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud, .HudIntervalMs = 1 }); }

@@ -36,7 +36,7 @@ static void DrawPicture(const Picture& picture)
     ImGui::Image(picture.Id, ImVec2(picture.Width * zoom, picture.Height * zoom));
     if (!is_smooth)
         list->AddCallback(platform.DrawCallback_SetSamplerLinear, nullptr);
-    ImGui::End();
+    Theme::EndWindow();
 }
 
 int main(int, char**)
@@ -49,17 +49,15 @@ int main(int, char**)
     const bool is_loaded = LoadPicture(app, "romfs:/duck.png", &picture);
     while (app.BeginFrame())
     {
-        Theme::Push();
         if (is_loaded)
             DrawPicture(picture);
         else
         {
             ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
             Theme::BeginWindow("Image");
-            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read the picture: %s", stbi_failure_reason());
-            ImGui::End();
+            Theme::TextColored(Theme::ErrorColor, "Can't read the picture: %s", stbi_failure_reason());
+            Theme::EndWindow();
         }
-        Theme::Pop();
         app.EndFrame();
     }
 

@@ -143,7 +143,6 @@ static void DrawHud()
 static void DrawMenu()
 {
     LoadSettings();
-    Theme::Push();
     Theme::BeginWindow("Controller Display");
     bool is_shown = Overlay_IsHudShown();
     if (Theme::Settings(360).Switch("Show the controller", &is_shown))
@@ -152,9 +151,8 @@ static void DrawMenu()
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(is_shown ? "shown = 1\n" : "shown = 0\n");
     }
     if (!g_CanSave || g_HasSaveFailed)
-        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see\n/logs/nx2-imgui-controller-display.log");
-    ImGui::End();
-    Theme::Pop();
+        Theme::TextColored(Theme::ErrorColor, "Can't save that, see\n/logs/nx2-imgui-controller-display.log");
+    Theme::EndWindow();
 }
 
 int main()

@@ -132,7 +132,7 @@ static void DrawWindow(App& app, Viewer& viewer)
         ImGui::SetKeyboardFocusHere();
     ImGui::SameLine();
     // it stays the same button for imgui, or the controller's highlight would be gone
-    if (was_running && ImGui::Button("Cancel###Download", button_size))
+    if (was_running && Theme::Button("Cancel###Download", button_size))
         Http_Cancel(&viewer.Current->Http);
     if (!was_running && Theme::MainButton("Download###Download", button_size))
         is_start = true;
@@ -147,7 +147,7 @@ static void DrawWindow(App& app, Viewer& viewer)
         DrawReceived(viewer.Current->Http);
     else
         DrawResult(app, viewer);
-    ImGui::End();
+    Theme::EndWindow();
 }
 
 int main(int, char**)
@@ -160,9 +160,7 @@ int main(int, char**)
     Viewer viewer;
     while (app.BeginFrame())
     {
-        Theme::Push();
         DrawWindow(app, viewer);
-        Theme::Pop();
         app.EndFrame();
     }
 

@@ -329,7 +329,8 @@ int main()
     g_Hen.Asked.clear();
 
     // the first button at the right is the one of A
-    const InputState finger = { .Touching = true, .TouchX = GetList()->Pos.x + RunX + 50, .TouchY = GetList()->Pos.y + 30 };
+    static constexpr float boot = Width - BootWidth / 2, run = Width - BootWidth - Theme::Gap - ButtonWidth / 2;
+    const InputState finger = { .Touching = true, .TouchX = GetList()->Pos.x + run, .TouchY = GetList()->Pos.y + 30 };
     g_Hen.States["A"] = HenState_Running;
     Frames(30);
     Frame(finger);
@@ -369,7 +370,7 @@ int main()
     };
     const auto starts = [&] { return std::count_if(m.Plugins, m.Plugins + m.Count, [](const ListedPlugin& plugin) { return plugin.StartsAtBoot; }); };
     const auto before = starts();
-    const bool by_button = swipe(RunX + 50) >= 15, by_switch = swipe(BootX + BootWidth / 2) >= 15;
+    const bool by_button = swipe(run) >= 15, by_switch = swipe(boot) >= 15;
     Check(by_button && by_switch, "also by the buttons and switches in its rows");
     Check(g_Hen.Asked.empty() && starts() == before, "and a short swipe on one doesn't press it");
     PressButton(HidNpadButton_Down); // only shows the highlight again

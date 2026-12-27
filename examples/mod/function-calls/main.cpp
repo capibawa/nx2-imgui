@@ -179,7 +179,7 @@ static void DrawFunction(const MemoryInfo& main, Function& function)
     ImGui::TextUnformatted(calls);
     ImGui::TableNextColumn();
     ImGui::BeginDisabled(__atomic_load_n(&function.Caller, __ATOMIC_RELAXED) == nullptr || g_Count == MaxFunctions);
-    if (ImGui::Button("Add caller", ImVec2(ButtonWidth, 0)))
+    if (Theme::Button("Add caller", ImVec2(ButtonWidth, 0)))
     {
         g_Error[0] = 0;
         AddCaller(main, function);
@@ -209,7 +209,6 @@ static void DrawMenu()
         Add(g_Next, nullptr);
     g_Next = nullptr;
     Update(main);
-    Theme::Push();
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
     Theme::BeginWindow("Function Calls");
     static float width;
@@ -241,14 +240,13 @@ static void DrawMenu()
     ImGui::InputTextWithHint("##Function", "Offset from main or first bytes, like FD 7B BE A9", text, sizeof(text));
     ImGui::SameLine();
     ImGui::BeginDisabled(text[0] == 0);
-    if (ImGui::Button("Add", ImVec2(ButtonWidth, 0)))
+    if (Theme::Button("Add", ImVec2(ButtonWidth, 0)))
         AddText(text);
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (g_Error[0] != 0)
-        ImGui::TextColored(ImColor(Theme::ErrorColor), "%s", g_Error);
-    ImGui::End();
-    Theme::Pop();
+        Theme::TextColored(Theme::ErrorColor, "%s", g_Error);
+    Theme::EndWindow();
 }
 
 int main()

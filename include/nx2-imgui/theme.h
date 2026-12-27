@@ -1,53 +1,57 @@
-// Include this header for all of the overlay's controls. See docs/theme.md.
+// all of the overlay's controls, see docs/theme.md
 #pragma once
+#include "theme/lists.h"
 #include "theme/settings.h"
 
-// Names used by plugins and apps built against v0.10.0.
+// ---- the names of v0.10.0, for what was made with it. new code uses those in Theme
+
 using Theme::RowHeight;
 using Theme::ControlHeight;
 using Theme::Gap;
-using Theme::SmallText;
-using Theme::RowSpace;
+static constexpr float SmallText = Theme::SmallTextSize, RowSpace = Theme::RowPadding;
 using Theme::MainColor;
 using Theme::MainHoveredColor;
 using Theme::MainActiveColor;
 using Theme::ButtonColor;
-using Theme::ButtonHoveredColor;
+static constexpr ImU32 ButtonHoveredColor = Theme::HighlightColor;
 using Theme::ErrorColor;
 using Theme::GoodColor;
 using Theme::BusyColor;
 using Theme::DimColor;
 using Theme::LineColor;
 using Theme::GetPixelSize;
-using Theme::BeginWindow;
 using Theme::BeginHud;
 using Theme::AlignFirstText;
-using Theme::HasButtonIcon;
-using Theme::DrawButtonIcon;
-using Theme::ButtonIcon;
-using Theme::IconButton;
-using Theme::MainButton;
+using Theme::Detail::HasButtonIcon;
+using Theme::Detail::DrawButtonIcon;
+using Theme::Detail::ButtonIcon;
 using Theme::SmallHint;
 using Theme::DrawLine;
 using Theme::Separator;
-using Theme::DrawRowText;
+using Theme::Detail::DrawRowText;
 using Theme::DragList;
-using Theme::DragArea;
+using Theme::Detail::DragArea;
 using Theme::WasDragged;
 using Theme::KeepFocus;
 using Theme::GetScrollbarSpace;
 using Theme::DrawListTop;
-using Theme::BeginList;
 using Theme::EndList;
-using Theme::DrawHighlight;
-using Theme::RowButton;
-using Theme::EndRow;
-using Theme::BackButton;
-using Theme::DrawPage;
+using Theme::Detail::DrawHighlight;
+using Theme::Detail::RowButton;
+using Theme::Detail::EndRow;
 using Theme::GetSizeText;
 
 static inline void PushTheme() { Theme::Push(); }
 static inline void PopTheme() { Theme::Pop(); }
+static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0) { return Theme::Detail::BeginWindow(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize); }
+
+static inline bool IconButton(const char* label, float width, ImWchar icon, float height = ControlHeight)
+{
+    return Theme::Detail::Button(label, ImVec2(width, height), icon);
+}
+
+static inline bool MainButton(const char* label, ImVec2 size, ImWchar icon = 0) { return Theme::Detail::MainButton(label, size, icon); }
+static inline bool BackButton(const char* label, float width) { return Theme::BackButton(label, ImVec2(width, ControlHeight)); }
 static inline bool ThemeCheckbox(const char* label, bool* value) { return Theme::Checkbox(label, value); }
 
 static inline void ThemeSlider(const char* name, float* value, float min, float max, const char* format)
@@ -58,6 +62,17 @@ static inline void ThemeSlider(const char* name, float* value, float min, float 
 template<typename F> static inline void ThemeCombo(const char* id, int* value, int count, F&& get_name)
 {
     Theme::Choice(id, value, count, get_name);
+}
+
+// here the width is that of the list, with its scrollbar
+static inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows = 0)
+{
+    Theme::Detail::BeginList(name, width, rows, shown_rows, hidden_rows, 0);
+}
+
+template<typename F> static inline bool DrawPage(float width, float button_width, ImU32 color, const char* title, const char* text, const char* button, F&& draw)
+{
+    return Theme::Detail::Page({ title, text, color }, width, button_width, button, draw);
 }
 
 // a row with the name on the left and space for its control on the right. true if the name was tapped

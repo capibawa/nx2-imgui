@@ -99,7 +99,7 @@ static void DrawControls(Viewer& viewer)
     // it stays the same button for imgui, or the controller's highlight would be gone
     if (player.IsPlaying())
     {
-        if (ImGui::Button("Pause###Play", button_size))
+        if (Theme::Button("Pause###Play", button_size))
             player.Pause();
     }
     else if (Theme::MainButton("Play###Play", button_size))
@@ -127,7 +127,7 @@ static void DrawWindow(Viewer& viewer)
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 16); // or the wave's highlight nearly touches the buttons
     if (std::exchange(viewer.IsFailed, false))
         ImGui::SetKeyboardFocusHere(); // what had the highlight could be disabled now
-    if (Theme::ShortcutButton("Open a file", 180, ImGuiKey_GamepadFaceUp))
+    if (Theme::ShortcutButton("Open a file", ImGuiKey_GamepadFaceUp, ImVec2(180, 0)))
         viewer.Picker.Open();
     ImGui::SameLine();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -144,7 +144,7 @@ static void DrawWindow(Viewer& viewer)
         if (viewer.Error.empty())
             viewer.Player.Play();
     }
-    ImGui::End();
+    Theme::EndWindow();
 }
 
 int main(int, char**)
@@ -159,9 +159,7 @@ int main(int, char**)
     while (app.BeginFrame())
     {
         App::Check(viewer.Player.Update());
-        Theme::Push();
         DrawWindow(viewer);
-        Theme::Pop();
         app.EndFrame();
     }
     viewer.Player.Destroy();

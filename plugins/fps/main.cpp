@@ -110,29 +110,28 @@ static void DrawFooter()
     const ImVec2 pos = ImGui::GetCursorPos();
     if (!g_CanSave || g_HasSaveFailed)
     {
-        ImGui::SetCursorPosY(pos.y + Theme::ControlHeight / 2 - Theme::SmallText);
-        ImGui::PushFont(nullptr, Theme::SmallText);
-        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see\n/logs/nx2-imgui-fps.log");
+        ImGui::SetCursorPosY(pos.y + Theme::ControlHeight / 2 - Theme::SmallTextSize);
+        ImGui::PushFont(nullptr, Theme::SmallTextSize);
+        Theme::TextColored(Theme::ErrorColor, "Can't save that, see\n/logs/nx2-imgui-fps.log");
         ImGui::PopFont();
     }
     else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
     {
-        ImGui::SetCursorPosY(pos.y + (Theme::ControlHeight - Theme::SmallText) / 2);
+        ImGui::SetCursorPosY(pos.y + (Theme::ControlHeight - Theme::SmallTextSize) / 2);
         Theme::SmallHint("Shows up when a game is running.");
     }
     ImGui::SetCursorPos(ImVec2(pos.x + MenuWidth - button_width, pos.y));
-    if (ImGui::Button("Reset", ImVec2(button_width, Theme::ControlHeight)))
+    if (Theme::Button("Reset", ImVec2(button_width, Theme::ControlHeight)))
         g_Settings = Settings();
 }
 
 static void DrawMenu()
 {
     LoadSettings();
-    Theme::Push();
     // in the middle, but on whole pixels even if a hint makes it higher
-    ImGui::SetNextWindowPos(ImVec2(640 - MenuWidth / 2 - ImGui::GetStyle().WindowPadding.x, 40));
+    ImGui::SetNextWindowPos(ImVec2(640 - MenuWidth / 2 - Theme::WindowPadding, 40));
     ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
-    if (Theme::BeginWindow("FPS", ImGuiWindowFlags_NoMove))
+    if (Theme::BeginWindow("FPS", nullptr, ImGuiWindowFlags_NoMove))
     {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Theme::Gap / 2);
         DrawSettings(g_Settings);
@@ -141,8 +140,7 @@ static void DrawMenu()
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
     }
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 }
 
 static const char* Describe()

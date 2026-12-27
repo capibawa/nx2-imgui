@@ -114,29 +114,28 @@ static void DrawHud()
         return;
     Theme::BeginHud("Stopwatch hud", 1, 1);
     DrawTime(stopwatch);
-    ImGui::End();
+    Theme::EndHud();
 }
 
 static void DrawCombination()
 {
     ImGui::TextDisabled("or press");
     ImGui::SameLine();
-    Theme::ButtonIcon(0xE0E4, "L");
+    Theme::KeyIcon(ImGuiKey_GamepadL1);
     ImGui::SameLine(0, 6);
     ImGui::TextDisabled("+");
     ImGui::SameLine(0, 6);
-    Theme::ButtonIcon(0xE0E5, "R");
+    Theme::KeyIcon(ImGuiKey_GamepadR1);
     ImGui::SameLine(0, 6);
     ImGui::TextDisabled("+");
     ImGui::SameLine(0, 6);
-    Theme::ButtonIcon(0xE0EC, "d-pad down");
+    Theme::KeyIcon(ImGuiKey_GamepadDpadDown);
 }
 
 static void DrawMenu()
 {
     Start();
     const Stopwatch stopwatch = GetStopwatch();
-    Theme::Push();
     Theme::BeginWindow("Stopwatch");
     ImGui::PushFont(nullptr, 48);
     DrawTime(stopwatch);
@@ -148,9 +147,8 @@ static void DrawMenu()
     if (R_SUCCEEDED(g_Error))
         DrawCombination();
     else
-        ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read controllers: 0x%x", g_Error);
-    ImGui::End();
-    Theme::Pop();
+        Theme::TextColored(Theme::ErrorColor, "Can't read controllers: 0x%x", g_Error);
+    Theme::EndWindow();
 }
 
 int main()

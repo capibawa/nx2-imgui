@@ -641,10 +641,10 @@ static void DrawKey(const Key& key)
     if (key.Button == 0)
         return;
     const ImU32 button_color = IsEnabled(key) ? Theme::DimColor : DisabledColor;
-    const bool has_icon = Theme::HasButtonIcon(key.ButtonIcon);
-    ImGui::PushFont(nullptr, has_icon ? Theme::SmallText : ButtonSize);
+    const bool has_icon = Theme::Detail::HasButtonIcon(key.ButtonIcon);
+    ImGui::PushFont(nullptr, has_icon ? Theme::SmallTextSize : ButtonSize);
     if (has_icon)
-        Theme::DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, button_color);
+        Theme::Detail::DrawButtonIcon(list, ImVec2(rect.Max.x - 12, rect.Min.y + 12), key.ButtonIcon, button_color);
     else
         list->AddText(ImVec2(rect.Max.x - 14, rect.Min.y + 4), button_color, key.ButtonName);
     ImGui::PopFont();

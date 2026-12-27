@@ -213,7 +213,7 @@ static void DrawList()
             GetLabel(label, g_Textures[i]);
             ImGui::PushID(i);
             // moving through the list is enough
-            if (Theme::ListItem(label, ImVec2(), i == g_Selected && object == g_SelectedObject, true))
+            if (Theme::Selectable(label, i == g_Selected && object == g_SelectedObject, ImGuiSelectableFlags_SelectOnNav))
             {
                 g_Selected = i;
                 g_SelectedObject = object;
@@ -254,7 +254,6 @@ static void DrawTexture(ImVec2 size)
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
-    Theme::Push();
     Theme::BeginWindow("Textures");
     static constexpr float list_width = 380, height = 400;
     static int changes = -1;
@@ -297,8 +296,7 @@ static void DrawMenu()
     else
         snprintf(text, sizeof(text), "%d texture%s%s", g_Count, g_Count == 1 ? "" : "s", end);
     Theme::SmallHint(text);
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 }
 
 static void DrawHud()
@@ -308,7 +306,7 @@ static void DrawHud()
         return;
     Theme::BeginHud("Texture hud", 1, 1);
     DrawTexture(GetShownSize(*texture, ImVec2(320, 180)));
-    ImGui::End();
+    Theme::EndHud();
 }
 
 int main()

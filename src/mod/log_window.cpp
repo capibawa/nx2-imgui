@@ -49,7 +49,7 @@ static void RemoveOldLines()
 static void DrawTools(float width)
 {
     static constexpr float clear_width = 100;
-    const float x = ImGui::GetCursorPosX(), search_width = width - Theme::Detail::SwitchWidth("Auto-scroll") - clear_width - 2 * Theme::Gap;
+    const float x = ImGui::GetCursorPosX(), search_width = width - Theme::Detail::GetSwitchWidth("Auto-scroll") - clear_width - 2 * Theme::Gap;
     if (ListSearch_DrawFilter(g_Filter, "Filter, such as open or -.bin", search_width))
     {
         g_Shown.clear();
@@ -60,7 +60,7 @@ static void DrawTools(float width)
     if (Theme::Switch("Auto-scroll", &g_AutoScroll) && !g_AutoScroll)
         g_LastScroll = FLT_MAX; // or the last new line scrolls to the end now, and that would turn it on again
     ImGui::SameLine();
-    if (ImGui::Button("Clear", ImVec2(clear_width, Theme::ControlHeight)))
+    if (Theme::Button("Clear", ImVec2(clear_width, Theme::ControlHeight)))
     {
         g_Cleared = g_Position;
         g_Shown.clear();
@@ -117,14 +117,13 @@ static void DrawCount()
 
 void Mod_ShowLogWindow(bool* open)
 {
-    Theme::Push();
     ImGui::SetNextWindowSize(ImVec2(900, 516), ImGuiCond_FirstUseEver);
-    if (Theme::BeginFixedWindow("Log", open))
+    if (Theme::BeginWindow("Log", open))
     {
         DrawTools(ImGui::GetContentRegionAvail().x);
         AddNewLines();
         RemoveOldLines();
-        ImGui::BeginChild("lines", ImVec2(0, -Theme::SmallText - ImGui::GetStyle().ItemSpacing.y), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::BeginChild("lines", ImVec2(0, -Theme::SmallTextSize - ImGui::GetStyle().ItemSpacing.y), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_HorizontalScrollbar);
         g_List = ImGui::GetCurrentWindow();
         UpdateAutoScroll();
         DrawLines();
@@ -132,6 +131,5 @@ void Mod_ShowLogWindow(bool* open)
         ImGui::SetItemDefaultFocus();
         DrawCount();
     }
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 }

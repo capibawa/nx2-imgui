@@ -223,7 +223,7 @@ static void DrawPlace(bool has_focus)
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(g.Places.empty());
-    const bool goes_back = Theme::IconButton("Back", ButtonWidth, 0xE0E1);
+    const bool goes_back = Theme::IconButton("Back", ImGuiKey_GamepadFaceDown, ImVec2(ButtonWidth, 0));
     ImGui::EndDisabled();
     if (goes_back || (has_focus && !g.Places.empty() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)))
     {
@@ -238,10 +238,10 @@ static void DrawPageButtons(bool has_focus)
     ImGui::SetNextItemWidth(TypeWidth);
     Theme::Choice("##type", &g.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
     ImGui::SameLine(ImGui::GetCursorStartPos().x + Width - 2 * ButtonWidth - Theme::Gap);
-    if (Theme::IconButton("Up", ButtonWidth, 0xE0E4) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadL1)))
+    if (Theme::IconButton("Up", ImGuiKey_GamepadL1, ImVec2(ButtonWidth, 0)) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadL1)))
         SetPage(g.Page > PageSize ? g.Page - PageSize : 0);
     ImGui::SameLine();
-    if (Theme::IconButton("Down", ButtonWidth, 0xE0E5) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadR1)))
+    if (Theme::IconButton("Down", ImGuiKey_GamepadR1, ImVec2(ButtonWidth, 0)) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadR1)))
         SetPage(std::min(g.Page + PageSize, LastPage));
 }
 
@@ -313,7 +313,7 @@ static bool DrawValue(int index, u64 address, u64 value, ImVec2 size)
     if (is_edited)
     {
         const int digits = g.Type == Type_Hex ? 3 : sizeof(text);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, (LineHeight - Theme::SmallText) / 2)); // or it's higher than its line
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, (LineHeight - Theme::SmallTextSize) / 2)); // or it's higher than its line
         const bool is_done = ImGui::TempInputText(rect, id, label, text, digits, type.Flags | ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopStyleVar();
         if (is_done)
@@ -358,7 +358,7 @@ static void DrawValues()
     const int columns = LineSize / size;
     const bool is_hex = g.Type == Type_Hex;
     const ImVec2 cell(is_hex ? ByteWidth : (Width - AddressWidth) / columns, LineHeight);
-    const float text_y = (LineHeight - Theme::SmallText) / 2;
+    const float text_y = (LineHeight - Theme::SmallTextSize) / 2;
     const ImVec2 first = ImGui::GetCursorPos();
     u64 followed = 0, leads_to = 0, focused = UINT64_MAX;
     bool is_empty = false;
@@ -419,7 +419,7 @@ static void DrawMemory()
     const bool has_focus = std::exchange(g_Viewer.HadFocus, is_focused) && is_focused;
     DrawPlace(has_focus);
     DrawPageButtons(has_focus);
-    ImGui::PushFont(nullptr, Theme::SmallText);
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 4.0f);
     DrawValues();
@@ -434,10 +434,8 @@ void MemoryViewer_Draw()
     UpdateAreas();
     if (!g.IsOpened)
         MemoryViewer_GoTo((const void*)g.Areas[std::min((int)g.Areas.size() - 1, 2)].Start);
-    Theme::Push();
     ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
     if (Theme::BeginWindow("Memory"))
         DrawMemory();
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 }

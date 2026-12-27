@@ -73,14 +73,13 @@ static void DrawHud()
     Theme::BeginHud("Notes hud", 1, 0);
     for (const Note& note : g_Notes)
         ImGui::TextUnformatted(note.Text);
-    ImGui::End();
+    Theme::EndHud();
 }
 
 static void DrawMenu()
 {
     Start();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    Theme::Push();
     Theme::BeginWindow("Notes");
     static constexpr float button_width = 90;
     float width = 440;
@@ -120,9 +119,8 @@ static void DrawMenu()
             Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     }
     if (Mod_GetLog()[0] != 0)
-        ImGui::TextColored(ImColor(Theme::ErrorColor), "%s", Mod_GetLog());
-    ImGui::End();
-    Theme::Pop();
+        Theme::TextColored(Theme::ErrorColor, "%s", Mod_GetLog());
+    Theme::EndWindow();
 }
 
 int main() { return Overlay_Run({ .Name = "nx2-imgui-notes", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud }); }

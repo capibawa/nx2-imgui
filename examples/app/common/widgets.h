@@ -6,12 +6,12 @@
 #include <string_view>
 #include <vector>
 
-// the same place and size for all that show a lot
+// the same place and size for all that show a lot. ends with Theme::EndWindow()
 static inline void BeginLargeWindow(const char* title)
 {
     ImGui::SetNextWindowPos(ImVec2(160, 40));
     ImGui::SetNextWindowSize(ImVec2(960, 640));
-    Theme::BeginFixedWindow(title, nullptr, ImGuiWindowFlags_NoMove);
+    Theme::BeginWindow(title, nullptr, ImGuiWindowFlags_NoMove);
 }
 
 // for the window that is being drawn. on its own imgui only scrolls with the bar, which is small for a finger

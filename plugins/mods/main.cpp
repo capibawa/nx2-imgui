@@ -13,7 +13,7 @@
 extern "C" { size_t __nx_heap_size = 0xA00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-mods";
-static constexpr float Width = 680, ButtonWidth = 104, PageButtonWidth = 144, ShownRows = 7.5f; // half of one shows that there are more
+static constexpr float Width = 680, ButtonWidth = 104, ShownRows = 7.5f; // half of one shows that there are more
 
 struct StateText
 {
@@ -106,52 +106,6 @@ static std::string GetLoadedText(const LastStart& start)
     return "kaiHEN loaded " + files + " at the last start of the game";
 }
 
-enum Mark
-{
-    Mark_Dot,
-    Mark_Switch,
-    Mark_Check, // one of the list
-};
-
-// all of it can be pressed, but for the button at its right if there is one
-static bool DrawRow(const StateText& state, const char* name, Mark mark, bool is_on, float button_width, bool can_press = true)
-{
-    const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    const float end = button_width != 0 ? Width - button_width - Theme::Gap : Width;
-    // not disabled, or the list can't be dragged by it
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, !can_press);
-    const bool pressed = Theme::RowButton(ImVec2(end, Theme::RowHeight), can_press);
-    ImGui::PopItemFlag();
-    const float center = screen.y + Theme::RowHeight / 2;
-    float name_x = 0, name_end = end;
-    ImGui::BeginDisabled(!can_press);
-    switch (mark)
-    {
-    case Mark_Dot:
-        Theme::DrawStatusDot(ImVec2(screen.x + Theme::ControlHeight / 2, center), state.Color);
-        Theme::DrawChevron(ImVec2(screen.x + end - 16, center), ImGui::IsItemHovered());
-        name_x = Theme::ControlHeight + Theme::Gap;
-        name_end -= 32;
-        break;
-    case Mark_Switch:
-        Theme::DrawSwitch(ImVec2(screen.x + end - Theme::SwitchSize.x / 2, center), is_on);
-        name_end -= Theme::SwitchSize.x + Theme::Gap;
-        break;
-    case Mark_Check:
-        if (is_on)
-            ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), ImVec2(screen.x + end - 28, center - 8), Theme::AccentColor, 16);
-        name_end -= Theme::ControlHeight;
-        break;
-    }
-    ImGui::EndDisabled();
-    const bool is_chosen = mark == Mark_Check && is_on;
-    ImGui::PushStyleColor(ImGuiCol_Text, !can_press ? Theme::DimColor : is_chosen ? Theme::AccentColor : ImGui::GetColorU32(ImGuiCol_Text));
-    Theme::DrawRowText(screen, Width, name_x, name_end, state.Color, name, state.Text.c_str());
-    ImGui::PopStyleColor();
-    ImGui::SetCursorPos(ImVec2(start.x + end + Theme::Gap, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
-    return pressed;
-}
-
 // call it after an item of a list. imgui would scroll it to the middle, although it's shown already
 static void GoBackToItem()
 {
@@ -164,46 +118,32 @@ static void DrawMod(const Manager& m, size_t index, bool has_details)
 {
     const Mod& mod = m.Game.Mods[index];
     const ModPlan& plan = m.Plans[index];
-    ImGui::PushID(mod.Name.c_str());
-    const ImVec2 start = ImGui::GetCursorPos();
+    const StateText state = GetStateText(m, index);
     // kaimods' files can't be moved away either
     const bool is_blocked = plan.BlockedBy != Blocker_None && (!mod.IsWanted || (!mod.Placed.empty() && plan.BlockedBy == Blocker_KaiMods));
-    if (DrawRow(GetStateText(m, index), mod.Name.c_str(), Mark_Switch, mod.IsWanted, has_details ? ButtonWidth : 0, (mod.IsWanted || mod.FileCount != 0) && !is_blocked))
-        Manager_SetWanted(mod.Name, !mod.IsWanted);
-    if (has_details)
+    const bool is_disabled = (!mod.IsWanted && mod.FileCount == 0) || is_blocked;
+    const bool is_pressed = Theme::RowSwitch({ .Name = mod.Name.c_str(), .Text = state.Text.c_str(), .Color = state.Color, .IsDisabled = is_disabled }, mod.IsWanted, has_details ? ButtonWidth : 0, [&]
     {
-        if (Theme::ListButton("Details", ImVec2(ButtonWidth, Theme::ControlHeight)))
+        if (Theme::Button("Details", ImVec2(ButtonWidth, 0)))
         {
             Manager_ShowDetails(mod.Name);
             g_LastMod = mod.Name;
         }
         if (g_IsNewPage && g_LastPage == Page_Details && mod.Name == g_LastMod)
             GoBackToItem();
-    }
-    Theme::EndRow(start);
-    ImGui::PopID();
+    });
+    if (is_pressed)
+        Manager_SetWanted(mod.Name, !mod.IsWanted);
 }
 
-static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& sets)
+// asks once more
+static void DrawDelete(size_t index, const std::vector<ModSet>& sets)
 {
     const ModSet& set = sets[index];
     static size_t next = SIZE_MAX; // to go on with after one was deleted
     static std::string removing; // pressed once
-    ImGui::PushID(set.Name.c_str());
-    const bool is_on = Manager_IsSetOn(set);
-    StateText state = { is_on ? Theme::GoodColor : Theme::DimColor, "" };
-    for (const std::string& name : set.Mods)
-    {
-        const bool is_there = std::any_of(m.Game.Mods.begin(), m.Game.Mods.end(), [&](const Mod& mod) { return IsSameName(mod.Name, name); });
-        state.Text += (state.Text.empty() ? "" : ", ") + name + (is_there ? "" : " (gone)");
-    }
-    const ImVec2 start = ImGui::GetCursorPos();
-    if (DrawRow(state, set.Name.c_str(), Mark_Check, is_on, ButtonWidth) && !is_on)
-        Manager_UseSet(set);
-    if (g_IsNewPage && g_LastPage == Page_Sets && index == sets.size() - 1) // it was just saved
-        GoBackToItem();
-    static constexpr ImVec2 size(ButtonWidth, Theme::ControlHeight);
-    const bool pressed = removing == set.Name ? Theme::ListButton("Sure?###delete", size, true) : Theme::ListButton("Delete###delete", size);
+    static constexpr ImVec2 size(ButtonWidth, 0);
+    const bool is_pressed = removing == set.Name ? Theme::DangerButton("Sure?###delete", size) : Theme::Button("Delete###delete", size);
     if (index == next)
     {
         ImGui::FocusItem();
@@ -211,17 +151,31 @@ static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& s
     }
     if (removing == set.Name && !ImGui::IsItemHovered() && !ImGui::IsItemFocused())
         removing.clear();
-    if (pressed && removing != set.Name)
+    if (is_pressed && removing != set.Name)
         removing = set.Name;
-    else if (pressed)
+    else if (is_pressed)
     {
         removing.clear();
         Manager_RemoveSet(set.Name);
         g_HasLostFocus = sets.size() == 1;
         next = g_HasLostFocus ? SIZE_MAX : std::min(index, sets.size() - 2);
     }
-    Theme::EndRow(start);
-    ImGui::PopID();
+}
+
+static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& sets)
+{
+    const ModSet& set = sets[index];
+    const bool is_on = Manager_IsSetOn(set);
+    StateText state = { is_on ? Theme::GoodColor : Theme::DimColor, "" };
+    for (const std::string& name : set.Mods)
+    {
+        const bool is_there = std::any_of(m.Game.Mods.begin(), m.Game.Mods.end(), [&](const Mod& mod) { return IsSameName(mod.Name, name); });
+        state.Text += (state.Text.empty() ? "" : ", ") + name + (is_there ? "" : " (gone)");
+    }
+    if (Theme::RowChoice({ set.Name.c_str(), state.Text.c_str(), state.Color }, is_on, ButtonWidth, [&] { DrawDelete(index, sets); }) && !is_on)
+        Manager_UseSet(set);
+    if (g_IsNewPage && g_LastPage == Page_Sets && index == sets.size() - 1) // it was just saved
+        GoBackToItem();
 }
 
 static void DrawGame(const GameEntry& game, const char* name)
@@ -234,14 +188,12 @@ static void DrawGame(const GameEntry& game, const char* name)
         state = { Theme::GoodColor, "Other files on" };
     else if (game.OnCount != 0)
         state.Text = std::to_string(game.OnCount) + " of " + std::to_string(game.Count) + " on";
-    const ImVec2 start = ImGui::GetCursorPos();
-    if (DrawRow(state, name, Mark_Dot, false, 0))
+    if (Theme::RowLink({ .Name = name, .Text = state.Text.c_str(), .Color = state.Color, .HasDot = true, .Id = "" }))
         Manager_Show(game.Id);
     if (g_IsNewPage && game.Id == g_LastGame)
         GoBackToItem();
     else if (!g_IsNewPage && ImGui::IsItemFocused())
         g_LastGame = game.Id;
-    Theme::EndRow(start);
     ImGui::PopID();
 }
 
@@ -249,7 +201,7 @@ template<typename F> static void DrawList(const char* id, size_t count, float sh
 {
     if (g_KeptScroll >= 0)
         ImGui::SetNextWindowScroll(ImVec2(0, std::exchange(g_KeptScroll, -1)));
-    Theme::BeginRowList(id, Width, count, shown_rows, hidden_count);
+    Theme::BeginList(id, Width, count, shown_rows, hidden_count);
     for (size_t i = 0; i < count; i++)
         draw_row(i);
     Theme::EndList();
@@ -288,7 +240,7 @@ static void DrawProblem(const Manager& m)
     if (!m.IsOff && !m.HasTooManyPatches)
         return;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-    ImGui::TextColored(ImColor(Theme::ErrorColor), m.IsOff ? "kaiHEN loads no mods now, see /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches, kaiHEN uses none");
+    Theme::TextColored(Theme::ErrorColor, m.IsOff ? "kaiHEN loads no mods now, see /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches, kaiHEN uses none");
 }
 
 static void DrawFolderHint(const char* text, u64 id)
@@ -309,8 +261,8 @@ template<typename F> static void DrawFooter(const Manager& m, F&& draw)
 static void DrawFooterText(const std::string& text, float width)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float y = pos.y + (Theme::ControlHeight - Theme::SmallText) / 2;
-    ImGui::PushFont(nullptr, Theme::SmallText);
+    const float y = pos.y + (Theme::ControlHeight - Theme::SmallTextSize) / 2;
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
     ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
     ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(pos.x, y), ImVec2(pos.x + width, pos.y + Theme::ControlHeight), pos.x + width, text.c_str(), text.c_str() + text.size(), nullptr);
     ImGui::PopStyleColor();
@@ -325,7 +277,7 @@ static void DrawModsFooter(const Manager& m)
     const std::vector<ModSet>& sets = m.Game.Sets;
     const auto set = std::find_if(sets.begin(), sets.end(), Manager_IsSetOn);
     DrawFooterText(set != sets.end() ? "Set: " + set->Name : "No set in use", Width - sets_width - all_width - 2 * Theme::Gap);
-    if (ImGui::Button("Sets", ImVec2(sets_width, Theme::ControlHeight)))
+    if (Theme::Button("Sets", ImVec2(sets_width, Theme::ControlHeight)))
     {
         g_Page = Page_Sets;
         Manager_ShowDetails("");
@@ -335,7 +287,7 @@ static void DrawModsFooter(const Manager& m)
     ImGui::SameLine(0, Theme::Gap);
     const bool are_off = CountOn(m.Game.Mods) == 0;
     ImGui::BeginDisabled(are_off && m.Game.AllOff.empty());
-    if (ImGui::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "All off###all", ImVec2(all_width, Theme::ControlHeight)))
+    if (Theme::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "All off###all", ImVec2(all_width, Theme::ControlHeight)))
         are_off ? Manager_TurnBackOn() : Manager_TurnAllOff();
     ImGui::EndDisabled();
 }
@@ -392,15 +344,8 @@ static bool DrawRival(const Manager& m, size_t index, size_t other)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
     const StateText state = GetRivalText(m, index, other);
-    ImGui::PushID(mods[other].Name.c_str());
-    const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    const float end = Width - ButtonWidth - Theme::Gap;
-    Theme::DrawRowText(screen, Width, 0, end, state.Color, mods[other].Name.c_str(), state.Text.c_str());
-    Theme::DragArea(end);
-    ImGui::SetCursorPos(ImVec2(start.x + end + Theme::Gap, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
-    const bool swaps = Theme::ListButton("Swap", ImVec2(ButtonWidth, Theme::ControlHeight));
-    Theme::EndRow(start);
-    ImGui::PopID();
+    bool swaps = false;
+    Theme::Row({ mods[other].Name.c_str(), state.Text.c_str(), state.Color }, ButtonWidth, [&] { swaps = Theme::Button("Swap", ImVec2(ButtonWidth, 0)); });
     return swaps;
 }
 
@@ -426,6 +371,7 @@ static void DrawDetails(const Manager& m, size_t index)
     const std::string description = m.HasDetails ? ShortenToLines(m.Details.Description, 7) : "";
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::SetNextItemWidth(Width);
     DrawMod(m, index, false);
     ImGui::PopStyleVar();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8);
@@ -436,7 +382,7 @@ static void DrawDetails(const Manager& m, size_t index)
         ImGui::PopTextWrapPos();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8);
     }
-    ImGui::PushFont(nullptr, Theme::SmallText);
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
     const std::string facts = ShortenToLines(GetFactsText(m, mods[index]), 2);
     ImGui::PopFont();
     Theme::SmallHint(facts.c_str());
@@ -466,7 +412,7 @@ static void DrawSetsFooter(const Manager& m)
     DrawFooterText("A set turns its mods on and all others off.", Width - button_width - Theme::Gap);
     const std::vector<ModSet>& sets = m.Game.Sets;
     ImGui::BeginDisabled(CountOn(m.Game.Mods) == 0 || std::any_of(sets.begin(), sets.end(), Manager_IsSetOn));
-    if (ImGui::Button("Save what's on now", ImVec2(button_width, Theme::ControlHeight)))
+    if (Theme::Button("Save what's on now", ImVec2(button_width, Theme::ControlHeight)))
     {
         Manager_AddSet();
         g_HasLostFocus = true; // the button is off now
@@ -493,9 +439,10 @@ static void DrawGamePage(const Manager& m)
     const std::vector<Mod>& mods = m.Game.Mods;
     const size_t index = std::find_if(mods.begin(), mods.end(), [&](const Mod& mod) { return mod.Name == m.DetailsOf; }) - mods.begin();
     const StateText state = GetGameText(m);
+    const Theme::RowInfo title = { m.GameName.c_str(), state.Text.c_str(), state.Color };
     if (g_Page == Page_Details && index < mods.size())
     {
-        if (Theme::DrawPage(Width, PageButtonWidth, state.Color, m.GameName.c_str(), state.Text.c_str(), "Back", [&] { DrawDetails(m, index); DrawProblem(m); }))
+        if (Theme::Page(title, Width, [&] { DrawDetails(m, index); DrawProblem(m); }))
         {
             g_Page = Page_Mods;
             Manager_ShowDetails("");
@@ -503,10 +450,10 @@ static void DrawGamePage(const Manager& m)
     }
     else if (g_Page == Page_Sets)
     {
-        if (Theme::DrawPage(Width, PageButtonWidth, state.Color, m.GameName.c_str(), state.Text.c_str(), "Back", [&] { DrawSets(m); }))
+        if (Theme::Page(title, Width, [&] { DrawSets(m); }))
             g_Page = Page_Mods;
     }
-    else if (Theme::DrawPage(Width, PageButtonWidth, state.Color, m.GameName.c_str(), state.Text.c_str(), "All games", [&] { DrawMods(m); }))
+    else if (Theme::Page(title, Width, [&] { DrawMods(m); }, "All games"))
     {
         // the details that were about to open
         if (!m.DetailsOf.empty() && !Manager_CanShowDetails())
@@ -567,12 +514,11 @@ static void OpenMenu()
 static void DrawMenu()
 {
     const Manager& m = Manager_Lock();
-    Theme::Push();
     ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     // as wide as its rows or text, but even
     const auto make_even = [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; };
-    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * ImGui::GetStyle().WindowPadding.x, 0), ImVec2(FLT_MAX, FLT_MAX), make_even);
-    if (Theme::BeginWindow("Mods", ImGuiWindowFlags_NoMove))
+    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), make_even);
+    if (Theme::BeginWindow("Mods", nullptr, ImGuiWindowFlags_NoMove))
     {
         const auto is_shown = [&](const Mod& mod) { return mod.Name == m.DetailsOf; };
         if (g_Page == Page_Mods && Manager_CanShowDetails())
@@ -586,8 +532,8 @@ static void DrawMenu()
             ImGui::Text("Reading the SD card...");
         else if (!m.CanRead)
         {
-            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read the mods, see /logs/%s.log", OwnName);
-            if (m.Shown != 0 && Theme::BackButton("All games", PageButtonWidth))
+            Theme::TextColored(Theme::ErrorColor, "Can't read the mods, see /logs/%s.log", OwnName);
+            if (m.Shown != 0 && Theme::BackButton("All games"))
                 Manager_Show(0);
             DrawProblem(m);
         }
@@ -599,8 +545,7 @@ static void DrawMenu()
             DrawProblem(m);
         }
     }
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
     Manager_Unlock();
 }
 

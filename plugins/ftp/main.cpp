@@ -16,8 +16,8 @@ extern "C" { size_t __nx_heap_size = 0xE00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-ftp";
 static const std::string AddressStart = "ftp://";
-static constexpr float Width = 560, FieldWidth = 280, ButtonWidth = 128, PageButtonWidth = 104, NewWidth = 64;
-static constexpr float NameX = 28, ShownRows = 7.5f; // half of one shows that there are more
+static constexpr float Width = 560, FieldWidth = 280, ButtonWidth = 128, NewWidth = 64;
+static constexpr float ShownRows = 7.5f; // half of one shows that there are more
 static constexpr int   PasswordLength = 8;
 static constexpr u64   SaveDelayMs = 500;
 
@@ -212,7 +212,10 @@ static std::string ShortenPath(const std::string& path, float width)
 
 static void DrawFolder(Theme::Settings& rows, const std::string& folder)
 {
-    if (rows.Link("Folder", ShortenPath(folder, FieldWidth).c_str(), g_IsNewPage && g_LastPage == Page_Folders))
+    const bool is_pressed = rows.Link("Folder", ShortenPath(folder, FieldWidth).c_str());
+    if (g_IsNewPage && g_LastPage == Page_Folders)
+        ImGui::FocusItem();
+    if (is_pressed)
     {
         g_Page = Page_Folders;
         Browse(folder);
@@ -223,21 +226,19 @@ static void DrawFolder(Theme::Settings& rows, const std::string& folder)
 
 static void DrawState(const StateText& state)
 {
-    const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    Theme::DrawStatusDot(ImVec2(screen.x + 8, screen.y + Theme::RowHeight / 2), state.Color);
-    Theme::DrawRowText(screen, 0, NameX, Width - ButtonWidth - Theme::Gap, state.Color, state.Name.c_str(), state.Text.c_str());
-    ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
-    const ImVec2 size(ButtonWidth, Theme::ControlHeight);
-    if (g_IsOn ? ImGui::Button("Turn off###on", size) : Theme::MainButton("Turn on###on", size))
-        g_IsOn = !g_IsOn;
-    Theme::EndRow(start);
-    Theme::DrawLine(ImVec2(screen.x, screen.y + Theme::RowHeight - 2 * Theme::GetPixelSize()), Width);
+    Theme::Header({ .Name = state.Name.c_str(), .Text = state.Text.c_str(), .Color = state.Color, .HasDot = true }, Width, ButtonWidth, []
+    {
+        const ImVec2 size(ButtonWidth, 0);
+        if (g_IsOn ? Theme::Button("Turn off###on", size) : Theme::MainButton("Turn on###on", size))
+            g_IsOn = !g_IsOn;
+    });
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    Theme::DrawLine(ImVec2(pos.x, pos.y - ImGui::GetStyle().ItemSpacing.y - 2 * Theme::GetPixelSize()), Width);
 }
 
 static void DrawMain(const ServerStatus& status)
 {
     ServerSettings& s = g_Settings.Server;
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (Theme::RowHeight - Theme::ControlHeight) / 2);
     DrawState(GetStateText(status));
     Theme::Settings rows(Width);
     rows.Switch("Turn on with the console", &g_Settings.StartsAtBoot);
@@ -249,19 +250,20 @@ static void DrawMain(const ServerStatus& status)
     {
         ImGui::SetNextItemWidth(FieldWidth - NewWidth - Theme::Gap);
         DrawText("##Password", &s.Password);
-        ImGui::SameLine(0, Theme::Gap);
-        if (ImGui::Button("New", ImVec2(NewWidth, Theme::ControlHeight)))
+        ImGui::SameLine();
+        if (Theme::Button("New", ImVec2(NewWidth, 0)))
             s.Password = MakePassword();
     });
     ImGui::EndDisabled();
     DrawFolder(rows, s.Folder);
     rows.Switch("Read-only", &s.IsReadOnly);
     rows.Slider("Disconnect when idle", &s.IdleMinutes, 0, MaxIdleMinutes, [](int minutes) { return minutes == 0 ? "Never" : std::to_string(minutes) + " min"; });
-    const bool gets_focus = g_IsNewPage && g_LastPage == Page_Clients;
     if (status.Clients.empty())
-        rows.EmptyLink("Connections", "None", gets_focus);
-    else if (rows.Link("Connections", std::to_string(status.Clients.size()).c_str(), gets_focus))
+        rows.Text("Connections", "None");
+    else if (rows.Link("Connections", std::to_string(status.Clients.size()).c_str()))
         g_Page = Page_Clients;
+    if (g_IsNewPage && g_LastPage == Page_Clients)
+        ImGui::FocusItem();
     ImGui::Dummy(ImVec2(0, 0)); // space for the highlight if there's an error below
 }
 
@@ -270,14 +272,12 @@ static void DrawMain(const ServerStatus& status)
 static void DrawClient(const ServerClient& client)
 {
     ImGui::PushID(client.Id);
-    const ImVec2 start = ImGui::GetCursorPos();
-    const float end = Width - ButtonWidth - Theme::Gap;
-    Theme::DrawRowText(ImGui::GetCursorScreenPos(), Width, 0, end, client.File.empty() ? Theme::DimColor : Theme::GoodColor, client.Address.c_str(), GetClientText(client).c_str());
-    Theme::DragArea(end);
-    ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
-    if (Theme::ListButton("Disconnect", ImVec2(ButtonWidth, Theme::ControlHeight)))
-        Server_Disconnect(client.Id);
-    Theme::EndRow(start);
+    const std::string text = GetClientText(client);
+    Theme::Row({ .Name = client.Address.c_str(), .Text = text.c_str(), .Color = client.File.empty() ? Theme::DimColor : Theme::GoodColor, .Id = "" }, ButtonWidth, [&]
+    {
+        if (Theme::Button("Disconnect", ImVec2(ButtonWidth, 0)))
+            Server_Disconnect(client.Id);
+    });
     ImGui::PopID();
 }
 
@@ -285,7 +285,7 @@ template<typename F> static void DrawList(const char* id, int count, F&& draw_ro
 {
     if (g_IsNewPage)
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
-    Theme::BeginRowList(id, Width, count, ShownRows);
+    Theme::BeginList(id, Width, count, ShownRows);
     for (int i = 0; i < count; i++)
         draw_row(i);
     Theme::EndList();
@@ -294,7 +294,7 @@ template<typename F> static void DrawList(const char* id, int count, F&& draw_ro
 static void DrawClients(const ServerStatus& status)
 {
     const StateText state = GetStateText(status);
-    const bool goes_back = Theme::DrawPage(Width, PageButtonWidth, state.Color, state.Name.c_str(), state.Text.c_str(), "Back", [&]
+    const bool goes_back = Theme::Page({ state.Name.c_str(), state.Text.c_str(), state.Color }, Width, [&]
     {
         if (status.Clients.empty())
         {
@@ -313,20 +313,6 @@ static void DrawClients(const ServerStatus& status)
         g_Page = Page_Main;
 }
 
-static bool DrawFolderRow(const char* name, bool gets_focus)
-{
-    ImGui::PushID(name, name + strlen(name)); // all of it, also with ### in it
-    const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    const bool pressed = Theme::RowButton(ImVec2(Width, Theme::RowHeight), true);
-    if (gets_focus)
-        ImGui::FocusItem();
-    Theme::DrawRowText(screen, Width, Theme::Gap, Width - 32, Theme::DimColor, name, "");
-    Theme::DrawChevron(ImVec2(screen.x + Width - 16, screen.y + Theme::RowHeight / 2), ImGui::IsItemHovered());
-    Theme::EndRow(start);
-    ImGui::PopID();
-    return pressed;
-}
-
 static void DrawFolders()
 {
     const auto& b = g_Browser;
@@ -341,20 +327,23 @@ static void DrawFolders()
                 const bool is_parent = has_parent && i == 0;
                 const std::string name = is_parent ? ".." : b.Names[i - has_parent];
                 const std::string path = is_parent ? b.Path.substr(0, std::max<size_t>(b.Path.rfind('/'), 1)) : (has_parent ? b.Path : "") + '/' + name;
-                if (DrawFolderRow(name.c_str(), g_IsNewPage && g_LastPage == Page_Folders && path == b.LastPath))
+                if (Theme::RowLink({ name.c_str() }))
                     next = path;
+                if (g_IsNewPage && g_LastPage == Page_Folders && path == b.LastPath)
+                    ImGui::FocusItem();
             });
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
         ImGui::BeginDisabled(!b.CanRead);
-        if (Theme::MainButton("Use this folder", ImVec2(Width, Theme::ControlHeight)))
+        if (Theme::MainButton("Use this folder", ImVec2(Width, 0)))
         {
             g_Settings.Server.Folder = b.Path;
             g_Page = Page_Main;
         }
         ImGui::EndDisabled();
     };
+    static constexpr float path_width = 448; // next to the button
     const char* text = b.CanRead ? "FTP programs can only open what's in this folder" : "Can't open this folder";
-    if (Theme::DrawPage(Width, PageButtonWidth, b.CanRead ? Theme::DimColor : Theme::ErrorColor, ShortenPath(b.Path, Width - PageButtonWidth - Theme::Gap).c_str(), text, "Back", draw))
+    if (Theme::Page({ ShortenPath(b.Path, path_width).c_str(), text, b.CanRead ? Theme::DimColor : Theme::ErrorColor }, Width, draw))
         g_Page = Page_Main;
     if (!next.empty())
         Browse(next);
@@ -381,11 +370,10 @@ static void DrawMenu()
     LoadSettings();
     const ServerStatus status = Server_GetStatus();
     const std::pair old(g_Settings.Server, g_IsOn);
-    Theme::Push();
     // in the middle, but on whole pixels even if a list makes it wider
-    ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - ImGui::GetStyle().WindowPadding.x, 40));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * ImGui::GetStyle().WindowPadding.x, 0), ImVec2(FLT_MAX, FLT_MAX));
-    if (Theme::BeginWindow("FTP server", ImGuiWindowFlags_NoMove))
+    ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - Theme::WindowPadding, 40));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX));
+    if (Theme::BeginWindow("FTP server", nullptr, ImGuiWindowFlags_NoMove))
     {
         ResetFocus();
         switch (g_Page)
@@ -396,14 +384,13 @@ static void DrawMenu()
         }
         SaveSettings();
         if (g_HasBadPort)
-            ImGui::TextColored(ImColor(Theme::ErrorColor), "The port has to be from 1 to %d", MaxPort);
+            Theme::TextColored(Theme::ErrorColor, "The port has to be from 1 to %d", MaxPort);
         if (!g_CanSave)
-            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't read the settings, so changes aren't saved");
+            Theme::TextColored(Theme::ErrorColor, "Can't read the settings, so changes aren't saved");
         else if (g_HasSaveFailed)
-            ImGui::TextColored(ImColor(Theme::ErrorColor), "Can't save that, see /logs/%s.log", OwnName);
+            Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/%s.log", OwnName);
     }
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
     if (old != std::pair(g_Settings.Server, g_IsOn))
         Server_Set(g_Settings.Server, g_IsOn);
 }

@@ -79,7 +79,6 @@ static void DrawMenu()
 {
     static const u64 start = Code_GetMain().addr;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    Theme::Push();
     Theme::BeginWindow("Live Values");
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Theme::Gap / 2, 4));
     if (ImGui::BeginTable("values", 3))
@@ -102,8 +101,7 @@ static void DrawMenu()
     char text[64];
     snprintf(text, sizeof(text), "main is at %lX", start);
     Theme::SmallHint(text);
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 }
 
 int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu }); }

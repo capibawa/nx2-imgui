@@ -1,10 +1,26 @@
 #pragma once
-#include "lists.h"
+#include "buttons.h"
 #include <type_traits>
 
 namespace Theme
 {
-// the row or toolbar button owns the touch target
+// imgui's own looks as if it was off while it has the highlight
+inline bool Checkbox(const char* label, bool* value)
+{
+    const int colors = *value ? 2 : 0;
+    if (*value)
+    {
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, MainHoveredColor);
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, MainActiveColor);
+    }
+    // without a border, an empty one is hard to see
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, *value ? 0 : 2 * GetPixelSize());
+    const bool pressed = ImGui::Checkbox(label, value);
+    ImGui::PopStyleColor(colors);
+    ImGui::PopStyleVar();
+    return pressed;
+}
+
 inline constexpr ImVec2 SwitchSize(48, 28);
 
 inline void DrawSwitch(ImVec2 center, bool is_on)
@@ -18,49 +34,45 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? IM_COL32_WHITE : DimColor));
 }
 
-// without a name, for a column of a table or list.
-// Read the stored flag again after press, including integer flags and edits that failed.
-template<typename T, typename F> inline bool TableSwitch(const char* id, float width, T& is_on, F&& press)
-{
-    const bool before = is_on;
-    bool highlighted;
-    if (FlatButton(id, ImVec2(width, ControlHeight), ImVec2(0, -2), &highlighted))
-        press();
-    DrawSwitch(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter(), is_on);
-    return before != bool(is_on);
-}
-
 namespace Detail
 {
-inline float SwitchWidth(const char* label) { return ImGui::CalcTextSize(label).x + Gap + SwitchSize.x; }
+inline float GetSwitchWidth(const char* label)
+{
+    const float text = ImGui::CalcTextSize(label, nullptr, true).x;
+    return SwitchSize.x + (text > 0 ? text + Gap : 0);
 }
 
-// a switch and its label share one target in a toolbar
-template<typename T> inline bool Switch(const char* label, T* value)
+inline bool PressSwitch(const char* label, float width)
 {
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float width = Detail::SwitchWidth(label);
-    bool highlighted;
-    const bool pressed = FlatButton(label, ImVec2(width, ControlHeight), ImVec2(-4, -2), &highlighted);
+    // in a column, the highlight is as wide as that is
+    return FlatButton(label, ImVec2(width > 0 ? width : GetSwitchWidth(label), ControlHeight), ImVec2(width > 0 ? 0 : -4, -2));
+}
+
+inline void DrawPressedSwitch(const char* label, bool is_on)
+{
+    const ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const float width = GetSwitchWidth(label), x = ImMax(box.Min.x, box.GetCenter().x - width / 2), y = box.GetCenter().y;
+    ImGui::GetWindowDrawList()->AddText(ImVec2(x, y - ImGui::GetFontSize() / 2), ImGui::GetColorU32(ImGuiCol_Text), label, ImGui::FindRenderedTextEnd(label));
+    DrawSwitch(ImVec2(x + width - SwitchSize.x / 2, y), is_on);
+}
+}
+
+// for a toolbar or a column of a list. with a width it's in the middle of that, and all of it can be touched
+template<typename T> inline bool Switch(const char* label, T* value, float width = 0)
+{
+    const bool pressed = Detail::PressSwitch(label, width);
     if (pressed)
         *value = !*value;
-    ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x, pos.y + (ControlHeight - ImGui::GetFontSize()) / 2), ImGui::GetColorU32(ImGuiCol_Text), label);
-    DrawSwitch(ImVec2(pos.x + width - SwitchSize.x / 2, pos.y + ControlHeight / 2), *value);
+    Detail::DrawPressedSwitch(label, *value);
     return pressed;
 }
 
-// draw the accepted value, also when a setting couldn't be saved
-template<typename T, typename F> inline bool SwitchWithHint(const char* name, const char* hint, float width, T& value, F&& press)
+// doesn't change it itself, for what can fail or is a flag. true if it was pressed
+inline bool Switch(const char* label, bool is_on, float width = 0)
 {
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool before = value;
-    ImGui::PushID(name);
-    if (RowButton(ImVec2(width, RowHeight), true))
-        press();
-    ImGui::PopID();
-    DrawRowText(pos, width, 0, width - SwitchSize.x - Gap, DimColor, name, hint);
-    DrawSwitch(ImVec2(pos.x + width - SwitchSize.x / 2, pos.y + RowHeight / 2), value);
-    return before != bool(value);
+    const bool pressed = Detail::PressSwitch(label, width);
+    Detail::DrawPressedSwitch(label, is_on);
+    return pressed;
 }
 
 namespace Detail
@@ -94,7 +106,7 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     return changed;
 }
 
-// keep the field as the last item for IsItemActive() and IsItemDeactivatedAfterEdit()
+// the field stays the last item, for functions like ImGui::IsItemDeactivatedAfterEdit()
 inline void FieldLabel(const char* text)
 {
     const char* end = ImGui::FindRenderedTextEnd(text);
@@ -141,7 +153,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
     }
     float width = (row_width ? MinPopupWidth : ImMax(MinPopupWidth, anchor.GetWidth())) - 2 * PopupPadding;
     for (int i = 0; i < count; i++)
-        width = ImMax(width, TextX + ImGui::CalcTextSize(get_name(i)).x + CheckWidth);
+        width = ImMax(width, TextX + ImGui::CalcTextSize(std::string(get_name(i)).c_str()).x + CheckWidth);
     // open at the right of a row, or in line with the left edge of a field
     if (row_width)
     {
@@ -169,9 +181,8 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
         ImGui::PushID(i);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const float y = pos.y + ControlHeight / 2, text_end = pos.x + width - CheckWidth;
-        const char* text = get_name(i);
-        bool highlighted;
-        if (FlatButton("choice", ImVec2(width, ControlHeight), ImVec2(2, 2), &highlighted))
+        const std::string text = get_name(i);
+        if (FlatButton("choice", ImVec2(width, ControlHeight), ImVec2(2, 2)))
         {
             *value = i;
             ImGui::CloseCurrentPopup();
@@ -182,7 +193,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
             ImGui::RenderCheckMark(list, ImVec2(pos.x + width - 30, y - 8), AccentColor, 16);
         }
         ImGui::PushStyleColor(ImGuiCol_Text, i == *value ? AccentColor : IM_COL32_WHITE);
-        ImGui::RenderTextEllipsis(list, ImVec2(pos.x + TextX, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text, text + strlen(text), nullptr);
+        ImGui::RenderTextEllipsis(list, ImVec2(pos.x + TextX, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text.c_str(), text.c_str() + text.size(), nullptr);
         ImGui::PopStyleColor();
         ImGui::PopID();
     }
@@ -192,23 +203,24 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
 }
 }
 
-// Standalone fields respect ImGui::SetNextItemWidth().
-inline bool Slider(const char* name, int* value, int min, int max, const char* format)
+// ---- without a row. their width is that of ImGui::SetNextItemWidth(), and the name is at their right side
+
+inline bool Slider(const char* name, int* value, int min, int max, const char* format = "%d")
 {
     return Detail::StandaloneSlider(name, value, min, max, format);
 }
 
-inline bool Slider(const char* name, float* value, float min, float max, const char* format)
+inline bool Slider(const char* name, float* value, float min, float max, const char* format = "%.3f")
 {
     return Detail::StandaloneSlider(name, value, min, max, format);
 }
 
-// a field in a toolbar or table uses the same choices as a full row
-template<typename F> inline bool Choice(const char* id, int* value, int count, F&& get_name)
+// one of several. get_name returns that of an index, as a const char* or std::string
+template<typename F> inline bool Choice(const char* name, int* value, int count, F&& get_name)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImRect box(pos.x, pos.y, pos.x + ImGui::CalcItemWidth(), pos.y + ImGui::GetFrameHeight());
-    const ImGuiID item = ImGui::GetID(id), popup = ImHashStr("list", 0, item);
+    const ImGuiID item = ImGui::GetID(name), popup = ImHashStr("list", 0, item);
     bool highlighted;
     if (Detail::FlatButtonBehavior(item, box, 0, &highlighted))
         ImGui::OpenPopupEx(popup);
@@ -221,10 +233,10 @@ template<typename F> inline bool Choice(const char* id, int* value, int count, F
     const bool changed = Detail::DrawChoices(popup, value, count, get_name, box);
     const float y = box.GetCenter().y, right = box.Max.x - ImGui::GetStyle().FramePadding.x;
     Detail::DrawArrow(right, y, highlighted || open);
-    const char* text = get_name(*value);
+    const std::string text = get_name(*value);
     ImGui::RenderTextEllipsis(list, ImVec2(box.Min.x + ImGui::GetStyle().FramePadding.x, y - ImGui::GetFontSize() / 2),
-                              ImVec2(right - Detail::ArrowWidth, box.Max.y), right - Detail::ArrowWidth, text, text + strlen(text), nullptr);
-    Detail::FieldLabel(id);
+                              ImVec2(right - Detail::ArrowWidth, box.Max.y), right - Detail::ArrowWidth, text.c_str(), text.c_str() + text.size(), nullptr);
+    Detail::FieldLabel(name);
     return changed;
 }
 

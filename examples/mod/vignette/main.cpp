@@ -342,16 +342,14 @@ static void* OnBootstrapLoader(const char* name) { return Replace(name, ((declty
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    Theme::Push();
     Theme::BeginWindow("Vignette");
     Theme::Settings rows(440);
     rows.Switch("Darken the edges", &g_IsShown);
     rows.Slider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
     rows.Slider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
     if (g_State.Error != nullptr)
-        ImGui::TextColored(ImColor(Theme::ErrorColor), "This doesn't work here: %s", g_State.Error);
-    ImGui::End();
-    Theme::Pop();
+        Theme::TextColored(Theme::ErrorColor, "This doesn't work here: %s", g_State.Error);
+    Theme::EndWindow();
 }
 
 int main()

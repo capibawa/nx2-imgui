@@ -205,7 +205,7 @@ static void DrawWindow(Scan& scan)
     // it stays the same button for imgui, or the controller's highlight would be gone
     static constexpr ImVec2 button_size(120, 0);
     const bool is_running = scan.IsRunning;
-    if (is_running && ImGui::Button("Cancel###Start", button_size))
+    if (is_running && Theme::Button("Cancel###Start", button_size))
         scan.IsCancelled = true;
     if (!is_running && Theme::MainButton("Start###Start", button_size))
         scan.Start();
@@ -225,7 +225,7 @@ static void DrawWindow(Scan& scan)
     }
     if (!scan.Folders.empty())
         DrawFolders(scan.Folders);
-    ImGui::End();
+    Theme::EndWindow();
 }
 
 int main(int, char**)
@@ -236,9 +236,7 @@ int main(int, char**)
     Scan scan;
     while (app.BeginFrame())
     {
-        Theme::Push();
         DrawWindow(scan);
-        Theme::Pop();
         app.EndFrame();
     }
 

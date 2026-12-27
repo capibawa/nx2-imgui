@@ -13,19 +13,17 @@ static void DrawMenu()
 {
     static bool shows_memory;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
-    Theme::Push();
     Theme::BeginWindow("Player");
     ImGui::Text("Money  %d", g_Player.Money);
     ImGui::Text("Speed  %g", g_Player.Speed);
     ImGui::Text("Name   %s", g_Player.Name);
     ImGui::Spacing();
-    if (ImGui::Button("Show in memory"))
+    if (Theme::Button("Show in memory"))
     {
         MemoryViewer_GoTo(&g_Player);
         shows_memory = true;
     }
-    ImGui::End();
-    Theme::Pop();
+    Theme::EndWindow();
 
     if (!shows_memory)
         return;

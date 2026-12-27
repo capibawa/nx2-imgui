@@ -705,16 +705,18 @@ static void TestShortcutButtons()
 {
     int adds = 0, saves = 0, deletes = 0, others = 0;
     bool can_save = true;
+    float natural = 0;
     const auto draw = [&]
     {
         PushTheme();
         BeginWindow();
         others += ImGui::Button("Other", ImVec2(100, 40));
-        adds += Theme::ShortcutButton("Add", 110, ImGuiKey_GamepadFaceUp);
+        adds += Theme::ShortcutButton("Add", ImGuiKey_GamepadFaceUp);
+        natural = ImGui::GetItemRectSize().x;
         ImGui::BeginDisabled(!can_save);
-        saves += Theme::MainShortcutButton("Save", 110, ImGuiKey_GamepadR1);
+        saves += Theme::MainShortcutButton("Save", ImGuiKey_GamepadR1, ImVec2(110, 0));
         ImGui::EndDisabled();
-        deletes += Theme::ShortcutButton("Delete", 110, ImGuiKey_GamepadL2, ImGuiInputFlags_Repeat);
+        deletes += Theme::ShortcutButton("Delete", ImGuiKey_GamepadL2, ImVec2(110, 0), ImGuiInputFlags_Repeat);
         ImGui::End();
         PopTheme();
     };
@@ -732,6 +734,7 @@ static void TestShortcutButtons()
     Check(saves == 1, "but not a disabled one");
     press(HidNpadButton_ZL, 60);
     Check(deletes > 3, "and it can repeat");
+    const float text_only = natural;
 
     // a font with the console's icons, all of them look like an O
     static ImFontLoader loader = *ImFontAtlasGetFontLoaderForStbTruetype();
@@ -747,6 +750,7 @@ static void TestShortcutButtons()
         if (ImGui::GetFont()->GetFontBaked(ImGui::GetStyle().FontSizeBase)->IsGlyphLoaded(icon))
             icons += "abxylrLR...udlr+-"[icon - 0xE0E0];
     Check(icons == "xrL", "each shows the icon of its button");
+    Check(natural >= text_only + ImGui::GetFontSize(), "and has space for it");
     can_save = true;
     press(0, 3);
     const auto count_color = [](ImU32 color) { return std::count_if(GetWindow()->DrawList->VtxBuffer.begin(), GetWindow()->DrawList->VtxBuffer.end(), [=](const ImDrawVert& vertex) { return vertex.col == color; }); };
@@ -766,17 +770,16 @@ static void TestPressedLook()
         for (int i = 0; i < 20; i++)
         {
             ImGui::PushID(i);
-            bool highlighted;
             if (i == 0)
-                Theme::FlatButton("flat", ImVec2(300, height), ImVec2(0, 0), &highlighted);
+                Theme::FlatButton("flat", ImVec2(300, height));
             else if (i == 1)
                 RowButton(ImVec2(300, height), true);
             else if (i == 2)
-                presses += Theme::ListButton("button", ImVec2(300, height));
+                presses += Theme::Button("button", ImVec2(300, height));
             else if (i == 3)
-                presses += Theme::ListButton("danger", ImVec2(300, height), true);
+                presses += Theme::DangerButton("danger", ImVec2(300, height));
             else
-                Theme::ListItem("item", ImVec2(300, height), false);
+                Theme::Selectable("item", false, 0, ImVec2(300, height));
             ImGui::PopID();
         }
         ImGui::PopStyleVar();
@@ -810,6 +813,127 @@ static void TestPressedLook()
     Check(is_clear && is_gone && presses == 0, "but not once the finger scrolls the list");
 }
 
+// a tap, or a swipe by this much
+static void Touch(const std::function<void()>& draw, ImVec2 pos, ImVec2 slip = ImVec2(0, 0))
+{
+    for (int i = 0; i < 10; i++)
+        DrawPicture({ .Touching = i < 6, .TouchX = pos.x + slip.x * ImMin(i, 5) / 5, .TouchY = pos.y + slip.y * ImMin(i, 5) / 5 }, draw);
+}
+
+static ImVec2 GetItemCenter() { return ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter(); }
+
+static void TestWindows()
+{
+    ImVec2 fixed, automatic, button;
+    int presses = 0, scrolled_presses = 0, height = 400;
+    bool is_themed = true, is_restored = true, reaches_end = true;
+    const auto draw = [&]
+    {
+        const float before = ImGui::GetStyle().ItemSpacing.y;
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(ImVec2(400, height));
+        Theme::BeginWindow("Fixed");
+        fixed = ImGui::GetWindowSize();
+        is_themed &= ImGui::GetStyle().FrameRounding == Theme::ControlRadius;
+        (height == 400 ? presses : scrolled_presses) += Theme::Button("Press##1", ImVec2(-1, 100));
+        button = GetItemCenter();
+        reaches_end &= ImGui::GetItemRectMax().x == ImGui::GetWindowWidth() - Theme::WindowPadding - 1;
+        Theme::MainButton("Press##2", ImVec2(0, 200));
+        Theme::EndWindow();
+        ImGui::SetNextWindowPos(ImVec2(600, 0));
+        Theme::BeginWindow("Automatic");
+        automatic = ImGui::GetWindowSize();
+        ImGui::Dummy(ImVec2(200, 100));
+        Theme::EndWindow();
+        is_restored &= ImGui::GetStyle().ItemSpacing.y == before && ImGui::GetStyle().FrameRounding == 0;
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+    Check(fixed.x == 400 && fixed.y == 400 && automatic.x == 200 + 2 * Theme::WindowPadding && automatic.y > 100 && automatic.y < 200, "a window has the size it was given, or that of what is in it");
+    Check(is_themed && is_restored, "only what is in it has the theme");
+    Check(reaches_end, "a button can go up to its side");
+    Touch(draw, button);
+    Touch(draw, button, ImVec2(0, 30));
+    Check(presses == 2, "a finger can slip on a button");
+    height = 200;
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+    Touch(draw, button);
+    Touch(draw, button, ImVec2(0, -30));
+    Check(scrolled_presses == 1 && ImGui::FindWindowByName("Fixed")->Scroll.y > 10, "unless that scrolls the window");
+}
+
+static void TestRows()
+{
+    int links = 0, switches = 0, choices = 0, first = 0, second = 0, disabled = 0;
+    bool is_on = false, is_row_last = true, is_control_last = true;
+    float row_width = 0;
+    ImVec2 link, row_switch, choice, blocked, buttons[2], single;
+    const auto draw = [&]
+    {
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        Theme::BeginWindow("Rows");
+        const auto get_place = [](float x) { const ImVec2 pos = ImGui::GetCursorScreenPos(); return ImVec2(pos.x + x, pos.y + RowHeight / 2); };
+        Theme::BeginList("list", 400, 12, 4.5f);
+        link = get_place(100);
+        links += Theme::RowLink({ "Link##1" });
+        is_row_last &= ImGui::GetItemRectSize().x == 400 && ImGui::GetItemRectSize().y == RowHeight;
+        row_switch = get_place(100);
+        if (Theme::RowSwitch({ "Switch", "with a text" }, is_on, 100, [&]
+        {
+            row_width = ImGui::CalcItemWidth();
+            first += Theme::Button("Do it", ImVec2(100, 0));
+            buttons[0] = GetItemCenter();
+        }))
+        {
+            switches++;
+            is_on = !is_on;
+        }
+        is_row_last &= ImGui::GetItemRectSize().x == 400 - Theme::Gap - 100;
+        choice = get_place(380);
+        choices += Theme::RowChoice({ "Choice" }, true);
+        blocked = get_place(100);
+        disabled += Theme::RowSwitch({ .Name = "Blocked", .IsDisabled = true }, true);
+        for (int i = 0; i < 8; i++)
+        {
+            const std::string name = "Row " + std::to_string(i);
+            Theme::Row({ name.c_str() }, 100, [&]
+            {
+                const bool pressed = Theme::Button("Do it", ImVec2(100, 0));
+                if (i == 0)
+                {
+                    second += pressed;
+                    buttons[1] = GetItemCenter();
+                }
+            });
+            is_control_last &= ImGui::GetItemRectSize().x == 100;
+        }
+        Theme::EndList();
+        ImGui::SetNextItemWidth(300);
+        single = get_place(100);
+        links += 10 * Theme::RowLink({ "Single" });
+        Theme::EndWindow();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+    Check(is_row_last && is_control_last && row_width == 100, "after a row, imgui's functions for the last item are about it");
+    Touch(draw, link);
+    Check(links == 1, "a row with a link can be pressed");
+    Touch(draw, row_switch);
+    Touch(draw, choice);
+    Check(links == 1 && switches == 1 && is_on && choices == 1 && first == 0, "one with a switch, and one of several");
+    Touch(draw, buttons[0]);
+    Touch(draw, buttons[1]);
+    Check(first == 1 && second == 1 && switches == 1, "buttons with the same label in two rows don't press each other or their row");
+    Touch(draw, blocked);
+    Touch(draw, single);
+    Check(disabled == 0 && links == 11, "a disabled one can't be pressed, but one that isn't in a list can");
+    Touch(draw, blocked, ImVec2(0, -80));
+    const auto& windows = ImGui::GetCurrentContext()->Windows;
+    const ImGuiWindow* list = *std::find_if(windows.begin(), windows.end(), [](const ImGuiWindow* w) { return strstr(w->Name, "Rows/list") != nullptr; });
+    Check(disabled == 0 && list->Scroll.y > 50 && list->Size.x > 400, "a finger can still scroll the list by it");
+}
+
 static void TestListSize()
 {
     struct Size { float Width, Height, Inner; }; // rows can use the inner width
@@ -820,7 +944,7 @@ static void TestListSize()
             DrawPicture({}, [&]
             {
                 ImGui::Begin("Sizes", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-                Theme::BeginRowList("rows", 300, rows, 3.5f, hidden_rows);
+                Theme::BeginList("rows", 300, rows, 3.5f, hidden_rows);
                 size = { ImGui::GetWindowWidth(), ImGui::GetWindowHeight(), ImGui::GetCurrentWindow()->InnerRect.GetWidth() };
                 for (int row = 0; row < rows; row++)
                 {
@@ -888,8 +1012,9 @@ static void TestSettings()
     int choice = 0, layout = 0;
     bool released = false, shown = false;
     u32 frozen = 0;
-    int attempts = 0, freeze_changes = 0;
-    ImVec2 slider, field, layouts, show, freeze;
+    int attempts = 0, checks = 0, resets[2] = {};
+    bool checked = false, strength_released = false;
+    ImVec2 slider, field, layouts, show, freeze, check, reset;
     const auto setting = [&]
     {
         PushTheme();
@@ -898,6 +1023,7 @@ static void TestSettings()
         ImGui::Button("##button", ImVec2(ControlHeight, ControlHeight));
         Theme::Settings rows(440);
         strength_changes += rows.Slider("Strength", &strength, 0, 1, "%.2f");
+        strength_released |= ImGui::IsItemDeactivatedAfterEdit();
         layouts = ImGui::GetCursorPos();
         layout_changes += rows.Choice("Layout", &layout, { "Panel", "Bar" });
         show = ImGui::GetCursorPos();
@@ -910,11 +1036,15 @@ static void TestSettings()
         ImGui::SetNextItemWidth(140);
         ThemeCombo("Units", &choice, 2, [](int i) { return i ? "Frames" : "Time"; });
         freeze = ImGui::GetCursorPos();
-        freeze_changes += Theme::TableSwitch("##freeze", 64, frozen, [&]
-        {
-            if (++attempts == 2)
-                frozen = 1;
-        });
+        if (Theme::Switch("##freeze", frozen, 64) && ++attempts == 2)
+            frozen = 1;
+        check = ImGui::GetCursorPos();
+        Theme::Settings more(440);
+        if (more.Switch("Check##daily", checked, "Once a day") && ++checks == 2)
+            checked = true;
+        reset = ImGui::GetCursorPos();
+        for (const int i : { 0, 1 })
+            more.Controls(i == 0 ? "Position" : "Size", 90, [&] { resets[i] += Theme::Button("Reset", ImVec2(90, 0)); });
         ImGui::End();
         PopTheme();
     };
@@ -936,6 +1066,7 @@ static void TestSettings()
 
     press(264, 72, 0);
     Check(strength_changes == 1, "holding and tapping the same slider position reports just one change");
+    Check(strength_released, "imgui says when a finger let go of a slider that changed");
 
     const float top = label.y - settings->Pos.y;
     press(20, show.y - top + Theme::Settings::Height / 2, 0);
@@ -960,9 +1091,14 @@ static void TestSettings()
     Check(choose_second(field.y - top + ControlHeight / 2) && choice == 1, "a tap opens the compact choice and another chooses the second entry");
 
     press(20, freeze.y - top + ControlHeight / 2, 0);
-    Check(attempts == 1 && freeze_changes == 0, "a rejected switch press reports no change");
-    press(20, freeze.y - top + ControlHeight / 2, 0);
-    Check(frozen == 1 && freeze_changes == 1, "the switch reports an accepted change to an integer flag");
+    Check(attempts == 1 && frozen == 0, "a switch that isn't given a pointer only says that it was pressed");
+    press(60, freeze.y - top + ControlHeight / 2, 0);
+    Check(attempts == 2 && frozen == 1, "all of its width can be touched");
+    press(20, check.y - top + RowHeight - 8, 0);
+    press(20, check.y - top + RowHeight - 8, 0);
+    Check(checks == 2 && checked && reset.y - check.y == RowHeight, "a switch with a hint can be tapped there too");
+    press(400, reset.y - top + Theme::Settings::Height * 1.5f, 0);
+    Check(resets[0] == 0 && resets[1] == 1, "two rows can have a button with the same label");
 }
 
 // as a slider does it
@@ -1338,6 +1474,8 @@ int main()
     TestTaps();
     TestShortcutButtons();
     TestPressedLook();
+    TestWindows();
+    TestRows();
     TestListSize();
     TestLongChoices();
     TestSettings();

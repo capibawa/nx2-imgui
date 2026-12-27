@@ -66,7 +66,6 @@ int main(int, char**)
     float speed = 1, tilt = 30;
     while (app.BeginFrame())
     {
-        Theme::Push();
         ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
         Theme::BeginWindow("Scene");
         Theme::Settings rows(400);
@@ -79,8 +78,7 @@ int main(int, char**)
         rows.Slider("Size", &uniforms.Size, 0.2f, 2, "%.2f");
         rows.Slider("Speed", &speed, 0, 5, "%.2f");
         rows.Slider("Tilt", &tilt, -90, 90, "%4.0f");
-        ImGui::End();
-        Theme::Pop();
+        Theme::EndWindow();
 
         uniforms.Turn.x = tilt * (float)M_PI / 180;
         uniforms.Turn.y = fmodf(uniforms.Turn.y + speed * ImGui::GetIO().DeltaTime, 2 * (float)M_PI);

@@ -294,7 +294,6 @@ static void DrawNewSearch()
 {
     Theme::SmallHint("Save your game first, a search can crash it in rare cases.");
     DrawTypes(&g_Menu.Type, Width);
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap / 2);
     if (Theme::MainShortcutButton("Enter value", ImGuiKey_GamepadFaceUp, ImVec2(Width, 0)))
         OpenSearchPad();
 }

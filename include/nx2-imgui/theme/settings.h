@@ -205,8 +205,8 @@ private:
         const ImGuiLastItemData item = g.LastItemData;
         m_Start.y += m_Height;
         ImGui::SetCursorPos(m_Start);
-        ImGui::Dummy(ImVec2(m_Width, 0)); // a slider draws its number past the end of its item
-        ImGui::SetCursorPos(m_Start);
+        // a slider draws its number past the end of its item. and what comes after all rows gets the usual space, or it would touch the highlight
+        ImGui::Dummy(ImVec2(m_Width, 0));
         g.LastItemData = item;
     }
 

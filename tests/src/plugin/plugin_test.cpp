@@ -1096,7 +1096,8 @@ static void TestSettings()
     Check(attempts == 2 && frozen == 1, "all of its width can be touched");
     press(20, check.y - top + RowHeight - 8, 0);
     press(20, check.y - top + RowHeight - 8, 0);
-    Check(checks == 2 && checked && reset.y - check.y == RowHeight, "a switch with a hint can be tapped there too");
+    Check(checks == 2 && checked, "a switch with a hint can be tapped there too");
+    Check(reset.y - check.y == RowHeight + 8, "there is space between the rows and what comes after them");
     press(400, reset.y - top + Theme::Settings::Height * 1.5f, 0);
     Check(resets[0] == 0 && resets[1] == 1, "two rows can have a button with the same label");
 }

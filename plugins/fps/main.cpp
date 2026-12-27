@@ -135,7 +135,6 @@ static void DrawMenu()
     {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Theme::Gap / 2);
         DrawSettings(g_Settings);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap / 2);
         Theme::Footer(DrawFooter);
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();

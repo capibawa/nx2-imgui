@@ -264,7 +264,6 @@ static void DrawMain(const ServerStatus& status)
         g_Page = Page_Clients;
     if (g_IsNewPage && g_LastPage == Page_Clients)
         ImGui::FocusItem();
-    ImGui::Dummy(ImVec2(0, 0)); // space for the highlight if there's an error below
 }
 
 // ---- the other pages

@@ -257,7 +257,6 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
     Theme::BeginWindow("Game Speed");
     Theme::Settings(width).Slider("Speed", &g_Speed, 0, IM_COUNTOF(Percents) - 1, [](int i) { return std::to_string(Percents[i]) + "%"; });
-    ImGui::Spacing();
     if (Theme::MainButton(g_IsPaused ? "Resume###pause" : "Pause###pause", ImVec2(button_width, 0)))
         g_IsPaused = !g_IsPaused;
     ImGui::SameLine();
@@ -283,10 +282,7 @@ static void DrawMenu()
         ImGui::PopTextWrapPos();
     }
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
-    {
-        ImGui::Spacing();
         Theme::TextColored(Theme::ErrorColor, "This game reads the time in an unknown way");
-    }
     Theme::EndWindow();
 }
 

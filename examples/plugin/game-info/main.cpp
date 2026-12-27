@@ -85,7 +85,6 @@ static void DrawValue()
     {
         return ImGui::InputScalar(id, ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
     });
-    ImGui::Spacing();
     DrawName("Value");
     // not open for longer than needed. the console can freeze when the game is closed, and other plugins need the connection
     Game game;

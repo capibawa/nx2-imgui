@@ -64,7 +64,6 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Input");
     Theme::Settings(420).Switch("ImGui uses the controller", is_imguis);
-    ImGui::Spacing();
     DrawKeyHint(ImGuiKey_GamepadBack, "Switch");
     ImGui::SameLine(0, 2 * Theme::Gap);
     DrawKeyHint(ImGuiKey_GamepadStart, "Close");

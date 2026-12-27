@@ -43,7 +43,9 @@ The cheat helper also runs cheat codes in [Atmosphère's format](https://github.
 
 1. Open the menu in the game. It shows the path of the file, with the game's title ID and build ID.
 2. Copy the file to `/kaihen/contents/<title id>/cheats/<build id>.txt`.
-3. Open the menu again and turn on the ones you want. They're off again after you close the game.
+3. Open the menu again and turn on the ones you want.
+
+They're off again after you close the game. To get them back, press "Save" once, and "Load" after each start. "Load" turns on the ones you saved and all others off. It leaves out cheats that changed in the file.
 
 A cheat with its name in `{}` runs while any other is on. Codes that pause the game or write a log (`FF0`, `FF1` and `FFF`) do nothing.
 

@@ -47,6 +47,12 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 }
 
 bool Overlay_OpenSdCard() { return true; }
+static bool g_CanSave = true;
+bool Overlay_ReplaceFile(const char* path, const char*, const void* data, size_t size)
+{
+    FILE* f = g_CanSave ? fopen(path, "wb") : nullptr;
+    return f != nullptr && fwrite(data, 1, size, f) == size && fclose(f) == 0;
+}
 u64 Keys_Read() { return 0; }
 Result kaihenWriteCode(Service*, const KaihenCodeWrite*, size_t, const void*, size_t, u32*) { return 0; }
 std::vector<GameModule> Game::FindModules() { return { {}, { (u64)g_Heap, (u64)g_Heap + sizeof(g_Heap) } }; }
@@ -525,6 +531,27 @@ int main()
     Type("7");
     PressPad("Change");
     Check(!CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 0, "in the next game, they are off");
+    Press(InMenu("Save"));
+    Press(InMenu("###load"));
+    Check(!CodeList_Get().Cheats[1].IsOn && CodeList_Get().Saved.empty(), "without any on or saved, there is nothing to save or load");
+    PressCode(1);
+    g_CanSave = false;
+    Press(InMenu("Save"));
+    const bool has_failed = g_Menu.HasSaveFailed && CodeList_Get().Saved.empty();
+    g_CanSave = true;
+    for (int i = 0; i < 40 && ImGui::GetCurrentContext()->NavId != InMenu("Save"); i++)
+        PressButton(HidNpadButton_Up);
+    PressButton(HidNpadButton_A);
+    Check(has_failed && !g_Menu.HasSaveFailed && CodeList_Get().IsSaved, "it says if saving failed, and a controller can save again");
+    PressCode(1);
+    for (int i = 0; i < 40 && ImGui::GetCurrentContext()->NavId != InMenu("###load"); i++)
+        PressButton(HidNpadButton_Up);
+    PressButton(HidNpadButton_A);
+    PressButton(HidNpadButton_A);
+    Check(CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 2, "and load them, also if the button is pressed twice");
+    PressButton(HidNpadButton_Down);
+    Check(ImGui::GetCurrentContext()->NavId == ImHashStr("##Search", 0, InMenu("Search")), "from there, down goes to the search");
+    PressCode(1);
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
     search_for(n, n);
     const ImVec2 empty = GetList("/codes_")->Pos;

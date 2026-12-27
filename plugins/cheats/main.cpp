@@ -15,6 +15,7 @@
 
 static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MarkSize = 32, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
+static constexpr float SaveAndLoadWidth = 300;
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
 // from the left
@@ -44,7 +45,7 @@ static struct
     bool WasRemoved, HasError;
     int  RemovedCount;
     u64  CodesDrawnAt;
-    bool HasTooManyCodes;
+    bool HasTooManyCodes, HasSaveFailed;
     ListSearch CodeSearch;
     int  NextEdit; // gets the focus of one that was removed. counts from 1
     // the page with the memory around a value
@@ -635,6 +636,24 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     DrawCheckbox(control, MarkSize, cheat.IsOn);
 }
 
+static void DrawSaveAndLoad(const CodeList& codes)
+{
+    static constexpr ImVec2 size((SaveAndLoadWidth - Gap) / 2, ControlHeight);
+    const bool are_any_on = std::any_of(codes.Cheats.begin(), codes.Cheats.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
+    ImGui::BeginDisabled(!are_any_on || codes.IsSaved);
+    if (ImGui::Button("Save", size))
+        g_Menu.HasSaveFailed = !CodeList_Save();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    char label[32] = "Load###load";
+    if (!codes.Saved.empty())
+        snprintf(label, sizeof(label), "Load (%d)###load", (int)codes.Saved.size());
+    ImGui::BeginDisabled(codes.Saved.empty() || codes.IsSaved);
+    if (ImGui::Button(label, size))
+        g_Menu.HasTooManyCodes = !CodeList_Load();
+    ImGui::EndDisabled();
+}
+
 static void DrawCodes(const Cheats& cheats)
 {
     const CodeList& codes = CodeList_Get();
@@ -668,13 +687,14 @@ static void DrawCodes(const Cheats& cheats)
     const size_t count = shown.size();
     const float start = ImGui::GetCursorPosX();
     bool shows_list = false;
-    if (count > SearchedRows)
-        ImGui::AlignTextToFramePadding();
+    ImGui::AlignTextToFramePadding();
     ImGui::Text("Cheat codes");
+    ImGui::SameLine(start + Width - SaveAndLoadWidth);
+    DrawSaveAndLoad(codes);
+    // down goes from here to the list
     if (count > SearchedRows)
     {
-        ImGui::SameLine(start + Width - SearchWidth);
-        shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", SearchWidth);
+        shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", Width);
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
     const float shown_rows = g_Menu.HasMatches ? 3.5f : 6.5f;
@@ -692,6 +712,8 @@ static void DrawCodes(const Cheats& cheats)
         ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     if (g_Menu.HasTooManyCodes)
         ImGui::TextColored(ImColor(ErrorColor), "Too many are on, turn off another one first");
+    if (g_Menu.HasSaveFailed)
+        ImGui::TextColored(ImColor(ErrorColor), "Can't save, see /logs/nx2-imgui-cheats.log");
     const auto stopped = std::find_if(codes.Cheats.begin(), codes.Cheats.end(), [&](const ListedCheat& cheat) { return cheat.Id == cheats.Status.StoppedId; });
     if (stopped != codes.Cheats.end())
         ImGui::TextColored(ImColor(ErrorColor), "\"%s\" has an endless loop, so it was stopped", stopped->Name.c_str());

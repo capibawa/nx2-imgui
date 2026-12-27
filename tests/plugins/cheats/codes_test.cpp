@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #define FOLDER "sdmc:/kaihen/contents/0400f2c0115b6000/cheats"
+#define SAVED "sdmc:/config/nx2-imgui-cheats/AB02030405060708.txt"
 
 static constexpr u64 Pid = 5;
 static constexpr size_t CodeSize = 0x2000;
@@ -32,6 +33,11 @@ static u64 g_JumpEnd;
 
 void Overlay_Log(const char*, ...) {}
 bool Overlay_OpenSdCard() { return true; }
+bool Overlay_ReplaceFile(const char* path, const char*, const void* data, size_t size)
+{
+    FILE* f = fopen(path, "wb");
+    return f != nullptr && fwrite(data, 1, size, f) == size && fclose(f) == 0;
+}
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
 u64 Keys_Read() { return g_Keys; }
@@ -132,6 +138,13 @@ static void RestartPlugin()
     Cheats_Update(0);
     Update();
     CodeList_Read();
+}
+
+static void RestartGame()
+{
+    g_Link = { .Magic = CheatMagic, .Version = CheatVersion };
+    memset(g_Main + CodeSize, 0, sizeof(g_Main) - CodeSize);
+    RestartPlugin();
 }
 
 static void Turn(const char* name, bool is_on)
@@ -257,6 +270,74 @@ static void TestFile()
     WriteCheats(text.c_str());
     RestartPlugin();
     Check(CodeList_SetOn(0, true) && !CodeList_SetOn(1, true) && IsOn("a") && !IsOn("b"), "too many can't be turned on");
+}
+
+static void TestSaving()
+{
+    const std::string text = "{Master}\n04000000 00002000 00000001\n[a]\n04000000 00002010 00000001\n[b]\n04000000 00002014 00000002\n[c]\n04000000 00002018 00000003\n[Same]\n04000000 0000201C 00000004\n[Same]\n04000000 0000201C 00000004\n";
+    const CodeList& list = CodeList_Get();
+    const auto are_saved = [&](const std::vector<size_t>& wanted) { return list.Saved == wanted; };
+    WriteCheats(text.c_str());
+    RestartGame();
+    Turn("a", true);
+    Turn("b", true);
+    RestartGame();
+    Check(are_saved({}) && !IsOn("a"), "nothing is saved by itself");
+    Turn("a", true);
+    Turn("b", true);
+    Check(!list.IsSaved && CodeList_Save() && list.IsSaved && are_saved({ 1, 2 }), "those that are on can be saved");
+    RestartPlugin();
+    Check(IsOn("a") && IsOn("b") && list.IsSaved && are_saved({ 1, 2 }), "after a restart of the plugin, it knows that they are saved");
+    RestartGame();
+    Check(!IsOn("a") && !IsOn("b") && !list.IsSaved && are_saved({ 1, 2 }) && Data<u32>(0x10) == 0, "after a restart of the game, they are off until they are loaded");
+    Turn("a", true);
+    Turn("c", true);
+    const bool ok = CodeList_Load();
+    Update();
+    Check(ok && IsOn("a") && IsOn("b") && !IsOn("c") && list.IsSaved && Data<u32>(0) == 1 && Data<u32>(0x10) == 1 && Data<u32>(0x14) == 2, "loading turns them on, and the others off");
+    Turn("a", false);
+    RestartGame();
+    Check(are_saved({ 1, 2 }), "what is changed after that isn't saved");
+
+    CodeList_SetOn(5, true);
+    CodeList_Save();
+    Check(list.IsSaved, "if the same one is in the file twice, either can be saved");
+    RestartGame();
+    CodeList_Load();
+    Check(list.IsSaved && list.Cheats[4].IsOn != list.Cheats[5].IsOn, "and only one is loaded");
+    Turn("a", true);
+    CodeList_Save();
+    std::string changed = text;
+    changed.replace(changed.find("00002010 00000001"), 17, "00002010 00000009");
+    WriteCheats(changed.c_str());
+    RestartGame();
+    Check(are_saved({ 4 }), "one that is changed in the file isn't loaded");
+
+    rename(SAVED, SAVED ".tmp");
+    RestartGame();
+    Check(are_saved({ 4 }), "they aren't lost if saving was cut off");
+    unlink(SAVED ".tmp");
+
+    const auto get_large = [](const char* start, int count)
+    {
+        std::string large = start;
+        for (int i = 0; i < count; i++)
+            large += "20000000\n";
+        return large;
+    };
+    const std::string a = get_large("[a]\n", CheatWordCount / 2), b = "[b]\n04000000 00002014 00000002\n";
+    WriteCheats((a + b).c_str());
+    RestartGame();
+    Turn("a", true);
+    CodeList_Save();
+    Turn("a", false);
+    Turn("b", true);
+    WriteCheats((get_large("{Master}\n", CheatWordCount / 2) + a + b).c_str());
+    CodeList_Read();
+    const bool was_on = IsOn("b");
+    Check(!CodeList_Load() && !IsOn("a") && IsOn("b") == was_on && are_saved({ 1 }), "if they don't fit anymore, nothing changes");
+    unlink(SAVED);
+    RestartGame();
 }
 
 static void TestMemory()
@@ -483,6 +564,7 @@ int main()
         mkdir(path, 0700);
     g_Link = { .Magic = CheatMagic, .Version = CheatVersion };
     TestFile();
+    TestSaving();
     TestMemory();
     TestConditions();
     TestMath();

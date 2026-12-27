@@ -317,19 +317,28 @@ static int FindEdit(const CheatCommand& command, u64 address)
 }
 
 // a value that was changed isn't as bright as what has the highlight or the main button
-static bool ListItem(const char* label, ImVec2 size, bool is_changed)
+static void DrawChanged(const ImRect& box)
 {
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    if (is_changed)
-        ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), Theme::HighlightColor, Theme::ControlRadius);
-    return Theme::ListItem(label, size, false);
+    ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, Theme::HighlightColor, Theme::ControlRadius);
 }
 
+// like in the other menus, the highlight is a bit wider than what is in the row
 static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
 {
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
     if (ImGui::IsRectVisible(size))
-        Theme::DrawLine(ImGui::GetCursorScreenPos(), size.x);
-    return ListItem(label, size, is_changed);
+        Theme::DrawLine(pos, size.x);
+    if (is_changed)
+        DrawChanged(ImRect(pos.x - Theme::RowSpace, pos.y, pos.x + size.x + Theme::RowSpace, pos.y + size.y));
+    bool highlighted;
+    return Theme::FlatButton(label, size, ImVec2(-Theme::RowSpace, 0), &highlighted);
+}
+
+// in a list. or the highlight would be cut off at its sides
+static void PushRowClip()
+{
+    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+    ImGui::PushClipRect(ImVec2(clip.Min.x - Theme::RowSpace, clip.Min.y), ImVec2(clip.Max.x + Theme::RowSpace, clip.Max.y), false);
 }
 
 static void DrawMatch(const Cheats& cheats, int index, float width)
@@ -353,9 +362,9 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
         ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddText(ImVec2(pos.x + Theme::Gap, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : IM_COL32_WHITE, value);
+    list->AddText(ImVec2(pos.x, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, Theme::SmallText);
-    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Theme::Gap, pos.y + (ValueHeight - Theme::SmallText) / 2), Theme::DimColor, address);
+    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x, pos.y + (ValueHeight - Theme::SmallText) / 2), Theme::DimColor, address);
     ImGui::PopFont();
 }
 
@@ -364,16 +373,17 @@ static void DrawMatches(const Cheats& cheats)
     const int count = cheats.Status.KeptCount;
     const float width = Width - Theme::GetScrollbarSpace(count, ShownMatches);
     const float start = ImGui::GetCursorPosX();
-    ImGui::SetCursorPosX(start + Theme::Gap);
     ImGui::Text(count == 1 ? "1 result" : "%d results", count);
-    ImGui::SameLine(start + width - Theme::Gap - ImGui::CalcTextSize("Address").x);
+    ImGui::SameLine(start + width - ImGui::CalcTextSize("Address").x);
     ImGui::TextColored(ImColor(Theme::DimColor), "Address");
     ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ValueHeight), ImGuiChildFlags_NavFlattened);
+    PushRowClip();
     Theme::DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < count; i++)
         DrawMatch(cheats, i, width);
     ImGui::PopStyleVar();
+    ImGui::PopClipRect();
     ImGui::EndChild();
 }
 
@@ -417,7 +427,6 @@ static void DrawResults(Cheats& cheats)
         g_Menu.HasMatches = false;
     if (status.MatchCount == 0)
         return;
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + Theme::Gap);
     Theme::SmallHint("Filter by change");
     // the same space around each text
     static constexpr float up_width = 160, down_width = 160, changed_width = 112, same_width = Width - 3 * Theme::Gap - up_width - down_width - changed_width;
@@ -443,7 +452,7 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
     char value[16], address[24];
     Cheats_FormatValue(edit.Type, current, value, sizeof(value));
     snprintf(address, sizeof(address), "%lX", (unsigned long)edit.Address);
-    Theme::DrawRowText(ImGui::GetCursorScreenPos(), width, Theme::Gap, ChangeX + offset - Theme::Gap, Theme::DimColor, value, address);
+    Theme::DrawRowText(ImGui::GetCursorScreenPos(), width, 0, ChangeX + offset - Theme::Gap, Theme::DimColor, value, address);
     Theme::DragArea(ChangeX + offset - Theme::Gap);
 
     ImGui::SetCursorPos(ImVec2(start.x + ChangeX + offset, y));
@@ -480,7 +489,6 @@ static void DrawEdits(Cheats& cheats, float shown)
         return;
     const float width = Width - Theme::GetScrollbarSpace(count, shown), start = ImGui::GetCursorPosX();
     ImGui::Spacing();
-    ImGui::SetCursorPosX(start + Theme::Gap);
     ImGui::Text("Edited values");
     ImGui::SameLine(start + FreezeX + width - Width + (FreezeWidth - ImGui::CalcTextSize("Freeze").x) / 2);
     ImGui::TextColored(ImColor(Theme::DimColor), "Freeze");
@@ -517,9 +525,11 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
     const bool is_viewed = g_Menu.Viewed - address < type_size;
     if (is_viewed)
         ImGui::GetWindowDrawList()->AddRectFilled(pos, end, Theme::ButtonColor, ImGui::GetStyle().FrameRounding);
+    if (is_changed)
+        DrawChanged(ImRect(pos, end));
     ImGui::PushID(index);
     // not disabled, or a controller can't get past it
-    if (ListItem("##value", size, is_changed) && is_known && edit >= 0)
+    if (Theme::ListItem("##value", size, false) && is_known && edit >= 0)
         OpenEditPad(edit, address, type, value, is_changed && cheats.Command.Edits[edit].Frozen);
     ImGui::PopID();
     if (is_viewed && g_Menu.GoToViewed)
@@ -613,9 +623,9 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     const float control_width = cheat.IsValid ? Theme::SwitchSize.x : ImGui::CalcTextSize(mistake).x;
     ImGui::PopFont();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const float center = pos.y + CodeHeight / 2, control = pos.x + width - Theme::Gap - control_width;
+    const float center = pos.y + CodeHeight / 2, control = pos.x + width - control_width;
     ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : Theme::DimColor);
-    ImGui::RenderTextEllipsis(list, ImVec2(pos.x + Theme::Gap, center - ImGui::GetFontSize() / 2), ImVec2(control - Theme::Gap, pos.y + CodeHeight), control - Theme::Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
+    ImGui::RenderTextEllipsis(list, ImVec2(pos.x, center - ImGui::GetFontSize() / 2), ImVec2(control - Theme::Gap, pos.y + CodeHeight), control - Theme::Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
     ImGui::PopStyleColor();
     if (!cheat.IsValid)
         return list->AddText(nullptr, Theme::SmallText, ImVec2(control, center - Theme::SmallText / 2), Theme::DimColor, mistake);
@@ -679,11 +689,13 @@ static void DrawCodes(const Cheats& cheats)
     if (shown.empty())
         ListSearch_DrawNothing();
     const float width = Width - Theme::GetScrollbarSpace(count, ShownCodes); // the same while searching, or the switches would move
+    PushRowClip();
     Theme::DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)
         DrawCode(codes.Cheats[i], i, width);
     ImGui::PopStyleVar();
+    ImGui::PopClipRect();
     ImGui::EndChild();
     if (shows_list)
         ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);

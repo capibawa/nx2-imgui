@@ -379,13 +379,13 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 static void DrawMatches(const Cheats& cheats)
 {
     const int count = cheats.Status.KeptCount;
-    ImGui::Text(count == 1 ? "1 result" : "%d results", count);
-    if (FindEdit(cheats.Command, 0) < 0)
-        SmallHint("All slots are in use. Remove an edited value to change another one.");
-    else
-        SmallHint("Select an address to change its value.");
-    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
     const float width = Width - GetScrollbarSpace(count, ShownMatches);
+    const float start = ImGui::GetCursorPosX();
+    ImGui::SetCursorPosX(start + Gap);
+    ImGui::Text(count == 1 ? "1 result" : "%d results", count);
+    ImGui::SameLine(start + width - Gap - ImGui::CalcTextSize("Address").x);
+    ImGui::TextColored(ImColor(DimColor), "Address");
+    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
     DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < count; i++)
@@ -401,8 +401,6 @@ static void DrawResults(Cheats& cheats)
     {
         char text[32];
         snprintf(text, sizeof(text), "Searching, %u MB", status.SearchedMb);
-        // it's no text, so the space above it is right without AlignFirstText()
-        ImGui::SetCursorPos(ImGui::GetCursorStartPos());
         ImGui::ProgressBar(-(float)ImGui::GetTime(), ImVec2(Width, ControlHeight), text);
         SmallHint("The search pauses while the game is suspended.");
         if (ShortcutButton("New search", ImVec2(Width, ControlHeight), ShortcutY))
@@ -436,7 +434,8 @@ static void DrawResults(Cheats& cheats)
         g_Menu.HasMatches = false;
     if (status.MatchCount == 0)
         return;
-    SmallHint("Or filter by how it changed:");
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + Gap);
+    SmallHint("Filter by change");
     // the same space around each text
     static constexpr float up_width = 160, down_width = 160, changed_width = 112, same_width = Width - 3 * Gap - up_width - down_width - changed_width;
     if (ShortcutButton("Increased", ImVec2(up_width, ControlHeight), ShortcutL))
@@ -461,7 +460,7 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
     char value[16], address[24];
     Cheats_FormatValue(edit.Type, current, value, sizeof(value));
     snprintf(address, sizeof(address), "%lX", (unsigned long)edit.Address);
-    DrawRowText(ImGui::GetCursorScreenPos(), width, 0, ChangeX + offset - Gap, DimColor, value, address);
+    DrawRowText(ImGui::GetCursorScreenPos(), width, Gap, ChangeX + offset - Gap, DimColor, value, address);
     DragArea(ChangeX + offset - Gap);
 
     ImGui::SetCursorPos(ImVec2(start.x + ChangeX + offset, y));
@@ -497,12 +496,11 @@ static void DrawEdits(Cheats& cheats, float shown)
     if (count == 0)
         return;
     const float width = Width - GetScrollbarSpace(count, shown), start = ImGui::GetCursorPosX();
-    Separator();
+    ImGui::Spacing();
+    ImGui::SetCursorPosX(start + Gap);
     ImGui::Text("Edited values");
     ImGui::SameLine(start + FreezeX + width - Width + (FreezeWidth - ImGui::CalcTextSize("Freeze").x) / 2);
-    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-    ImGui::Text("Freeze");
-    ImGui::PopStyleColor();
+    ImGui::TextColored(ImColor(DimColor), "Freeze");
     BeginList("cheats", Width, count, shown);
     for (int i = 0, last = -1; i < CheatEditCount; i++)
     {
@@ -514,7 +512,7 @@ static void DrawEdits(Cheats& cheats, float shown)
     }
     EndList();
     if (count == CheatEditCount)
-        SmallHint("All slots are in use.");
+        SmallHint("All slots in use. Remove an edited value to free a slot.");
 }
 
 static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
@@ -721,10 +719,11 @@ static bool Tab(const char* label, bool is_open)
 {
     static constexpr float width = Width / 2;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::PushStyleColor(ImGuiCol_Button, 0);
-    ImGui::PushStyleColor(ImGuiCol_Text, is_open ? IM_COL32_WHITE : DimColor);
-    const bool pressed = ImGui::Button(label, ImVec2(width, ControlHeight));
-    ImGui::PopStyleColor(2);
+    bool highlighted;
+    const bool pressed = FlatButton(label, ImVec2(width, ControlHeight), ImVec2(2, 0), &highlighted);
+    const ImVec2 text = ImGui::CalcTextSize(label);
+    ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + (width - text.x) / 2, pos.y + (ControlHeight - text.y) / 2),
+                                        ImGui::GetColorU32(is_open || highlighted ? IM_COL32_WHITE : DimColor), label);
     const ImVec2 line(pos.x, pos.y + ControlHeight + 4);
     DrawLine(line, width);
     if (is_open)

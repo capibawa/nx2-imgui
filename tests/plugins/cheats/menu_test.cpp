@@ -210,7 +210,20 @@ int main()
         PressPad("Delete");
     Check(IsPadOpen() && g_PadResizes == 0, "the pad doesn't flicker when it opens or while typing");
     Type("120");
+    g_HelperPaused = true;
     PressPad("Search");
+    const ImGuiWindow* menu = ImGui::FindWindowByName("Cheats");
+    Check(Cheats_IsSearching() && menu->ContentSize.y >= 3 * ControlHeight + SmallText, "the tabs, progress bar, hint and new search button each have their own line");
+    const ImVec2 tab(menu->WorkRect.Max.x - 100, menu->WorkRect.Min.y + 16);
+    for (int i = 0; i < 6; i++)
+        Frames(1, { .Touching = true, .TouchX = tab.x + i * 10, .TouchY = tab.y });
+    Frames(5);
+    Check(!g_Menu.ShowsCodes, "a drag over the other tab keeps the search in view");
+    Frames(2, { .Touching = true, .TouchX = tab.x, .TouchY = tab.y });
+    Frames(5);
+    Check(g_Menu.ShowsCodes, "a tap opens the other tab while the search is running");
+    g_HelperPaused = false;
+    Frames(5);
 
     At<u32>(0x100) = At<u32>(0x200) = 5;
     Find(0, "5");

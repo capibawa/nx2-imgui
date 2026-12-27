@@ -41,7 +41,7 @@ int main()
 | [`text-editor`](../examples/app/text-editor/main.cpp) | Editing a text file with the console's keyboard, and saving it safely with [one header](../examples/app/text-editor/text_file.h) to copy |
 | [`download`](../examples/app/download/main.cpp) | A picture or a text from the internet, over HTTPS |
 
-All but the demo use [`theme.h`](../include/nx2-imgui/theme.h), which has the colors and widgets of our plugins.
+All but the demo use the [overlay theme and controls](theme.md).
 
 ## An app you already have
 

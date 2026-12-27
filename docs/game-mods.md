@@ -4,7 +4,7 @@ Shows Dear ImGui windows from a LayeredFS mod, for example to debug it. The mod 
 
 This is experimental and was only tested in a few games.
 
-For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
+For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h) and can share the [overlay theme and controls](theme.md).
 
 Press both sticks to open or close the menu. It works with a controller, touch and the Joy-Con 2 as a mouse. The game keeps running, but gets no input except motion while the menu is open.
 

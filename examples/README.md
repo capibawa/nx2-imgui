@@ -2,7 +2,7 @@
 
 Small programs to learn from and to copy code from. [`make`](../README.md#building) builds all of them, and they aren't in the releases, except for the demo.
 
-The examples share the overlay's [theme and controls](../include/nx2-imgui/theme.h).
+The examples share the overlay's [theme and controls](../docs/theme.md).
 
 - [Apps](#apps) for hbmenu
 - [Plugins](#plugins) for kaiHEN, which draw on top of games

@@ -237,10 +237,10 @@ static void TestTitleBar()
         DrawPicture({}, arrow);
     ImGuiWindow* window = ImGui::FindWindowByName("Arrow");
     const ImVec2 arrow_pos = window->TitleBarRect().GetBL();
-    // closed and opened, and then twice down
+    // closed and opened, and then b and down
     for (int i = 0; i < 40; i++)
-        DrawPicture({ .Buttons = i >= 20 && i % 10 < 3 ? (u64)HidNpadButton_Down : 0, .Touching = i < 20 && i % 10 < 3, .TouchX = arrow_pos.x + 12, .TouchY = arrow_pos.y - 10 }, arrow);
-    Check(!window->Collapsed && ImGui::GetCurrentContext()->NavId == window->GetID("second"), "after a tap on the arrow of a window, a controller goes on below it");
+        DrawPicture({ .Buttons = i < 20 || i % 10 >= 3 ? 0 : i < 30 ? (u64)HidNpadButton_B : (u64)HidNpadButton_Down, .Touching = i < 20 && i % 10 < 3, .TouchX = arrow_pos.x + 12, .TouchY = arrow_pos.y - 10 }, arrow);
+    Check(!window->Collapsed && ImGui::GetCurrentContext()->NavId == window->GetID("second"), "after a tap on the arrow of a window, b goes back to what is below it");
 }
 
 static void TestScrolling()

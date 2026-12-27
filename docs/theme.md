@@ -1,63 +1,393 @@
-# Using the overlay theme
+# Overlay theme and controls
 
-Include [`nx2-imgui/theme.h`](../include/nx2-imgui/theme.h) in your plugin, mod or app. If you copy the header, keep the [`theme/` directory](../include/nx2-imgui/theme) beside it. The controls are header-only.
+[`nx2-imgui/theme.h`](../include/nx2-imgui/theme.h) has the look and the controls of the bundled menus, for plugins, game mods and apps. It's header-only. If you copy it, keep the [`theme/`](../include/nx2-imgui/theme) directory beside it.
 
-## A settings window
+Everything is in the namespace `Theme` and works like Dear ImGui: call it in each frame, and controls return true when they were pressed or changed. Labels work the same too, so `##` hides the rest of one. You can mix it with ImGui's own functions.
 
-Keep your values between frames. Create the rows inside the window each frame, starting where you want the first row.
+- [A first menu](#a-first-menu)
+- [Settings](#settings)
+- [Buttons](#buttons)
+- [Controls outside of rows](#controls-outside-of-rows)
+- [Lists](#lists)
+- [Pages](#pages)
+- [Text, colors and sizes](#text-colors-and-sizes)
+- [Your own controls](#your-own-controls)
+- [On screen during a game](#on-screen-during-a-game)
+- [Names from v0.10.0](#names-from-v0100)
+
+## A first menu
+
+![A window with a switch, a choice and a slider](theme/first-menu.png)
+
+This is a complete plugin. Its build is explained in [ImGui in a plugin](plugins.md).
 
 ```cpp
+#include "imgui.h"
+#include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 
-bool DrawSettings(bool& shown, int& layout, int& opacity)
+static bool g_IsShown = true;
+static int  g_Layout, g_Opacity = 60;
+
+static void DrawMenu()
 {
     static constexpr const char* layouts[] = { "Panel", "Bar", "Compact" };
-    bool changed = false;
-    Theme::Push();
-    if (Theme::BeginWindow("FPS"))
+    if (Theme::BeginWindow("My plugin"))
     {
         Theme::Settings rows(480);
-        changed |= rows.Switch("Show FPS", &shown);
-        changed |= rows.Choice("Layout", &layout, layouts);
-        changed |= rows.Slider("Background", &opacity, 0, 100, "%d%%");
+        rows.Switch("Show on screen", &g_IsShown);
+        rows.Choice("Layout", &g_Layout, layouts);
+        rows.Slider("Background", &g_Opacity, 0, 100, "%d%%");
     }
-    ImGui::End();
-    Theme::Pop();
-    return changed;
+    Theme::EndWindow();
+}
+
+int main()
+{
+    OverlayInfo info = {};
+    info.Name = "my-plugin";
+    info.OnDrawMenu = DrawMenu;
+    return Overlay_Run(info);
 }
 ```
 
-Each control returns true on the frame its value changes. Selecting the current option returns false. Use `|=` to draw every row even when an earlier one changed. Always pair `Theme::BeginWindow` with `ImGui::End`, even when it returns false.
+- `BeginWindow` takes the parameters of `ImGui::Begin`. Call `EndWindow` even if it returns false.
+- The window is as large as its contents. For another size, call `ImGui::SetNextWindowSize` before it.
+- `480` is the width of the rows, without the window's padding. The screen is 1280 x 720.
 
-- `Settings(480)` gives the whole row 480 units of width. Switches and choices respond to a tap anywhere on the row. Sliders respond on the track so a tap on the name leaves the value alone.
-- `Choice` takes a zero-based index into a nonempty array. For a list built at runtime, pass the count and a function that returns the name for each index, as in [Cheats](../plugins/cheats/main.cpp). Keep the index in range when loading settings or changing the list.
-- `Slider` accepts an `int` or `float`. Match the format to the value, for example `"%d%%"` or `"%.2f"`. For steps with special names like "Never", an integer row also accepts a function that formats the value. It runs for every step in each frame to make room for the longest text, so keep the range small. A row that is too narrow for the name and the number gets a shorter track. See [FTP](../plugins/ftp/main.cpp).
-- `Link` returns true when pressed. Use `EmptyLink` when the destination is unavailable. See [FPS](../plugins/fps/main.cpp) and [FTP](../plugins/ftp/main.cpp) for complete menus.
+For windows from `ImGui::Begin`, call `Theme::Push` before and `Theme::Pop` after them.
 
-## Text input and custom controls
+## Settings
 
-Use `Field` for one input. The row supplies the hidden ImGui ID and sets the input width. Pass that ID to the input so tapping the label focuses the right field. Return whether the edit changed the value.
+![One row of each kind, the switch with a hint below its name](theme/settings.png)
+
+`Theme::Settings` draws rows from the current position down. All of a row can be tapped, except for a slider, where only the track changes the value.
+
+| Row | Use it for |
+|---|---|
+| `Switch(name, &value, hint)` | On or off. The hint is optional, a smaller text below the name. |
+| `Choice(name, &index, names)` | One of several. |
+| `Slider(name, &value, min, max, format)` | An `int` or a `float`. |
+| `Field(name, width, draw)` | One input of ImGui, such as `InputText`. |
+| `Controls(name, width, draw)` | Several controls in one row. |
+| `Link(name, value)` | Opening a [page](#pages). The value is optional. |
+| `Text(name, value)` | Showing something that can't be changed. |
 
 ```cpp
-bool DrawName(Theme::Settings& rows, char* name, size_t capacity)
+static bool  g_IsLogOn;
+static int   g_Corner = 1, g_IdleMinutes;
+static float g_Scale = 1;
+static char  g_Label[32] = "FPS";
+
+static void DrawSettings()
 {
-    return rows.Field("Name", 260, [&](const char* id)
+    static constexpr const char* corners[] = { "Top left", "Top right", "Bottom left", "Bottom right" };
+    Theme::Settings rows(480);
+    rows.Switch("Write a log", &g_IsLogOn, "To /logs/my-plugin.log");
+    rows.Choice("Corner", &g_Corner, corners);
+    rows.Slider("Scale", &g_Scale, 0.5f, 2, "%.2f");
+    rows.Slider("Hide when idle", &g_IdleMinutes, 0, 10, [](int i) { return i == 0 ? "Never" : std::to_string(i) + " min"; });
+    rows.Field("Label", 200, [](const char* id) { return ImGui::InputText(id, g_Label, sizeof(g_Label)); });
+    rows.Controls("Position", 172, []
     {
-        return ImGui::InputText(id, name, capacity);
+        if (Theme::Button("Reset", ImVec2(80, 0)))
+            g_Corner = 1;
+        ImGui::SameLine();
+        if (Theme::Button("Next", ImVec2(80, 0)))
+            g_Corner = (g_Corner + 1) % 4;
     });
+    rows.Text("Version", "1.0.0");
 }
 ```
 
-Use `rows.Controls(name, width, draw)` for several buttons on one row. The callback draws the group in the space on the right and handles each press separately. Use `ImGui::PushID` and `ImGui::PopID` around repeated labels.
+- `Choice` needs an index that is in range, also right after you loaded it from a file. If the names are only known at runtime, pass their number and a function: `rows.Choice("Profile", &index, count, [&](int i) { return profiles[i].Name; })`. It can return a `const char*` or a `std::string`.
+- `Slider` can also take a function instead of the format, like "Hide when idle". It's called for each step in each frame, so use it for small ranges.
+- `Field` passes the ID that the input has to use, and returns what your function returns.
+- `Controls` needs the width of all its controls together, with a `Theme::Gap` between two of them.
 
-## Toolbars and lists
+After each row, its control is ImGui's last item, for functions like `ImGui::IsItemFocused`.
 
-Use `Theme::Switch("Alpha", &alpha)` in a toolbar. `Theme::Choice` and `Theme::Slider` accept the same array and numeric formats as the rows and respect `ImGui::SetNextItemWidth`. Use a label starting with `##` to hide the name. See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp).
+### Saving
 
-Use `Theme::ShortcutButton("Add", 110, ImGuiKey_GamepadFaceUp)` for a button that a controller can press from anywhere in the window, here with X. It shows the icon of that key. `Theme::MainShortcutButton` is the blue version. Pass `ImGuiInputFlags_Repeat` to repeat while the key is held. See [Text editor](../examples/app/text-editor/main.cpp).
+A slider changes its value in each frame while a finger moves it. To write the file only once, wait until nothing is held:
 
-If a switch can fail to save, use `Theme::TableSwitch(id, width, value, press)` for a column without names or `Theme::SwitchWithHint(name, hint, width, value, press)`. Pass the stored boolean or integer flag by reference. The callback updates it on success, and the switch draws the resulting state. See [Plugins](../plugins/plugins/main.cpp).
+```cpp
+static void DrawAndSave()
+{
+    static bool has_changed;
+    Theme::Settings rows(480);
+    has_changed |= rows.Switch("Show on screen", &g_IsShown);
+    has_changed |= rows.Slider("Background", &g_Opacity, 0, 100, "%d%%");
+    if (!has_changed || ImGui::IsAnyItemActive())
+        return;
+    has_changed = false;
+    char text[64];
+    snprintf(text, sizeof(text), "shown = %d\nopacity = %d\n", g_IsShown, g_Opacity);
+    Overlay_SaveSettings(text);
+}
+```
 
-Use `Theme::BeginRowList` and `Theme::EndList` for a scrolling section. Pass the width of the rows, and the list gets wider when it needs a scrollbar. `Theme::BeginList` takes the outer width instead, for a list that has to keep it. Use `Theme::ListButton` for buttons in its rows, so that a finger can scroll the list from there without pressing one. Draw `Theme::Footer` last, outside the list, to keep actions in view. See [Mods](../plugins/mods/main.cpp).
+Use `|=` and not `||`, which would skip the rows after one that changed. The [clock](../examples/plugin/clock/main.cpp) also loads its setting, and shows an error if it can't be saved.
 
-The global names from v0.10.0 remain available. Use `Theme::` for new code. Helpers in `Theme::Detail` are internal.
+### Changes that can fail
+
+Pass a switch the state itself instead of a pointer. Then it only returns that it was pressed, and shows the new state once there is one. This also works for flags.
+
+```cpp
+static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
+{
+    static bool has_failed;
+    if (Theme::Settings(480).Switch("Start with the console", starts_at_boot))
+        has_failed = !set_boot(!starts_at_boot);
+    if (has_failed)
+        Theme::TextColored(Theme::ErrorColor, "Can't change that, see /logs/my-plugin.log");
+}
+```
+
+## Buttons
+
+![A gray, a blue and a red button](theme/buttons.png)
+
+| Button | Use it for |
+|---|---|
+| `Button(label, size)` | Most actions. |
+| `MainButton(label, size)` | The most likely one. At most one in a window. |
+| `DangerButton(label, size)` | What can lose something. |
+| `ShortcutButton(label, key, size, flags)` | An action that a button of the controller does too, from anywhere in the window. |
+| `MainShortcutButton(label, key, size, flags)` | The blue version of that. |
+| `BackButton(label, size)` | Going back, with B too. |
+| `IconButton(label, key, size)` | Showing the icon of a key that you read yourself. |
+
+```cpp
+static void DrawButtons(int* count)
+{
+    if (Theme::MainButton("Start"))
+        *count = 1;
+    ImGui::SameLine();
+    if (Theme::Button("Pause"))
+        *count = 0;
+    ImGui::SameLine();
+    if (Theme::DangerButton("Delete all"))
+        *count = -1;
+}
+
+static void DrawShortcuts(int* count)
+{
+    if (Theme::ShortcutButton("Add", ImGuiKey_GamepadFaceUp, ImVec2(110, 0), ImGuiInputFlags_Repeat))
+        ++*count;
+    ImGui::SameLine();
+    if (Theme::MainShortcutButton("Save", ImGuiKey_GamepadStart, ImVec2(110, 0)))
+        *count = 0;
+}
+```
+
+- The size works like that of `ImGui::Button`: 0 fits the text, and a negative one goes up to that distance from the right side.
+- `ShortcutButton` sets the shortcut and shows the icon of the key. With `ImGuiInputFlags_Repeat` it repeats while the key is held.
+- ImGui names the buttons by their place. `ImGuiKey_GamepadFaceRight` is A, `FaceDown` is B, `FaceUp` is X and `FaceLeft` is Y. A and B already press and go back.
+- To mention a key in a line of text, use `Theme::KeyIcon(key)`, like the [stopwatch](../examples/plugin/stopwatch/main.cpp).
+- A finger can scroll the window or list from a button without pressing it.
+
+## Controls outside of rows
+
+![A switch, a choice and a slider in one line](theme/toolbar.png)
+
+`Switch`, `Choice` and `Slider` also exist without a row, for a toolbar or a table. `Checkbox` is for tables of small options.
+
+```cpp
+static void DrawToolbar(bool* is_on, int* mode, float* speed)
+{
+    static constexpr const char* modes[] = { "Fast", "Exact" };
+    Theme::Switch("Alpha", is_on);
+    ImGui::SameLine(0, 2 * Theme::Gap);
+    ImGui::SetNextItemWidth(130);
+    Theme::Choice("##mode", mode, modes);
+    ImGui::SameLine(0, 2 * Theme::Gap);
+    ImGui::SetNextItemWidth(160);
+    Theme::Slider("Speed", speed, 0, 2, "%.1f");
+}
+```
+
+- `ImGui::SetNextItemWidth` sets the width of a choice or a slider. A label that starts with `##` isn't shown.
+- In a table, pass a switch the width of its column: `Theme::Switch("##boot", &value, 120)`. It's in the middle of the column, and all of that can be tapped.
+
+See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp).
+
+## Lists
+
+![A list of backups with switches and Delete buttons, the last row half visible](theme/list.png)
+
+```cpp
+struct Backup
+{
+    std::string Name, Text;
+    bool        IsKept;
+};
+
+static void DrawBackups(std::vector<Backup>* backups)
+{
+    static constexpr float width = 520, button_width = 90;
+    size_t deleted = SIZE_MAX;
+    Theme::BeginList("backups", width, (int)backups->size(), 3.5f);
+    for (size_t i = 0; i < backups->size(); i++)
+    {
+        Backup& backup = (*backups)[i];
+        const Theme::RowInfo row = { .Name = backup.Name.c_str(), .Text = backup.Text.c_str() };
+        const bool is_pressed = Theme::RowSwitch(row, backup.IsKept, button_width, [&]
+        {
+            if (Theme::Button("Delete", ImVec2(button_width, 0)))
+                deleted = i;
+        });
+        if (is_pressed)
+            backup.IsKept = !backup.IsKept;
+    }
+    Theme::EndList();
+    if (deleted != SIZE_MAX)
+        backups->erase(backups->begin() + deleted);
+}
+```
+
+`BeginList` takes the width and number of the rows, and how many of them are visible at once. A list with more can be scrolled, and gets wider for its scrollbar. A half visible row shows that there is more. Call `EndList` in any case.
+
+| Row | Use it for |
+|---|---|
+| `Row(info, controls_width, draw)` | Only its controls can be pressed. |
+| `RowLink(info)` | Opening something. |
+| `RowSwitch(info, is_on)` | On or off. |
+| `RowChoice(info, is_chosen)` | One of them is in use. |
+
+The last three return true when the row was pressed, and leave the change to you. They can have controls at the right too, with the same two parameters as `Row`.
+
+| Field of `RowInfo` | |
+|---|---|
+| `Name` | Shown as it is, also with a `##`. |
+| `Text`, `Color` | A smaller text below the name, and its color. |
+| `HasDot` | A dot in that color before both. |
+| `IsDisabled` | The row can't be pressed, but a finger can still scroll the list by it. |
+| `Id` | What identifies the row for ImGui, if two can have the same name or the name can change. With `ImGui::PushID` around the row, use `""`. |
+
+In C++17, leave out the `.Name =` and keep the order of the fields: `{ name, text, color }`.
+
+For the parts around a list:
+
+- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. See [FTP](../plugins/ftp/main.cpp).
+- `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. See [Mods](../plugins/mods/main.cpp).
+- `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
+
+If you make your own list with `ImGui::BeginChild`, call `Theme::DragList` after each item, so that a finger can scroll by it. If `Theme::WasDragged` is true, that item wasn't tapped.
+
+## Pages
+
+![A page with its title, a Back button and three colors](theme/page.png)
+
+`Theme::Page` draws a title and a Back button around your contents. It returns true when that button or B was pressed.
+
+```cpp
+static ImU32 g_Color = Theme::AccentColor;
+
+static bool DrawColor(const char* name, ImU32 color)
+{
+    static constexpr float size = Theme::ControlHeight;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const bool is_pressed = Theme::FlatButton(name, ImVec2(size, size));
+    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(pos.x + size / 2, pos.y + size / 2), color == g_Color ? 14 : 8, color);
+    return is_pressed;
+}
+
+static void DrawColors()
+{
+    static constexpr struct { const char* Name; ImU32 Color; } colors[] =
+    {
+        { "Blue", Theme::AccentColor }, { "Green", Theme::GoodColor }, { "Yellow", Theme::BusyColor },
+    };
+    for (const auto& color : colors)
+    {
+        if (DrawColor(color.Name, color.Color))
+            g_Color = color.Color;
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+}
+
+static void DrawPages()
+{
+    static bool is_open, goes_back;
+    if (is_open)
+    {
+        goes_back = Theme::Page({ "Color", "Of the text on screen" }, 480, DrawColors);
+        is_open = !goes_back;
+        return;
+    }
+    Theme::Settings rows(480);
+    rows.Switch("Show on screen", &g_IsShown);
+    is_open = rows.Link("Color");
+    if (goes_back)
+        ImGui::FocusItem(); // the highlight goes back to where it was
+    goes_back = false;
+}
+```
+
+## Text, colors and sizes
+
+| Text | |
+|---|---|
+| `TextColored(color, format, ...)` | `ImGui::TextColored` with one of the colors below. |
+| `SmallHint(text)` | A smaller, dim explanation. Long ones get more lines. |
+| `AlignFirstText()` | Before a text at the top of a window, or the space above it looks too large. |
+| `GetSizeText(bytes)` | Like `1.5 MB`. |
+
+| Color | Use it for |
+|---|---|
+| `GoodColor` | What is on or works. |
+| `BusyColor` | What is still changing, or a warning. |
+| `ErrorColor` | What failed. |
+| `DimColor` | What is off, and less important text. |
+| `AccentColor` | What is highlighted or chosen. |
+| `HighlightColor`, `MainColor`, `ButtonColor`, `LineColor` | The background of the highlight, of blue and gray buttons, and lines. |
+
+| Size | |
+|---|---|
+| `ControlHeight` | 40, of buttons and inputs. |
+| `RowHeight` | 60, of rows in lists. |
+| `Gap` | 12, between two controls. |
+| `WindowPadding` | 16, from the side of a window to its contents. |
+| `SmallTextSize` | 16, for `ImGui::PushFont(nullptr, Theme::SmallTextSize)`. |
+
+## Your own controls
+
+`FlatButton` handles touch, controller and highlight, and you draw the rest on top of it, like `DrawColor` [above](#pages). These help with that:
+
+- `DrawStatusDot`, `DrawChevron`, `DrawSwitch`, `DrawKeyIcon` and `DrawLine` draw at a position on the screen. `Separator` is a line in the window.
+- `GetPixelSize` is the size of one pixel in ImGui's coordinates, 2/3 in the overlay. Lines that are a multiple of it stay sharp.
+
+What is in `Theme::Detail` is internal and can change in each version.
+
+## On screen during a game
+
+```cpp
+static void DrawHud()
+{
+    Theme::BeginHud("My plugin hud", 1, 0);
+    Theme::TextColored(g_Color, "%s", g_Label);
+    Theme::EndHud();
+}
+```
+
+Set it as `OnDrawHud`. The two numbers are the place on the screen: 0 is left or top, 1 is right or bottom, and 0.5 is the middle. It takes no input and stays behind the menu.
+
+## Names from v0.10.0
+
+The global names from v0.10.0 still work, but new controls are only in `Theme`. These have another name or other parameters there:
+
+| v0.10.0 | Now |
+|---|---|
+| `PushTheme()`, `BeginWindow(title, flags)`, `ImGui::End()`, `PopTheme()` | `Theme::BeginWindow(title, nullptr, flags)`, `Theme::EndWindow()` |
+| `BeginHud(...)`, `ImGui::End()` | `Theme::BeginHud(...)`, `Theme::EndHud()` |
+| `BeginSetting(name, width, control_width)`, `EndSetting(width)` | A row of `Theme::Settings` |
+| `ThemeCheckbox`, `ThemeSlider`, `ThemeCombo` | `Theme::Checkbox`, `Theme::Slider`, `Theme::Choice` |
+| `MainButton(label, size, icon)` | `Theme::MainButton(label, size)` or `Theme::MainShortcutButton(label, key, size)` |
+| `IconButton(label, width, icon, height)` | `Theme::ShortcutButton(label, key, size)` or `Theme::IconButton(label, key, size)` |
+| `ButtonIcon(icon, name)`, `DrawButtonIcon(list, center, icon, color)` | `Theme::KeyIcon(key)`, `Theme::DrawKeyIcon(center, key, color)` |
+| `BeginList(name, width, ...)`, with the scrollbar in the width | `Theme::BeginList(name, width, ...)`, with the width of the rows |
+| `DrawRowText`, `RowButton`, `DragArea`, `EndRow` | `Theme::Row`, `Theme::RowLink`, `Theme::RowSwitch`, `Theme::RowChoice` |
+| `DrawPage(width, button_width, color, title, text, button, draw)` | `Theme::Page({ title, text, color }, width, draw)` |
+| `SmallText`, `RowSpace`, `ButtonHoveredColor` | `Theme::SmallTextSize`, `Theme::RowPadding`, `Theme::HighlightColor` |

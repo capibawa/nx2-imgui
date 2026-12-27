@@ -701,6 +701,57 @@ static void TestTaps()
     Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
 }
 
+static void TestPressedLook()
+{
+    static constexpr float height = 48;
+    const auto rows = [&]
+    {
+        PushTheme();
+        BeginWindow();
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        for (int i = 0; i < 20; i++)
+        {
+            ImGui::PushID(i);
+            bool highlighted;
+            if (i == 0)
+                Theme::FlatButton("flat", ImVec2(300, height), ImVec2(0, 0), &highlighted), DragList();
+            else if (i == 1)
+                RowButton(ImVec2(300, height), true), DragList();
+            else
+                Theme::ListItem("item", ImVec2(300, height), false);
+            ImGui::PopID();
+        }
+        ImGui::PopStyleVar();
+        ImGui::End();
+        PopTheme();
+    };
+    const auto has_color = [](std::initializer_list<ImU32> colors)
+    {
+        const auto& vertices = GetWindow()->DrawList->VtxBuffer;
+        return std::any_of(vertices.begin(), vertices.end(), [&](const ImDrawVert& vertex) { return std::find(colors.begin(), colors.end(), vertex.col) != colors.end(); });
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, rows);
+    bool is_marked = true, is_clear = true, is_gone = true;
+    for (int row = 0; row < 3; row++)
+    {
+        ImGui::SetScrollY(GetWindow(), 0);
+        DrawPicture({}, rows);
+        const ImVec2 pos(GetWindow()->WorkRect.Min.x + 100, GetWindow()->WorkRect.Min.y + (row + 0.5f) * height);
+        for (int i = 0; i < 12; i++)
+        {
+            DrawPicture({ .Touching = i < 9, .TouchX = pos.x, .TouchY = pos.y - 5 * ImMax(i - 3, 0) }, rows);
+            if (i == 3)
+                is_marked &= has_color({ MainActiveColor });
+            else if (i == 8)
+                is_clear &= GetWindow()->Scroll.y > 5 && !has_color({ MainActiveColor, Theme::HighlightColor });
+        }
+        is_gone &= !has_color({ MainActiveColor, Theme::HighlightColor });
+    }
+    Check(is_marked, "a row that a finger holds looks pressed");
+    Check(is_clear && is_gone, "but not once the finger scrolls the list");
+}
+
 static void TestListSize()
 {
     struct Size { float Width, Height, Inner; }; // rows can use the inner width
@@ -1227,6 +1278,7 @@ int main()
     TestScrollingAround();
     TestStick();
     TestTaps();
+    TestPressedLook();
     TestListSize();
     TestLongChoices();
     TestSettings();

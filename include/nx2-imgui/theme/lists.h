@@ -56,6 +56,9 @@ inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)
 
 namespace Detail
 {
+// a finger that scrolls a list doesn't press what it started on, so that must not look pressed
+inline bool IsDragging() { return ImGui::IsMouseDragging(ImGuiMouseButton_Left) || WasDragged(); }
+
 inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, bool* highlighted)
 {
     ImRect nav = box;
@@ -66,7 +69,7 @@ inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, b
         return false;
     bool hovered, held;
     const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
-    *highlighted = hovered || held;
+    *highlighted = (hovered || held) && !IsDragging();
     return pressed && !WasDragged();
 }
 }
@@ -93,8 +96,12 @@ inline bool ListItem(const char* label, ImVec2 size, bool selected, bool select_
         ImGui::PushStyleColor(ImGuiCol_Header, HighlightColor);
     else if (selected)
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
+    const bool is_dragging = Detail::IsDragging();
+    if (is_dragging)
+        for (const ImGuiCol color : { ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive })
+            ImGui::PushStyleColor(color, selected ? ImGui::GetColorU32(ImGuiCol_Header) : 0);
     const bool pressed = ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, size) && !WasDragged();
-    ImGui::PopStyleColor(select_on_focus || selected ? 1 : 0);
+    ImGui::PopStyleColor((select_on_focus || selected ? 1 : 0) + (is_dragging ? 2 : 0));
     ImGui::PopStyleVar();
     DragList();
     // a touch gives the item focus too, even at the start of a drag

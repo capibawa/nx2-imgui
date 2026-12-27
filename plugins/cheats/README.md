@@ -1,6 +1,6 @@
 # Cheats
 
-Searches the memory of a Switch 2 game for a value, like your money or health, and changes it. It also runs cheat codes.
+Searches the memory of a Switch 2 game for a value, and edits or freezes it. It also runs cheat codes.
 
 ![Finding a number and changing it](../../docs/cheats.webp)
 
@@ -10,18 +10,18 @@ To install it and open the menu, see [Installing](../../README.md#installing).
 
 Plugins can't reach a game's heap, so the search runs in the cheat helper, a small exefs module in the game.
 
-1. Start the game, open the menu and press "Add to this game".
+1. Start the game, open the menu and press "Install".
 2. Close the game and start it again.
 
 Don't play online while the module is in the game.
 
 ## Changing a value
 
-1. Save your game, because a search can crash it in rare cases.
-2. Choose the type. "Whole number" has 4 bytes, and "Decimal number" is a float.
-3. Press "Enter the number" and enter the value you see in the game.
-4. If there are too many results, change the value in the game, like by spending money. Then enter the new one, or press "Went up" or "Went down". Repeat this until you see a list of addresses.
-5. Tap an address and enter the value you want. If nothing happens in the game, try the next one.
+1. Open "Memory search". Save your game, because a search can crash it in rare cases.
+2. Choose the type. Most games use 32-bit integers or floats.
+3. Press "Enter value" and enter the current value.
+4. If there are too many results, change the value in the game. Then enter the new one, or filter by "Increased", "Decreased", "Changed" or "Same". Repeat this until you see a list of addresses.
+5. Select an address and enter a new value. If it has no effect, try the next address.
 
 "Freeze" writes the value ten times a second until you close the game, even if you stop the plugin.
 
@@ -33,7 +33,7 @@ You can change up to 8 values at a time. The addresses are different after each 
 
 Games often keep related values next to each other, like your health and its maximum. To look for them, tap an address and press "View memory".
 
-The page shows 128 bytes, or 64 if the type has 1 byte. "Up" and "Down" show the ones before and after. Tap a value to change or freeze it. It also counts as one of the 8.
+The page shows 128 bytes, or 64 for 8-bit integers. "Up" and "Down" show the ones before and after. Tap a value to change or freeze it. It also counts as one of the 8.
 
 ## Cheat codes
 
@@ -41,7 +41,7 @@ The page shows 128 bytes, or 64 if the type has 1 byte. "Up" and "Down" show the
 
 The cheat helper also runs cheat codes in [Atmosphère's format](https://github.com/Atmosphere-NX/Atmosphere/blob/master/docs/features/cheats.md). Each file is for one version of a game, and is named after the first 16 digits of its build ID.
 
-1. Open the menu in the game. It shows the path of the file, with the game's title ID and build ID.
+1. Open the menu in the game and go to "Cheat codes". It shows the path of the file, with the game's title ID and build ID.
 2. Copy the file to `/kaihen/contents/<title id>/cheats/<build id>.txt`.
 3. Open the menu again and turn on the ones you want.
 

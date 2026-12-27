@@ -15,7 +15,7 @@
 
 static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MarkSize = 32, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
-static constexpr float SaveAndLoadWidth = 300;
+static constexpr float SaveAndLoadWidth = 280, ShownCodes = 10.5f;
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
 // from the left
@@ -23,10 +23,10 @@ static constexpr float RemoveX = Width - ButtonWidth, ChangeX = RemoveX - Gap - 
 
 static constexpr struct { CheatType Type; const char* Name; } Types[] =
 {
-    { CheatType_Int,   "Whole number" },
-    { CheatType_Float, "Decimal number" },
-    { CheatType_Short, "Whole number, 2 bytes" },
-    { CheatType_Byte,  "Whole number, 1 byte" },
+    { CheatType_Int,   "32-bit integer" },
+    { CheatType_Float, "32-bit float" },
+    { CheatType_Short, "16-bit unsigned" },
+    { CheatType_Byte,  "8-bit unsigned" },
 };
 
 // the button of the controller that does the same, and its icon. not zl, zr and -, they close the menu
@@ -37,6 +37,7 @@ static constexpr Shortcut ShortcutL = { ImGuiKey_GamepadL1, 0xE0E4 }, ShortcutR 
 static struct
 {
     int  Type; // in the list above
+    bool HasTab, ShowsCodes;
     bool HasMatches;
     u64  InstalledFor; // the program id it was checked for
     u64  MadeModFor;
@@ -174,11 +175,11 @@ static bool DrawPad(Cheats& cheats, u32* out)
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const ImVec2 key_size(76, 52), wide((key_size.x * 3 + gap) / 2, 52);
     AlignFirstText();
-    char hint[40] = "Change to";
+    char hint[40] = "New value";
     if (g_Pad.Edit < 0)
-        strcpy(hint, "Search for");
+        strcpy(hint, "Value");
     else if (g_Menu.Viewed != 0)
-        snprintf(hint, sizeof(hint), "Change %lX to", (unsigned long)g_Pad.Address); // only the lines have one there
+        snprintf(hint, sizeof(hint), "New value at %lX", (unsigned long)g_Pad.Address); // only the lines have one there
     SmallHint(hint);
     ImGui::PushFont(nullptr, 30.0f);
     if (g_Pad.IsNew)
@@ -222,7 +223,7 @@ static bool DrawPad(Cheats& cheats, u32* out)
     if (!is_valid && g_Pad.Text[0] != 0 && strcmp(g_Pad.Text, "-") != 0)
     {
         ImGui::PushFont(nullptr, SmallText);
-        ImGui::TextColored(ImColor(ErrorColor), "Not possible for this type");
+        ImGui::TextColored(ImColor(ErrorColor), "Invalid for this type");
         ImGui::PopFont();
     }
     ImGui::EndPopup();
@@ -232,15 +233,15 @@ static bool DrawPad(Cheats& cheats, u32* out)
 static void DrawError()
 {
     if (g_Menu.HasError)
-        ImGui::TextColored(ImColor(ErrorColor), "That didn't work, see /logs/nx2-imgui-cheats.log");
+        ImGui::TextColored(ImColor(ErrorColor), "Failed, see /logs/nx2-imgui-cheats.log");
 }
 
 static void DrawNoGame()
 {
     ImGui::Text("No game is running");
-    SmallHint("Start a Switch 2 game, then open this menu again.");
+    SmallHint("Start a Switch 2 game to use cheats.");
     Separator();
-    SmallHint("Don't need cheats anymore, or a game doesn't start?");
+    SmallHint("The cheat helper is an exefs module. Remove it if a game doesn't start, or before you delete this plugin.");
     if (ImGui::Button("Remove from all games", ImVec2(Width, ControlHeight)))
     {
         g_Menu.RemovedCount = Install_RemoveAll(CheatHelper);
@@ -248,7 +249,7 @@ static void DrawNoGame()
         g_Menu.WasRemoved = !g_Menu.HasError;
     }
     if (g_Menu.WasRemoved && g_Menu.RemovedCount == 0)
-        ImGui::TextDisabled("No game has the helper");
+        ImGui::TextDisabled("The helper isn't installed in any game");
     else if (g_Menu.WasRemoved)
         ImGui::TextColored(ImColor(GoodColor), g_Menu.RemovedCount == 1 ? "Removed from 1 game" : "Removed from %d games", g_Menu.RemovedCount);
     DrawError();
@@ -266,24 +267,24 @@ static void DrawInstall(const Cheats& cheats)
     g_Menu.InstallDrawnAt = now;
     if (g_Menu.Install == Install_Added)
     {
-        ImGui::TextColored(ImColor(GoodColor), "Almost done");
-        SmallHint("Close the game and start it again to use cheats.");
+        ImGui::TextColored(ImColor(GoodColor), "Restart the game");
+        SmallHint("The cheat helper is loaded when the game starts.");
         return;
     }
-    const char* text = "This game needs a small helper";
-    const char* hint = "You only have to add it once. Don't play online with it.";
-    const char* button = "Add to this game";
+    const char* text = "The cheat helper isn't installed in this game";
+    const char* hint = "It's an exefs module that reads and writes the game's memory. Don't play online with it.";
+    const char* button = "Install";
     if (g_Menu.Install == Install_Off)
     {
-        text = "The cheat helper is off in this game";
-        hint = "Cheats need it. Don't play online with it.";
-        button = "Turn it on";
+        text = "The cheat helper is disabled in this game";
+        hint = "It was turned off in the mod plugin, or another mod uses its file. Don't play online with it.";
+        button = "Enable";
     }
     else if (cheats.State == CheatsState_OldHelper)
     {
-        text = "This game has another version of the helper";
+        text = "The cheat helper in this game has another version";
         hint = "It has to match this plugin. Don't play online with it.";
-        button = "Replace it";
+        button = "Replace";
     }
     ImGui::Text("%s", text);
     SmallHint(hint);
@@ -316,11 +317,9 @@ static bool DrawTypes(int* type, float width)
 
 static void DrawNewSearch()
 {
-    ImGui::Text("Which number do you see in the game?");
-    // one text, or the keyboard covers a part of the search field below
-    SmallHint("Like your money or health.\nSave your game before you search for a number.");
+    SmallHint("Save your game first, a search can crash it in rare cases.");
     DrawTypes(&g_Menu.Type, Width);
-    if (MainShortcutButton("Enter the number", ImVec2(Width, ControlHeight), ShortcutX))
+    if (MainShortcutButton("Enter value", ImVec2(Width, ControlHeight), ShortcutX))
         OpenSearchPad();
 }
 
@@ -375,11 +374,11 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 static void DrawMatches(const Cheats& cheats)
 {
     const int count = cheats.Status.KeptCount;
-    ImGui::Text("Choose one to change it");
+    ImGui::Text(count == 1 ? "1 result" : "%d results", count);
     if (FindEdit(cheats.Command, 0) < 0)
-        SmallHint("Remove one of your cheats to change another one.");
+        SmallHint("All slots are in use. Remove an edited value to change another one.");
     else
-        SmallHint(count == 1 ? "If nothing happens in the game, start over." : "If nothing happens in the game, try the next one.");
+        SmallHint("Select an address to change its value.");
     ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
     const float width = Width - GetScrollbarSpace(count, ShownMatches);
     DrawListTop(width);
@@ -400,8 +399,8 @@ static void DrawResults(Cheats& cheats)
         // it's no text, so the space above it is right without AlignFirstText()
         ImGui::SetCursorPos(ImGui::GetCursorStartPos());
         ImGui::ProgressBar(-(float)ImGui::GetTime(), ImVec2(Width, ControlHeight), text);
-        SmallHint("The game has to be running, not paused by the HOME menu.");
-        if (ShortcutButton("Start over", ImVec2(Width, ControlHeight), ShortcutY))
+        SmallHint("The search pauses while the game is suspended.");
+        if (ShortcutButton("New search", ImVec2(Width, ControlHeight), ShortcutY))
             g_Menu.HasMatches = false;
         // what started it can be pressed again afterwards. and pressing it twice must not start over
         KeepFocus();
@@ -409,36 +408,36 @@ static void DrawResults(Cheats& cheats)
     }
     if (status.MatchCount == 0)
     {
-        ImGui::Text("Nothing found");
-        SmallHint("Start over, maybe with another type of number.");
+        ImGui::Text("No results");
+        SmallHint("Start a new search, or try another type.");
     }
     else if (status.KeptCount <= CheatShownCount)
         DrawMatches(cheats);
     else
     {
-        ImGui::Text("Found in %u places, that's too many", status.MatchCount);
-        SmallHint("Change the number in the game, then enter the new one.");
+        ImGui::Text("%u results", status.MatchCount);
+        SmallHint("Change the value in the game, then enter the new one.");
         if (status.MatchCount > status.KeptCount)
-            SmallHint("Not all of them were kept. If it isn't found later, start over with a rarer number.");
+            SmallHint("There were too many to keep all of them. If yours is missing later, search for a less common value.");
     }
 
     if (status.MatchCount > 0)
     {
-        if (MainShortcutButton("Enter the new number", ImVec2(EnterWidth, ControlHeight), ShortcutX))
+        if (MainShortcutButton("Enter new value", ImVec2(EnterWidth, ControlHeight), ShortcutX))
             OpenSearchPad();
         ImGui::SameLine();
     }
-    if (ShortcutButton("Start over", ImVec2(status.MatchCount > 0 ? Width - Gap - EnterWidth : Width, ControlHeight), ShortcutY))
+    if (ShortcutButton("New search", ImVec2(status.MatchCount > 0 ? Width - Gap - EnterWidth : Width, ControlHeight), ShortcutY))
         g_Menu.HasMatches = false;
     if (status.MatchCount == 0)
         return;
-    SmallHint("Or say what happened to it:");
+    SmallHint("Or filter by how it changed:");
     // the same space around each text
-    static constexpr float up_width = 144, down_width = 166, changed_width = 118, same_width = Width - 3 * Gap - up_width - down_width - changed_width;
-    if (ShortcutButton("Went up", ImVec2(up_width, ControlHeight), ShortcutL))
+    static constexpr float up_width = 160, down_width = 160, changed_width = 112, same_width = Width - 3 * Gap - up_width - down_width - changed_width;
+    if (ShortcutButton("Increased", ImVec2(up_width, ControlHeight), ShortcutL))
         StartSearch(cheats, CheatSearch_Increased, 0);
     ImGui::SameLine();
-    if (ShortcutButton("Went down", ImVec2(down_width, ControlHeight), ShortcutR))
+    if (ShortcutButton("Decreased", ImVec2(down_width, ControlHeight), ShortcutR))
         StartSearch(cheats, CheatSearch_Decreased, 0);
     ImGui::SameLine();
     if (ImGui::Button("Changed", ImVec2(changed_width, ControlHeight)))
@@ -495,7 +494,7 @@ static void DrawEdits(Cheats& cheats, float shown)
         return;
     const float width = Width - GetScrollbarSpace(count, shown), start = ImGui::GetCursorPosX();
     Separator();
-    ImGui::Text("Your cheats");
+    ImGui::Text("Edited values");
     ImGui::SameLine(start + FreezeX + width - Width + (ControlHeight - ImGui::CalcTextSize("Freeze").x) / 2);
     ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
     ImGui::Text("Freeze");
@@ -511,7 +510,7 @@ static void DrawEdits(Cheats& cheats, float shown)
     }
     EndList();
     if (count == CheatEditCount)
-        SmallHint("Remove one to add another.");
+        SmallHint("All slots are in use.");
 }
 
 static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
@@ -622,7 +621,7 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     if (!ImGui::IsItemVisible())
         return;
 
-    static constexpr char mistake[] = "Has a mistake";
+    static constexpr char mistake[] = "Invalid code";
     ImGui::PushFont(nullptr, SmallText);
     const float control_width = cheat.IsValid ? MarkSize : ImGui::CalcTextSize(mistake).x;
     ImGui::PopFont();
@@ -636,9 +635,9 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     DrawCheckbox(control, MarkSize, cheat.IsOn);
 }
 
-static void DrawSaveAndLoad(const CodeList& codes)
+static void DrawSaveAndLoad(const CodeList& codes, float width)
 {
-    static constexpr ImVec2 size((SaveAndLoadWidth - Gap) / 2, ControlHeight);
+    const ImVec2 size((width - Gap) / 2, ControlHeight);
     const bool are_any_on = std::any_of(codes.Cheats.begin(), codes.Cheats.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
     ImGui::BeginDisabled(!are_any_on || codes.IsSaved);
     if (ImGui::Button("Save", size))
@@ -657,14 +656,9 @@ static void DrawSaveAndLoad(const CodeList& codes)
 static void DrawCodes(const Cheats& cheats)
 {
     const CodeList& codes = CodeList_Get();
-    // the file can change while this menu is closed
-    if (NowNs() > g_Menu.CodesDrawnAt + 1000000000)
-        CodeList_Read();
-    g_Menu.CodesDrawnAt = NowNs();
     if (codes.HasError)
     {
-        Separator();
-        ImGui::TextColored(ImColor(ErrorColor), "Can't read the cheat codes, see /logs/nx2-imgui-cheats.log");
+        ImGui::TextColored(ImColor(ErrorColor), "Can't read the cheat file, see /logs/nx2-imgui-cheats.log");
         return;
     }
     // the others need a master code, there's nothing to choose
@@ -674,34 +668,30 @@ static void DrawCodes(const Cheats& cheats)
             shown.push_back(i);
     if (shown.empty())
     {
-        if (codes.Path.empty() || g_Menu.HasMatches)
-            return;
-        Separator();
+        if (codes.Path.empty())
+            return SmallHint("Can't read the build ID of this game, so its cheat file can't be found.");
         // the path is longer than a line
         const size_t name = codes.Path.rfind('/') + 1;
-        const std::string text = codes.HasFile ? "There are no cheat codes in\n" : "Cheat codes for this version of the game go into\n";
+        const std::string text = codes.HasFile ? "No cheat codes in\n" : "No cheat file for this build ID. Expected at\n";
         SmallHint((text + codes.Path.substr(0, name) + "\n" + codes.Path.substr(name)).c_str());
         return;
     }
-    Separator();
     const size_t count = shown.size();
-    const float start = ImGui::GetCursorPosX();
+    const bool has_search = count > SearchedRows;
     bool shows_list = false;
-    ImGui::AlignTextToFramePadding();
-    ImGui::Text("Cheat codes");
-    ImGui::SameLine(start + Width - SaveAndLoadWidth);
-    DrawSaveAndLoad(codes);
-    // down goes from here to the list
-    if (count > SearchedRows)
+    if (has_search)
     {
-        shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", Width);
+        ImGui::BeginGroup(); // or SameLine() continues before the cross
+        shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", Width - Gap - SaveAndLoadWidth);
+        ImGui::EndGroup();
+        ImGui::SameLine();
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
-    const float shown_rows = g_Menu.HasMatches ? 3.5f : 6.5f;
-    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, shown_rows) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
+    DrawSaveAndLoad(codes, has_search ? SaveAndLoadWidth : Width);
+    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, ShownCodes) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
     if (shown.empty())
         ListSearch_DrawNothing();
-    const float width = Width - GetScrollbarSpace(count, shown_rows); // the same while searching, or the boxes would move
+    const float width = Width - GetScrollbarSpace(count, ShownCodes); // the same while searching, or the boxes would move
     DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)
@@ -711,14 +701,49 @@ static void DrawCodes(const Cheats& cheats)
     if (shows_list)
         ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     if (g_Menu.HasTooManyCodes)
-        ImGui::TextColored(ImColor(ErrorColor), "Too many are on, turn off another one first");
+        ImGui::TextColored(ImColor(ErrorColor), "Not enough space, turn off another cheat first");
     if (g_Menu.HasSaveFailed)
         ImGui::TextColored(ImColor(ErrorColor), "Can't save, see /logs/nx2-imgui-cheats.log");
     const auto stopped = std::find_if(codes.Cheats.begin(), codes.Cheats.end(), [&](const ListedCheat& cheat) { return cheat.Id == cheats.Status.StoppedId; });
     if (stopped != codes.Cheats.end())
-        ImGui::TextColored(ImColor(ErrorColor), "\"%s\" has an endless loop, so it was stopped", stopped->Name.c_str());
+        ImGui::TextColored(ImColor(ErrorColor), "\"%s\" has an infinite loop and was stopped", stopped->Name.c_str());
     if (R_FAILED(cheats.Status.CodesError))
-        ImGui::TextColored(ImColor(ErrorColor), "Some can't change the game's code: 0x%x", cheats.Status.CodesError);
+        ImGui::TextColored(ImColor(ErrorColor), "Can't patch the game's code: 0x%x", cheats.Status.CodesError);
+}
+
+static bool Tab(const char* label, bool is_open)
+{
+    static constexpr float width = Width / 2;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::PushStyleColor(ImGuiCol_Button, 0);
+    ImGui::PushStyleColor(ImGuiCol_Text, is_open ? IM_COL32_WHITE : DimColor);
+    const bool pressed = ImGui::Button(label, ImVec2(width, ControlHeight));
+    ImGui::PopStyleColor(2);
+    const ImVec2 line(pos.x, pos.y + ControlHeight + 4);
+    DrawLine(line, width);
+    if (is_open)
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(line.x, line.y - 2), ImVec2(line.x + width, line.y + 2), ImGui::GetColorU32(ImGuiCol_NavCursor));
+    return pressed;
+}
+
+static void DrawTabs()
+{
+    // the file can change while this menu is closed
+    if (NowNs() > g_Menu.CodesDrawnAt + 1000000000)
+        CodeList_Read();
+    g_Menu.CodesDrawnAt = NowNs();
+    if (!g_Menu.HasTab)
+        g_Menu.ShowsCodes = !CodeList_Get().Cheats.empty();
+    g_Menu.HasTab = true;
+    // a controller should start at what is in them
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
+    const bool to_search = Tab("Memory search", !g_Menu.ShowsCodes);
+    ImGui::SameLine(0, 0);
+    const bool to_codes = Tab("Cheat codes", g_Menu.ShowsCodes);
+    ImGui::PopItemFlag();
+    if (to_search || to_codes)
+        g_Menu.ShowsCodes = to_codes;
+    ImGui::Dummy(ImVec2(0, 4));
 }
 
 static void DrawReady(Cheats& cheats)
@@ -730,7 +755,7 @@ static void DrawReady(Cheats& cheats)
     }
     if (R_FAILED(cheats.Status.Error))
     {
-        ImGui::TextColored(ImColor(ErrorColor), "The helper can't run in this game: 0x%x", cheats.Status.Error);
+        ImGui::TextColored(ImColor(ErrorColor), "The cheat helper failed to start: 0x%x", cheats.Status.Error);
         return;
     }
     if (g_Menu.Viewed != 0)
@@ -740,13 +765,18 @@ static void DrawReady(Cheats& cheats)
     }
     else
     {
-        if (g_Menu.HasMatches)
-            DrawResults(cheats);
+        DrawTabs();
+        if (g_Menu.ShowsCodes)
+            DrawCodes(cheats);
         else
-            DrawNewSearch();
-        g_Menu.LastViewed = 0;
-        DrawEdits(cheats, ShownEdits);
-        DrawCodes(cheats);
+        {
+            if (g_Menu.HasMatches)
+                DrawResults(cheats);
+            else
+                DrawNewSearch();
+            g_Menu.LastViewed = 0;
+            DrawEdits(cheats, ShownEdits);
+        }
     }
 
     u32 value;
@@ -789,8 +819,8 @@ static void DrawMenu()
         {
         case CheatsState_NoGame:    DrawNoGame(); break;
         case CheatsState_NoAccess:
-            ImGui::Text("Can't reach this game");
-            SmallHint("It has to be a Switch 2 game, and kaiHEN's attach module has to be on.");
+            ImGui::Text("Can't attach to this game");
+            SmallHint("Only Switch 2 games are supported, and kaiHEN's attach module has to be enabled.");
             break;
         case CheatsState_NoHelper:
         case CheatsState_OldHelper: DrawInstall(cheats); break;

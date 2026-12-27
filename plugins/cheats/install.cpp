@@ -213,7 +213,7 @@ static bool ReplaceFile(const Paths& paths, const char* path, const void* data, 
 static void AddModFolder(const Paths& paths, const char* version, int slot)
 {
     char path[128], ini[256], list[32];
-    const int length = snprintf(ini, sizeof(ini), "name=Cheat Helper\nauthor=capibawa\nsummary=Lets the cheat plugin find and change numbers in this game.\n");
+    const int length = snprintf(ini, sizeof(ini), "name=Cheat Helper\nauthor=capibawa\nsummary=Lets the cheat plugin search and edit the memory of this game.\n");
     if (version != nullptr)
         snprintf(ini + length, sizeof(ini) - length, "version=%s\n", version);
     GetListLine(slot, list);

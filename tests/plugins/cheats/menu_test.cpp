@@ -153,11 +153,14 @@ static void PressCheat(const char* label)
 
 template<typename T> static T& At(size_t offset) { return *(T*)(g_Heap + offset); }
 
+static void OpenTab(const char* label) { Press(InMenu(label)); }
+
 static void Find(int type, const char* number)
 {
-    Press(InMenu("Start over"));
+    OpenTab("Memory search");
+    Press(InMenu("New search"));
     g_Menu.Type = type;
-    Press(InMenu("Enter the number"));
+    Press(InMenu("Enter value"));
     Type(number);
     PressPad("Search");
 }
@@ -173,6 +176,8 @@ static void ChooseType(int index)
 
 static void PressCode(int index)
 {
+    if (!g_Menu.ShowsCodes)
+        OpenTab("Cheat codes");
     if (const ImGuiWindow* list = GetList("/codes_"))
         Press(ImHashStr("##code", 0, ImGui::GetIDWithSeed(index, list->ID)));
 }
@@ -199,7 +204,7 @@ int main()
     StartGame(5);
     Frames(5);
 
-    Press(InMenu("Enter the number"));
+    Press(InMenu("Enter value"));
     Type("120");
     for (int i = 0; i < 3; i++)
         PressPad("Delete");
@@ -210,7 +215,7 @@ int main()
     At<u32>(0x100) = At<u32>(0x200) = 5;
     Find(0, "5");
     At<u32>(0x100) = 6;
-    Press(InMenu("Went up"));
+    Press(InMenu("Increased"));
     PressFirstMatch();
     Type("9");
     PressPad("Change");
@@ -442,6 +447,7 @@ int main()
             Press(ImHashStr("Remove", 0, ImGui::GetIDWithSeed(i, GetList("/cheats_")->ID)));
     Find(1, "100000");
 
+    OpenTab("Cheat codes");
     WriteCodes("{Master}\n04000000 00000500 00000001\n[One]\n04000000 00000504 00000002\n[Two]\n04000000 00000508 1\n");
     Frames(5);
     const bool is_early = GetList("/codes_") != nullptr;
@@ -493,19 +499,10 @@ int main()
     PressCode(1);
     Press(ImHashStr("##clear", 0, InMenu("Search")));
     Check(CodeList_Get().Cheats[1].IsOn && codes->ContentSize.y == 2001 * 44, "and all are shown again");
-    // together with two changed numbers, it doesn't fit on the screen
-    Find(0, "1234");
-    PressMatch(0);
-    PressPad("Change");
-    PressMatch(1);
-    PressPad("Change");
-    // the list is right below what is in view
-    const bool was_at_top = ImGui::FindWindowByName("Cheats")->Scroll.y == 0;
     Press(ImHashStr("##Search", 0, InMenu("Search")));
     PressButton(HidNpadButton_Minus);
     PressButton(HidNpadButton_Down);
-    Check(was_at_top && HasFocus("/codes_", "##code", 1), "a controller gets from the search to the list, also if nothing was typed");
-    const float window_scroll = ImGui::FindWindowByName("Cheats")->Scroll.y;
+    Check(HasFocus("/codes_", "##code", 1), "a controller gets from the search to the list, also if nothing was typed");
     const auto drag = [&](float distance)
     {
         const float x = codes->Pos.x + 50, y = codes->Pos.y + 22;
@@ -517,7 +514,7 @@ int main()
     drag(-100);
     const float list_scroll = codes->Scroll.y;
     drag(200);
-    Check(list_scroll >= 80 && codes->Scroll.y == 0 && window_scroll > 0 && ImGui::FindWindowByName("Cheats")->Scroll.y < window_scroll, "a drag moves the list, and at its end the menu");
+    Check(list_scroll >= 80 && codes->Scroll.y == 0 && ImGui::FindWindowByName("Cheats")->ScrollMax.y == 0, "a drag moves the list, and the menu around it fits on the screen");
     const auto& all = CodeList_Get().Cheats;
     Check(all[1].IsOn && std::count_if(all.begin(), all.end(), [](const ListedCheat& cheat) { return cheat.IsOn; }) == 1, "and doesn't choose one");
     Find(1, "100000");
@@ -531,6 +528,7 @@ int main()
     Type("7");
     PressPad("Change");
     Check(!CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 0, "in the next game, they are off");
+    Check(g_Menu.ShowsCodes && HasFocus("/codes_", "##code", 1), "a game with cheat codes starts with them, and the first one gets the focus");
     Press(InMenu("Save"));
     Press(InMenu("###load"));
     Check(!CodeList_Get().Cheats[1].IsOn && CodeList_Get().Saved.empty(), "without any on or saved, there is nothing to save or load");
@@ -544,13 +542,14 @@ int main()
     PressButton(HidNpadButton_A);
     Check(has_failed && !g_Menu.HasSaveFailed && CodeList_Get().IsSaved, "it says if saving failed, and a controller can save again");
     PressCode(1);
-    for (int i = 0; i < 40 && ImGui::GetCurrentContext()->NavId != InMenu("###load"); i++)
-        PressButton(HidNpadButton_Up);
+    PressButton(HidNpadButton_Up);
+    for (int i = 0; i < 2 && ImGui::GetCurrentContext()->NavId != InMenu("###load"); i++)
+        PressButton(HidNpadButton_Right);
     PressButton(HidNpadButton_A);
     PressButton(HidNpadButton_A);
     Check(CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 2, "and load them, also if the button is pressed twice");
     PressButton(HidNpadButton_Down);
-    Check(ImGui::GetCurrentContext()->NavId == ImHashStr("##Search", 0, InMenu("Search")), "from there, down goes to the search");
+    Check(HasFocus("/codes_", "##code", 1), "from there, down goes to the list");
     PressCode(1);
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
     search_for(n, n);
@@ -570,7 +569,7 @@ int main()
     Ui_Reopen();
     Frames(5);
     Check(g_Menu.Install == Install_Off, "it notices what the mod plugin did while the menu was closed");
-    Press(InMenu("Turn it on"));
+    Press(InMenu("Enable"));
     Check(g_Install == Install_Added && g_Menu.Install == Install_Added && !g_Menu.HasError, "a helper that is off can be turned on");
     g_HasHelper = true;
     Frames(50);

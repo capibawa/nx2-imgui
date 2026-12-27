@@ -153,7 +153,7 @@ static void DrawList(Manager& m)
     ImGui::Text("At boot");
     ImGui::PopStyleColor();
 
-    Theme::BeginList("list", Width + Theme::GetScrollbarSpace(rows, ShownRows), rows, ShownRows);
+    Theme::BeginRowList("list", Width, rows, ShownRows);
     for (int i = 0; i < m.Count; i++)
         if (!shows_menu(m.Plugins[i]))
             DrawPlugin(m, m.Plugins[i]);

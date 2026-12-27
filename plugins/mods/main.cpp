@@ -250,7 +250,7 @@ template<typename F> static void DrawList(const char* id, size_t count, float sh
 {
     if (g_KeptScroll >= 0)
         ImGui::SetNextWindowScroll(ImVec2(0, std::exchange(g_KeptScroll, -1)));
-    Theme::BeginList(id, Width + Theme::GetScrollbarSpace(count + hidden_count, shown_rows), count, shown_rows, hidden_count);
+    Theme::BeginRowList(id, Width, count, shown_rows, hidden_count);
     for (size_t i = 0; i < count; i++)
         draw_row(i);
     Theme::EndList();

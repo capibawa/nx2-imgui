@@ -56,6 +56,6 @@ Use `Theme::Switch("Alpha", &alpha)` in a toolbar. `Theme::Choice` and `Theme::S
 
 If a switch can fail to save, use `Theme::Switch(id, width, value, press)` or `Theme::SwitchWithHint(name, hint, width, value, press)`. Pass the stored boolean or integer flag by reference. The callback updates it on success, and the switch draws the resulting state. See [Plugins](../plugins/plugins/main.cpp).
 
-Use `Theme::BeginList` and `Theme::EndList` for a scrolling section. Draw `Theme::Footer` last, outside the list, to keep actions in view. See [Mods](../plugins/mods/main.cpp).
+Use `Theme::BeginRowList` and `Theme::EndList` for a scrolling section. Pass the width of the rows, and the list gets wider when it needs a scrollbar. `Theme::BeginList` takes the outer width instead, for a list that has to keep it. Draw `Theme::Footer` last, outside the list, to keep actions in view. See [Mods](../plugins/mods/main.cpp).
 
 The global names from v0.10.0 remain available. Use `Theme::` for new code. Helpers in `Theme::Detail` are internal.

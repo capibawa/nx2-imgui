@@ -285,7 +285,7 @@ template<typename F> static void DrawList(const char* id, int count, F&& draw_ro
 {
     if (g_IsNewPage)
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
-    Theme::BeginList(id, Width + Theme::GetScrollbarSpace(count, ShownRows), count, ShownRows);
+    Theme::BeginRowList(id, Width, count, ShownRows);
     for (int i = 0; i < count; i++)
         draw_row(i);
     Theme::EndList();

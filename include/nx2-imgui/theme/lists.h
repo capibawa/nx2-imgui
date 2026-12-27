@@ -132,6 +132,12 @@ inline void BeginList(const char* name, float width, int rows, float shown_rows,
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 }
 
+// the same for rows of a fixed width. a scrollbar makes the list wider instead of covering a part of them. ends with EndList() too
+inline void BeginRowList(const char* name, float row_width, int rows, float shown_rows, int hidden_rows = 0)
+{
+    BeginList(name, row_width + GetScrollbarSpace(rows + hidden_rows, shown_rows), rows, shown_rows, hidden_rows);
+}
+
 inline void EndList()
 {
     ImGui::PopStyleVar();

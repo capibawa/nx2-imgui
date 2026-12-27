@@ -701,6 +701,35 @@ static void TestTaps()
     Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
 }
 
+static void TestListSize()
+{
+    struct Size { float Width, Height, Inner; }; // rows can use the inner width
+    const auto measure = [](int rows, int hidden_rows)
+    {
+        Size size = {};
+        for (int i = 0; i < 5; i++)
+            DrawPicture({}, [&]
+            {
+                ImGui::Begin("Sizes", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+                Theme::BeginRowList("rows", 300, rows, 3.5f, hidden_rows);
+                size = { ImGui::GetWindowWidth(), ImGui::GetWindowHeight(), ImGui::GetCurrentWindow()->InnerRect.GetWidth() };
+                for (int row = 0; row < rows; row++)
+                {
+                    ImGui::PushID(row);
+                    DragArea(300);
+                    ImGui::PopID();
+                }
+                Theme::EndList();
+                ImGui::End();
+            });
+        return size;
+    };
+    const Size few = measure(3, 0), many = measure(8, 0), found = measure(2, 6);
+    Check(few.Width == 300 && few.Inner == 300, "a list that shows all rows is as wide as they are");
+    Check(many.Width > 300 && many.Inner == 300 + Gap, "a scrollbar goes next to the rows");
+    Check(found.Width == many.Width && found.Height == many.Height, "a search that hides rows keeps the size of the list");
+}
+
 static void TestLongChoices()
 {
     static constexpr int count = 12;
@@ -1129,6 +1158,7 @@ int main()
     TestScrollingAround();
     TestStick();
     TestTaps();
+    TestListSize();
     TestLongChoices();
     TestSettings();
     ImGui::DestroyContext();

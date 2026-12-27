@@ -263,6 +263,10 @@ static void TestFiles()
     client.Send("STOR large\r\n");
     client.Read();
     Check(client.ReadAfter(31000).starts_with("425") && ReadFile("/shared/large") == "smiles!", "the old file stays if the data never comes");
+    client.Ask("EPSV");
+    client.Send("STOR never\r\n");
+    client.Read();
+    Check(client.ReadAfter(31000).starts_with("425") && ReadFile("/shared/never") == "missing", "and a new one isn't left behind");
 
     const int other = client.OpenData("127.0.0.2");
     client.Send("RETR in/file\r\n");
@@ -287,9 +291,9 @@ static void TestFiles()
 
     Check(client.Put("STOR \xE6\x97\xA5\xE6\x9C\xAC \xC3\xA9", "u").starts_with("226") && Contains(client.Get("NLST"), "\xE6\x97\xA5\xE6\x9C\xAC \xC3\xA9\r\n") && client.Gets("DELE \xE6\x97\xA5\xE6\x9C\xAC \xC3\xA9", "250"), "names can have any letters");
     const std::string list = client.Get("LIST -la"), facts = client.Get("MLSD");
-    Check(Contains(list, "drwxr-xr-x 1 owner group 0 Jan  1  1980 in\r\n") && Contains(list, "-rw-r--r-- 1 owner group 7 ") && Contains(list, " large\r\n"), "a list for old clients");
+    Check(Contains(list, "drwxr-xr-x 1 ftp ftp 0 Jan  1  1980 in\r\n") && Contains(list, "-rw-r--r-- 1 ftp ftp 7 ") && Contains(list, " large\r\n"), "a list for old clients");
     Check(Contains(facts, "type=dir; in\r\n") && Contains(facts, "type=file;size=7;modify=20") && Contains(facts, "; large\r\n"), "and one for new ones");
-    Check(client.Get("NLST in") == "file\r\n" && Contains(client.Get("LIST in/file"), " file\r\n"), "of another folder, or of one file");
+    Check(client.Get("NLST -a in") == "file\r\n" && client.Get("NLST in") == "file\r\n" && Contains(client.Get("LIST in/file"), " file\r\n"), "of another folder, or of one file");
     Check(client.Gets("MLST in/file", "250") && Contains(client.Extra, "type=file;size=10;modify=") && Contains(client.Extra, "; /in/file\r\n"), "facts of one file");
     for (int i = 0; i < 300; i++)
         WriteFile("/shared/in/many " + std::to_string(i), "");
@@ -422,7 +426,9 @@ static void TestTransfers()
     WaitFor([] { return Server_GetStatus().Clients[0].Moved > 0; });
     shown = Server_GetStatus().Clients[0];
     Check(shown.File == "/huge" && !shown.IsUpload && shown.Size == 30000000, "a download has a size");
-    client.Send(std::string("\xFF\xF4\xFF\xF2") + "ABOR\r\n");
+    // like ftp clients on unix do
+    (void)!send(client.Control, "\xFF\xF4\xFF", 3, MSG_OOB);
+    client.Send("\xF2" "ABOR\r\n");
     Check(client.Read().starts_with("426") && client.Read().starts_with("226") && client.Gets("PWD", "257"), "it can be stopped, although the client doesn't close it");
     close(data);
     data = client.OpenData();
@@ -443,11 +449,14 @@ static void TestTransfers()
     g_Console.WriteError = 0;
 
     WriteFile("/shared/kept", "old");
+    // it keeps the memory for the next file, but not for long
+    SkipMs(3000);
+    WaitFor([] { return g_Console.Threads == 2; });
     g_Console.ThreadError = 1;
-    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "failed" && client.Gets("PWD", "257"), "without enough memory nothing moves");
+    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "refused" && client.Gets("PWD", "257"), "without enough memory nothing moves");
     g_Console.ThreadError = 0;
     g_HasRoom = false;
-    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "failed", "nor if the menu would have too little");
+    Check(client.Put("STOR kept", "new").starts_with("451") && client.Get("RETR kept") == "refused", "nor if the menu would have too little");
     g_HasRoom = true;
     Check(ReadFile("/shared/kept") == "old" && client.Get("RETR kept") == "old", "and the old file stays");
 
@@ -478,6 +487,103 @@ static void TestTransfers()
     }
     g_Console.WriteWaitMs = 0;
     Check(ok, "four clients can upload at once");
+}
+
+static std::string MakeText(size_t size)
+{
+    std::string text(size, 0);
+    for (size_t i = 0; i < size; i++)
+        text[i] = i * 7 + i / 1000;
+    return text;
+}
+
+// the server moves files in pieces of up to 1 MB
+static void TestPieces()
+{
+    WaitFor([] { return CountClients() == 0; });
+    TestClient client;
+    bool ok = true;
+    for (const size_t size : { 0x200000, 0x200001, 0x2FEFFF, 5000001 })
+    {
+        const std::string text = MakeText(size);
+        ok = ok && client.Put("STOR pieces", text).starts_with("226") && ReadFile("/shared/pieces") == text && client.Get("RETR pieces") == text;
+        client.Ask("REST 4099");
+        ok = ok && client.Get("RETR pieces") == text.substr(4099);
+        client.Ask("REST 4099");
+        ok = ok && client.Put("STOR pieces", text).starts_with("226") && ReadFile("/shared/pieces") == text.substr(0, 4099) + text;
+    }
+    Check(ok, "files of any size arrive as they are");
+
+    for (int i = 0; i < 200; i++)
+    {
+        const std::string name = "small " + std::to_string(i), text = MakeText(i * 50);
+        ok = ok && client.Put("STOR " + name, text).starts_with("226") && client.Get("RETR " + name) == text && client.Gets("DELE " + name, "250");
+    }
+    Check(ok && g_Console.Threads == 3, "many small files, one after another");
+    SkipMs(3000);
+    Check(WaitFor([] { return g_Console.Threads == 2; }) && client.Get("RETR in/file") == "0123456789", "what they need is only kept for a moment");
+
+    int data = client.OpenData();
+    client.Ask("STOR pieces");
+    (void)!send(data, "slow", 4, 0);
+    ok = WaitFor([] { return Server_GetStatus().Clients[0].Moved == 4; });
+    (void)!send(data, "ly", 2, 0);
+    ok = ok && WaitFor([] { return Server_GetStatus().Clients[0].Moved == 6; });
+    close(data);
+    Check(ok && client.Read().starts_with("226") && ReadFile("/shared/pieces") == "slowly", "a client can take its time");
+
+    const std::string large = MakeText(12000000);
+    WriteFile("/shared/large", large);
+    data = client.OpenData();
+    client.Ask("RETR large");
+    ok = truncate((g_Console.SdCard + "/shared/large").c_str(), 11000000) == 0 && ReadAll(data) == large.substr(0, 11000000);
+    close(data);
+    Check(ok && client.Read().starts_with("426"), "a file that gets shorter meanwhile isn't complete");
+    data = client.OpenData();
+    client.Ask("RETR large");
+    g_Console.ReadError = MAKERESULT(2, 1000);
+    ReadAll(data);
+    close(data);
+    Check(client.Read().starts_with("451") && client.Get("RETR large") != large, "nor one that can't be read");
+    g_Console.ReadError = 0;
+
+    const timespec summer[] = { { SummerEnd - 60, 0 }, { SummerEnd - 60, 0 } }, winter[] = { { SummerEnd, 0 }, { SummerEnd, 0 } };
+    mkdir((g_Console.SdCard + "/shared/times").c_str(), 0700);
+    for (int i = 0; i < 20; i++)
+    {
+        const std::string name = "/shared/times/" + std::to_string(i);
+        WriteFile(name, "");
+        utimensat(AT_FDCWD, (g_Console.SdCard + name).c_str(), i == 0 ? summer : winter, 0);
+    }
+    g_Console.TimeCalls = 0;
+    const std::string facts = client.Get("MLSD times");
+    Check(Contains(facts, "modify=20261025015900; 0\r\n") && Contains(facts, "modify=20261025030000; 1\r\n") && Contains(facts, "modify=20261025030000; 19\r\n") && g_Console.TimeCalls <= 3, "times before and after the clock was changed");
+
+    // the card takes longer than a wait for the network
+    g_Console.WriteWaitMs = 600;
+    data = client.OpenData();
+    client.Ask("STOR pieces");
+    const timeval wait = { 0, 100000 };
+    setsockopt(data, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
+    (void)!send(data, large.data(), large.size(), 0);
+    WaitFor([] { return Server_GetStatus().Clients[0].Moved >= 0x100000; });
+    Server_Disconnect(Server_GetStatus().Clients[0].Id);
+    ok = client.Read().starts_with("426") && client.Read().starts_with("421") && g_Console.OpenFiles == 0;
+    g_Console.WriteWaitMs = 0;
+    const std::string kept = ReadFile("/shared/pieces");
+    Check(ok && kept.size() >= 0x100000 && large.starts_with(kept), "a client can be ended while the sd card is slow");
+    close(data);
+
+    TestClient slow;
+    data = slow.OpenData();
+    slow.Ask("STOR pieces");
+    const u64 start = armGetSystemTick();
+    Server_Disconnect(Server_GetStatus().Clients.back().Id);
+    pollfd reply = { slow.Control, POLLIN, 0 };
+    while (poll(&reply, 1, 50) == 0)
+        (void)!send(data, "x", 1, 0);
+    Check(slow.Read().starts_with("426") && armGetSystemTick() - start < 1000000000, "or while the client sends a little all the time");
+    close(data);
 }
 
 static void TestTurningOff()
@@ -634,6 +740,7 @@ int main()
     TestReadOnly();
     TestLimits();
     TestTransfers();
+    TestPieces();
     TestTurningOff();
     TestSleep();
     TestChanges();

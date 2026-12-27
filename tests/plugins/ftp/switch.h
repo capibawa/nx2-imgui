@@ -4,10 +4,12 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <string>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -31,9 +33,9 @@ struct FakeConsole
     std::string         SdCard;
     std::atomic<u64>    ExtraNs;
     std::atomic<u32>    Address;
-    std::atomic<Result> WriteError, SocketError, ThreadError;
+    std::atomic<Result> ReadError, WriteError, SocketError, ThreadError;
     std::atomic<u32>    WriteWaitMs;
-    std::atomic<int>    OpenSockets, OpenFiles, Threads;
+    std::atomic<int>    OpenSockets, OpenFiles, Threads, TimeCalls;
 };
 inline FakeConsole g_Console;
 
@@ -42,7 +44,6 @@ inline FakeConsole g_Console;
 struct Mutex { pthread_mutex_t Real = PTHREAD_MUTEX_INITIALIZER; };
 struct CondVar { pthread_cond_t Real = PTHREAD_COND_INITIALIZER; };
 struct Thread { pthread_t Real; void (*Entry)(void*); void* Arg; };
-struct Semaphore { Mutex Lock; CondVar Changed; u64 Count; };
 typedef void (*ThreadFunc)(void*);
 
 inline void mutexInit(Mutex*) {}
@@ -60,22 +61,6 @@ inline Result condvarWaitTimeout(CondVar* c, Mutex* m, u64 ns)
     return pthread_cond_timedwait(&c->Real, &m->Real, &end);
 }
 inline Result condvarWakeAll(CondVar* c) { return pthread_cond_broadcast(&c->Real); }
-inline void semaphoreInit(Semaphore* s, u64 count) { s->Count = count; }
-inline void semaphoreWait(Semaphore* s)
-{
-    mutexLock(&s->Lock);
-    while (s->Count == 0)
-        condvarWait(&s->Changed, &s->Lock);
-    s->Count--;
-    mutexUnlock(&s->Lock);
-}
-inline void semaphoreSignal(Semaphore* s)
-{
-    mutexLock(&s->Lock);
-    s->Count++;
-    condvarWakeAll(&s->Changed);
-    mutexUnlock(&s->Lock);
-}
 inline Result threadCreate(Thread* t, ThreadFunc entry, void* arg, void*, size_t, int, int)
 {
     if (g_Console.ThreadError != 0)
@@ -108,7 +93,9 @@ inline u64 armGetSystemTick()
 }
 inline u64 armTicksToNs(u64 tick) { return tick; }
 
-// ---- time. two hours before utc
+// ---- time. two hours before utc, and one in the summer of 2026
+
+static constexpr u64 SummerEnd = 1792890000; // 2026-10-25 01:00
 
 struct TimeCalendarTime { u16 year; u8 month, day, hour, minute, second; };
 inline Result timeInitialize() { return 0; }
@@ -118,10 +105,12 @@ inline Result timeToPosixTimeWithMyRule(const TimeCalendarTime* time, u64* out, 
     utc.tm_year = time->year - 1900;
     utc.tm_mon = time->month - 1;
     utc.tm_mday = time->day;
-    utc.tm_hour = time->hour + 2;
+    utc.tm_hour = time->hour;
     utc.tm_min = time->minute;
     utc.tm_sec = time->second;
-    *out = timegm(&utc);
+    const u64 local = timegm(&utc);
+    *out = local + (local < SummerEnd ? 3600 : 7200);
+    g_Console.TimeCalls++;
     *count = 1;
     return 0;
 }
@@ -144,6 +133,25 @@ inline Result socketInitialize(const SocketInitConfig*)
 }
 inline void socketExit() { g_Console.OpenSockets--; }
 #define gethostid() ((long)g_Console.Address)
+// after its timeout, linux returns what is there. the console doesn't if it's less than SO_RCVLOWAT
+inline ssize_t FakeRecv(int fd, void* out, size_t size, int flags)
+{
+    int least = 1;
+    socklen_t option_size = sizeof(least);
+    getsockopt(fd, SOL_SOCKET, SO_RCVLOWAT, &least, &option_size);
+    if (flags == 0 && least > 1)
+    {
+        const ssize_t count = recv(fd, out, size, MSG_PEEK);
+        pollfd end = { fd, POLLRDHUP, 0 };
+        if (count > 0 && count < least && (size_t)count < size && poll(&end, 1, 0) == 0)
+        {
+            errno = EAGAIN;
+            return -1;
+        }
+    }
+    return recv(fd, out, size, flags);
+}
+#define recv FakeRecv
 
 // ---- files
 
@@ -197,6 +205,8 @@ inline Result fsFsOpenFile(FsFileSystem* fs, const char* path, u32 mode, FsFile*
 }
 inline Result fsFsCreateFile(FsFileSystem*, const char* path, s64, u32)
 {
+    if (strchr(path, ':') != nullptr)
+        return MAKERESULT(2, 6004);
     const int file = open(FakeFsPath(path).c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
     return file >= 0 ? FakeFsResult(close(file) == 0) : FakeFsResult(false);
 }
@@ -239,6 +249,8 @@ inline Result fsFileGetSize(FsFile* f, s64* out)
 inline Result fsFileSetSize(FsFile* f, s64 size) { return FakeFsResult(ftruncate(f->Real, size) == 0); }
 inline Result fsFileRead(FsFile* f, s64 offset, void* out, u64 size, u32, u64* read)
 {
+    if (g_Console.ReadError != 0)
+        return g_Console.ReadError;
     const ssize_t count = pread(f->Real, out, size, offset);
     *read = count > 0 ? count : 0;
     return FakeFsResult(count >= 0);

@@ -35,6 +35,7 @@ static constexpr size_t SlowSendSize = 0x8000;
 static constexpr int    MaxRingSize = 0x100000;
 static constexpr int    MaxWrongLogins = 3;
 static constexpr s64    ListReadCount = 64;
+static constexpr char   NoDataReply[] = "425 There was no data connection";
 
 struct ListBuffer
 {
@@ -96,6 +97,8 @@ static std::string Quote(const std::string& path)
     return text + '"';
 }
 
+static std::string GetErrorReply(Result rc) { return (IsCardFull(rc) ? "452 " : "550 ") + GetErrorText(rc); }
+
 class Session
 {
 public:
@@ -131,7 +134,7 @@ private:
     void HandleLine(const std::string& line);
     void RunCommand(const Command* command, const CommandLine& line);
     void Reply(const std::string& text);
-    void ReplyError(Result rc) { Reply((IsCardFull(rc) ? "452 " : "550 ") + GetErrorText(rc)); }
+    void ReplyError(Result rc) { Reply(GetErrorReply(rc)); }
     void End(const std::string& reply);
     void Sleep(u64 ms) const;
     bool Resolve(const std::string& name, Path* out);
@@ -411,7 +414,7 @@ void Session::CloseListener()
     m_Listener = -1;
 }
 
-// waits for the client. replies if it doesn't come
+// waits for the client. if it doesn't come, reply with NoDataReply once nothing is open anymore
 bool Session::OpenData()
 {
     Reply("150 OK");
@@ -438,7 +441,6 @@ bool Session::OpenData()
         poll(&wait, 1, WaitMs);
     }
     while (NowMs() < end && !ShouldStop());
-    Reply("425 There was no data connection");
     return false;
 }
 
@@ -620,7 +622,7 @@ void Session::Retr(const std::string& argument)
     if (R_FAILED(rc))
         Overlay_Log("can't read %s: 0x%x", path.Real, rc);
     if (!is_open)
-        return;
+        return Reply(NoDataReply);
     CloseData();
     // the file can get shorter meanwhile
     Reply(GetTransferReply(rc, is_complete && m_Ring.GetPosition() == (u64)size));
@@ -642,21 +644,21 @@ void Session::Store(const std::string& name, bool appends)
     if (R_SUCCEEDED(rc) && !is_new && (appends || m_Rest != 0))
         rc = fsFileGetSize(&file.Fs, &size);
     const s64 position = appends ? size : m_Rest;
-    bool is_open = false;
+    std::string problem;
     if (!is_new && rc == FsNotFound)
-        Reply("550 That's a folder");
+        problem = "550 That's a folder";
     else if (R_FAILED(rc))
-        ReplyError(rc);
+        problem = GetErrorReply(rc);
     else if (position > size)
-        Reply("550 The file is shorter than that");
-    else
-        is_open = OpenData();
-    if (!is_open)
+        problem = "550 The file is shorter than that";
+    else if (!OpenData())
+        problem = NoDataReply;
+    if (!problem.empty())
     {
         file.Close();
         if (is_new)
             fsFsDeleteFile(g_SdCard, path.Real);
-        return;
+        return Reply(problem);
     }
 
     // what was there stays until now
@@ -757,7 +759,7 @@ void Session::SendList(ListFormat format, const std::string& name)
     if (R_FAILED(rc))
         Overlay_Log("can't read %s: 0x%x", path.Real, rc);
     if (!is_open)
-        return;
+        return Reply(NoDataReply);
     CloseData();
     Reply(GetTransferReply(rc, is_complete));
 }

@@ -8,7 +8,7 @@ namespace Theme
 class Settings
 {
 public:
-    static constexpr float Height = ControlHeight + 8, TrackWidth = 224, NumberWidth = 64;
+    static constexpr float Height = ControlHeight + 8, TrackWidth = 224, MinTrackWidth = 96, NumberWidth = 64;
 
     explicit Settings(float width) : m_Width(width), m_Start(ImGui::GetCursorPos()) {}
 
@@ -29,7 +29,7 @@ public:
         if (gets_focus)
             ImGui::FocusItem();
         DrawChevron(ImVec2(GetRight() - 4, GetCenter()), item.Highlighted);
-        DrawValue(name, value, Detail::ArrowWidth, item.Highlighted);
+        DrawValue(GetNameEnd(name), value, Detail::ArrowWidth, item.Highlighted);
         EndRow();
         return item.Pressed;
     }
@@ -43,7 +43,7 @@ public:
         if (gets_focus)
             ImGui::FocusItem();
         ImGui::PopItemFlag();
-        DrawValue(name, value, 0, false);
+        DrawValue(GetNameEnd(name), value, 0, false);
         EndRow();
     }
 
@@ -56,7 +56,7 @@ public:
             ImGui::OpenPopupEx(popup);
         const bool changed = Detail::DrawChoices(popup, value, count, get_name, ImRect(m_Pos.x - Space, m_Pos.y, GetRight() + Space, m_Pos.y + Height), m_Width);
         Detail::DrawArrow(GetRight(), GetCenter(), item.Highlighted);
-        DrawValue(name, get_name(*value), Detail::ArrowWidth, item.Highlighted);
+        DrawValue(GetNameEnd(name), get_name(*value), Detail::ArrowWidth, item.Highlighted);
         EndRow();
         return changed;
     }
@@ -76,10 +76,13 @@ public:
         return FormattedSlider(name, value, min, max, format);
     }
 
-    // for discrete steps whose labels don't follow a number format
+    // for a few steps whose texts don't follow a number format. get_text gets each of them, the longest can be in the middle
     template<typename F> std::enable_if_t<std::is_invocable_v<F&, int>, bool> Slider(const char* name, int* value, int min, int max, F&& get_text)
     {
-        return DrawSlider(name, value, min, max, get_text, NumberWidth);
+        float width = 0;
+        for (int i = min; i <= max; i++)
+            width = ImMax(width, GetTextWidth(get_text(i)));
+        return DrawSlider(name, value, min, max, get_text, width);
     }
 
     // draw(id) submits one input using the supplied ID and returns whether its value changed.
@@ -128,18 +131,21 @@ private:
             snprintf(out, sizeof(out), format, number);
             return std::string(out);
         };
-        const float width = ImMax(ImGui::CalcTextSize(text(min).c_str()).x, ImGui::CalcTextSize(text(max).c_str()).x);
-        return DrawSlider(name, value, min, max, text, ImMax(NumberWidth, width + Gap));
+        return DrawSlider(name, value, min, max, text, ImMax(GetTextWidth(text(min)), GetTextWidth(text(max))));
     }
 
+    static float GetTextWidth(const std::string& text) { return ImGui::CalcTextSize(text.c_str()).x; }
+
     // the number is next to it, where the handle can't cover it. get_text gets the new value
-    template<typename T, typename F> bool DrawSlider(const char* name, T* value, T min, T max, F&& get_text, float number_width)
+    template<typename T, typename F> bool DrawSlider(const char* name, T* value, T min, T max, F&& get_text, float text_width)
     {
         BeginRow();
-        const float left = GetRight() - number_width - TrackWidth, y = GetCenter();
+        // without enough space, first the track gets shorter, then the name is cut off
+        const float right = GetRight() - ImMax(NumberWidth, text_width + Gap), name_end = m_Pos.x + ImGui::CalcTextSize(name).x + Gap;
+        const float track = ImClamp(right - name_end, MinTrackWidth, TrackWidth), left = right - track, y = GetCenter();
         // imgui's own isn't visible, so it can come before the highlight below it
         ImGui::SetCursorScreenPos(ImVec2(left, y - ControlHeight / 2));
-        ImGui::SetNextItemWidth(TrackWidth);
+        ImGui::SetNextItemWidth(track);
         ImGui::PushID(name);
         bool highlighted;
         const bool changed = Detail::SliderTrack("##slider", value, min, max, [&](bool active, bool held)
@@ -148,9 +154,10 @@ private:
             DrawBack(active ? Look_Highlighted : Look_Plain, held);
         });
         ImGui::PopID();
-        DrawName(name);
+        const ImVec2 text_pos(m_Pos.x, y - ImGui::GetFontSize() / 2);
+        ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), text_pos, ImVec2(left - Gap, m_Pos.y + Height), left - Gap, name, name + strlen(name), nullptr);
         const std::string text = get_text(*value);
-        DrawValue(name, text.c_str(), 0, highlighted);
+        DrawValue(right, text.c_str(), 0, highlighted);
         EndRow();
         return changed;
     }
@@ -217,10 +224,12 @@ private:
         ImGui::GetWindowDrawList()->AddText(ImVec2(m_Pos.x, GetCenter() - ImGui::GetFontSize() / 2), ImGui::GetColorU32(ImGuiCol_Text), name);
     }
 
-    // it's cut off if it would touch the name
-    void DrawValue(const char* name, const char* text, float space, bool highlighted) const
+    float GetNameEnd(const char* name) const { return m_Pos.x + ImGui::CalcTextSize(name).x + 2 * Gap; }
+
+    // it's cut off if it would start before min
+    void DrawValue(float min, const char* text, float space, bool highlighted) const
     {
-        const float min = m_Pos.x + ImGui::CalcTextSize(name).x + 2 * Gap, right = GetRight() - space, x = ImMax(min, right - ImGui::CalcTextSize(text).x);
+        const float right = GetRight() - space, x = ImMax(min, right - ImGui::CalcTextSize(text).x);
         ImGui::PushStyleColor(ImGuiCol_Text, highlighted ? IM_COL32_WHITE : DimColor);
         ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(x, GetCenter() - ImGui::GetFontSize() / 2), ImVec2(right, m_Pos.y + Height), right, text, text + strlen(text), nullptr);
         ImGui::PopStyleColor();

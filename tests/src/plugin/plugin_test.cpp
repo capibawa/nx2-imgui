@@ -857,6 +857,75 @@ static void TestSettings()
 }
 
 // as a slider does it
+static void TestNarrowSliders()
+{
+    static constexpr float width = 480;
+    static constexpr const char* steps[] = { "Off", "Every minute", "On" };
+    static constexpr const char* name = "Disconnect when idle";
+    int percent = 50, minutes = 30, step = 1, longest = 50, changes = 0;
+    const auto draw = [&]
+    {
+        ImGui::SetNextWindowSize(ImVec2(540, 300));
+        ImGui::Begin("Sliders");
+        Theme::Settings rows(width);
+        changes += rows.Slider("Short", &percent, 0, 100, "%d%%");
+        changes += rows.Slider(name, &minutes, 0, 60, "%d minutes");
+        changes += rows.Slider("Steps", &step, 0, 2, [](int i) { return steps[i]; });
+        changes += rows.Slider("A name that is longer than the whole row", &longest, 0, 100, "%d%%");
+        ImGui::End();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+    const ImVec2 start = ImGui::FindWindowByName("Sliders")->WorkRect.Min;
+    const auto tap = [&](int row, float x)
+    {
+        for (int i = 0; i < 6; i++)
+            DrawPicture({ .Touching = i < 3, .TouchX = start.x + x, .TouchY = start.y + (row + 0.5f) * Theme::Settings::Height }, draw);
+    };
+    // it takes up exactly this part of its row, and gets to both ends
+    const auto check = [&](int row, int& value, int max, float left, float right)
+    {
+        const int before = value;
+        tap(row, left - 8);
+        tap(row, right + 8);
+        const bool stays = value == before;
+        tap(row, left + 4);
+        const bool is_min = value == 0;
+        tap(row, right - 4);
+        return stays && is_min && value == max;
+    };
+    const auto get_width = [](const char* text) { return ImGui::CalcTextSize(text).x + Gap; };
+    using Theme::Settings;
+    const float short_end = width - Settings::NumberWidth, long_end = width - get_width("60 minutes"), step_end = width - get_width(steps[1]);
+    Check(check(0, percent, 100, short_end - Settings::TrackWidth, short_end), "a slider keeps its width next to a short name");
+    Check(get_width(name) > long_end - Settings::TrackWidth && check(1, minutes, 60, get_width(name), long_end), "and gets shorter if its name and number need the space");
+    Check(check(2, step, 2, step_end - Settings::TrackWidth, step_end), "it also leaves space for a step in the middle that has the longest text");
+    Check(check(3, longest, 100, short_end - Settings::MinTrackWidth, short_end), "a finger can still use it if the name is too long");
+
+    // a controller, on the short one
+    ImGui::FocusWindow(ImGui::FindWindowByName("Sliders"));
+    const auto press = [&](u64 button)
+    {
+        for (int i = 0; i < 6; i++)
+            DrawPicture({ .Buttons = i < 2 ? button : 0 }, draw);
+    };
+    for (int i = 0; i < 5; i++)
+        press(HidNpadButton_Up);
+    press(HidNpadButton_Down);
+    changes = 0;
+    press(HidNpadButton_A);
+    press(HidNpadButton_Right);
+    const bool stays = minutes == 60 && changes == 0;
+    press(HidNpadButton_Left);
+    Check(stays && minutes < 60 && changes == 1 && percent == 100, "a controller changes the short one, and not past its end");
+    press(HidNpadButton_A);
+    press(HidNpadButton_Down);
+    press(HidNpadButton_A);
+    press(HidNpadButton_Left);
+    Check(step == 1 && changes == 2, "and goes on to the next row");
+    press(HidNpadButton_A);
+}
+
 static void TestManySizes()
 {
     const size_t before = g_MaxMemory = g_Memory;
@@ -1161,6 +1230,7 @@ int main()
     TestListSize();
     TestLongChoices();
     TestSettings();
+    TestNarrowSliders();
     ImGui::DestroyContext();
     TestLargePictures();
     TestNoMemory();

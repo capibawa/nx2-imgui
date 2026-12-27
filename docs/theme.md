@@ -31,7 +31,7 @@ Each control returns true on the frame its value changes. Selecting the current 
 
 - `Settings(480)` gives the whole row 480 units of width. Switches and choices respond to a tap anywhere on the row. Sliders respond on the track so a tap on the name leaves the value alone.
 - `Choice` takes a zero-based index into a nonempty array. For a list built at runtime, pass the count and a function that returns the name for each index, as in [Cheats](../plugins/cheats/main.cpp). Keep the index in range when loading settings or changing the list.
-- `Slider` accepts an `int` or `float`. Match the format to the value, for example `"%d%%"` or `"%.2f"`. For steps with special names like "Never", an integer row also accepts a function that formats the value. See [FTP](../plugins/ftp/main.cpp).
+- `Slider` accepts an `int` or `float`. Match the format to the value, for example `"%d%%"` or `"%.2f"`. For steps with special names like "Never", an integer row also accepts a function that formats the value. It runs for every step in each frame to make room for the longest text, so keep the range small. A row that is too narrow for the name and the number gets a shorter track. See [FTP](../plugins/ftp/main.cpp).
 - `Link` returns true when pressed. Use `EmptyLink` when the destination is unavailable. See [FPS](../plugins/fps/main.cpp) and [FTP](../plugins/ftp/main.cpp) for complete menus.
 
 ## Text input and custom controls

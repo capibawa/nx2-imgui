@@ -195,7 +195,7 @@ static void CheckSettings()
     Check(!g_Set.NeedsLogin && g_Set.Password == last, "without a login, they can't be changed");
     TapRow(Row_Login, 20);
 
-    TapRow(Row_Idle, Theme::Settings::NumberWidth + Theme::Settings::TrackWidth - 8);
+    TapRow(Row_Idle, ImGui::CalcTextSize("60 min").x + Theme::Gap + Theme::Settings::TrackWidth - 8);
     Check(g_Set.IdleMinutes == 0, "clients can stay as long as they want");
     Press(HidNpadButton_Down); // only shows the highlight
     Press(HidNpadButton_A);

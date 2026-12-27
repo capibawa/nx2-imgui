@@ -107,7 +107,8 @@ static ImGuiDir GetShownDirection()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     const ImGuiWindow* window = g.NavWindow;
-    if (window == nullptr || g.NavId == 0)
+    // a title bar or menu bar doesn't scroll
+    if (window == nullptr || g.NavId == 0 || g.NavLayer != ImGuiNavLayer_Main)
         return ImGuiDir_None;
     const float y = ImGui::WindowRectRelToAbs(g.NavWindow, window->NavRectRel[g.NavLayer]).GetCenter().y;
     // the windows around a list can hide it too

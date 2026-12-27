@@ -346,6 +346,16 @@ static void TestScrolling()
     const bool was_out = !is_in_view();
     Check(was_out && press_a() == 0 && is_in_view() && GetWindow()->Scroll.y == pressed_y, "a only brings the highlight back into view");
     Check(press_a() == 1, "and the next one presses what has it");
+    // y goes to the title bar
+    for (int i = 0; i < 10; i++)
+        DrawPicture({ .Buttons = i < 2 ? (u64)HidNpadButton_Y : 0 }, counted);
+    const bool was_title = ImGui::GetCurrentContext()->NavLayer == ImGuiNavLayer_Menu && GetWindow()->Scroll.y > 0;
+    press_a();
+    const bool was_closed = GetWindow()->Collapsed;
+    press_a();
+    Check(was_title && was_closed && !GetWindow()->Collapsed && presses == 1, "a presses the arrow of a window that is scrolled");
+    for (int i = 0; i < 10; i++)
+        DrawPicture({ .Buttons = i < 2 ? (u64)HidNpadButton_B : 0 }, counted);
 
     // a finger scrolled to where only text is
     start(far_apart);

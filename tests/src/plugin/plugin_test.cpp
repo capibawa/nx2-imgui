@@ -858,7 +858,7 @@ static void TestSettings()
         ImGui::SetNextItemWidth(140);
         ThemeCombo("Units", &choice, 2, [](int i) { return i ? "Frames" : "Time"; });
         freeze = ImGui::GetCursorPos();
-        freeze_changes += Theme::Switch("##freeze", 64, frozen, [&]
+        freeze_changes += Theme::TableSwitch("##freeze", 64, frozen, [&]
         {
             if (++attempts == 2)
                 frozen = 1;

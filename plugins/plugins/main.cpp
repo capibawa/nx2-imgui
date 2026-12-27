@@ -120,7 +120,7 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
 
     const ImVec2 controls(start.x, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2);
     ImGui::SetCursorPos(ImVec2(controls.x + BootX, controls.y));
-    Theme::Switch("##boot", BootWidth, plugin.StartsAtBoot, [&] { Manager_SetStartsAtBoot(plugin, !plugin.StartsAtBoot); });
+    Theme::TableSwitch("##boot", BootWidth, plugin.StartsAtBoot, [&] { Manager_SetStartsAtBoot(plugin, !plugin.StartsAtBoot); });
     DrawButtons(m, plugin, controls);
     Theme::EndRow(start);
     ImGui::PopID();

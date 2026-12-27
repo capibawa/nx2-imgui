@@ -477,7 +477,7 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
         g_Menu.NextEdit = 0;
     }
     ImGui::SetCursorPos(ImVec2(start.x + FreezeX + offset, y));
-    Theme::Switch("##freeze", FreezeWidth, edit.Frozen, [&]
+    Theme::TableSwitch("##freeze", FreezeWidth, edit.Frozen, [&]
     {
         edit.Value = current;
         edit.Frozen = !edit.Frozen;

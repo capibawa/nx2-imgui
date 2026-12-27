@@ -18,12 +18,13 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? IM_COL32_WHITE : DimColor));
 }
 
+// without a name, for a column of a table or list.
 // Read the stored flag again after press, including integer flags and edits that failed.
-template<typename T, typename F> inline bool Switch(const char* label, float width, T& is_on, F&& press)
+template<typename T, typename F> inline bool TableSwitch(const char* id, float width, T& is_on, F&& press)
 {
     const bool before = is_on;
     bool highlighted;
-    if (FlatButton(label, ImVec2(width, ControlHeight), ImVec2(0, -2), &highlighted))
+    if (FlatButton(id, ImVec2(width, ControlHeight), ImVec2(0, -2), &highlighted))
         press();
     DrawSwitch(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter(), is_on);
     return before != bool(is_on);

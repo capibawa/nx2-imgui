@@ -2,7 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <stdio.h>
 
 enum Place { Place_Off, Place_TopLeft, Place_TopRight, Place_BottomLeft, Place_BottomRight, Place_COUNT };
@@ -54,8 +54,7 @@ static void DrawMenu()
     BeginWindow("Clock");
     static constexpr const char* places[] = { "Off", "Top left", "Top right", "Bottom left", "Bottom right" };
     const int place = g_Place;
-    BeginSetting("Corner", 320, 220);
-    ThemeCombo("##corner", &g_Place, Place_COUNT, [](int i) { return places[i]; });
+    SettingRows(320).Choice("Corner", &g_Place, Place_COUNT, [](int i) { return places[i]; });
     if (g_Place != place)
     {
         Overlay_SetHudShown(g_Place != Place_Off);

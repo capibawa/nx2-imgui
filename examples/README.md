@@ -2,6 +2,8 @@
 
 Small programs to learn from and to copy code from. [`make`](../README.md#building) builds all of them, and they aren't in the releases, except for the demo.
 
+If you copy an example that uses [`setting_rows.h`](../src/common/setting_rows.h), copy that header too and adjust its include path.
+
 - [Apps](#apps) for hbmenu
 - [Plugins](#plugins) for kaiHEN, which draw on top of games
 - [Game mods](#game-mods), which run inside of a game

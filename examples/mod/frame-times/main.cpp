@@ -2,7 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <algorithm>
 
 static constexpr int Count = 240;
@@ -60,9 +60,10 @@ static void DrawMenu()
     PushTheme();
     BeginWindow("Frame Times");
     bool is_shown = Overlay_IsHudShown();
-    if (ThemeCheckbox("Show the graph", &is_shown))
+    SettingRows rows(500);
+    if (rows.Switch("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);
-    ThemeSlider("Highest time", &g_Highest, 20, 100, "%3.0f ms");
+    rows.Slider("Highest time", &g_Highest, 20, 100, "%3.0f ms");
     ImGui::End();
     PopTheme();
 }

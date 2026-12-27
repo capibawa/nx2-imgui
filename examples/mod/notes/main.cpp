@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -96,14 +96,16 @@ static void DrawMenu()
         SaveNotes();
     }
     ImGui::EndDisabled();
+    SettingRows rows(width);
     int removed = -1; // the next note gets its id, so that has to wait until all are drawn
     for (int i = 0; i < g_Notes.Size; i++)
     {
         ImGui::PushID(i);
-        BeginSetting(g_Notes[i].Text, width, button_width);
-        if (ImGui::Button("Remove", ImVec2(button_width, 0)))
-            removed = i;
-        EndSetting(width);
+        rows.Controls(g_Notes[i].Text, button_width, [&]
+        {
+            if (DangerButton("Remove", ImVec2(button_width, ControlHeight)))
+                removed = i;
+        });
         ImGui::PopID();
     }
     if (removed >= 0)
@@ -111,11 +113,7 @@ static void DrawMenu()
         g_Notes.erase(g_Notes.Data + removed);
         SaveNotes();
     }
-    const bool was_shown = g_IsShown;
-    if (BeginSetting("Show during the game", width, ControlHeight))
-        g_IsShown = !g_IsShown;
-    ThemeCheckbox("##shown", &g_IsShown);
-    if (g_IsShown != was_shown)
+    if (rows.Switch("Show during the game", &g_IsShown))
     {
         Overlay_SetHudShown(g_IsShown);
         if (g_CanSaveSettings)

@@ -1,7 +1,7 @@
 // shows a picture from a file
 
 #include "../common/picture.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
@@ -23,8 +23,9 @@ static void DrawPicture(const Picture& picture)
     static bool is_smooth;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     BeginWindow("Image");
-    ThemeSlider("Zoom", &zoom, 1, 16, "%4.1f");
-    ThemeCheckbox("Smooth", &is_smooth);
+    SettingRows rows(400);
+    rows.Slider("Zoom", &zoom, 1, 16, "%4.1f");
+    rows.Switch("Smooth", &is_smooth);
 
     // smooth is the default. this is for everything that is drawn until it's changed back
     ImDrawList* list = ImGui::GetWindowDrawList();

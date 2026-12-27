@@ -1,7 +1,7 @@
 // shares the controller, the touch screen and the mouse between the app and imgui
 
 #include "../common/app.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <math.h>
 
 static constexpr float StickDeadZone = 0.15f, Speed = 600, Radius = 30;
@@ -63,7 +63,7 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     BeginWindow("Input");
-    ThemeCheckbox("ImGui uses the controller", is_imguis);
+    SettingRows(420).Switch("ImGui uses the controller", is_imguis);
     DrawButtonHint(0xE0F0, "-", "Switch");
     ImGui::SameLine(0, 2 * Gap);
     DrawButtonHint(0xE0EF, "+", "Close");

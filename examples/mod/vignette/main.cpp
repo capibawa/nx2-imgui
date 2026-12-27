@@ -7,7 +7,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/nvn_shader.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include "shaders.h"
 #include <algorithm>
 #include <string.h>
@@ -344,9 +344,10 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     PushTheme();
     BeginWindow("Vignette");
-    ThemeCheckbox("Darken the edges", &g_IsShown);
-    ThemeSlider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
-    ThemeSlider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
+    SettingRows rows(440);
+    rows.Switch("Darken the edges", &g_IsShown);
+    rows.Slider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
+    rows.Slider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
     if (g_State.Error != nullptr)
         ImGui::TextColored(ImColor(ErrorColor), "This doesn't work here: %s", g_State.Error);
     ImGui::End();

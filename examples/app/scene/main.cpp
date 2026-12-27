@@ -1,7 +1,7 @@
 // draws a cube with drako3d, below the windows of imgui
 
 #include "../common/app.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include "shaders.h" // the .glsl files, compiled with make shaders. see the Dockerfile
 #include <math.h>
 
@@ -70,9 +70,10 @@ int main(int, char**)
         ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
         BeginWindow("Scene");
         ImGui::ColorEdit3("Color", &uniforms.Color.x);
-        ThemeSlider("Size", &uniforms.Size, 0.2f, 2, "%.2f");
-        ThemeSlider("Speed", &speed, 0, 5, "%.2f");
-        ThemeSlider("Tilt", &tilt, -90, 90, "%4.0f");
+        SettingRows rows(400);
+        rows.Slider("Size", &uniforms.Size, 0.2f, 2, "%.2f");
+        rows.Slider("Speed", &speed, 0, 5, "%.2f");
+        rows.Slider("Tilt", &tilt, -90, 90, "%4.0f");
         ImGui::End();
         PopTheme();
 

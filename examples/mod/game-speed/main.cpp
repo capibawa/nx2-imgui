@@ -6,7 +6,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <algorithm>
 #include <atomic>
 #include <stdio.h>
@@ -257,10 +257,8 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(16, 16), ImGuiCond_Once);
     PushTheme();
     BeginWindow("Game Speed");
-    char label[32];
-    snprintf(label, sizeof(label), "%3d%%###speed", Percents[g_Speed]);
-    ImGui::SetNextItemWidth(width - Gap - ImGui::CalcTextSize("100%").x);
-    ImGui::SliderInt(label, &g_Speed, 0, IM_COUNTOF(Percents) - 1, "", ImGuiSliderFlags_NoInput);
+    SettingRows(width).Slider("Speed", &g_Speed, 0, IM_COUNTOF(Percents) - 1, [](int i) { return std::to_string(Percents[i]) + "%"; });
+    ImGui::Spacing();
     if (MainButton(g_IsPaused ? "Resume###pause" : "Pause###pause", ImVec2(button_width, 0)))
         g_IsPaused = !g_IsPaused;
     ImGui::SameLine();
@@ -270,27 +268,17 @@ static void DrawMenu()
         g_IsPaused = false;
     }
     ImGui::Spacing();
-    // its name and the hint are together as high as the box
-    const bool changed_frames = g_ChangeFrames;
-    ThemeCheckbox("##frames", &g_ChangeFrames);
-    ImGui::SameLine();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().FramePadding.y - 2); // letters are a bit below the middle
-    ImGui::BeginGroup();
-    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 4);
-    ImGui::TextUnformatted("Change the frame rate too");
-    SmallHint("Some games are smoother without it");
-    ImGui::PopStyleVar();
-    ImGui::EndGroup();
-    if (ImGui::IsItemClicked())
+    SwitchWithHint("Change the frame rate too", "Some games are smoother without it", width, g_ChangeFrames, []
+    {
         g_ChangeFrames = !g_ChangeFrames;
+        SaveSettings();
+    });
     bool is_shown = Overlay_IsHudShown();
-    if (ThemeCheckbox("Show the speed during the game", &is_shown))
+    if (SettingRows(width).Switch("Show the speed during the game", &is_shown))
     {
         Overlay_SetHudShown(is_shown);
         SaveSettings();
     }
-    if (g_ChangeFrames != changed_frames)
-        SaveSettings();
     if (g_HasSaveFailed)
     {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);

@@ -5,7 +5,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <algorithm>
 #include <atomic>
 #include <stdio.h>
@@ -264,13 +264,13 @@ static void DrawMenu()
         UpdateShown();
     }
     ImGui::SameLine();
-    static constexpr float space = 2 * Gap; // or a name is as close to the next box as to its own
-    ThemeCheckbox("Alpha", &g_HasAlpha);
+    static constexpr float space = 2 * Gap; // or a name is as close to the previous switch as to its own
+    InlineSwitch("Alpha", &g_HasAlpha);
     ImGui::SameLine(0, space);
-    ThemeCheckbox("Upside down", &g_IsFlipped);
+    InlineSwitch("Upside down", &g_IsFlipped);
     ImGui::SameLine(0, space);
     bool is_shown = Overlay_IsHudShown();
-    if (ThemeCheckbox("Keep on screen", &is_shown))
+    if (InlineSwitch("Keep on screen", &is_shown))
         Overlay_SetHudShown(is_shown);
 
     ImGui::BeginChild("list", ImVec2(list_width, height), ImGuiChildFlags_FrameStyle);

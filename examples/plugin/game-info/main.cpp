@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <stdio.h>
 #include <string>
 
@@ -81,8 +81,10 @@ static void DrawModules()
 static void DrawValue()
 {
     static u64 offset;
-    BeginSetting("Offset from main", Width, Width - ValueX);
-    ImGui::InputScalar("##Offset from main", ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+    SettingRows(Width).Field("Offset from main", "##Offset from main", Width - ValueX, []
+    {
+        ImGui::InputScalar("##Offset from main", ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+    });
     DrawName("Value");
     // not open for longer than needed. the console can freeze when the game is closed, and other plugins need the connection
     Game game;

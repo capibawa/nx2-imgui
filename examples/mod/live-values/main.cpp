@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/hooks.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +51,7 @@ static void DrawValue(u64 start, Value& value)
     ImGui::InputTextWithHint("##Offsets from main", is_first ? "Like 1234 or 1234 50" : "", value.Offsets, sizeof(value.Offsets));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ThemeCombo("##type", &value.Type, IM_ARRAYSIZE(Types), [](int i) { return Types[i].Name; });
+    SettingRows::CompactChoice("##type", &value.Type, IM_ARRAYSIZE(Types), [](int i) { return Types[i].Name; });
 
     ImGui::TableNextColumn();
     if (value.Offsets[0] == 0)

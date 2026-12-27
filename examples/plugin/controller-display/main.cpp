@@ -3,7 +3,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "../../../src/common/setting_rows.h"
 #include <cmath>
 #include <stdio.h>
 
@@ -146,7 +146,7 @@ static void DrawMenu()
     PushTheme();
     BeginWindow("Controller Display");
     bool is_shown = Overlay_IsHudShown();
-    if (ThemeCheckbox("Show the controller", &is_shown))
+    if (SettingRows(360).Switch("Show the controller", &is_shown))
     {
         Overlay_SetHudShown(is_shown);
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(is_shown ? "shown = 1\n" : "shown = 0\n");

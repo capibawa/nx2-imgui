@@ -1,6 +1,7 @@
 // plays wav files. for your own app, copy wav.h and player.h
 
 #include "../common/app.h"
+#include "../../../src/common/setting_rows.h"
 #include "../common/widgets.h"
 #include "../file-picker/file_picker.h"
 #include "player.h"
@@ -110,12 +111,10 @@ static void DrawControls(Viewer& viewer)
         ImGui::TextUnformatted((GetTimeText(position / viewer.Rate) + " / " + GetTimeText(player.Length / viewer.Rate)).c_str());
     }
 
-    static constexpr float slider_width = 240;
-    const ImGuiStyle& style = ImGui::GetStyle();
-    ImGui::SameLine(ImGui::GetWindowWidth() - style.WindowPadding.x - ImGui::CalcTextSize("100%  Volume").x - style.ItemInnerSpacing.x - slider_width);
-    ImGui::SetNextItemWidth(slider_width);
+    static constexpr float width = 400;
+    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - width);
     float volume = player.Volume * 100;
-    ThemeSlider("Volume", &volume, 0, 100, "%3.0f%%");
+    SettingRows(width).Slider("Volume", &volume, 0, 100, "%3.0f%%");
     player.Volume = volume / 100;
 }
 
@@ -132,7 +131,7 @@ static void DrawWindow(Viewer& viewer)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     FilePicker::DrawPath(ImVec2(pos.x, pos.y + ImGui::GetStyle().FramePadding.y), ImGui::GetContentRegionAvail().x, viewer.Path);
     ImGui::NewLine();
-    DrawWave(viewer, ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing());
+    DrawWave(viewer, ImGui::GetContentRegionAvail().y - SettingRows::Height - ImGui::GetStyle().ItemSpacing.y);
     DrawControls(viewer);
     ImGui::PopStyleVar();
 

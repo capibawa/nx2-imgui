@@ -621,6 +621,38 @@ static void TestScrollingAround()
     Check(scroll(-JOYSTICK_MAX) == window->ScrollMax.y && window->ScrollMax.y > 0 && scroll(JOYSTICK_MAX) == 0, "at the end of a list, the right stick goes on with the window around it");
 }
 
+static void TestTaps()
+{
+    int taps = 0;
+    const auto list = [&]
+    {
+        ImGui::SetNextWindowSize(ImVec2(400, 300));
+        ImGui::Begin("Taps");
+        for (int i = 0; i < 20; i++)
+        {
+            ImGui::PushID(i);
+            taps += RowButton(ImVec2(300, RowHeight), true);
+            DragList();
+            ImGui::PopID();
+        }
+        ImGui::End();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, list);
+    const ImGuiWindow* window = ImGui::FindWindowByName("Taps");
+    const ImVec2 pos(window->DC.CursorStartPos.x + 100, window->DC.CursorStartPos.y + RowHeight / 2); // the middle of the first row
+    // returns how far the list was dragged
+    const auto touch = [&](float slip)
+    {
+        const float y = window->Scroll.y;
+        for (int i = 0; i < 10; i++)
+            DrawPicture({ .Touching = i < 6, .TouchX = pos.x, .TouchY = pos.y - slip * ImMin(i, 5) / 5 }, list);
+        return window->Scroll.y - y;
+    };
+    Check(touch(8) == 0 && taps == 1, "a finger can slip a bit in a tap on a list");
+    Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
+}
+
 // as a slider does it
 static void TestManySizes()
 {
@@ -920,6 +952,7 @@ int main()
     TestFullTexture();
     TestManySizes();
     TestScrollingAround();
+    TestTaps();
     ImGui::DestroyContext();
     TestLargePictures();
     TestNoMemory();

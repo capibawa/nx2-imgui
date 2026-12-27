@@ -39,6 +39,7 @@ void Ui_Init()
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     io.ConfigNavSwapGamepadButtons = true;
     io.ConfigNavEscapeClearFocusItem = false; // or b leaves a controller without a focus
+    io.MouseDragThreshold = 10; // a finger often slips a bit in a tap. imgui's 6 are less than a millimeter in handheld mode
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad | ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     io.BackendPlatformName = io.BackendRendererName = "nx2-imgui-overlay";
     io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;

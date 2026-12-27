@@ -122,7 +122,6 @@ static bool DrawRow(const StateText& state, const char* name, Mark mark, bool is
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, !can_press);
     const bool pressed = Theme::RowButton(ImVec2(end, Theme::RowHeight), can_press);
     ImGui::PopItemFlag();
-    Theme::DragList();
     const float center = screen.y + Theme::RowHeight / 2;
     float name_x = 0, name_end = end;
     ImGui::BeginDisabled(!can_press);
@@ -173,7 +172,7 @@ static void DrawMod(const Manager& m, size_t index, bool has_details)
         Manager_SetWanted(mod.Name, !mod.IsWanted);
     if (has_details)
     {
-        if (ImGui::Button("Details", ImVec2(ButtonWidth, Theme::ControlHeight)))
+        if (Theme::ListButton("Details", ImVec2(ButtonWidth, Theme::ControlHeight)))
         {
             Manager_ShowDetails(mod.Name);
             g_LastMod = mod.Name;
@@ -204,7 +203,7 @@ static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& s
     if (g_IsNewPage && g_LastPage == Page_Sets && index == sets.size() - 1) // it was just saved
         GoBackToItem();
     static constexpr ImVec2 size(ButtonWidth, Theme::ControlHeight);
-    const bool pressed = removing == set.Name ? Theme::DangerButton("Sure?###delete", size) : ImGui::Button("Delete###delete", size);
+    const bool pressed = removing == set.Name ? Theme::ListButton("Sure?###delete", size, true) : Theme::ListButton("Delete###delete", size);
     if (index == next)
     {
         ImGui::FocusItem();
@@ -399,7 +398,7 @@ static bool DrawRival(const Manager& m, size_t index, size_t other)
     Theme::DrawRowText(screen, Width, 0, end, state.Color, mods[other].Name.c_str(), state.Text.c_str());
     Theme::DragArea(end);
     ImGui::SetCursorPos(ImVec2(start.x + end + Theme::Gap, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
-    const bool swaps = ImGui::Button("Swap", ImVec2(ButtonWidth, Theme::ControlHeight));
+    const bool swaps = Theme::ListButton("Swap", ImVec2(ButtonWidth, Theme::ControlHeight));
     Theme::EndRow(start);
     ImGui::PopID();
     return swaps;

@@ -83,22 +83,22 @@ static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos
     if (plugin.State == HenState_Running)
     {
         ImGui::SetCursorPos(ImVec2(pos.x + RestartX, pos.y));
-        if (ImGui::Button("Restart", size))
+        if (Theme::ListButton("Restart", size))
             run(HenActionType_Restart);
     }
     ImGui::SetCursorPos(ImVec2(pos.x + RunX, pos.y));
     if (plugin.State == HenState_Stopped)
     {
-        if (ImGui::Button("Start###run", size))
+        if (Theme::ListButton("Start###run", size))
             run(HenActionType_Start);
     }
     // one that was asked to close already is ended without waiting for it
     else if (plugin.State == HenState_Closing)
     {
-        if (Theme::DangerButton("End now###run", size))
+        if (Theme::ListButton("End now###run", size, true))
             run(HenActionType_ForceStop);
     }
-    else if (ImGui::Button("Stop###run", size))
+    else if (Theme::ListButton("Stop###run", size))
         run(HenActionType_Stop);
     if (had_restart && plugin.State != HenState_Running)
         ImGui::FocusItem();

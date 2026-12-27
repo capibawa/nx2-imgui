@@ -704,6 +704,8 @@ static void TestTaps()
 static void TestPressedLook()
 {
     static constexpr float height = 48;
+    static constexpr ImU32 danger = IM_COL32(120, 40, 38, 255), danger_hovered = IM_COL32(150, 52, 48, 255);
+    int presses = 0;
     const auto rows = [&]
     {
         PushTheme();
@@ -714,9 +716,13 @@ static void TestPressedLook()
             ImGui::PushID(i);
             bool highlighted;
             if (i == 0)
-                Theme::FlatButton("flat", ImVec2(300, height), ImVec2(0, 0), &highlighted), DragList();
+                Theme::FlatButton("flat", ImVec2(300, height), ImVec2(0, 0), &highlighted);
             else if (i == 1)
-                RowButton(ImVec2(300, height), true), DragList();
+                RowButton(ImVec2(300, height), true);
+            else if (i == 2)
+                presses += Theme::ListButton("button", ImVec2(300, height));
+            else if (i == 3)
+                presses += Theme::ListButton("danger", ImVec2(300, height), true);
             else
                 Theme::ListItem("item", ImVec2(300, height), false);
             ImGui::PopID();
@@ -733,7 +739,7 @@ static void TestPressedLook()
     for (int i = 0; i < 5; i++)
         DrawPicture({}, rows);
     bool is_marked = true, is_clear = true, is_gone = true;
-    for (int row = 0; row < 3; row++)
+    for (int row = 0; row < 5; row++)
     {
         ImGui::SetScrollY(GetWindow(), 0);
         DrawPicture({}, rows);
@@ -742,14 +748,14 @@ static void TestPressedLook()
         {
             DrawPicture({ .Touching = i < 9, .TouchX = pos.x, .TouchY = pos.y - 5 * ImMax(i - 3, 0) }, rows);
             if (i == 3)
-                is_marked &= has_color({ MainActiveColor });
+                is_marked &= has_color({ row == 3 ? danger : MainActiveColor });
             else if (i == 8)
-                is_clear &= GetWindow()->Scroll.y > 5 && !has_color({ MainActiveColor, Theme::HighlightColor });
+                is_clear &= GetWindow()->Scroll.y > 5 && !has_color({ MainActiveColor, Theme::HighlightColor, danger, danger_hovered });
         }
         is_gone &= !has_color({ MainActiveColor, Theme::HighlightColor });
     }
     Check(is_marked, "a row that a finger holds looks pressed");
-    Check(is_clear && is_gone, "but not once the finger scrolls the list");
+    Check(is_clear && is_gone && presses == 0, "but not once the finger scrolls the list");
 }
 
 static void TestListSize()

@@ -727,6 +727,12 @@ int main()
     Check(GetList()->Scroll.y >= 80, "the list can be dragged");
     Frames(4);
     Check(CountOn() == on, "without switching the mod under the finger");
+    ImGui::SetScrollY(GetList(), 0);
+    Frames(2);
+    for (int i = 0; i <= 10; i++)
+        Frame({ .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth / 2, .TouchY = GetList()->Pos.y + 3 * RowHeight + 45 - i * 3 });
+    Frames(4);
+    Check(g_Page == Page_Mods && GetList()->Scroll.y >= 15, "a swipe that starts on details only drags it too");
     Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y + RowHeight });
     Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y + RowHeight });
     Frames(4);

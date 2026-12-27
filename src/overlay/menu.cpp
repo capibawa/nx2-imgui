@@ -141,7 +141,6 @@ static Plugin* DrawPlugins(const Updater& u)
         bool highlighted;
         if (Theme::FlatButton("plugin", ImVec2(width, PluginHeight), ImVec2(Theme::Gap, 2), &highlighted))
             chosen = &item;
-        Theme::DragList();
         if (g_WasOpened && g_LastPlugin == item.Info->Name)
             ImGui::FocusItem();
         if (!highlighted && !was_highlighted && &item != &items.front())

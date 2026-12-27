@@ -357,6 +357,21 @@ int main()
         Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y - i * 10 });
     Frame({});
     Check(GetList()->Scroll.y >= 80 && g_Hen.Asked.empty(), "the list can be dragged");
+    // from the bottom of the button to its top, so the finger never leaves it
+    const auto swipe = [&](float x)
+    {
+        ImGui::SetScrollY(GetList(), 0);
+        Frames(2);
+        for (int i = 0; i <= 10; i++)
+            Frame({ .Touching = true, .TouchX = GetList()->Pos.x + x, .TouchY = GetList()->Pos.y + 3 * RowHeight + 45 - i * 3 });
+        Frames(3);
+        return GetList()->Scroll.y;
+    };
+    const auto starts = [&] { return std::count_if(m.Plugins, m.Plugins + m.Count, [](const ListedPlugin& plugin) { return plugin.StartsAtBoot; }); };
+    const auto before = starts();
+    const bool by_button = swipe(RunX + 50) >= 15, by_switch = swipe(BootX + BootWidth / 2) >= 15;
+    Check(by_button && by_switch, "also by the buttons and switches in its rows");
+    Check(g_Hen.Asked.empty() && starts() == before, "and a short swipe on one doesn't press it");
     PressButton(HidNpadButton_Down); // only shows the highlight again
     PressButton(HidNpadButton_Down);
     for (int i = 0; i < MaxListed; i++)

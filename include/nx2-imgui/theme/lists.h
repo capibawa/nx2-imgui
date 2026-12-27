@@ -19,7 +19,8 @@ inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 c
     ImGui::PopFont();
 }
 
-// call it after an item, then the list can be dragged by it. imgui itself only has the scrollbar
+// call it after an item, then the list can be dragged by it. imgui itself only has the scrollbar.
+// rows, buttons and switches from here do that already
 inline void DragList()
 {
     if (!ImGui::IsItemActive() || !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
@@ -69,6 +70,7 @@ inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, b
         return false;
     bool hovered, held;
     const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
+    DragList();
     *highlighted = (hovered || held) && !IsDragging();
     return pressed && !WasDragged();
 }
@@ -99,13 +101,29 @@ inline bool ListItem(const char* label, ImVec2 size, bool selected, bool select_
     const bool is_dragging = Detail::IsDragging();
     if (is_dragging)
         for (const ImGuiCol color : { ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive })
-            ImGui::PushStyleColor(color, selected ? ImGui::GetColorU32(ImGuiCol_Header) : 0);
+            ImGui::PushStyleColor(color, selected ? ImGui::GetStyleColorVec4(ImGuiCol_Header) : ImVec4(0, 0, 0, 0));
     const bool pressed = ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, size) && !WasDragged();
     ImGui::PopStyleColor((select_on_focus || selected ? 1 : 0) + (is_dragging ? 2 : 0));
     ImGui::PopStyleVar();
     DragList();
     // a touch gives the item focus too, even at the start of a drag
     return pressed || (select_on_focus && ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible);
+}
+
+// a button in a row of a list. a finger can scroll the list by it, and then it isn't pressed
+inline bool ListButton(const char* label, ImVec2 size, bool is_danger = false)
+{
+    const bool is_dragging = Detail::IsDragging();
+    if (is_danger)
+        for (const auto& entry : Detail::DangerColors)
+            ImGui::PushStyleColor(entry.Id, entry.Color);
+    if (is_dragging)
+        for (const ImGuiCol color : { ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive })
+            ImGui::PushStyleColor(color, ImGui::GetStyleColorVec4(ImGuiCol_Button));
+    const bool pressed = ImGui::Button(label, size);
+    ImGui::PopStyleColor((is_danger ? IM_COUNTOF(Detail::DangerColors) : 0) + (is_dragging ? 2 : 0));
+    DragList();
+    return pressed && !WasDragged();
 }
 
 // when the item that has the focus is gone, but comes back. otherwise the first one gets it

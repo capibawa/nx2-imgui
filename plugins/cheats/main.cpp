@@ -462,10 +462,10 @@ static void DrawEdit(CheatEdit& edit, int index, float width, int next)
     Theme::DragArea(ChangeX + offset - Theme::Gap);
 
     ImGui::SetCursorPos(ImVec2(start.x + ChangeX + offset, y));
-    if (ImGui::Button("Change", ImVec2(ButtonWidth, Theme::ControlHeight)))
+    if (Theme::ListButton("Change", ImVec2(ButtonWidth, Theme::ControlHeight)))
         OpenEditPad(index, edit.Address, edit.Type, current, edit.Frozen);
     ImGui::SetCursorPos(ImVec2(start.x + RemoveX + offset, y));
-    if (ImGui::Button("Remove", ImVec2(ButtonWidth, Theme::ControlHeight)))
+    if (Theme::ListButton("Remove", ImVec2(ButtonWidth, Theme::ControlHeight)))
     {
         edit.Address = 0;
         g_Menu.NextEdit = next + 1;

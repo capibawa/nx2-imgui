@@ -172,7 +172,6 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
             *value = i;
             ImGui::CloseCurrentPopup();
         }
-        DragList();
         if (i == *value)
         {
             ImGui::SetItemDefaultFocus();

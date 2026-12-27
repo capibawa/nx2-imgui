@@ -194,19 +194,24 @@ inline bool Checkbox(const char* label, bool* value)
     return pressed;
 }
 
+namespace Detail
+{
+inline constexpr StyleColor DangerColors[] =
+{
+    { ImGuiCol_Button, IM_COL32(92, 40, 40, 255) },
+    { ImGuiCol_ButtonHovered, IM_COL32(150, 52, 48, 255) },
+    { ImGuiCol_ButtonActive, IM_COL32(120, 40, 38, 255) },
+    { ImGuiCol_Text, IM_COL32(255, 200, 190, 255) },
+};
+}
+
 // for what can lose something
 inline bool DangerButton(const char* label, ImVec2 size)
 {
-    static constexpr ImU32 DangerColor = IM_COL32(92, 40, 40, 255);
-    static constexpr ImU32 DangerHoveredColor = IM_COL32(150, 52, 48, 255);
-    static constexpr ImU32 DangerActiveColor = IM_COL32(120, 40, 38, 255);
-    static constexpr ImU32 DangerTextColor = IM_COL32(255, 200, 190, 255);
-    ImGui::PushStyleColor(ImGuiCol_Button, DangerColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, DangerHoveredColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, DangerActiveColor);
-    ImGui::PushStyleColor(ImGuiCol_Text, DangerTextColor);
+    for (const auto& entry : Detail::DangerColors)
+        ImGui::PushStyleColor(entry.Id, entry.Color);
     const bool pressed = ImGui::Button(label, size);
-    ImGui::PopStyleColor(4);
+    ImGui::PopStyleColor(IM_COUNTOF(Detail::DangerColors));
     return pressed;
 }
 

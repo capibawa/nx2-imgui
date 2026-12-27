@@ -275,7 +275,7 @@ static void DrawClient(const ServerClient& client)
     Theme::DrawRowText(ImGui::GetCursorScreenPos(), Width, 0, end, client.File.empty() ? Theme::DimColor : Theme::GoodColor, client.Address.c_str(), GetClientText(client).c_str());
     Theme::DragArea(end);
     ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (Theme::RowHeight - Theme::ControlHeight) / 2));
-    if (ImGui::Button("Disconnect", ImVec2(ButtonWidth, Theme::ControlHeight)))
+    if (Theme::ListButton("Disconnect", ImVec2(ButtonWidth, Theme::ControlHeight)))
         Server_Disconnect(client.Id);
     Theme::EndRow(start);
     ImGui::PopID();
@@ -320,7 +320,6 @@ static bool DrawFolderRow(const char* name, bool gets_focus)
     const bool pressed = Theme::RowButton(ImVec2(Width, Theme::RowHeight), true);
     if (gets_focus)
         ImGui::FocusItem();
-    Theme::DragList();
     Theme::DrawRowText(screen, Width, Theme::Gap, Width - 32, Theme::DimColor, name, "");
     Theme::DrawChevron(ImVec2(screen.x + Width - 16, screen.y + Theme::RowHeight / 2), ImGui::IsItemHovered());
     Theme::EndRow(start);

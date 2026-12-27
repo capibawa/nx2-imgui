@@ -747,6 +747,10 @@ static void TestShortcutButtons()
         if (ImGui::GetFont()->GetFontBaked(ImGui::GetStyle().FontSizeBase)->IsGlyphLoaded(icon))
             icons += "abxylrLR...udlr+-"[icon - 0xE0E0];
     Check(icons == "xrL", "each shows the icon of its button");
+    can_save = true;
+    press(0, 3);
+    const auto count_color = [](ImU32 color) { return std::count_if(GetWindow()->DrawList->VtxBuffer.begin(), GetWindow()->DrawList->VtxBuffer.end(), [=](const ImDrawVert& vertex) { return vertex.col == color; }); };
+    Check(count_color(IM_COL32(225, 235, 250, 255)) == 4 && count_color(DimColor) == 8, "the one on a blue button is lighter");
 }
 
 static void TestPressedLook()

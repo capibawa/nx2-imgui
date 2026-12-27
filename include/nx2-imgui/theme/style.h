@@ -175,8 +175,9 @@ inline void ButtonIcon(ImWchar icon, const char* name)
     ImGui::ItemAdd(ImRect(pos, ImVec2(pos.x + size, pos.y + size)), 0);
 }
 
-// shows the button of the controller that does the same. ShortcutButton() also makes it do that
-inline bool IconButton(const char* label, float width, ImWchar icon, float height = ControlHeight)
+namespace Detail
+{
+inline bool IconButton(const char* label, float width, ImWchar icon, float height, ImU32 icon_color)
 {
     static constexpr float space = 6;
     if (!HasButtonIcon(icon))
@@ -187,17 +188,25 @@ inline bool IconButton(const char* label, float width, ImWchar icon, float heigh
     const bool pressed = ImGui::Button(label, ImVec2(width, height));
     ImGui::PopStyleVar();
     const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
-    DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, ImGui::GetColorU32(DimColor)); // letters are a bit below the middle
+    DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, ImGui::GetColorU32(icon_color)); // letters are a bit below the middle
     return pressed;
+}
+}
+
+// shows the button of the controller that does the same. ShortcutButton() also makes it do that
+inline bool IconButton(const char* label, float width, ImWchar icon, float height = ControlHeight)
+{
+    return Detail::IconButton(label, width, icon, height, DimColor);
 }
 
 // for what one most likely wants to do. with an icon like IconButton() if there's one
 inline bool MainButton(const char* label, ImVec2 size, ImWchar icon = 0)
 {
+    static constexpr ImU32 icon_color = IM_COL32(225, 235, 250, 255); // the usual one is hard to see on blue
     ImGui::PushStyleColor(ImGuiCol_Button, MainColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
-    const bool pressed = icon != 0 ? IconButton(label, size.x, icon, size.y) : ImGui::Button(label, size);
+    const bool pressed = icon != 0 ? Detail::IconButton(label, size.x, icon, size.y, icon_color) : ImGui::Button(label, size);
     ImGui::PopStyleColor(3);
     return pressed;
 }

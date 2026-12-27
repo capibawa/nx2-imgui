@@ -64,6 +64,7 @@ From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosi
 - `Version`, `Author` and `Repository` are shown under **Plugin details** in the menu. Please set them, so that users know what they have and where to find updates.
 - `OnStop` is called before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop.
 - Use [`theme.h`](../include/nx2-imgui/theme.h) to match the overlay and bundled plugins. Call `PushTheme()` before `BeginWindow()` and `PopTheme()` after `ImGui::End()`. The theme applies only to what you draw between those calls.
+- Use `SettingRows` for switches, sliders, fields and choices, as in [FPS](../plugins/fps/main.cpp) and [FTP](../plugins/ftp/main.cpp). In a toolbar or table, use `InlineSwitch` or `ThemeCombo`.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnDrawMenu` or `OnDrawHud`. kaiHEN and all plugins share this setting, so don't use less.
 - For a button combination that works without the menu, read the controllers in a thread, like the stopwatch. The game gets the buttons too.

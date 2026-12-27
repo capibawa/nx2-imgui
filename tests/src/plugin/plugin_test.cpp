@@ -10,7 +10,6 @@
 #include "picture.h"
 #include "session.h"
 #include "plugin_picture.h"
-#include "setting_rows.h"
 #include "ui.h"
 #include <algorithm>
 #include <deque>
@@ -700,9 +699,15 @@ static void TestTaps()
     };
     Check(touch(8) == 0 && taps == 1, "a finger can slip a bit in a tap on a list");
     Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
+}
 
+static void TestSettings()
+{
     int changes = 0;
-    float strength = 0;
+    float strength = 0, volume = 0;
+    int choice = 0;
+    bool released = false;
+    ImVec2 slider, field;
     const auto setting = [&]
     {
         PushTheme();
@@ -710,12 +715,20 @@ static void TestTaps()
         changes += BeginSetting("Label", 300, ControlHeight);
         ImGui::Button("##button", ImVec2(ControlHeight, ControlHeight));
         SettingRows(440).Slider("Strength", &strength, 0, 1, "%.2f");
+        slider = ImGui::GetCursorPos();
+        ImGui::SetNextItemWidth(200);
+        ThemeSlider("Volume", &volume, 0, 100, "%.0f%%");
+        released |= ImGui::IsItemDeactivatedAfterEdit();
+        field = ImGui::GetCursorPos();
+        ImGui::SetNextItemWidth(140);
+        ThemeCombo("Units", &choice, 2, [](int i) { return i ? "Frames" : "Time"; });
         ImGui::End();
         PopTheme();
     };
     for (int i = 0; i < 5; i++)
         DrawPicture({}, setting);
-    const ImVec2 label = ImGui::FindWindowByName("Setting")->WorkRect.Min;
+    const ImGuiWindow* settings = ImGui::FindWindowByName("Setting");
+    const ImVec2 label = settings->WorkRect.Min;
     const auto press = [&](float x, float y, float step)
     {
         for (int i = 0; i < 10; i++)
@@ -727,6 +740,19 @@ static void TestTaps()
     Check(changes == 1, "a tap on the same label still works");
     press(264, 72, 0);
     Check(strength > 0.49f && strength < 0.51f, "the middle of the strength slider gives half strength");
+
+    const float top = label.y - settings->Pos.y;
+    press(100, slider.y - top + ControlHeight / 2, 0);
+    Check(released && volume > 49 && volume < 51, "a standalone slider keeps its width and reports the end of an edit");
+    press(20, field.y - top + ControlHeight / 2, 10);
+    Check(!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup), "a drag over a compact choice doesn't open it");
+    press(20, field.y - top + ControlHeight / 2, 0);
+    if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
+    {
+        const ImGuiWindow* popup = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+        press(popup->WorkRect.Min.x - label.x + 20, popup->WorkRect.Min.y - label.y + ControlHeight * 1.5f, 0);
+    }
+    Check(choice == 1 && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup), "a tap opens the compact choice and another chooses the second entry");
 }
 
 // as a slider does it
@@ -1031,6 +1057,7 @@ int main()
     TestScrollingAround();
     TestStick();
     TestTaps();
+    TestSettings();
     ImGui::DestroyContext();
     TestLargePictures();
     TestNoMemory();

@@ -1,7 +1,7 @@
 // draws a cube with drako3d, below the windows of imgui
 
 #include "../common/app.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include "shaders.h" // the .glsl files, compiled with make shaders. see the Dockerfile
 #include <math.h>
 

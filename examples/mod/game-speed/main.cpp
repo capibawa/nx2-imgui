@@ -6,7 +6,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
 #include "nx2-imgui/overlay.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <atomic>
 #include <stdio.h>

@@ -2,7 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 
 enum Place { Place_Off, Place_TopLeft, Place_TopRight, Place_BottomLeft, Place_BottomRight, Place_COUNT };

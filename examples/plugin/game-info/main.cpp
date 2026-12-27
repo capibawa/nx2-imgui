@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 #include <string>
 

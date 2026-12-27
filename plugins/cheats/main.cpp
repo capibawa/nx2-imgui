@@ -6,7 +6,7 @@
 #include "install.h"
 #include "list_search.h"
 #include "nx2-imgui/overlay.h"
-#include "setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>

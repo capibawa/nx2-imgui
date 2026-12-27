@@ -2,7 +2,7 @@
 
 Small programs to learn from and to copy code from. [`make`](../README.md#building) builds all of them, and they aren't in the releases, except for the demo.
 
-If you copy an example that uses [`setting_rows.h`](../src/common/setting_rows.h), copy that header too and adjust its include path.
+The examples share the overlay's [theme and controls](../include/nx2-imgui/theme.h).
 
 - [Apps](#apps) for hbmenu
 - [Plugins](#plugins) for kaiHEN, which draw on top of games

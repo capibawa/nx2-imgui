@@ -1,7 +1,7 @@
 // shows a picture from a file
 
 #include "../common/picture.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 

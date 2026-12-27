@@ -3,7 +3,7 @@
 #include "list_search.h"
 #include "manager.h"
 #include "nx2-imgui/overlay.h"
-#include "setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <numeric>
 #include <stdio.h>
@@ -304,7 +304,7 @@ template<typename F> static void DrawFooter(const Manager& m, F&& draw)
 {
     DrawProblem(m);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (RowHeight - ControlHeight) / 2);
-    Footer(draw);
+    ThemeFooter(draw);
 }
 
 static void DrawFooterText(const std::string& text, float width)

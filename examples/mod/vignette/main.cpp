@@ -7,7 +7,7 @@
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/nvn_shader.h"
 #include "nx2-imgui/overlay.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include "shaders.h"
 #include <algorithm>
 #include <string.h>

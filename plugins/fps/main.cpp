@@ -3,7 +3,7 @@
 #include "clock.h"
 #include "hud.h"
 #include "nx2-imgui/overlay.h"
-#include "setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <initializer_list>
 #include <stdio.h>
 #include <string>
@@ -142,7 +142,7 @@ static void DrawMenu()
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Gap / 2);
         DrawSettings(g_Settings);
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap / 2);
-        Footer(DrawFooter);
+        ThemeFooter(DrawFooter);
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
     }

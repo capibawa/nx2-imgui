@@ -1,6 +1,6 @@
 #include "nx2-imgui/memory_viewer.h"
 #include "../common/clock.h"
-#include "../common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <switch.h>
 #include <cmath>
 #include <stdlib.h>
@@ -204,7 +204,7 @@ static void DrawPlace(bool has_focus)
     auto& g = g_Viewer;
     int area = g.AreaIndex;
     ImGui::SetNextItemWidth(AreaWidth);
-    SettingRows::CompactChoice("##area", &area, (int)g.Areas.size(), [](int i) { return g_Viewer.Areas[i].Name; });
+    ThemeCombo("##area", &area, (int)g.Areas.size(), [](int i) { return g_Viewer.Areas[i].Name; });
     if (area != g.AreaIndex && area != 0)
         GoTo(g.Areas[area].Start);
     g.AreaIndex = area;
@@ -236,7 +236,7 @@ static void DrawPageButtons(bool has_focus)
 {
     auto& g = g_Viewer;
     ImGui::SetNextItemWidth(TypeWidth);
-    SettingRows::CompactChoice("##type", &g.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
+    ThemeCombo("##type", &g.Type, IM_COUNTOF(Types), [](int i) { return Types[i].Name; });
     ImGui::SameLine(ImGui::GetCursorStartPos().x + Width - 2 * ButtonWidth - Gap);
     if (IconButton("Up", ButtonWidth, 0xE0E4) || (has_focus && ImGui::IsKeyPressed(ImGuiKey_GamepadL1)))
         SetPage(g.Page > PageSize ? g.Page - PageSize : 0);

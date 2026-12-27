@@ -1,7 +1,7 @@
 // shares the controller, the touch screen and the mouse between the app and imgui
 
 #include "../common/app.h"
-#include "../../../src/common/setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <math.h>
 
 static constexpr float StickDeadZone = 0.15f, Speed = 600, Radius = 30;

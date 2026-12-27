@@ -3,7 +3,7 @@
 #include "link.h"
 #include "manager.h"
 #include "nx2-imgui/overlay.h"
-#include "setting_rows.h"
+#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>

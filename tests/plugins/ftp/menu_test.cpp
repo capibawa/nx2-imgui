@@ -76,7 +76,7 @@ enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_Re
 
 static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP server"); }
 static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (RowHeight - ControlHeight) / 2; }
-static float GetRowY(int row) { return GetTop() + RowHeight + 8 + ControlHeight / 2 + row * (ControlHeight + 8); }
+static float GetRowY(int row) { return GetTop() + RowHeight + 8 + (row + 0.5f) * SettingRows::Height; }
 static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + 16 + Width - from_right, GetRowY(row)); }
 static void TapTopButton() { Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + RowHeight / 2); }
 static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + RowHeight + (row + 0.5f) * RowHeight); }
@@ -127,12 +127,27 @@ static void CheckSettings()
     Check(g_Set.Port == 5000 && g_SetCount == count, "a port isn't used before all of it was typed");
     PressPortOk();
     Check(g_Set.Port == 2121, "then it is");
-    TapRow(Row_Port, 20);
-    Check(g_Set.Port == 2122, "it can be changed with its buttons too");
+    TapRow(Row_Port, Width - 20);
+    TypePort("2122");
+    PressPortOk();
+    Check(g_Set.Port == 2122, "a tap on its name works too");
     TapRow(Row_Port, 200);
     TypePort("70000");
     PressPortOk();
     Check(g_Set.Port == 2122, "one that doesn't exist is refused");
+
+    bool works = true;
+    for (const int row : { Row_Port, Row_User })
+    {
+        for (int i = 0; i <= 5; i++)
+            Frames(1, { .Touching = true, .TouchX = GetMenu()->Pos.x + 36 + i * 10, .TouchY = GetRowY(row) });
+        Frames(4);
+        works &= ImGui::GetActiveID() == 0;
+        TapRow(row, Width - 20);
+        works &= ImGui::GetActiveID() != 0;
+        Press(HidNpadButton_Minus);
+    }
+    Check(works, "a finger that moves on the name of a field doesn't open the keyboard, a tap does");
 
     TapRow(Row_Password, 200);
     Delete(PasswordLength);
@@ -158,7 +173,7 @@ static void CheckSettings()
     Check(!g_Set.NeedsLogin && g_Set.Password == last, "without a login, they can't be changed");
     TapRow(Row_Login, 20);
 
-    TapRow(Row_Idle, ControlWidth - 8);
+    TapRow(Row_Idle, SettingRows::NumberWidth + SettingRows::TrackWidth - 8);
     Check(g_Set.IdleMinutes == 0, "clients can stay as long as they want");
     Press(HidNpadButton_Down); // only shows the highlight
     Press(HidNpadButton_A);
@@ -228,6 +243,28 @@ static void CheckState()
     Press(HidNpadButton_Down);
     Press(HidNpadButton_A);
     Check(g_Page == Page_Main, "after the last one, a controller can still go back");
+    g_Status.Clients = { { 3, "192.168.1.30", "", false, 0, 0, 0 } };
+    Frames(3);
+    for (int i = 0; i < 12; i++)
+        Press(HidNpadButton_Down);
+    const ImGuiID row = ImGui::GetCurrentContext()->NavId;
+    const bool was_link = row == ImGui::GetIDWithSeed("Connections", nullptr, GetMenu()->ID);
+    g_Status.Clients.clear();
+    Frames(5);
+    Press(HidNpadButton_A);
+    Check(was_link && g_IsServerOn && g_Page == Page_Main && ImGui::GetCurrentContext()->NavId == row, "the highlight stays when the last one leaves, or a would turn the server off");
+    g_Status.Clients = { { 3, "192.168.1.30", "", false, 0, 0, 0 } };
+    Frames(3);
+    Press(HidNpadButton_A);
+    const bool opened = g_Page == Page_Clients;
+    g_Status.Clients.clear();
+    Frames(5);
+    Press(HidNpadButton_B);
+    const bool is_back = g_Page == Page_Main && ImGui::GetCurrentContext()->NavId == row;
+    Press(HidNpadButton_A);
+    Check(opened && is_back && g_IsServerOn, "and also if they left while the list was open");
+    Press(HidNpadButton_Up);
+    Check(ImGui::GetCurrentContext()->NavId != row && ImGui::GetCurrentContext()->NavId != 0, "a controller can go on from there");
 }
 
 int main()

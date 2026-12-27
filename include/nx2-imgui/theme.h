@@ -210,7 +210,7 @@ static inline void DrawStatusDot(ImVec2 center, ImU32 color)
 static inline void DrawChevron(ImVec2 center, bool highlighted)
 {
     const ImVec2 points[] = { ImVec2(center.x - 3, center.y - 5), ImVec2(center.x + 2, center.y), ImVec2(center.x - 3, center.y + 5) };
-    ImGui::GetWindowDrawList()->AddPolyline(points, IM_COUNTOF(points), highlighted ? AccentColor : DimColor, 2);
+    ImGui::GetWindowDrawList()->AddPolyline(points, IM_COUNTOF(points), ImGui::GetColorU32(highlighted ? AccentColor : DimColor), 2);
 }
 
 // the value is next to it, as the handle would cover it

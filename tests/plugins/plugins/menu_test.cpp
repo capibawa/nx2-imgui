@@ -237,7 +237,8 @@ int main()
     Reopen();
     Check(m.ActionError == 0, "the error is gone the next time");
 
-    for (const u64 button : { (u64)HidNpadButton_Down, (u64)HidNpadButton_Right, (u64)HidNpadButton_A })
+    // the switch at the right end stays what it was
+    for (const u64 button : { (u64)HidNpadButton_Down, (u64)HidNpadButton_Left, (u64)HidNpadButton_A })
         for (int i = 0; i < (button == HidNpadButton_A ? 1 : 3); i++)
         {
             Frame({ .Buttons = button });
@@ -306,7 +307,6 @@ int main()
     Frames(30);
     PressButton(HidNpadButton_Left);
     PressButton(HidNpadButton_Left);
-    PressButton(HidNpadButton_Right);
     PressButton(HidNpadButton_A);
     PressButton(HidNpadButton_Down);
     const bool stays_in_column = m.IsBusy && HasFocus(m.Plugins[1].Name.name, "Restart");
@@ -329,7 +329,7 @@ int main()
     g_Hen.Asked.clear();
 
     // the first button at the right is the one of A
-    const InputState finger = { .Touching = true, .TouchX = GetList()->Pos.x + StopX + 50, .TouchY = GetList()->Pos.y + 30 };
+    const InputState finger = { .Touching = true, .TouchX = GetList()->Pos.x + RunX + 50, .TouchY = GetList()->Pos.y + 30 };
     g_Hen.States["A"] = HenState_Running;
     Frames(30);
     Frame(finger);
@@ -365,9 +365,9 @@ int main()
     Reopen();
     Frames(5);
     Check(last != 0 && HasFocus("A", "##boot") && GetList()->Scroll.y == 0, "if a plugin with the focus is gone, the first one gets it");
-    const bool was_blue = Find("A")->StartsAtBoot || HasColor(MainHoveredColor);
+    const bool was_on = Find("A")->StartsAtBoot;
     PressButton(HidNpadButton_A);
-    Check(!was_blue && Find("A")->StartsAtBoot && HasColor(MainHoveredColor), "a checked box is blue, also with the highlight");
+    Check(!was_on && Find("A")->StartsAtBoot, "a controller can switch it");
 
     g_Hen.Error = HenResult_UnknownCommand;
     Reopen();

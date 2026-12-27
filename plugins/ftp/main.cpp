@@ -3,7 +3,7 @@
 #include "clock.h"
 #include "log.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "setting_rows.h"
 #include "settings.h"
 #include <algorithm>
 #include <dirent.h>
@@ -16,7 +16,7 @@ extern "C" { size_t __nx_heap_size = 0xE00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-ftp";
 static const std::string AddressStart = "ftp://";
-static constexpr float Width = 560, ControlWidth = 280, ButtonWidth = 128, PageButtonWidth = 104, NewWidth = 64;
+static constexpr float Width = 560, FieldWidth = 280, ButtonWidth = 128, PageButtonWidth = 104, NewWidth = 64;
 static constexpr float NameX = 28, ShownRows = 7.5f; // half of one shows that there are more
 static constexpr int   PasswordLength = 8;
 static constexpr u64   SaveDelayMs = 500;
@@ -153,21 +153,6 @@ static StateText GetStateText(const ServerStatus& status)
 
 // ---- the main page
 
-static void DrawSwitch(const char* name, const char* id, bool* value)
-{
-    if (BeginSetting(name, Width, ControlHeight))
-        *value = !*value;
-    ThemeCheckbox(id, value);
-    EndSetting(Width);
-}
-
-static void DrawSlider(const char* name, const char* id, int* value, int min, int max, const char* format)
-{
-    BeginSetting(name, Width, ControlWidth);
-    ImGui::SliderInt(id, value, min, max, format, ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
-    EndSetting(Width);
-}
-
 // an empty text is refused
 static void DrawText(const char* id, std::string* value)
 {
@@ -177,19 +162,20 @@ static void DrawText(const char* id, std::string* value)
         *value = text;
 }
 
-static void DrawPort(int* value)
+static void DrawPort(SettingRows& rows, int* value)
 {
-    // the server only gets it once the button is released
+    // the server only gets it once it was typed
     static int port;
     static bool is_active;
     if (!is_active)
         port = *value;
-    BeginSetting("Port", Width, ControlWidth);
-    ImGui::InputInt("##Port", &port, 1, 100, ImGuiInputTextFlags_CharsDecimal);
-    is_active = ImGui::IsItemActive();
+    rows.Field("Port", "##Port", FieldWidth, []
+    {
+        ImGui::InputInt("##Port", &port, 0, 0, ImGuiInputTextFlags_CharsDecimal);
+        is_active = ImGui::IsItemActive();
+    });
     if (!is_active && port >= 1 && port <= MaxPort)
         *value = port;
-    EndSetting(Width);
 }
 
 static void Browse(const std::string& path)
@@ -220,24 +206,15 @@ static std::string ShortenPath(const std::string& path, float width)
     return text;
 }
 
-static void DrawFolder(const std::string& folder)
+static void DrawFolder(SettingRows& rows, const std::string& folder)
 {
-    BeginSetting("Folder", Width, ControlWidth);
-    const ImVec2 pos = ImGui::GetCursorScreenPos(), space = ImGui::GetStyle().FramePadding;
-    if (ImGui::Button("##folder", ImVec2(ControlWidth, ControlHeight)))
+    if (rows.Link("Folder", ShortenPath(folder, FieldWidth).c_str(), g_IsNewPage && g_LastPage == Page_Folders))
     {
         g_Page = Page_Folders;
         Browse(folder);
         if (!g_Browser.CanRead)
             Browse("/");
     }
-    if (g_IsNewPage && g_LastPage == Page_Folders)
-        ImGui::FocusItem();
-    // a label would be in the middle, and end at a ##
-    DrawChevron(ImVec2(pos.x + ControlWidth - 16, pos.y + ControlHeight / 2), ImGui::IsItemHovered());
-    const std::string text = ShortenPath(folder, ControlWidth - space.x - 32);
-    ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + space.x, pos.y + space.y), ImGui::GetColorU32(ImGuiCol_Text), text.c_str(), text.c_str() + text.size());
-    EndSetting(Width);
 }
 
 static void DrawState(const StateText& state)
@@ -258,33 +235,30 @@ static void DrawMain(const ServerStatus& status)
     ServerSettings& s = g_Settings.Server;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (RowHeight - ControlHeight) / 2);
     DrawState(GetStateText(status));
-    DrawSwitch("Turn on with the console", "##boot", &g_Settings.StartsAtBoot);
-    DrawPort(&s.Port);
-    DrawSwitch("Ask for a login", "##login", &s.NeedsLogin);
+    SettingRows rows(Width);
+    rows.Switch("Turn on with the console", &g_Settings.StartsAtBoot);
+    DrawPort(rows, &s.Port);
+    rows.Switch("Ask for a login", &s.NeedsLogin);
     ImGui::BeginDisabled(!s.NeedsLogin);
-    BeginSetting("User name", Width, ControlWidth);
-    DrawText("##User name", &s.User);
-    EndSetting(Width);
-    BeginSetting("Password", Width, ControlWidth);
-    ImGui::SetNextItemWidth(ControlWidth - NewWidth - Gap);
-    DrawText("##Password", &s.Password);
-    ImGui::SameLine(0, Gap);
-    if (ImGui::Button("New", ImVec2(NewWidth, ControlHeight)))
-        s.Password = MakePassword();
-    EndSetting(Width);
+    rows.Field("User name", "##User name", FieldWidth, [&] { DrawText("##User name", &s.User); });
+    rows.Controls("Password", FieldWidth, [&]
+    {
+        ImGui::SetNextItemWidth(FieldWidth - NewWidth - Gap);
+        DrawText("##Password", &s.Password);
+        ImGui::SameLine(0, Gap);
+        if (ImGui::Button("New", ImVec2(NewWidth, ControlHeight)))
+            s.Password = MakePassword();
+    });
     ImGui::EndDisabled();
-    DrawFolder(s.Folder);
-    DrawSwitch("Read-only", "##readonly", &s.IsReadOnly);
-    DrawSlider("Disconnect when idle", "##idle", &s.IdleMinutes, 0, MaxIdleMinutes, s.IdleMinutes == 0 ? "Never" : "%d min");
-    const int count = status.Clients.size();
-    char label[48];
-    snprintf(label, sizeof(label), count == 1 ? "%d connection###clients" : "%d connections###clients", count);
-    ImGui::BeginDisabled(count == 0);
-    if (ImGui::Button(count == 0 ? "No connections###clients" : label, ImVec2(Width, ControlHeight)))
+    DrawFolder(rows, s.Folder);
+    rows.Switch("Read-only", &s.IsReadOnly);
+    rows.Slider("Disconnect when idle", &s.IdleMinutes, 0, MaxIdleMinutes, [](int minutes) { return minutes == 0 ? "Never" : std::to_string(minutes) + " min"; });
+    const bool gets_focus = g_IsNewPage && g_LastPage == Page_Clients;
+    if (status.Clients.empty())
+        rows.EmptyLink("Connections", "None", gets_focus);
+    else if (rows.Link("Connections", std::to_string(status.Clients.size()).c_str(), gets_focus))
         g_Page = Page_Clients;
-    if (g_IsNewPage && g_LastPage == Page_Clients && count != 0)
-        ImGui::FocusItem();
-    ImGui::EndDisabled();
+    ImGui::Dummy(ImVec2(0, 0)); // space for the highlight if there's an error below
 }
 
 // ---- the other pages

@@ -73,8 +73,9 @@ static void Tap(float x, float y)
 // in the order of the menu
 enum { Row_Show, Row_Layout, Row_Lows, Row_Graph, Row_CpuLoad, Row_GpuLoad, Row_Temperature, Row_Battery, Row_Corner, Row_Size, Row_Background, Row_Reset };
 
-static float GetRowY(int row) { return GetMenu()->InnerRect.Min.y + 16 + ControlHeight / 2 + row * (ControlHeight + 8); }
+static float GetRowY(int row) { return GetMenu()->InnerRect.Min.y + 10 + (row + 0.5f) * SettingRows::Height; }
 static void TapName(int row) { Tap(GetMenu()->Pos.x + 40, GetRowY(row)); }
+static void TapReset() { Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 36, GetMenu()->Pos.y + GetMenu()->Size.y - RowHeight / 2); }
 static void TapControl(int row) { Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 36, GetRowY(row)); }
 
 static void Press(u64 button)
@@ -94,6 +95,24 @@ static bool ChooseNext(int row)
     Press(HidNpadButton_Down);
     Press(HidNpadButton_A);
     return opened && !IsPopupOpen();
+}
+
+static bool HasColor(ImU32 color)
+{
+    for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+        for (const ImDrawVert& vtx : list->VtxBuffer)
+            if (vtx.col == color)
+                return true;
+    return false;
+}
+
+// everything that was drawn
+static std::string GetPicture()
+{
+    std::string picture;
+    for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+        picture.append((const char*)list->VtxBuffer.Data, list->VtxBuffer.Size * sizeof(ImDrawVert));
+    return picture;
 }
 
 int main()
@@ -116,9 +135,20 @@ int main()
         controls &= g_Settings.*s.Value == 1;
     }
     Check(names, "a tap on a name turns it off");
-    Check(controls, "and one on its checkbox turns it on again");
+    Check(controls, "and one on its switch turns it on again");
 
-    TapName(Row_Show);
+    const ImVec2 name(GetMenu()->Pos.x + 40, GetRowY(Row_Graph));
+    for (int i = 0; i <= 5; i++)
+        Frames(1, { .Touching = true, .TouchX = name.x + i * 10, .TouchY = name.y });
+    Frames(4);
+    Check(g_Settings.Graph == 1, "a finger that moves doesn't press a row");
+
+    const bool was_on = !HasColor(FieldColor);
+    Frames(2, { .Touching = true, .TouchX = name.x, .TouchY = GetRowY(Row_Show) });
+    while (g_Settings.Shown)
+        Frames(1);
+    Check(was_on && HasColor(FieldColor), "a switch is off in the same picture as the rows below it");
+    Frames(4);
     TapName(Row_Graph);
     Check(g_Settings.Graph == 1 && !g_HudShown && Settings_Parse(g_File.c_str()).Shown == 0, "without the hud, the rest is off too, and that is saved");
     TapName(Row_Show);
@@ -136,9 +166,9 @@ int main()
     }
     Check(chosen, "the next one can be chosen in each list");
 
-    TapControl(Row_Background);
+    Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 16 - SettingRows::NumberWidth - 20, GetRowY(Row_Background));
     Check(g_Settings.Background > 80, "the background can be changed");
-    Tap(640, GetRowY(Row_Reset));
+    TapReset();
     Check(g_Settings == Settings() && Settings_Parse(g_File.c_str()) == Settings(), "reset brings back the defaults");
 
     // from reset at the bottom. the first one only shows the highlight again
@@ -156,6 +186,37 @@ int main()
     Check(g_Settings.Background < 30, "holding a and left goes on moving the slider");
     TapName(Row_Graph);
     Check(g_Settings.Graph == 0, "a tap on something else works right after that");
+
+    const float track = GetMenu()->Pos.x + GetMenu()->Size.x - 16 - SettingRows::NumberWidth - SettingRows::TrackWidth, y = GetRowY(Row_Background);
+    static constexpr struct { float X; int Value; } places[] = { { 12, 0 }, { 112, 50 }, { SettingRows::TrackWidth - 12, 100 } };
+    bool is_under_finger = true;
+    for (const auto& place : places)
+    {
+        Tap(track + place.X, y);
+        is_under_finger &= g_Settings.Background == place.Value;
+    }
+    Check(is_under_finger, "the handle goes where the finger is");
+    TapName(Row_Background);
+    TapControl(Row_Background);
+    Check(g_Settings.Background == 100, "a tap on its name or number changes nothing");
+    const InputState mouse = { .Mouse = MouseSide_Right, .MouseX = track + 112, .MouseY = y };
+    Frames(3, { .Mouse = MouseSide_Right, .MouseX = name.x, .MouseY = y });
+    const bool was_dark = !HasColor(HighlightColor);
+    Frames(3, mouse);
+    Check(was_dark && HasColor(HighlightColor), "a mouse highlights the row where it can change the slider");
+    Frames(3);
+    Press(HidNpadButton_Up); // only shows the highlight
+    for (int i = 0; i < Row_Reset; i++)
+        Press(HidNpadButton_Down);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Left);
+    const int last = g_Settings.Background;
+    Frames(1, { .Buttons = HidNpadButton_Left });
+    const std::string changed = GetPicture();
+    Frames(1);
+    Check(last < 100 && g_Settings.Background < last && GetPicture() == changed, "its number moves with it");
+    Press(HidNpadButton_A);
     g_Settings = Settings();
 
     g_Status.GamePid = 5;

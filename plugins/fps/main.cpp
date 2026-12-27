@@ -3,12 +3,13 @@
 #include "clock.h"
 #include "hud.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "setting_rows.h"
 #include <initializer_list>
 #include <stdio.h>
+#include <string>
 
 static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
-static constexpr float MenuWidth = 480, ControlWidth = 216; // moves the slider by 2 per percent
+static constexpr float MenuWidth = 480;
 
 static Settings g_Settings, g_Saved;
 static bool     g_CanSave, g_HasSaveFailed;
@@ -86,42 +87,47 @@ static void DrawHud()
     Hud_Draw(g_Settings, g_Data);
 }
 
-static void DrawSwitch(const char* name, const char* id, int* value)
-{
-    if (BeginSetting(name, MenuWidth, ControlHeight))
-        *value = !*value;
-    bool is_on = *value;
-    if (ThemeCheckbox(id, &is_on))
-        *value = is_on;
-    EndSetting(MenuWidth);
-}
-
-static void DrawChoice(const char* name, const char* id, int* value, std::initializer_list<const char*> choices)
-{
-    BeginSetting(name, MenuWidth, ControlWidth);
-    ThemeCombo(id, value, (int)choices.size(), [&](int i) { return choices.begin()[i]; });
-    EndSetting(MenuWidth);
-}
-
 static void DrawSettings(Settings& s)
 {
-    DrawSwitch("Show", "##shown", &s.Shown);
+    SettingRows rows(MenuWidth);
+    const auto draw_choice = [&](const char* name, int* value, std::initializer_list<const char*> choices)
+    {
+        rows.Choice(name, value, choices.size(), [&](int i) { return choices.begin()[i]; });
+    };
+    rows.Switch("Show", &s.Shown);
     ImGui::BeginDisabled(!s.Shown);
-    DrawChoice("Layout", "##layout", &s.Layout, { "Panel", "Bar", "Compact" });
-    DrawChoice("Lows", "##lows", &s.Lows, { "Off", "1% low", "Min and max" });
-    DrawSwitch("Graph", "##graph", &s.Graph);
-    DrawChoice("CPU load", "##cpu", &s.CpuLoad, { "Off", "Each core", "Overall" });
-    DrawSwitch("GPU load", "##gpu", &s.GpuLoad);
-    DrawChoice("Temperature", "##temperature", &s.Temperature, { "Off", "Chip", "All" });
-    DrawSwitch("Battery", "##battery", &s.Battery);
-    DrawChoice("Corner", "##corner", &s.Corner, { "Top left", "Top right", "Bottom left", "Bottom right" });
-    DrawChoice("Size", "##size", &s.TextSize, { "Small", "Medium", "Large" });
-    BeginSetting("Background", MenuWidth, ControlWidth);
-    ImGui::SliderInt("##background", &s.Background, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
-    EndSetting(MenuWidth);
+    draw_choice("Layout", &s.Layout, { "Panel", "Bar", "Compact" });
+    draw_choice("Lows", &s.Lows, { "Off", "1% low", "Min and max" });
+    rows.Switch("Graph", &s.Graph);
+    draw_choice("CPU load", &s.CpuLoad, { "Off", "Each core", "Overall" });
+    rows.Switch("GPU load", &s.GpuLoad);
+    draw_choice("Temperature", &s.Temperature, { "Off", "Chip", "All" });
+    rows.Switch("Battery", &s.Battery);
+    draw_choice("Corner", &s.Corner, { "Top left", "Top right", "Bottom left", "Bottom right" });
+    draw_choice("Size", &s.TextSize, { "Small", "Medium", "Large" });
+    rows.Slider("Background", &s.Background, 0, 100, [](int percent) { return std::to_string(percent) + "%"; });
     ImGui::EndDisabled();
-    if (ImGui::Button("Reset", ImVec2(MenuWidth, ControlHeight)))
-        s = Settings();
+}
+
+static void DrawFooter()
+{
+    static constexpr float button_width = 88;
+    const ImVec2 pos = ImGui::GetCursorPos();
+    if (!g_CanSave || g_HasSaveFailed)
+    {
+        ImGui::SetCursorPosY(pos.y + ControlHeight / 2 - SmallText);
+        ImGui::PushFont(nullptr, SmallText);
+        ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see\n/logs/nx2-imgui-fps.log");
+        ImGui::PopFont();
+    }
+    else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
+    {
+        ImGui::SetCursorPosY(pos.y + (ControlHeight - SmallText) / 2);
+        SmallHint("Shows up when a game is running.");
+    }
+    ImGui::SetCursorPos(ImVec2(pos.x + MenuWidth - button_width, pos.y));
+    if (ImGui::Button("Reset", ImVec2(button_width, ControlHeight)))
+        g_Settings = Settings();
 }
 
 static void DrawMenu()
@@ -133,14 +139,12 @@ static void DrawMenu()
     ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
     if (BeginWindow("FPS", ImGuiWindowFlags_NoMove))
     {
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Gap / 2);
         DrawSettings(g_Settings);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Gap / 2);
+        Footer(DrawFooter);
         Overlay_SetHudShown(g_Settings.Shown);
         SaveSettings();
-        // not both, the window would get higher than the screen
-        if (!g_CanSave || g_HasSaveFailed)
-            ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/nx2-imgui-fps.log");
-        else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
-            SmallHint("Shows up when a game is running.");
     }
     ImGui::End();
     PopTheme();

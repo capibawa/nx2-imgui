@@ -3,16 +3,16 @@
 #include "link.h"
 #include "manager.h"
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "setting_rows.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
 static constexpr char  OwnName[] = "nx2-imgui-plugins";
-static constexpr float Width = 760, ButtonWidth = 104, ShownRows = 8.5f; // half of one shows that there are more
+static constexpr float Width = 760, ButtonWidth = 104, BootWidth = 80, ShownRows = 8.5f; // half of one shows that there are more
 // from the left
-static constexpr float NameX = 28, StopX = Width - ButtonWidth, RestartX = StopX - Gap - ButtonWidth, BootX = RestartX - 80;
+static constexpr float NameX = 28, BootX = Width - BootWidth, RunX = BootX - Gap - ButtonWidth, RestartX = RunX - Gap - ButtonWidth;
 
 struct StateText
 {
@@ -86,16 +86,16 @@ static void DrawButtons(const Manager& m, const ListedPlugin& plugin, ImVec2 pos
         if (ImGui::Button("Restart", size))
             run(HenActionType_Restart);
     }
-    ImGui::SetCursorPos(ImVec2(pos.x + StopX, pos.y));
+    ImGui::SetCursorPos(ImVec2(pos.x + RunX, pos.y));
     if (plugin.State == HenState_Stopped)
     {
-        if (MainButton("Start###run", size))
+        if (ImGui::Button("Start###run", size))
             run(HenActionType_Start);
     }
     // one that was asked to close already is ended without waiting for it
     else if (plugin.State == HenState_Closing)
     {
-        if (ImGui::Button("End now###run", size))
+        if (DangerButton("End now###run", size))
             run(HenActionType_ForceStop);
     }
     else if (ImGui::Button("Stop###run", size))
@@ -113,14 +113,14 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     const StateText state = GetStateText(m, plugin);
     const ImVec2 screen = ImGui::GetCursorScreenPos();
     DrawStatusDot(ImVec2(screen.x + 8, screen.y + RowHeight / 2), state.Color);
-    DrawRowText(screen, Width, NameX, BootX - Gap, state.Color, plugin.Name.name, state.Text);
-    DragArea(BootX - Gap);
+    // only a running one has two buttons
+    const float end = (plugin.State == HenState_Running ? RestartX : RunX) - Gap;
+    DrawRowText(screen, Width, NameX, end, state.Color, plugin.Name.name, state.Text);
+    DragArea(end);
 
     const ImVec2 controls(start.x, start.y + (RowHeight - ControlHeight) / 2);
     ImGui::SetCursorPos(ImVec2(controls.x + BootX, controls.y));
-    bool starts = plugin.StartsAtBoot;
-    if (ThemeCheckbox("##boot", &starts))
-        Manager_SetStartsAtBoot(plugin, starts);
+    SwitchButton("##boot", BootWidth, plugin.StartsAtBoot, [&] { Manager_SetStartsAtBoot(plugin, !plugin.StartsAtBoot); });
     DrawButtons(m, plugin, controls);
     EndRow(start);
     ImGui::PopID();
@@ -146,7 +146,7 @@ static void DrawList(Manager& m)
         return;
     }
 
-    const float start = ImGui::GetCursorPosX(), boot = BootX + (ControlHeight - ImGui::CalcTextSize("At boot").x) / 2;
+    const float start = ImGui::GetCursorPosX(), boot = BootX + (BootWidth - ImGui::CalcTextSize("At boot").x) / 2;
     ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
     DrawFreeMemory();
     ImGui::SameLine(start + boot);

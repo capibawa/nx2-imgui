@@ -906,6 +906,65 @@ static void TestUpdates()
     Check(page && list && g_Updates == "open install exit", "the pages work with the mouse too");
 }
 
+// like a real plugin, it tries to connect every 3 seconds until it's stopped
+static void RetryRefused(FakePlugin& plugin, u64 ms, u64* next)
+{
+    if (ms < *next)
+        return;
+    *next = ms + 3000;
+    if (std::exchange(plugin.IsRefused, false))
+    {
+        plugin.Session = INVALID_HANDLE;
+        SendControl(Hen_CreateSession);
+    }
+}
+
+static void TestRefusedPlugins()
+{
+    const auto is_known = [] { return std::any_of(g_RefusedPlugins, g_RefusedPlugins + MaxPlugins, [](const RefusedPlugin& plugin) { return plugin.IsRunning() && strcmp(plugin.Info.GetTitle(), "Newer") == 0; }); };
+    FakePlugin newer = First();
+    newer.Name = "newer";
+    newer.Title = "Newer";
+    newer.Version = LinkVersion + 1;
+
+    // the list is second, Newer
+    bool known = true, list = false, updates = false, installs = false, back = false, again = false, forgotten = false, alone = false;
+    u64 next = 1000;
+    g_FakeUpdater = { .Version = "1.0.0", .Size = 1000 };
+    Run({ newer, Second() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5300, HidNpadButton_Down) | Press(ms, 6000, HidNpadButton_A) | Press(ms, 7000, HidNpadButton_A) |
+                               Press(ms, 8000, HidNpadButton_B) | Press(ms, 9000, HidNpadButton_A) | Press(ms, 10000, OpenCombo) | Press(ms, 27000, OpenCombo);
+        if (ms < 14000)
+            RetryRefused(Plugin0(), ms, &next);
+        if (ms > 100 && ms < 14000)
+            known &= is_known();
+        const bool is_page = g_Refused.Version != 0;
+        if (ms > 5500 && ms < 6000)
+            list = IsOwnMenuShown() && !IsMenuShown(200) && !is_page && g_Updates == "open ";
+        if (ms > 6500 && ms < 7000)
+        {
+            updates = is_page && g_Updates == "open check ";
+            g_FakeUpdater.State = UpdateState_Available;
+        }
+        if (ms > 7500 && ms < 8000)
+            installs = is_page && g_Updates == "open check install ";
+        if (ms > 8500 && ms < 9000)
+            back = !is_page && IsOwnMenuShown();
+        if (ms > 9500 && ms < 10000)
+            again = is_page;
+        if (ms > 26000)
+            forgotten = !is_known();
+        alone = IsMenuShown(200);
+        return ms < 28000;
+    });
+    Check(known, "the overlay knows which plugins need a newer one, for as long as they run");
+    Check(list, "the menu opens with the list then, even if only one plugin works");
+    Check(updates && installs, "their page looks for an update, and can install it");
+    Check(back && again, "b goes back to the list, with the highlight on that plugin");
+    Check(forgotten && alone, "once it's stopped, the only plugin opens without the list again");
+}
+
 template <int Y>
 static void DrawWindowAt()
 {
@@ -1280,6 +1339,7 @@ int main()
     TestSeveralPlugins();
     TestList();
     TestUpdates();
+    TestRefusedPlugins();
     TestWindowPosition();
     TestTouchingList();
     TestBrokenPlugins();

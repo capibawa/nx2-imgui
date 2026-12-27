@@ -2,11 +2,13 @@
 #include "../plugin/control.h"
 #include "../plugin/log.h"
 #include "../plugin/session.h"
+#include <algorithm>
 #include <string.h>
 
 static constexpr Result BadInput = MAKERESULT(Module_Libnx, LibnxError_BadInput);
 
 Plugin g_Plugins[MaxPlugins];
+RefusedPlugin g_RefusedPlugins[MaxPlugins];
 
 // from the thread that answers hen, for the main thread
 static Mutex  g_NewSessionsLock;
@@ -62,6 +64,7 @@ Result Plugins_Init(Handle control)
 {
     g_Changed = false;
     g_LoggedErrorCount = 0;
+    std::fill_n(g_RefusedPlugins, MaxPlugins, RefusedPlugin{});
     mutexInit(&g_NewSessionsLock);
     return Control_Start(control, CreateSession);
 }
@@ -115,16 +118,31 @@ template<typename T> static bool ReadOlder(const Message& message, size_t last_f
     return true;
 }
 
+// for the menu
+static void RememberRefused(const LinkConnect& info)
+{
+    RefusedPlugin* const end = g_RefusedPlugins + MaxPlugins;
+    RefusedPlugin* slot = std::find_if(g_RefusedPlugins, end, [&](const RefusedPlugin& p) { return strcmp(p.Info.Name, info.Name) == 0; });
+    if (slot == end)
+        slot = std::find_if(g_RefusedPlugins, end, [](const RefusedPlugin& p) { return !p.IsRunning(); });
+    if (slot != end)
+        *slot = { info, NowMs() };
+}
+
 static Result Connect(Plugin& plugin, Message& message)
 {
     LinkConnect info;
-    if (!ReadOlder(message, offsetof(LinkConnect, Title), &info) || message.Attached == INVALID_HANDLE || plugin.IsConnected())
+    if (!ReadOlder(message, offsetof(LinkConnect, Title), &info) || plugin.IsConnected())
         return BadInput;
+    info.Name[sizeof(info.Name) - 1] = info.Title[sizeof(info.Title) - 1] = 0;
+    if (info.Version > LinkVersion)
+        RememberRefused(info);
     if (info.Version < LinkVersion_FixedMemory || info.Version > LinkVersion)
         return LinkResult_WrongVersion;
+    if (message.Attached == INVALID_HANDLE)
+        return BadInput;
     if (const Result rc = OpenMemory(plugin, message, info.Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize); R_FAILED(rc))
         return rc;
-    info.Name[sizeof(info.Name) - 1] = info.Title[sizeof(info.Title) - 1] = 0;
     plugin.Info = info;
     return 0;
 }

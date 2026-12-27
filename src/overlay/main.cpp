@@ -347,9 +347,11 @@ static void CloseAll(Host& h, const char* reason, u64 now)
     h.Hud.Hide(now);
 }
 
-// if there is only one, it opens without the list
+// if there is only one, it opens without the list. but only the list says that a plugin was refused
 static Plugin* FindOnlyMenu()
 {
+    if (std::any_of(g_RefusedPlugins, g_RefusedPlugins + MaxPlugins, [](const RefusedPlugin& plugin) { return plugin.IsRunning(); }))
+        return nullptr;
     Plugin* found = nullptr;
     for (Plugin& plugin : g_Plugins)
         if (plugin.HasMenu())

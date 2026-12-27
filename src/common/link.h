@@ -21,6 +21,7 @@ enum : u32
     LinkCommand_SetMemory,   // LinkMemory and the memory, instead of the last one
 };
 
+// an overlay that is too old for a plugin still reads who it is, so add new fields only at the end
 struct LinkConnect
 {
     u32  Version;
@@ -28,6 +29,8 @@ struct LinkConnect
     bool HasMenu, HasHud, HudOutsideGames;
     char Name[32];
     char Title[32]; // can be empty, and older plugins don't have it
+
+    const char* GetTitle() const { return Title[0] != 0 ? Title : Name; }
 };
 
 // why a plugin can't show its windows

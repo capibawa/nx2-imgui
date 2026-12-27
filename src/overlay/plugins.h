@@ -1,5 +1,6 @@
 // the plugins that are connected
 #pragma once
+#include "../common/clock.h"
 #include "../common/link.h"
 #include "plugin_picture.h"
 
@@ -41,13 +42,25 @@ struct Plugin
 
     bool IsConnected() const { return Session != INVALID_HANDLE && Info.Version != 0; }
     bool HasMenu() const { return IsConnected() && Info.HasMenu; }
-    const char* GetTitle() const { return Info.Title[0] != 0 ? Info.Title : Info.Name; }
+    const char* GetTitle() const { return Info.GetTitle(); }
     bool IsShown() const { return !Wanted.IsEmpty() && HasPicture; }
 };
 
 static constexpr int MaxPlugins = 16;
 
 extern Plugin g_Plugins[MaxPlugins];
+
+// was built for a newer overlay, so it can't connect
+struct RefusedPlugin
+{
+    LinkConnect Info; // no version for an empty slot
+    u64         TriedAt;
+
+    // it tries again every 3 seconds until it's stopped
+    bool IsRunning() const { return Info.Version != 0 && NowMs() - TriedAt < 7000; }
+};
+
+extern RefusedPlugin g_RefusedPlugins[MaxPlugins];
 
 // control is the session from hen
 Result Plugins_Init(Handle control);

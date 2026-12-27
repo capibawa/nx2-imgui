@@ -4,15 +4,20 @@
 #include <algorithm>
 #include <strings.h>
 #include <utility>
+#include <vector>
 
 static constexpr float Width = 480, ButtonWidth = 104, ListButtonHeight = 44, ShownButtons = 9.5f; // half of one shows that there are more
 // in the middle, its buttons would move with each step. a list of 5 starts here too
 static constexpr float UpdatesTop = 166;
 
+// the button of a plugin that needs a newer version
+static constexpr ImU32 RefusedColor = IM_COL32(74, 60, 36, 255), RefusedHoveredColor = IM_COL32(94, 76, 46, 255), RefusedActiveColor = IM_COL32(60, 48, 29, 255);
+
 static bool g_ShowsUpdates;
 static bool g_IsNewPage; // the highlight is still where it was on the other one
 static bool g_WasUpdates; // the last one, so the version gets the highlight back
-static bool g_WasOpened;
+static bool g_WasOpened; // or the page of a refused plugin was closed
+static LinkConnect g_Refused; // the plugin whose page is open, or no version
 static std::string g_LastPlugin; // that was chosen. it gets the highlight back the next time
 
 static std::string GetPercent(const Updater& u) { return std::to_string(std::min<size_t>(u.Received * 100 / u.Size, 100)) + "%"; }
@@ -24,19 +29,20 @@ static void DrawLineAbove()
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
 }
 
-// a button with a text on the right, and an arrow
-static bool DrawListButton(const char* title, const char* text, ImU32 text_color, float width)
+// a button with a text on the right, and an arrow if it opens a menu
+static bool DrawListButton(const char* title, const char* text, ImU32 text_color, float width, bool has_arrow = true)
 {
     const bool chosen = ImGui::Button(title, ImVec2(width, ListButtonHeight)) && !WasDragged();
     DragList();
     const float size = ImGui::GetFontSize();
     const ImVec2 start = ImGui::GetItemRectMin(), end = ImGui::GetItemRectMax();
-    const float y = end.y - (ListButtonHeight + size) / 2, arrow = end.x - Gap - size;
+    const float y = end.y - (ListButtonHeight + size) / 2, arrow = end.x - Gap - size, text_right = has_arrow ? arrow - Gap / 2 : end.x - Gap;
     // letters are a bit below the middle of their line
-    ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(arrow, y + 2 * GetPixelSize()), DimColor, ImGuiDir_Right);
+    if (has_arrow)
+        ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(arrow, y + 2 * GetPixelSize()), DimColor, ImGuiDir_Right);
     // the title is more important
     const float text_start = start.x + ImGui::GetStyle().FramePadding.x + ImGui::CalcTextSize(title).x + 2 * Gap;
-    const ImVec2 pos(std::max(arrow - Gap / 2 - ImGui::CalcTextSize(text).x, text_start), y), text_end(arrow - Gap / 2, end.y);
+    const ImVec2 pos(std::max(text_right - ImGui::CalcTextSize(text).x, text_start), y), text_end(text_right, end.y);
     if (pos.x >= text_end.x)
         return chosen;
     ImGui::PushStyleColor(ImGuiCol_Text, text_color);
@@ -45,40 +51,72 @@ static bool DrawListButton(const char* title, const char* text, ImU32 text_color
     return chosen;
 }
 
-static Plugin* DrawPlugins()
+struct ListItem
 {
-    Plugin* plugins[MaxPlugins];
-    int count = 0;
+    const LinkConnect* Info;
+    Plugin*            Connected; // or null
+    const char*        Text;
+
+    bool IsRefused() const { return Connected == nullptr; }
+};
+
+static Plugin* DrawPlugins(const Updater& u)
+{
+    std::vector<ListItem> items;
     for (Plugin& plugin : g_Plugins)
         if (plugin.HasMenu())
-            plugins[count++] = &plugin;
-    if (count == 0)
+            items.push_back({ &plugin.Info, &plugin, plugin.Summary });
+    for (const RefusedPlugin& plugin : g_RefusedPlugins)
+        if (plugin.IsRunning())
+            items.push_back({ &plugin.Info, nullptr, "Update needed" });
+    if (items.empty())
     {
         AlignFirstText();
         ImGui::Text("No plugin with a menu is running");
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
         return nullptr;
     }
-    // the order that they connect in changes when one is restarted
-    std::sort(plugins, plugins + count, [](const Plugin* a, const Plugin* b) { return strcasecmp(a->GetTitle(), b->GetTitle()) < 0; });
-
-    Plugin* chosen = nullptr;
-    const float spacing = ImGui::GetStyle().ItemSpacing.y;
-    ImGui::BeginChild("list", ImVec2(Width, std::min((float)count, ShownButtons) * (ListButtonHeight + spacing) - spacing), ImGuiChildFlags_NavFlattened);
-    for (int i = 0; i < count; i++)
+    // the order that they connect in changes when one is restarted. the refused ones are below the others
+    std::sort(items.begin(), items.end(), [](const ListItem& a, const ListItem& b)
     {
-        ImGui::PushID(plugins[i]);
-        if (DrawListButton(plugins[i]->GetTitle(), plugins[i]->Summary, DimColor, Width - GetScrollbarSpace(count, ShownButtons)))
-            chosen = plugins[i];
-        if (g_WasOpened && g_LastPlugin == plugins[i]->Info.Name)
+        if (a.IsRefused() != b.IsRefused())
+            return b.IsRefused();
+        return strcasecmp(a.Info->GetTitle(), b.Info->GetTitle()) < 0;
+    });
+
+    const ListItem* chosen = nullptr;
+    const float count = items.size(), spacing = ImGui::GetStyle().ItemSpacing.y;
+    ImGui::BeginChild("list", ImVec2(Width, std::min(count, ShownButtons) * (ListButtonHeight + spacing) - spacing), ImGuiChildFlags_NavFlattened);
+    for (const ListItem& item : items)
+    {
+        const bool is_refused = item.IsRefused();
+        ImGui::PushID(item.Info);
+        if (is_refused)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Button, RefusedColor);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, RefusedHoveredColor);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, RefusedActiveColor);
+        }
+        if (DrawListButton(item.Info->GetTitle(), item.Text, is_refused ? BusyColor : DimColor, Width - GetScrollbarSpace(count, ShownButtons), !is_refused))
+            chosen = &item;
+        if (is_refused)
+            ImGui::PopStyleColor(3);
+        if (g_WasOpened && g_LastPlugin == item.Info->Name)
             ImGui::FocusItem();
         ImGui::PopID();
     }
     ImGui::EndChild();
     g_WasOpened = false;
-    if (chosen != nullptr)
-        g_LastPlugin = chosen->Info.Name;
-    return chosen;
+    if (chosen == nullptr)
+        return nullptr;
+    g_LastPlugin = chosen->Info->Name;
+    if (chosen->Connected != nullptr)
+        return chosen->Connected;
+    g_Refused = *chosen->Info;
+    g_IsNewPage = true;
+    if (u.State == UpdateState_Unknown)
+        Updater_Check();
+    return nullptr;
 }
 
 static std::string GetUpdateText(const Updater& u)
@@ -120,22 +158,23 @@ static void DrawVersion(const Updater& u)
 
 // ---- updates
 
-static std::string GetPageText(const Updater& u, ImU32* color)
+// version is the new one, with or without a name
+static std::string GetPageText(const Updater& u, const std::string& version, ImU32* color)
 {
     *color = GoodColor;
     switch (u.State)
     {
     case UpdateState_Newest:      return "Up to date";
-    case UpdateState_Available:   return u.Version + " is available";
-    case UpdateState_Installed:   return u.Version + " is installed";
+    case UpdateState_Available:   return version + " is available";
+    case UpdateState_Installed:   return version + " is installed";
     default: break;
     }
     *color = BusyColor;
     switch (u.State)
     {
     case UpdateState_Checking:    return "Checking for updates...";
-    case UpdateState_Downloading: return "Downloading " + u.Version + " (" + GetPercent(u) + ")";
-    case UpdateState_Installing:  return "Installing " + u.Version + "...";
+    case UpdateState_Downloading: return "Downloading " + version + " (" + GetPercent(u) + ")";
+    case UpdateState_Installing:  return "Installing " + version + "...";
     case UpdateState_Restarting:  return "Restarting the plugins...";
     default:                      return "";
     }
@@ -213,7 +252,7 @@ static void DrawDailySwitch(const Updater& u)
 static void DrawUpdates(const Updater& u)
 {
     ImU32 color;
-    const std::string text = GetPageText(u, &color);
+    const std::string text = GetPageText(u, u.Version, &color);
     const bool goes_back = DrawPage(Width, ButtonWidth, color, "Version " APP_VERSION, text.c_str(), "Back", [&]
     {
         DrawLineAbove();
@@ -232,12 +271,35 @@ static void DrawUpdates(const Updater& u)
     }
 }
 
+// ---- a plugin that needs a newer version
+
+static void DrawRefused(const Updater& u)
+{
+    ImU32 color = DimColor;
+    const std::string text = u.State == UpdateState_Newest ? "No newer nx2-imgui is available" : GetPageText(u, "nx2-imgui " + u.Version, &color);
+    const bool goes_back = DrawPage(Width, ButtonWidth, BusyColor, g_Refused.GetTitle(), "Needs a newer nx2-imgui", "Back", [&]
+    {
+        DrawLineAbove();
+        if (!text.empty())
+            DrawText(text, color);
+        if (!u.Error.empty())
+            DrawText(u.Error, ErrorColor);
+        DrawStep(u);
+    });
+    if (goes_back)
+    {
+        g_Refused = {};
+        g_IsNewPage = g_WasOpened = true;
+    }
+}
+
 // ----
 
 void Menu_Open()
 {
     g_IsNewPage = g_WasOpened = true;
     g_ShowsUpdates = false;
+    g_Refused = {};
     Updater_Open();
 }
 
@@ -256,8 +318,8 @@ Plugin* Menu_Draw(Plugin* open)
 {
     const Updater& u = Updater_Update();
     PushTheme();
-    const bool shows_updates = open == nullptr && g_ShowsUpdates;
-    ImGui::SetNextWindowPos(ImVec2(640, shows_updates ? UpdatesTop : 360), ImGuiCond_Always, ImVec2(0.5f, shows_updates ? 0 : 0.5f));
+    const bool shows_updates = open == nullptr && g_ShowsUpdates, shows_refused = open == nullptr && g_Refused.Version != 0, is_page = shows_updates || shows_refused;
+    ImGui::SetNextWindowPos(ImVec2(640, is_page ? UpdatesTop : 360), ImGuiCond_Always, ImVec2(0.5f, is_page ? 0 : 0.5f));
     ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
     BeginWindow("nx2-imgui", ImGuiWindowFlags_NoMove);
     if (std::exchange(g_IsNewPage, false))
@@ -269,10 +331,12 @@ Plugin* Menu_Draw(Plugin* open)
         DrawWaiting(*open);
     else if (shows_updates)
         DrawUpdates(u);
+    else if (shows_refused)
+        DrawRefused(u);
     else
     {
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
-        open = DrawPlugins();
+        open = DrawPlugins(u);
         DrawVersion(u);
         ImGui::PopStyleVar();
     }

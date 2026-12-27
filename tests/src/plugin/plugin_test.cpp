@@ -669,6 +669,31 @@ static void TestNoMemory()
     Check(shown, "and shows the menu again once there is enough, without opening it again");
 }
 
+static int g_Described;
+static const char* Describe() { return ++g_Described == 1 ? "On" : "a text that is longer than what fits"; }
+
+static void TestDescribe()
+{
+    std::string texts[3];
+    bool early = true;
+    g_Host.Requests = g_Menus = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        if (count == 0)
+            early = g_Described != 0;
+        else
+            texts[count - 1] = g_Host.Done.Summary;
+        out->Describe = count != 1;
+        if (count == 3)
+            Overlay_Stop();
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "describe", .OnDrawMenu = DrawMenu, .Title = "Title", .OnDescribe = Describe });
+    Check(strcmp(g_Host.Info.Title, "Title") == 0 && strcmp(g_Host.Info.Name, "describe") == 0, "the overlay gets the title");
+    Check(!early && g_Menus == 0 && texts[0] == "On" && texts[1].empty() && texts[2] == "a text that is longer than what", "and what's next to it when it asks, without the menu, cut off if it's too long");
+}
+
 static int  g_Stops;
 static bool g_WasConnected; // when it stopped
 
@@ -807,6 +832,7 @@ int main()
     Check(lost && again, "it connects again, and sends its textures again");
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
     TestTitleBar();
+    TestDescribe();
     TestScrolling();
     TestMouse();
     TestFullTexture();

@@ -105,17 +105,26 @@ static Result OpenMemory(Plugin& plugin, Message& message, size_t size)
     return tmemMap(&plugin.Shared);
 }
 
+// older plugins don't have the last field
+template<typename T> static bool ReadOlder(const Message& message, size_t last_field, T* out)
+{
+    *out = {};
+    if (message.Size < last_field)
+        return false;
+    memcpy(out, message.Data, message.Size < sizeof(T) ? last_field : sizeof(T));
+    return true;
+}
+
 static Result Connect(Plugin& plugin, Message& message)
 {
     LinkConnect info;
-    if (message.Size < sizeof(info) || message.Attached == INVALID_HANDLE || plugin.IsConnected())
+    if (!ReadOlder(message, offsetof(LinkConnect, Title), &info) || message.Attached == INVALID_HANDLE || plugin.IsConnected())
         return BadInput;
-    memcpy(&info, message.Data, sizeof(info));
     if (info.Version < LinkVersion_FixedMemory || info.Version > LinkVersion)
         return LinkResult_WrongVersion;
     if (const Result rc = OpenMemory(plugin, message, info.Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize); R_FAILED(rc))
         return rc;
-    info.Name[sizeof(info.Name) - 1] = 0;
+    info.Name[sizeof(info.Name) - 1] = info.Title[sizeof(info.Title) - 1] = 0;
     plugin.Info = info;
     return 0;
 }
@@ -135,9 +144,11 @@ static Result SetMemory(Plugin& plugin, Message& message)
 static const char* HandleDone(Plugin& plugin, const Message& message)
 {
     LinkDone done;
-    if (message.Size < sizeof(done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
+    if (!ReadOlder(message, offsetof(LinkDone, Summary), &done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
         return "it sent a wrong message";
-    memcpy(&done, message.Data, sizeof(done));
+    done.Summary[sizeof(done.Summary) - 1] = 0;
+    if (plugin.Describes)
+        strcpy(plugin.Summary, done.Summary);
     const bool has_drawn = plugin.State == PluginState_Drawing;
     plugin.State = PluginState_Waiting;
     plugin.HudShown = done.HudShown;
@@ -232,6 +243,7 @@ void Plugins_Ask(Plugin& plugin, const DrawRequest& request)
 {
     plugin.State = PluginState_Drawing;
     plugin.Asked = { request.Menu, request.Hud };
+    plugin.Describes = request.Describe;
     LinkOldRequest old = { .Status = request.Status, .Menu = request.Menu, .Hud = request.Hud, .Opened = request.Opened };
     memcpy(old.Input, &request.Input, sizeof(old.Input));
     const bool is_old = plugin.Info.Version <= LinkVersion_NoMouse;

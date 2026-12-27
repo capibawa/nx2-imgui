@@ -1,7 +1,7 @@
 // reads the names of games from a fake console
 
 #include "../../check.h"
-#include "../../../plugins/mods/inflate.h"
+#include "inflate.h"
 #include "../../../plugins/mods/names.h"
 #include <map>
 #include <stdlib.h>

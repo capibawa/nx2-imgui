@@ -188,6 +188,9 @@ int main()
     g_CanWrite = true;
     TapName(Row_Battery);
     Check(!g_HasSaveFailed && Settings_Parse(g_File.c_str()) == g_Settings, "it tries again at the next change");
+    const bool is_on = strcmp(Describe(), "On") == 0;
+    g_Settings.Shown = false;
+    Check(is_on && strcmp(Describe(), "Off") == 0, "the list of plugins shows if it's on");
     ImGui::DestroyContext();
     return CheckResult();
 }

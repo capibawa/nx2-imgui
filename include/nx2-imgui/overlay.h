@@ -11,7 +11,7 @@
 
 struct OverlayInfo
 {
-    const char* Name;          // in the list of plugins, and of the settings and the log, /logs/<name>.log
+    const char* Name;          // of the settings and the log, /logs/<name>.log
     void      (*OnDrawMenu)(); // the game gets no input while it's open. can be null
     void      (*OnDrawHud)();  // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
@@ -21,6 +21,10 @@ struct OverlayInfo
     // right before the plugin stops or restarts, to undo what it changed. kaihen reports a problem after 5 seconds.
     // not after a crash or a forced stop. can be null, not for mods
     void      (*OnStop)();
+    const char* Title;         // in the list of plugins, up to 31 bytes. can be null, then it's the name. not for mods
+    // returns what is next to the title, like On. up to 31 bytes, and only a few words fit. called while the list is
+    // open, once a second or with each OnDrawHud, and before the first OnDrawMenu too. can be null, not for mods
+    const char* (*OnDescribe)();
 };
 
 struct OverlayStatus
@@ -44,7 +48,7 @@ bool   Overlay_IsHudShown();
 
 const OverlayStatus& Overlay_GetStatus();
 
-// these use the sd card, so in plugins not before the menu or the hud was drawn. the console is still starting.
+// these use the sd card, so in plugins not before one of the On... functions was called. the console is still starting.
 // in mods, after Overlay_Run. the settings need a Name, see mod.h for the others
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);
 // for files of your own, in sdmc:/. mods read them with Mod_ReadFile

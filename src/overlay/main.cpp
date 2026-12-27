@@ -8,13 +8,15 @@
 #include "../common/ui.h"
 #include "../plugin/control.h"
 #include "../plugin/log.h"
+#include "../plugin/system_fonts.h"
 #include "hud_gate.h"
 #include "imgui.h"
 #include "imgui_internal.h"
-#include "nx2-imgui/theme.h"
+#include "menu.h"
 #include "plugins.h"
 #include "screen.h"
 #include "system.h"
+#include "updater.h"
 #include <algorithm>
 #include <kaihen/plugin.h>
 #include <string.h>
@@ -44,7 +46,6 @@ static constexpr u64 BufferWaitMs = 100;
 static constexpr u64 MenuWaitMs = 500;     // then it says that it waits for the plugin
 static constexpr u64 IdleCheckMs = 1000;   // for changes in plugins that aren't on screen
 static constexpr int MaxFailedPresents = 5;
-static constexpr float ListWidth = 420, ListButtonHeight = 44, ShownButtons = 10.5f; // half of one shows that there are more
 
 enum View
 {
@@ -346,14 +347,12 @@ static void CloseAll(Host& h, const char* reason, u64 now)
     h.Hud.Hide(now);
 }
 
-static bool HasMenu(const Plugin& plugin) { return plugin.IsConnected() && plugin.Info.HasMenu; }
-
 // if there is only one, it opens without the list
 static Plugin* FindOnlyMenu()
 {
     Plugin* found = nullptr;
     for (Plugin& plugin : g_Plugins)
-        if (HasMenu(plugin))
+        if (plugin.HasMenu())
         {
             if (found != nullptr)
                 return nullptr;
@@ -384,75 +383,28 @@ static void UpdateView(Host& h, View view, u64 now)
         h.MenuAt = now;
         if (ImGui::GetCurrentContext() != nullptr)
             Ui_Reopen();
+        Menu_Open();
+        // the list shows what they do now, and not a second ago
+        for (Plugin& plugin : g_Plugins)
+            plugin.DrawAt = 0;
     }
     h.NeedsDraw |= view != h.Shown;
     h.Shown = view;
-}
-
-static bool DrawListButton(const Plugin& plugin, float width)
-{
-    ImGui::PushID(&plugin);
-    const bool chosen = ImGui::Button(plugin.Info.Name, ImVec2(width, ListButtonHeight)) && !WasDragged();
-    ImGui::PopID();
-    DragList();
-    const float size = ImGui::GetFontSize();
-    const ImVec2 end = ImGui::GetItemRectMax();
-    ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(end.x - Gap - size, end.y - (ListButtonHeight + size) / 2), DimColor, ImGuiDir_Right);
-    return chosen;
-}
-
-static void DrawList(Host& h, u64 now)
-{
-    const int count = (int)std::count_if(g_Plugins, g_Plugins + MaxPlugins, HasMenu);
-    if (count == 0)
-    {
-        ImGui::Text("No plugin with a menu is running");
-        return;
-    }
-    ImGui::Text("Open a menu");
-    const float spacing = ImGui::GetStyle().ItemSpacing.y;
-    ImGui::BeginChild("list", ImVec2(ListWidth, std::min((float)count, ShownButtons) * (ListButtonHeight + spacing) - spacing), ImGuiChildFlags_NavFlattened);
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
-    bool is_first = true;
-    for (Plugin& plugin : g_Plugins)
-    {
-        if (!HasMenu(plugin))
-            continue;
-        if (DrawListButton(plugin, ListWidth - GetScrollbarSpace(count, ShownButtons)))
-        {
-            h.MenuPlugin = &plugin;
-            h.MenuAt = now;
-            h.Menu.HoldInput();
-        }
-        if (is_first)
-            ImGui::SetItemDefaultFocus();
-        is_first = false;
-    }
-    ImGui::PopStyleVar();
-    ImGui::EndChild();
 }
 
 static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
 {
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
+    SystemFonts_Add();
     Ui_Draw(in, h.Status, [&]
     {
-        PushTheme();
-        ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowContentSize(ImVec2(ListWidth, 0));
-        BeginWindow("nx2-imgui", ImGuiWindowFlags_NoMove);
-        AlignFirstText();
-        if (h.MenuPlugin == nullptr)
-            DrawList(h, now);
-        else if (h.MenuPlugin->Problem == LinkProblem_NoMemory)
-            ImGui::TextWrapped("There isn't enough memory to open %s. Stop another plugin first.", h.MenuPlugin->Info.Name);
-        else if (h.MenuPlugin->Problem == LinkProblem_TooLarge)
-            ImGui::TextWrapped("%s can't be shown, there is too much in its menu.", h.MenuPlugin->Info.Name);
-        else
-            ImGui::TextWrapped("Waiting for %s", h.MenuPlugin->Info.Name);
-        ImGui::End();
-        PopTheme();
+        Plugin* const chosen = Menu_Draw(h.MenuPlugin);
+        if (chosen == h.MenuPlugin)
+            return;
+        h.MenuPlugin = chosen;
+        h.MenuAt = now;
+        h.Menu.HoldInput();
     });
     h.Own = Raster_GetScene(ImGui::GetDrawData());
     h.NeedsDraw = true;
@@ -502,6 +454,7 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
         request.Menu = plugin.Wanted.Menu;
         request.Hud = plugin.Wanted.Hud;
         request.Opened = plugin.Opened;
+        request.Describe = h.Shown == View_Menu && h.MenuPlugin == nullptr;
         plugin.Opened = false;
         Plugins_Ask(plugin, request);
     }
@@ -558,6 +511,7 @@ static void RunLoop(Host& h)
         Close(h, "stopped");
     if (h.GameBlocked)
         Input_Block(false);
+    Updater_Exit();
 }
 
 int main()

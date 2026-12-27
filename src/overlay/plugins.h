@@ -26,6 +26,8 @@ struct Plugin
     TransferMemory Shared;
     PluginState    State;
     bool           HudShown;
+    bool           Describes; // it was asked for that the last time
+    char           Summary[sizeof(LinkDone::Summary)];
 
     PluginContent  Wanted; // what should be on screen
     PluginContent  Asked;  // what it was asked to draw the last time
@@ -38,6 +40,8 @@ struct Plugin
     PluginPicture  Picture;
 
     bool IsConnected() const { return Session != INVALID_HANDLE && Info.Version != 0; }
+    bool HasMenu() const { return IsConnected() && Info.HasMenu; }
+    const char* GetTitle() const { return Info.Title[0] != 0 ? Info.Title : Info.Name; }
     bool IsShown() const { return !Wanted.IsEmpty() && HasPicture; }
 };
 

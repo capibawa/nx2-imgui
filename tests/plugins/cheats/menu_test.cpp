@@ -443,6 +443,11 @@ int main()
     Frames(5);
     PressCode(1);
     Check(!is_early && At<u32>(0x500) == 1 && At<u32>(0x504) == 2, "cheat codes from a file that is new since the menu was closed can be turned on");
+    const int frozen = std::count_if(std::begin(g_Link.Command.Edits), std::end(g_Link.Command.Edits), [](const CheatEdit& edit) { return edit.Address != 0 && edit.Frozen; });
+    const std::string count = std::to_string(frozen + 1) + " on";
+    const bool is_counted = Describe() == count;
+    Cheats_Update(0); // it forgets the game, like after a restart
+    Check(is_counted && Describe() == count, "the list of plugins shows how many are on, also those from before the plugin was restarted");
     PressCode(2);
     PressCode(1);
     At<u32>(0x504) = 0;

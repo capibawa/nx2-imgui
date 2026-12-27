@@ -5,6 +5,7 @@
 #define main RunHost
 #include "main.cpp"
 #undef main
+#include "menu.cpp"
 #include "session.h"
 #include <deque>
 #include <functional>
@@ -35,6 +36,7 @@ struct FakePlugin
     bool                  Hangs = false, Stops = false;
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
+    std::string           Title, Summary;
 
     ImGuiContext*         Context = nullptr;
     Handle                Session = INVALID_HANDLE;
@@ -142,6 +144,21 @@ SystemFocus System_FindFocus() { return { g_Console.GameInFront && !g_Console.Lo
 Result Input_Init() { return 0; }
 void Input_Exit() {}
 void Input_Block(bool block) { g_Console.Blocked = block; }
+void SystemFonts_Add() {}
+
+// ---- fake updater, updater_test has the real one
+
+static Updater     g_FakeUpdater;
+static std::string g_Updates; // what was asked for
+
+void           Updater_Open() { g_Updates += "open "; }
+const Updater& Updater_Update() { return g_FakeUpdater; }
+void           Updater_Check() { g_Updates += "check "; }
+void           Updater_Install() { g_Updates += "install "; }
+void           Updater_Cancel() { g_Updates += "cancel "; }
+void           Updater_Restart() { g_Updates += "restart "; }
+void           Updater_SetChecksDaily(bool checks) { g_FakeUpdater.ChecksDaily = checks; }
+void           Updater_Exit() { g_Updates += "exit"; }
 
 // ---- fake plugins
 
@@ -156,14 +173,21 @@ static FakePlugin* FindPlugin(Handle session)
 }
 
 template <typename T>
-static void Send(FakePlugin& plugin, u32 command, const T& data, Handle attached = INVALID_HANDLE)
+static void Send(FakePlugin& plugin, u32 command, const T& data, Handle attached = INVALID_HANDLE, size_t size = sizeof(T))
 {
     FakeMessage message = { plugin.Session, 0, { MessageType_Request, command } };
     memcpy(message.Content.Data, &data, sizeof(data));
-    message.Content.Size = sizeof(data);
+    message.Content.Size = size;
     message.Content.Attached = attached;
     message.ArrivesAt = g_Console.Ns + (command == LinkCommand_NextRequest ? plugin.DrawMs * 1000000 : 0);
     g_Console.Messages.push_back(message);
+}
+
+static void SendDone(FakePlugin& plugin, LinkDone done)
+{
+    strncpy(done.Summary, plugin.Summary.c_str(), sizeof(done.Summary) - 1);
+    // older ones don't know that, but the size of their messages is rounded up
+    Send(plugin, LinkCommand_NextRequest, done, INVALID_HANDLE, plugin.Version <= LinkVersion_NoMouse ? 16 : sizeof(done));
 }
 
 // it's over without another word
@@ -192,7 +216,7 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
         return;
     if (!request.Menu && !request.Hud)
     {
-        Send(plugin, LinkCommand_NextRequest, LinkDone{ 0, plugin.HudShown });
+        SendDone(plugin, { 0, plugin.HudShown });
         return;
     }
     ImGuiContext* before = ImGui::GetCurrentContext();
@@ -228,7 +252,7 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
         Send(plugin, LinkCommand_SetMemory, LinkMemory{ (u32)size }, handle);
     }
     else
-        Send(plugin, LinkCommand_NextRequest, done);
+        SendDone(plugin, done);
 }
 
 Result Session_Receive(const Handle* sessions, int count, u64 timeout_ns, int* out_index, Message* out)
@@ -273,14 +297,16 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         plugin->Session = attached - 1;
         LinkConnect info = { plugin->Version, 500, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, plugin->HudOutsideGames, {} };
         strncpy(info.Name, plugin->Name.c_str(), sizeof(info.Name) - 1);
-        Send(*plugin, LinkCommand_Connect, info, Share(*plugin, plugin->Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize));
+        strncpy(info.Title, plugin->Title.c_str(), sizeof(info.Title) - 1);
+        const Handle memory = Share(*plugin, plugin->Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize);
+        Send(*plugin, LinkCommand_Connect, info, memory, plugin->Version <= LinkVersion_NoMouse ? 60 : sizeof(info));
         return 0;
     }
     FakePlugin* plugin = FindPlugin(session);
     if (R_FAILED(result))
         plugin->IsRefused = true;
     else if (size == 0)
-        Send(*plugin, LinkCommand_NextRequest, std::exchange(plugin->Pending, std::nullopt).value_or(LinkDone{ 0, plugin->HudShown }));
+        SendDone(*plugin, std::exchange(plugin->Pending, std::nullopt).value_or(LinkDone{ 0, plugin->HudShown }));
     else
     {
         DrawRequest request = {};
@@ -433,6 +459,8 @@ static void Run(std::vector<FakePlugin> plugins, std::function<bool(u64 ms)> scr
     for (FakePlugin& plugin : plugins)
         AddPlugin(std::move(plugin));
     new (&g_Host) Host();
+    g_LastPlugin.clear();
+    g_Updates.clear();
     RunHost();
     if (ImGui::GetCurrentContext() != nullptr)
         ImGui::DestroyContext();
@@ -771,6 +799,113 @@ static void TestSeveralPlugins()
     Check(empty, "without any menu, the list says so");
 }
 
+static void TestList()
+{
+    FakePlugin first = First(), second = Second(), older = First();
+    first.Title = "Zebra";
+    first.Summary = "On";
+    second.Title = "ant";
+    older.Name = "older";
+    older.Version = LinkVersion_NoMouse;
+    bool quiet = true, asked = false, shown = false, updated = false, again = false, connected = false;
+    Run({ first, second, older }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 8000, HidNpadButton_Down) | Press(ms, 8200, HidNpadButton_Down) | Press(ms, 8500, HidNpadButton_A) |
+                               Press(ms, 10000, OpenCombo) | Press(ms, 11000, OpenCombo) | Press(ms, 12000, HidNpadButton_A);
+        FakePlugin& plugin = Plugin0();
+        const bool is_list = ms > 5500 && ms < 8500;
+        if (ms < 5000 || (ms > 9000 && ms < 11000))
+            quiet &= !plugin.Last.Describe;
+        if (ms > 5040 && ms < 5100)
+            asked = plugin.Last.Describe;
+        if (is_list && ms < 6000)
+            shown = strcmp(g_Plugins[0].Summary, "On") == 0;
+        if (ms > 6000)
+            plugin.Summary = "Off";
+        if (is_list)
+            updated = strcmp(g_Plugins[0].Summary, "Off") == 0;
+        if (ms > 9000 && ms < 9900)
+            connected = plugin.Last.Menu && IsHudShown(200) && strcmp(g_Plugins[2].GetTitle(), "older") == 0;
+        again = plugin.Last.Menu;
+        return ms < 13000;
+    });
+    Check(connected, "the list is sorted by title, and plugins built for 0.9.1 are in it with their name");
+    Check(asked && quiet, "plugins are asked what's next to their title as soon as the list opens, and not without it");
+    Check(shown && updated, "and it changes while the list is open");
+    Check(again, "the next time, the highlight is on the plugin that was chosen the last time");
+}
+
+static void TestUpdates()
+{
+    // presses the version below two plugins, and then what the page has first
+    const auto run = [](UpdateState state, std::function<bool(u64 ms)> script)
+    {
+        g_FakeUpdater = { .State = state, .Version = "1.0.0", .Size = 1000 };
+        Run({ First(), Second() }, [&](u64 ms)
+        {
+            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2000, HidNpadButton_Down) | Press(ms, 2200, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
+            return script(ms);
+        });
+    };
+    const auto press_first = [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_A); return ms < 3500; };
+    run(UpdateState_Unknown, [](u64 ms) { return ms < 2400; });
+    Check(g_Updates == "open exit", "opening the menu doesn't look for updates by itself");
+    run(UpdateState_Unknown, [](u64 ms) { return ms < 3000; });
+    Check(g_Updates == "open check exit", "the version looks for a newer one");
+    run(UpdateState_Newest, press_first);
+    Check(g_Updates == "open check exit", "which can be done again on its page");
+    run(UpdateState_Checking, press_first);
+    Check(g_Updates == "open exit" && !g_FakeUpdater.ChecksDaily, "but not while it looks, and the button keeps the highlight");
+    run(UpdateState_Available, press_first);
+    Check(g_Updates == "open install exit", "a newer one can be installed");
+    run(UpdateState_Downloading, press_first);
+    Check(g_Updates == "open cancel exit", "a download can be cancelled");
+    run(UpdateState_Installing, press_first);
+    Check(g_Updates == "open exit", "but not once it replaces files");
+    run(UpdateState_Installed, press_first);
+    Check(g_Updates == "open restart exit", "after that, the plugins can be restarted");
+    run(UpdateState_Available, [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_Down) | Press(ms, 3300, HidNpadButton_A); return ms < 3800; });
+    Check(g_FakeUpdater.ChecksDaily, "the daily check can be turned on");
+
+    bool page = false, list = false, again = false, reopened = true;
+    run(UpdateState_Newest, [&](u64 ms)
+    {
+        g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_B) | Press(ms, 4000, HidNpadButton_A) | Press(ms, 5000, OpenCombo) | Press(ms, 6000, OpenCombo);
+        if (ms > 2700 && ms < 3000)
+            page = g_ShowsUpdates;
+        if (ms > 3500 && ms < 4000)
+            list = !g_ShowsUpdates && IsOwnMenuShown();
+        if (ms > 4500 && ms < 5000)
+            again = g_ShowsUpdates;
+        reopened = g_ShowsUpdates;
+        return ms < 7000;
+    });
+    Check(page && list && again, "b goes back to the list, with the highlight on the version");
+    Check(!reopened, "the menu always opens with the list");
+
+    page = list = false;
+    g_FakeUpdater = { .State = UpdateState_Available, .Version = "1.0.0", .Size = 1000 };
+    Run({ First(), Second() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2500, HidNpadButton_ZR) | Press(ms, 3500, HidNpadButton_ZR) | Press(ms, 4500, HidNpadButton_ZR);
+        if (ms > 2400 && (ms % 1000 == 400 || ms % 1000 == 416))
+            if (const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui"))
+            {
+                // the version, the button to install, and back
+                const ImRect area = window->WorkRect;
+                const bool is_back = ms > 4000;
+                g_Console.In.Mouse = MouseSide_Right;
+                g_Console.In.MouseX = is_back ? area.Max.x - 20 : area.GetCenter().x;
+                g_Console.In.MouseY = is_back ? area.Min.y + RowHeight / 2 : ms < 3000 ? area.Max.y - 20 : area.Min.y + RowHeight + 30;
+            }
+        if (ms > 3000 && ms < 3500)
+            page = g_ShowsUpdates && g_Updates == "open ";
+        list = !g_ShowsUpdates;
+        return ms < 5500;
+    });
+    Check(page && list && g_Updates == "open install exit", "the pages work with the mouse too");
+}
+
 template <int Y>
 static void DrawWindowAt()
 {
@@ -841,7 +976,7 @@ static void TestTouchingList()
         });
         return early ? -1 : opened;
     };
-    Check(find_opened(2, 350, 350) == 0 && find_opened(2, 400, 400) == 1, "a tap opens the menu of that plugin");
+    Check(find_opened(2, 320, 320) == 0 && find_opened(2, 370, 370) == 1, "a tap opens the menu of that plugin");
     const int before = find_opened(Count, 200, 200), after = find_opened(Count, 300, 200);
     Check(before >= 0 && after > before, "a long list can be dragged without opening one");
 
@@ -852,12 +987,12 @@ static void TestTouchingList()
         g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 7000, HidNpadButton_ZR);
         g_Console.In.Mouse = ms >= 6000 ? MouseSide_Right : MouseSide_None;
         g_Console.In.MouseX = 640;
-        g_Console.In.MouseY = 400;
+        g_Console.In.MouseY = 370;
         for (int i = 0; i < 2; i++)
             if (g_Console.Plugins[i]->Last.Menu)
             {
                 opened = i;
-                points = g_Console.Plugins[i]->Last.Input.Mouse == MouseSide_Right && g_Console.Plugins[i]->Last.Input.MouseY == 400;
+                points = g_Console.Plugins[i]->Last.Input.Mouse == MouseSide_Right && g_Console.Plugins[i]->Last.Input.MouseY == 370;
             }
         return ms < 7500;
     });
@@ -1143,6 +1278,8 @@ int main()
     TestChatButton();
     TestIdle();
     TestSeveralPlugins();
+    TestList();
+    TestUpdates();
     TestWindowPosition();
     TestTouchingList();
     TestBrokenPlugins();

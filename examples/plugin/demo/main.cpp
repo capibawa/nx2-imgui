@@ -50,6 +50,7 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-demo";
+    info.Title = "ImGui Demo";
     info.OnDrawMenu = DrawMenu;
     return Overlay_Run(info);
 }

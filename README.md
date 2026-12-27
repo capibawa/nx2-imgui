@@ -33,6 +33,8 @@ These are the files in `kaihen/plugins`:
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 | [`nx2-imgui-demo.nso`](examples/plugin/demo/README.md) | Shows the Dear ImGui demo |
 
+To update, open the menu and choose the version at the bottom. It looks for a new release on GitHub, and replaces the plugins you have. It only goes online by itself if you turn on "Check automatically". If you only have one plugin with a menu, that menu opens right away. Then you have to replace the files on the SD card yourself.
+
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 
 The FPS and cheat plugins only work in Switch 2 games. If something doesn't work, look at the logs in `/logs` on the SD card.

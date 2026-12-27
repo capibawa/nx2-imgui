@@ -106,8 +106,13 @@ nx2-imgui-%.nso: build/overlay/%.elf
 # ounce_core is libounce without mimalloc, which doesn't fit a plugin's heap
 LINK_PLUGIN  = $(CXX) $(LDFLAGS) $^ -lkaihen_plugin -lounce_core -o $@
 
-build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) $(patsubst %,src/plugin/%.cpp,control heap log session) $(COMMON) $(IMGUI))
+# the updater gets its files like the download example
+HTTP         := examples/app/download/http.cpp
+
+build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) $(patsubst %,src/plugin/%.cpp,control heap link log session settings system_fonts) $(COMMON) $(HTTP) $(IMGUI))
 	$(LINK_PLUGIN)
+
+build/overlay/src/overlay/%.o: CPPFLAGS += -Isrc/common -Iexamples/app/download -DAPP_VERSION='"$(APP_VERSION)"'
 
 $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
@@ -141,7 +146,7 @@ build/overlay/src/common/raster.o: CXXFLAGS += -O3
 
 TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp tests/*/*/*_test.cpp))
 
-# what each one tests. overlay_test includes main.cpp
+# what each one tests. overlay_test includes main.cpp and menu.cpp
 UI          := src/common/keyboard.cpp src/common/list_search.cpp src/common/ui.cpp $(IMGUI)
 CHEATS      := plugins/cheats/cheats.cpp plugins/cheats/code_file.cpp plugins/cheats/code_list.cpp $(patsubst %,plugins/cheats/helper/%.cpp,codes patches search)
 FTP         := $(patsubst %,plugins/ftp/%.cpp,files ring server session)
@@ -164,15 +169,17 @@ build/check/tests/plugins/ftp/settings_test:     $(call objects,check,plugins/ft
 build/check/tests/plugins/mods/menu_test:        $(call objects,check,plugins/mods/files.cpp plugins/mods/mods.cpp src/plugin/log.cpp $(UI))
 build/check/tests/plugins/mods/mods_test:        $(call objects,check,plugins/cheats/install.cpp)
 build/check/tests/plugins/mods/patches_test:     $(call objects,check,plugins/mods/patches.cpp src/plugin/game.cpp)
-build/check/tests/plugins/mods/names_test:       $(call objects,check,plugins/mods/names.cpp plugins/mods/inflate.cpp)
+build/check/tests/plugins/mods/names_test:       $(call objects,check,plugins/mods/names.cpp src/common/inflate.cpp)
 build/check/tests/plugins/plugins/menu_test:     $(call objects,check,plugins/plugins/manager.cpp src/plugin/log.cpp $(UI))
 build/check/tests/src/common/keyboard_test:      $(call objects,check,$(UI))
 build/check/tests/src/common/raster_test:        $(call objects,check,src/common/raster.cpp $(IMGUI))
 build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/plugins.cpp src/plugin/control.cpp $(PICTURE) $(UI))
 build/check/tests/src/overlay/mouse_test:        $(call objects,check,src/overlay/mouse.cpp)
 build/check/tests/src/overlay/picture_test:      $(call objects,check,$(PICTURE) $(IMGUI))
+build/check/tests/src/overlay/release_test:      $(call objects,check,src/overlay/release.cpp src/common/inflate.cpp)
 build/check/tests/src/overlay/screen_test:       $(call objects,check,src/overlay/screen.cpp)
 build/check/tests/src/overlay/system_test:       $(call objects,check,src/overlay/system.cpp)
+build/check/tests/src/overlay/updater_test:      $(call objects,check,$(patsubst %,src/overlay/%.cpp,release updater) src/common/inflate.cpp src/plugin/log.cpp src/plugin/settings.cpp)
 build/check/tests/src/session/session_test:      $(call objects,check,src/plugin/session.cpp)
 build/check/tests/src/mod/hooks_test:            $(call objects,check,src/mod/hooks.cpp src/mod/service.cpp)
 build/check/tests/src/mod/log_test:              $(call objects,check,src/mod/log.cpp src/mod/log_window.cpp $(UI))
@@ -180,7 +187,7 @@ build/check/tests/src/mod/memory_viewer_test:    $(call objects,check,src/mod/me
 build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/mouse.cpp src/mod/service.cpp src/mod/touch.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
 build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
-build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/plugin.cpp src/common/draw.cpp $(PICTURE) $(UI))
+build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp $(PICTURE) $(UI))
 
 check: $(TESTS)
 	@set -e; for test in $^; do echo "$$test"; $$test; done
@@ -190,6 +197,7 @@ $(TESTS): %: %.o
 
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
+build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/download -DAPP_VERSION='"0.10.0"'
 build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 $(call objects,check,$(FTP)) build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common -Isrc/plugin
 build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends

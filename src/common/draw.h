@@ -10,6 +10,7 @@ struct DrawRequest
     OverlayStatus Status;
     bool          Menu, Hud;  // what to draw. can be nothing, to see if something else changed
     bool          Opened;     // the menu, or the hud after nothing was on screen
+    bool          Describe;   // the list of plugins is open
 };
 
 struct OverlayState

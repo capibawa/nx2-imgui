@@ -573,6 +573,7 @@ int main()
         return rc;
     OverlayInfo info = {};
     info.Name = OwnName;
+    info.Title = "Mods";
     info.OnDrawMenu = DrawMenu;
     info.OnOpenMenu = OpenMenu;
     return Overlay_Run(info);

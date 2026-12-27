@@ -73,6 +73,7 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-clock";
+    info.Title = "Clock";
     info.OnDrawMenu = DrawMenu;
     info.OnDrawHud = DrawHud;
     info.HudIntervalMs = 1000;

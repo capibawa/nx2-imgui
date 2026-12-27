@@ -8,6 +8,7 @@
 #include "heap.h"
 #include "imgui.h"
 #include "log.h"
+#include "system_fonts.h"
 #include <kaihen.h>
 #include <kaihen/plugin.h>
 #include <malloc.h>
@@ -36,19 +37,6 @@ struct PictureMemory
 
 static PictureMemory g_Shared;
 static Service      g_Link;
-
-Result Link_OpenHen(Service* out)
-{
-    Service ro;
-    Result rc = smGetService(&ro, "ldr:ro");
-    if (R_FAILED(rc))
-        return rc;
-    rc = kaihenAttachProcess(&ro);
-    if (R_SUCCEEDED(rc))
-        rc = kaihenOpenHomebrewSession(&ro, out);
-    serviceClose(&ro);
-    return rc;
-}
 
 static Result OpenLink(Service* out)
 {
@@ -117,6 +105,8 @@ static Result Connect()
         in.HasHud = info.OnDrawHud != nullptr;
         in.HudOutsideGames = info.HudOutsideGames;
         strncpy(in.Name, info.Name, sizeof(in.Name) - 1);
+        if (info.Title != nullptr)
+            strncpy(in.Title, info.Title, sizeof(in.Title) - 1);
         rc = serviceDispatchIn(&g_Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { g_Shared.Handle.handle });
         if (R_FAILED(rc))
             Unshare(&g_Shared);
@@ -130,29 +120,6 @@ static void Disconnect()
 {
     serviceClose(&g_Link);
     Unshare(&g_Shared);
-}
-
-// not earlier, the console can still be starting
-static void AddSystemFonts()
-{
-    static bool was_tried;
-    if (was_tried)
-        return;
-    was_tried = true;
-    Result rc = plInitialize(PlServiceType_User);
-    if (R_FAILED(rc))
-        return Overlay_Log("can't get the system fonts: 0x%x", rc);
-    for (const SystemFont type : SystemFonts)
-    {
-        PlFontData font;
-        rc = plGetSharedFontByType(&font, (PlSharedFontType)type);
-        if (R_SUCCEEDED(rc))
-            Ui_AddSystemFont(type, font.address, font.size);
-        else
-            Overlay_Log("can't get system font %d: 0x%x", type, rc);
-    }
-    // only this, the fonts stay in memory. other plugins and games need a connection too
-    serviceClose(plGetServiceSession());
 }
 
 // imgui can't go on without memory, so better don't open the menu or the hud
@@ -181,7 +148,7 @@ static LinkDone Draw(DrawRequest request)
         if (is_refused)
             return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
         if (request.Opened)
-            AddSystemFonts();
+            SystemFonts_Add();
         Overlay_Draw(request);
         const size_t needed = Picture_GetSize();
         const bool too_large = needed > LinkMaxMemorySize;
@@ -217,6 +184,8 @@ static Result RunConnected()
         if (R_FAILED(rc))
             return rc;
         done = Draw(request);
+        if (request.Describe && g_Overlay.Info.OnDescribe != nullptr)
+            strncpy(done.Summary, g_Overlay.Info.OnDescribe(), sizeof(done.Summary) - 1);
     }
     return 0;
 }

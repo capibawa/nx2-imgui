@@ -131,6 +131,7 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-game-info";
+    info.Title = "Game Info";
     info.OnDrawMenu = DrawMenu;
     return Overlay_Run(info);
 }

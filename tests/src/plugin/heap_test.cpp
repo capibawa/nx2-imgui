@@ -92,7 +92,11 @@ int main()
     Check(Heap_HasRoom(1000) && !Heap_HasRoom(1001), "there is only room in the heap if the console has nothing left");
     g_Console.Left = Step;
     Check(Heap_HasRoom(1001), "or more if it can grow");
-    (void)Move(Step);
-    Check(c.Size == 3 * Step && !Heap_HasRoom(1001), "but not above its maximum");
+    g_Console.Left = 2 * Step;
+    Check(!Heap_HasRoom(1001 + Step), "but not above its maximum");
+    __nx_heap_size = 4 * Step;
+    Check(Heap_HasRoom(1000 + 2 * Step) && !Heap_HasRoom(1001 + 2 * Step), "by several steps at once if it's a lot");
+    g_Console.Left = 2 * Step - 1;
+    Check(Heap_HasRoom(1000 + Step) && !Heap_HasRoom(1001 + Step), "if the console has all of them");
     return CheckResult();
 }

@@ -62,10 +62,12 @@ extern "C" void* _sbrk_r(_reent* reent, ptrdiff_t change)
 
 bool Heap_HasRoom(size_t size)
 {
-    if (heapGetFreeSize() >= size)
+    const size_t free = heapGetFreeSize();
+    if (free >= size)
         return true;
+    const size_t missing = (size - free + StepSize - 1) / StepSize * StepSize;
     u64 total, used;
-    return g_Size + StepSize <= __nx_heap_size &&
+    return g_Size + missing <= __nx_heap_size &&
            R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
-           R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) && total >= used + StepSize;
+           R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) && total >= used + missing;
 }

@@ -210,6 +210,7 @@ static void CheckState()
     Check(get().Name == "No network", "it says when there is no network");
     g_Status.Address = "192.168.1.20";
     Check(get().Name == "ftp://192.168.1.20:2122", "it shows what to type on the pc");
+    Check(strcmp(Describe(), "192.168.1.20:2122") == 0, "without the start in the list of plugins");
     g_Status.Error = ServerError_Port;
     Check(get().Color == ErrorColor && get().Name == "Can't use port 2122", "and what is wrong");
     g_Status.Error = ServerError_None;

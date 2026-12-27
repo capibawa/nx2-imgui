@@ -6,7 +6,9 @@
 #include <stddef.h>
 
 static constexpr char   LinkPluginName[] = "nx2-imgui"; // its folder in /kaihen/plugins
-static constexpr u32    LinkVersion = 4;                // change it with anything here, in picture.h or in DrawRequest
+// change it with anything here, in picture.h or in DrawRequest. older plugins don't have the last fields of LinkConnect and
+// LinkDone. those need at least 32 bytes, as the size of a message can be a few bytes too large
+static constexpr u32    LinkVersion = 4;
 static constexpr u32    LinkVersion_NoMouse = 3;        // plugins built for 0.9.0 and 0.9.1. gets LinkOldRequest
 static constexpr u32    LinkVersion_FixedMemory = 2;    // plugins built for 0.6.0 to 0.8.0. gets LinkOldRequest, and always shares LinkMaxMemorySize
 static constexpr size_t LinkFirstMemorySize = 0x20000, LinkMaxMemorySize = 0x200000; // doubled until a picture fits
@@ -25,6 +27,7 @@ struct LinkConnect
     u32  HudIntervalMs;
     bool HasMenu, HasHud, HudOutsideGames;
     char Name[32];
+    char Title[32]; // can be empty, and older plugins don't have it
 };
 
 // why a plugin can't show its windows
@@ -40,6 +43,7 @@ struct LinkDone
     u32         PictureSize; // of the picture in the memory, 0 for nothing
     bool        HudShown;
     LinkProblem Problem; // not in LinkVersion_FixedMemory
+    char        Summary[32]; // can be empty, and older plugins don't have it
 };
 
 // DrawRequest up to LinkVersion_NoMouse

@@ -801,10 +801,29 @@ static void DrawMenu()
     PopTheme();
 }
 
+// how many are on
+static const char* Describe()
+{
+    const Cheats& cheats = Cheats_Update(Overlay_GetStatus().GamePid);
+    if (cheats.State != CheatsState_Ready)
+        return "";
+    const auto& codes = CodeList_Get().Cheats;
+    // the menu wasn't opened in this game yet, but the helper can run some since before the plugin was restarted
+    if (codes.empty())
+        CodeList_Read();
+    const int count = std::count_if(std::begin(cheats.Command.Edits), std::end(cheats.Command.Edits), [](const CheatEdit& edit) { return edit.Address != 0 && edit.Frozen; }) +
+                      std::count_if(codes.begin(), codes.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
+    static char text[16];
+    snprintf(text, sizeof(text), "%d on", count);
+    return count != 0 ? text : "";
+}
+
 int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-cheats";
+    info.Title = "Cheats";
     info.OnDrawMenu = DrawMenu;
+    info.OnDescribe = Describe;
     return Overlay_Run(info);
 }

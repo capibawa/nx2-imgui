@@ -157,6 +157,7 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = "nx2-imgui-stopwatch";
+    info.Title = "Stopwatch";
     info.OnDrawMenu = DrawMenu;
     info.OnDrawHud = DrawHud;
     info.HudIntervalMs = 33; // the overlay doesn't ask more often, and only draws when the time looks different

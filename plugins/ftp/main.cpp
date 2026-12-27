@@ -15,6 +15,7 @@
 extern "C" { size_t __nx_heap_size = 0xE00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-ftp";
+static const std::string AddressStart = "ftp://";
 static constexpr float Width = 560, ControlWidth = 280, ButtonWidth = 128, PageButtonWidth = 104, NewWidth = 64;
 static constexpr float NameX = 28, ShownRows = 7.5f; // half of one shows that there are more
 static constexpr int   PasswordLength = 8;
@@ -137,7 +138,7 @@ static StateText GetStateText(const ServerStatus& status)
         return { BusyColor, "Starting...", "" };
     if (status.Address.empty())
         return { BusyColor, "No network", "Connect the console to your network" };
-    const std::string address = "ftp://" + status.Address + ':' + std::to_string(g_Settings.Server.Port);
+    const std::string address = AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port);
     const auto is_moving = [](const ServerClient& client) { return !client.File.empty(); };
     const int count = std::count_if(status.Clients.begin(), status.Clients.end(), is_moving);
     if (count == 0)
@@ -428,6 +429,17 @@ static void DrawMenu()
         Server_Set(g_Settings.Server, g_IsOn);
 }
 
+static const char* Describe()
+{
+    LoadSettings();
+    static std::string text;
+    text = GetStateText(Server_GetStatus()).Name;
+    // there isn't much space
+    if (text.starts_with(AddressStart))
+        text.erase(0, AddressStart.size());
+    return text.c_str();
+}
+
 int main()
 {
     Result rc = Server_Start();
@@ -440,7 +452,9 @@ int main()
         return rc;
     OverlayInfo info = {};
     info.Name = OwnName;
+    info.Title = "FTP server";
     info.OnDrawMenu = DrawMenu;
+    info.OnDescribe = Describe;
     info.OnStop = Server_Stop;
     return Overlay_Run(info);
 }

@@ -197,6 +197,7 @@ int main()
 {
     OverlayInfo info = {};
     info.Name = OwnName;
+    info.Title = "Plugins";
     info.OnDrawMenu = DrawMenu;
     info.OnOpenMenu = Manager_Open;
     return Overlay_Run(info);

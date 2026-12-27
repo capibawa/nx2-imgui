@@ -621,6 +621,39 @@ static void TestScrollingAround()
     Check(scroll(-JOYSTICK_MAX) == window->ScrollMax.y && window->ScrollMax.y > 0 && scroll(JOYSTICK_MAX) == 0, "at the end of a list, the right stick goes on with the window around it");
 }
 
+static void TestStick()
+{
+    const auto buttons = []
+    {
+        BeginWindow();
+        for (int i = 0; i < 40; i++)
+            ImGui::Button(std::to_string(i).c_str());
+        ImGui::End();
+    };
+    int presses = 0;
+    const auto tilt = [&](float x, float y)
+    {
+        DrawPicture({ .StickL = { (s32)(x * JOYSTICK_MAX), (s32)(y * JOYSTICK_MAX) } }, buttons);
+        for (ImGuiKey key : { ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadDown })
+            presses += ImGui::IsKeyPressed(key, false);
+    };
+    Ui_Reopen();
+    for (int i = 0; i < 20; i++)
+        tilt(0, i % 2 == 0 ? -0.51f : -0.49f);
+    Check(presses == 1, "a stick that rests at half tilt is one press");
+    tilt(0, -0.3f);
+    tilt(0, -0.45f);
+    Check(presses == 1 && !ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), "it ends when the stick goes back");
+    for (int i = 0; i < 20; i++)
+        tilt(i % 2 == 0 ? 0.71f : 0.69f, -0.7f);
+    Check(presses == 2, "and one between two directions too");
+    tilt(0.9f, 0);
+    tilt(-0.9f, 0);
+    tilt(0, 0.9f);
+    Check(presses >= 4 && ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp), "but it can go on to another one");
+    tilt(0, 0);
+}
+
 static void TestTaps()
 {
     int taps = 0;
@@ -952,6 +985,7 @@ int main()
     TestFullTexture();
     TestManySizes();
     TestScrollingAround();
+    TestStick();
     TestTaps();
     ImGui::DestroyContext();
     TestLargePictures();

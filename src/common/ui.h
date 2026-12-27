@@ -25,8 +25,9 @@ bool Ui_HasOldSizes();
 bool Ui_HasMissingLetters();
 // the font texture got larger in this picture. what was drawn before that needs the old one too, or even more of them
 bool Ui_HasOldTexture();
-// the d-pad's button in the direction of a stick
-u64 Ui_GetDirection(HidAnalogStickState stick);
+// the d-pad's button in the direction of a stick. last is what it returned before, that one takes less to stay, or a stick
+// that rests at the limit would press it again and again
+u64 Ui_GetDirection(HidAnalogStickState stick, u64 last);
 // all of the above. draws again if a window needs another size, or it would flash, and if the font texture isn't right yet
 template<typename F> void Ui_Draw(const InputState& in, const OverlayStatus& status, F&& draw)
 {

@@ -51,6 +51,7 @@ static struct
     u64              HudAt;   // when it's drawn again
 
     InputState       LastInput;        // of the game's last picture
+    u64              LastDirection;    // of its left stick
     u64              ShownAt;
     int              PicturesLeft;     // that a button still needs
 } g_Mod;
@@ -181,11 +182,13 @@ static void CloseAfter(const char* error)
 }
 
 // a touch counts as one too
-static u64 GetButtons(const InputState& in) { return in.Buttons | Ui_GetDirection(in.StickL) | (u64)in.Touching << 63; }
+static u64 GetButtons(const InputState& in, u64 direction) { return in.Buttons | direction | (u64)in.Touching << 63; }
 
-static bool HasChanged(const InputState& in, const InputState& last)
+// direction is the one of the left stick
+static bool HasChanged(const InputState& in, u64 direction)
 {
-    return GetButtons(in) != GetButtons(last) || in.Mouse != last.Mouse || in.MouseX != last.MouseX || in.MouseY != last.MouseY;
+    const InputState& last = g_Mod.LastInput;
+    return GetButtons(in, direction) != GetButtons(last, g_Mod.LastDirection) || in.Mouse != last.Mouse || in.MouseX != last.MouseX || in.MouseY != last.MouseY;
 }
 
 static bool HasMenuButtons(const InputState& in)
@@ -201,7 +204,10 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
     if (o.Info.OnDrawMenu != nullptr)
     {
         InputState in = Input_Read();
-        g.PicturesLeft = HasChanged(in, std::exchange(g.LastInput, in)) ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
+        const u64 direction = Ui_GetDirection(in.StickL, g.LastDirection);
+        g.PicturesLeft = HasChanged(in, direction) ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
+        g.LastInput = in;
+        g.LastDirection = direction;
         g.ShownAt = NowMs();
         g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = in.Buttons != 0 || in.Touching });
         if (g.Menu.Open)
@@ -261,8 +267,11 @@ bool Mod_NeedsPicture()
         return true;
     const InputState in = Input_Read();
     if (g.Menu.BlockGame || HasMenuButtons(in))
-        if (HasChanged(in, g.LastInput) || (GetButtons(in) != 0 && passed >= HeldButtonMs))
+    {
+        const u64 direction = Ui_GetDirection(in.StickL, g.LastDirection);
+        if (HasChanged(in, direction) || (GetButtons(in, direction) != 0 && passed >= HeldButtonMs))
             return true;
+    }
     return g.PicturesLeft > 0;
 }
 

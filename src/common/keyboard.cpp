@@ -122,6 +122,7 @@ static struct
     int         X, Y;        // the key that the controller is on
     bool        HighlightShown;
     u64         LastButtons;
+    u64         Direction;   // of the left stick
     u64         RepeatAt;    // or show the accents
     bool        WasTouching;
     int         TouchedX, TouchedY;
@@ -517,7 +518,8 @@ InputState Keyboard_Update(const InputState& all)
     // a field that was disabled in the meantime ignores enter, and it would never open for that one again
     if (const ImGuiContext& g = *ImGui::GetCurrentContext(); !k.Open && k.Field != 0 && g.ActiveId == k.Field && g.InputEventsQueue.empty())
         ImGui::ClearActiveID();
-    const u64 buttons = in.Buttons | Ui_GetDirection(in.StickL);
+    k.Direction = Ui_GetDirection(in.StickL, k.Direction);
+    const u64 buttons = in.Buttons | k.Direction;
     if (k.WaitRelease)
     {
         k.WaitRelease = buttons != 0 || in.Touching;

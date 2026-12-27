@@ -25,6 +25,7 @@ static float g_Wheel;       // that imgui didn't get yet
 static bool g_WasScrolled;
 static int  g_LostFocus;    // for how many pictures what had the focus is gone
 static u64  g_Ignored;      // buttons that only brought the highlight back, until they are released
+static u64  g_Direction;    // of the left stick
 static ImGuiID g_MovedFrom; // what had the highlight before it moved into view
 static bool g_WasFull;      // the font texture, although all letters were dropped before
 
@@ -95,9 +96,13 @@ static void AddStick(HidAnalogStickState stick, ImGuiKey left, ImGuiKey right, I
     add(down, -(float)stick.y);
 }
 
-u64 Ui_GetDirection(HidAnalogStickState stick)
+u64 Ui_GetDirection(HidAnalogStickState stick, u64 last)
 {
-    static constexpr int min = JOYSTICK_MAX / 2;
+    static constexpr int min = JOYSTICK_MAX / 2, min_held = JOYSTICK_MAX * 2 / 5;
+    const bool is_x = last & (HidNpadButton_Left | HidNpadButton_Right);
+    const int held = last == 0 ? 0 : (is_x ? stick.x : stick.y) * (last & (HidNpadButton_Right | HidNpadButton_Up) ? 1 : -1);
+    if (held > min_held && abs(is_x ? stick.y : stick.x) < held * 5 / 4)
+        return last;
     if (abs(stick.x) > abs(stick.y))
         return stick.x > min ? HidNpadButton_Right : stick.x < -min ? HidNpadButton_Left : 0;
     return stick.y > min ? HidNpadButton_Up : stick.y < -min ? HidNpadButton_Down : 0;
@@ -300,7 +305,8 @@ static void SendInput(const InputState& in, const MouseInput& mouse)
         ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadDown,
     };
     static_assert(HidNpadButton_A == 1 && HidNpadButton_Down == 1 << (IM_COUNTOF(keys) - 1));
-    const u64 buttons = UpdateFocus(in, in.Buttons | Ui_GetDirection(in.StickL));
+    g_Direction = Ui_GetDirection(in.StickL, g_Direction);
+    const u64 buttons = UpdateFocus(in, in.Buttons | g_Direction);
     for (int bit = 0; bit < IM_COUNTOF(keys); bit++)
         io.AddKeyEvent(keys[bit], (buttons >> bit & 1) != 0);
     // imgui scrolls with the left one, and has no use for the right one
@@ -402,7 +408,7 @@ void Ui_Reopen()
     io.ClearInputMouse();
     g_WasTouching = g_WasPointing = g_WasPressed = g_WasScrolled = false;
     g_Wheel = 0;
-    g_Ignored = 0;
+    g_Ignored = g_Direction = 0;
     g_LastTick = armGetSystemTick();
     // or what a finger was on when the menu closed hides the highlight again
     ImGui::ClearActiveID();

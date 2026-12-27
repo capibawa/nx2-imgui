@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MatchHeight = 44, MarkSize = 32, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
+static constexpr float Width = 548, MaxHeight = 680, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, MarkSize = 32, AddressWidth = 100, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 4.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
@@ -337,27 +337,11 @@ static int FindEdit(const CheatCommand& command, u64 address)
     return empty;
 }
 
-// its highlight is like the one of other rows. only one that is marked is blue
-static bool ListItem(const char* label, ImVec2 size, bool is_marked)
-{
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
-    if (!is_marked)
-    {
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
-    }
-    const bool pressed = ImGui::Selectable(label, is_marked, ImGuiSelectableFlags_None, size) && !WasDragged();
-    ImGui::PopStyleColor(is_marked ? 0 : 2);
-    ImGui::PopStyleVar();
-    DragList();
-    return pressed;
-}
-
 static bool ListRow(const char* label, float width, bool is_marked)
 {
-    if (ImGui::IsRectVisible(ImVec2(width, MatchHeight)))
+    if (ImGui::IsRectVisible(ImVec2(width, ListButtonHeight)))
         DrawLine(ImGui::GetCursorScreenPos(), width);
-    return ListItem(label, ImVec2(width, MatchHeight), is_marked);
+    return ThemeListItem(label, ImVec2(width, ListButtonHeight), is_marked);
 }
 
 static void DrawMatch(const Cheats& cheats, int index, float width)
@@ -381,9 +365,9 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
         ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddText(ImVec2(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : IM_COL32_WHITE, value);
+    list->AddText(ImVec2(pos.x + Gap, pos.y + (ListButtonHeight - ImGui::GetFontSize()) / 2), edit < 0 ? DimColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, SmallText);
-    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Gap, pos.y + (MatchHeight - SmallText) / 2), DimColor, address);
+    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x - Gap, pos.y + (ListButtonHeight - SmallText) / 2), DimColor, address);
     ImGui::PopFont();
 }
 
@@ -395,7 +379,7 @@ static void DrawMatches(const Cheats& cheats)
         SmallHint("Remove one of your cheats to change another one.");
     else
         SmallHint(count == 1 ? "If nothing happens in the game, start over." : "If nothing happens in the game, try the next one.");
-    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * MatchHeight), ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
     const float width = Width - GetScrollbarSpace(count, ShownMatches);
     DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -550,7 +534,7 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
         ImGui::GetWindowDrawList()->AddRectFilled(pos, end, ButtonColor, ImGui::GetStyle().FrameRounding);
     ImGui::PushID(index);
     // not disabled, or a controller can't get past it
-    if (ListItem("##value", size, is_changed) && is_known && edit >= 0)
+    if (ThemeListItem("##value", size, is_changed) && is_known && edit >= 0)
         OpenEditPad(edit, address, type, value, is_changed && cheats.Command.Edits[edit].Frozen);
     ImGui::PopID();
     if (is_viewed && g_Menu.GoToViewed)
@@ -597,14 +581,14 @@ static void DrawValues(Cheats& cheats)
         char address[24];
         snprintf(address, sizeof(address), "%lX", (unsigned long)(g_Menu.Page + i * row_size));
         DrawLine(pos, Width);
-        ImGui::GetWindowDrawList()->AddText(nullptr, SmallText, ImVec2(pos.x, pos.y + (MatchHeight - SmallText) / 2), DimColor, address);
+        ImGui::GetWindowDrawList()->AddText(nullptr, SmallText, ImVec2(pos.x, pos.y + (ListButtonHeight - SmallText) / 2), DimColor, address);
         // next to each other, those that were changed would look like one
         ImGui::SetCursorPos(ImVec2(start + AddressWidth + ValueSpace, ImGui::GetCursorPosY() + ValueSpace));
         for (int j = 0; j < columns; j++)
         {
             if (j > 0)
                 ImGui::SameLine(0, ValueSpace);
-            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns - ValueSpace, MatchHeight - ValueSpace));
+            DrawValue(cheats, i * columns + j, ImVec2((Width - AddressWidth) / columns - ValueSpace, ListButtonHeight - ValueSpace));
         }
     }
     ImGui::PopStyleVar();
@@ -642,12 +626,12 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     const float control_width = cheat.IsValid ? MarkSize : ImGui::CalcTextSize(mistake).x;
     ImGui::PopFont();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 text(pos.x + Gap, pos.y + (MatchHeight - ImGui::GetFontSize()) / 2), control(pos.x + width - Gap - control_width, pos.y + (MatchHeight - MarkSize) / 2);
+    const ImVec2 text(pos.x + Gap, pos.y + (ListButtonHeight - ImGui::GetFontSize()) / 2), control(pos.x + width - Gap - control_width, pos.y + (ListButtonHeight - MarkSize) / 2);
     ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : DimColor);
-    ImGui::RenderTextEllipsis(list, text, ImVec2(control.x - Gap, pos.y + MatchHeight), control.x - Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
+    ImGui::RenderTextEllipsis(list, text, ImVec2(control.x - Gap, pos.y + ListButtonHeight), control.x - Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
     ImGui::PopStyleColor();
     if (!cheat.IsValid)
-        return list->AddText(nullptr, SmallText, ImVec2(control.x, pos.y + (MatchHeight - SmallText) / 2), DimColor, mistake);
+        return list->AddText(nullptr, SmallText, ImVec2(control.x, pos.y + (ListButtonHeight - SmallText) / 2), DimColor, mistake);
     ImGui::RenderFrame(control, ImVec2(control.x + MarkSize, control.y + MarkSize), ImGui::GetColorU32(cheat.IsOn ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg), true, ImGui::GetStyle().FrameRounding);
     if (cheat.IsOn)
         ImGui::RenderCheckMark(list, ImVec2(control.x + 6, control.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), MarkSize - 12);
@@ -696,7 +680,7 @@ static void DrawCodes(const Cheats& cheats)
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
     const float shown_rows = g_Menu.HasMatches ? 3.5f : 6.5f;
-    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, shown_rows) * MatchHeight), ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, shown_rows) * ListButtonHeight), ImGuiChildFlags_NavFlattened);
     if (shown.empty())
         ListSearch_DrawNothing();
     const float width = Width - GetScrollbarSpace(count, shown_rows); // the same while searching, or the boxes would move

@@ -201,7 +201,7 @@ static void UpdateShown()
 
 static void DrawList()
 {
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 4.0f);
+    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ControlHeight - ImGui::GetFontSize());
     ImGuiListClipper clipper;
     clipper.Begin(g_Shown.Size);
     while (clipper.Step())
@@ -213,7 +213,7 @@ static void DrawList()
             GetLabel(label, g_Textures[i]);
             ImGui::PushID(i);
             // moving through the list is enough
-            if (ImGui::Selectable(label, i == g_Selected && object == g_SelectedObject) || ImGui::IsItemFocused())
+            if (ThemeListItem(label, ImVec2(), i == g_Selected && object == g_SelectedObject, true))
             {
                 g_Selected = i;
                 g_SelectedObject = object;

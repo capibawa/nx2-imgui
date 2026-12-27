@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-static constexpr float Width = 480, ButtonWidth = 104, ListButtonHeight = 44, ShownButtons = 9.5f; // half of one shows that there are more
+static constexpr float Width = 480, ButtonWidth = 104, ShownButtons = 9.5f; // half of one shows that there are more
 // in the middle, its buttons would move with each step. a list of 5 starts here too
 static constexpr float UpdatesTop = 166;
 static constexpr float DetailsWidth = 760, DetailsListWidth = 264, TitleSize = 28;

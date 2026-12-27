@@ -11,9 +11,7 @@ static inline void BeginLargeWindow(const char* title)
 {
     ImGui::SetNextWindowPos(ImVec2(160, 40));
     ImGui::SetNextWindowSize(ImVec2(960, 640));
-    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x); // the title starts where the content does
-    ImGui::Begin(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-    ImGui::PopStyleVar();
+    BeginFixedWindow(title, nullptr, ImGuiWindowFlags_NoMove);
 }
 
 // for the window that is being drawn. on its own imgui only scrolls with the bar, which is small for a finger

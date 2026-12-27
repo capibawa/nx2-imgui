@@ -9,7 +9,7 @@
 #include <string.h>
 #include <string>
 
-static constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, SmallText = 16;
+static constexpr float RowHeight = 60, ControlHeight = 40, ListButtonHeight = 44, Gap = 12, SmallText = 16;
 static constexpr float RowSpace = 6; // from what is in a row to its highlight
 
 static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
@@ -62,13 +62,19 @@ static inline void PopTheme()
     ImGui::PopStyleVar(11);
 }
 
-// as large as what is in it, and its title starts where that does
-static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0)
+// the title starts where the content does
+static inline bool BeginFixedWindow(const char* title, bool* open, ImGuiWindowFlags flags = 0)
 {
     ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
-    const bool is_shown = ImGui::Begin(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
+    const bool is_shown = ImGui::Begin(title, open, flags | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
     return is_shown;
+}
+
+// as large as what is in it
+static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0)
+{
+    return BeginFixedWindow(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize);
 }
 
 // for what stays on screen during a game. in a corner of the screen, 0 is left or top, and 1 is right or bottom.
@@ -254,6 +260,23 @@ static inline bool WasDragged()
 {
     const ImGuiIO& io = ImGui::GetIO();
     return ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold * io.MouseDragThreshold;
+}
+
+// only the selected row is blue. a finger can drag the list without choosing a row
+static inline bool ThemeListItem(const char* label, ImVec2 size, bool selected, bool select_on_focus = false)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
+    if (!selected)
+    {
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
+    }
+    const bool pressed = ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, size) && !WasDragged();
+    ImGui::PopStyleColor(selected ? 0 : 2);
+    ImGui::PopStyleVar();
+    DragList();
+    // a touch gives the item focus too, even at the start of a drag
+    return pressed || (select_on_focus && ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible);
 }
 
 // when the item that has the focus is gone, but comes back. otherwise the first one gets it

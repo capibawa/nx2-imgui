@@ -427,9 +427,8 @@ static void DrawWindow(Editor& e, bool closes)
     const ImGuiStyle& style = ImGui::GetStyle();
     BeginLargeWindow("Text Editor");
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadL1);
-    ImGui::PushStyleColor(ImGuiCol_Button, e.Path.empty() ? MainColor : ButtonColor);
-    const bool opens = IconButton("Open", button_width, 0xE0E4);
-    ImGui::PopStyleColor();
+    const ImVec2 size(button_width, ControlHeight);
+    const bool opens = e.Path.empty() ? MainButton("Open", size, 0xE0E4) : IconButton("Open", button_width, 0xE0E4);
     ImGui::SameLine();
     if (e.Path.empty())
     {
@@ -445,11 +444,7 @@ static void DrawWindow(Editor& e, bool closes)
         ImGui::SetCursorScreenPos(ImVec2(pos.x + path_width + style.ItemSpacing.x, pos.y));
         ImGui::BeginDisabled(!e.IsChanged);
         ImGui::SetNextItemShortcut(ImGuiKey_GamepadR1);
-        ImGui::PushStyleColor(ImGuiCol_Button, e.IsChanged ? MainColor : ButtonColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
-        const bool saves = IconButton("Save", button_width, 0xE0E5);
-        ImGui::PopStyleColor(3);
+        const bool saves = e.IsChanged ? MainButton("Save", size, 0xE0E5) : IconButton("Save", button_width, 0xE0E5);
         ImGui::EndDisabled();
         if (saves && e.EditedLine < 0)
             Save(e);

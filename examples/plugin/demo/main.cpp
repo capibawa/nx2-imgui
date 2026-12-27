@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 #include <stdio.h>
 
 // in a plugin, the menu's font already has the system fonts for characters that imgui's font doesn't have.
@@ -31,8 +32,10 @@ static void DrawMenu()
 
     const OverlayStatus& status = Overlay_GetStatus();
     ImGui::SetNextWindowPos(ImVec2(20, 100), ImGuiCond_Once);
-    if (ImGui::Begin("nx2-imgui overlay", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    PushTheme();
+    if (BeginWindow("nx2-imgui overlay"))
     {
+        AlignFirstText();
         ImGui::Text("%s, %dx%d", status.Handheld ? "Handheld" : "Docked", status.Width, status.Height);
         ImGui::Text("Redraws per second: %.0f", status.Redraws);
         ImGui::Text("UI %.2f ms, draw %.2f ms, present %.2f ms", status.UiMs, status.DrawMs, status.PresentMs);
@@ -40,6 +43,7 @@ static void DrawMenu()
             Overlay_Stop();
     }
     ImGui::End();
+    PopTheme();
 
     ImGui::SetNextWindowPos(ImVec2(600, 20), ImGuiCond_Once);
     ImGui::SetNextWindowSize(ImVec2(660, 680), ImGuiCond_Once);

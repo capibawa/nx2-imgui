@@ -65,12 +65,8 @@ static void DrawWindow(Viewer& viewer)
 {
     BeginLargeWindow("File Picker");
     ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    ImGui::PushStyleColor(ImGuiCol_Button, MainColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
-    if (IconButton("Open a file", 180, 0xE0E2)) // x
+    if (MainButton("Open a file", ImVec2(180, ControlHeight), 0xE0E2)) // x
         viewer.Picker.Open();
-    ImGui::PopStyleColor(3);
     ImGui::SameLine();
     if (viewer.Path.empty())
         ImGui::TextDisabled("Text files up to 4 MB");

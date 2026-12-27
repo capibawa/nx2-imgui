@@ -120,10 +120,7 @@ void Mod_ShowLogWindow(bool* open)
 {
     PushTheme();
     ImGui::SetNextWindowSize(ImVec2(900, 516), ImGuiCond_FirstUseEver);
-    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
-    const bool is_shown = ImGui::Begin("Log", open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
-    ImGui::PopStyleVar();
-    if (is_shown)
+    if (BeginFixedWindow("Log", open))
     {
         DrawTools(ImGui::GetContentRegionAvail().x);
         AddNewLines();

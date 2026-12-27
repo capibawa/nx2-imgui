@@ -2,7 +2,7 @@
 
 Turns LayeredFS mods on and off, for Switch and Switch 2 games.
 
-![Two mods enabled, with Details beside each switch and Sets and All off in the footer](../../docs/mods-menu.png)
+![Three mods enabled, with a file conflict shown under High resolution textures](../../docs/mods-menu.png)
 
 [Turning on mods and saving them as a set](../../docs/mods.webp) (earlier menu)
 

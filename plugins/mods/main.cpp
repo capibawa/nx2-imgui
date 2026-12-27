@@ -43,11 +43,11 @@ static int CountOn(const std::vector<Mod>& mods) { return std::count_if(mods.beg
 static StateText GetOnText(const Manager& m, const Mod& mod, const ModPlan& plan)
 {
     if (plan.LostCount == 0)
-        return { GoodColor, "On" };
+        return {};
     const std::string winner = plan.Winner >= 0 ? m.Game.Mods[plan.Winner].Name : "other mods";
     if (plan.LostCount == mod.FileCount)
-        return { BusyColor, "On, but all of its files come from " + winner };
-    return { GoodColor, "On, " + std::to_string(plan.LostCount) + " of " + std::to_string(mod.FileCount) + " files come from " + winner };
+        return { BusyColor, "All files come from " + winner };
+    return { BusyColor, std::to_string(plan.LostCount) + " of " + std::to_string(mod.FileCount) + " files come from " + winner };
 }
 
 static StateText GetStateText(const Manager& m, size_t index)
@@ -73,12 +73,12 @@ static StateText GetStateText(const Manager& m, size_t index)
     if (!plan.NeedsMove())
         switch (m.PatchUses[index])
         {
-        case PatchUse_None:         return mod.IsWanted ? GetOnText(m, mod, plan) : StateText{ DimColor, "Off" };
-        case PatchUse_NotUsed:      return { ErrorColor, "On, but kaiHEN didn't patch the game's code" };
-        case PatchUse_Replaced:     return { BusyColor, "On, but another mod patches the same code" };
-        case PatchUse_OtherVersion: return { ErrorColor, "On, but its patch is for another version of the game" };
-        case PatchUse_Used:         return plan.LostCount == 0 ? StateText{ GoodColor, "On, and the game's code is patched" } : GetOnText(m, mod, plan);
-        default:                    return { BusyColor, "On, but can't check if its patch is used, see /logs" };
+        case PatchUse_None:         return mod.IsWanted ? GetOnText(m, mod, plan) : StateText{};
+        case PatchUse_NotUsed:      return { ErrorColor, "kaiHEN didn't apply this patch" };
+        case PatchUse_Replaced:     return { BusyColor, "Another mod patches the same code" };
+        case PatchUse_OtherVersion: return { ErrorColor, "Patch is for a different game version" };
+        case PatchUse_Used:         return plan.LostCount == 0 ? StateText{ GoodColor, "Patch applied" } : GetOnText(m, mod, plan);
+        default:                    return { BusyColor, "Can't verify the patch, see /logs" };
         }
     if (m.Running == m.Shown || m.Running == UnknownGame)
         return { BusyColor, !mod.IsWanted ? "Turns off when you close the game" : mod.IsInPlace() ? "Updates when you close the game" : "Turns on when you close the game" };

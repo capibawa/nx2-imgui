@@ -179,7 +179,13 @@ int main()
     WriteFile(FOLDER "/readme.txt", "");
     WriteFile("sdmc:/kaihen/plugin-status.txt", "nx2-imgui: running; HEN lists its service\nA: not started: flags/manual.flag (started by hand only)\nb: failed to start (stage 00000008, result 0x0000075c)\nnew: not started: no <name>.nso in its folder\n");
     g_Hen.States = { { "nx2-imgui", HenState_Running }, { "renamed", HenState_Running } };
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32_BLACK);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     Reopen();
+    Check(HasColor(MenuColor) && HasColor(PanelColor) && HasColor(DimColor), "the plugin menu uses the overlay theme");
+    Check(ImGui::GetColorU32(ImGuiCol_WindowBg) == IM_COL32_BLACK && ImGui::GetStyle().WindowRounding == 0, "the menu restores the caller's style");
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
     const Manager& m = Manager_Update();
     Check(m.CanRead && m.Count == 5 && strcmp(m.Plugins[0].Name.name, "A") == 0 && strcasecmp(m.Plugins[1].Name.name, "b") == 0 && Find("new") != nullptr, "it lists each plugin once, and not what hen leaves out");
     Check(!Find("A")->StartsAtBoot && m.Plugins[1].StartsAtBoot, "it knows which ones start at boot");

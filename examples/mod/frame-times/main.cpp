@@ -43,7 +43,7 @@ static void DrawHud()
     BeginHud("Frame times hud", 0, 0);
     ImGui::Text("Average %5.1f ms   Longest %5.1f ms", average, longest);
     ImGui::PushStyleColor(ImGuiCol_PlotLines, IM_COL32_WHITE);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ControlRadius);
     ImGui::PlotLines("##times", g_Times, Count, g_Next, nullptr, 0, g_Highest, ImVec2(494, 160));
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();

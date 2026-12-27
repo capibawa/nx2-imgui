@@ -13,10 +13,7 @@ static constexpr float UpdatesTop = 166;
 static constexpr float DetailsWidth = 760, DetailsListWidth = 264, ShownDetails = 8.5f;
 
 // the main menu has its own header and a fixed bar below the scrolling list
-static constexpr float MenuWidth = 512, PluginHeight = 56, FooterHeight = 68, MenuText = 18;
-static constexpr ImU32 MenuColor = IM_COL32(32, 35, 41, 255), FooterColor = IM_COL32(43, 47, 54, 255);
-static constexpr ImU32 AccentColor = IM_COL32(103, 186, 255, 255), HighlightColor = IM_COL32(32, 59, 86, 255);
-static constexpr ImU32 SecondaryColor = IM_COL32(174, 183, 198, 255);
+static constexpr float MenuWidth = 512, PluginHeight = 56, FooterHeight = 68;
 
 enum Page
 {
@@ -61,33 +58,10 @@ static void DrawMenuHeader()
     ImGui::PopFont();
     ImGui::PushFont(nullptr, MenuText);
     const char* version = "v" APP_VERSION;
-    list->AddText(pos + ImVec2(MenuWidth - 24 - ImGui::CalcTextSize(version).x, 22), SecondaryColor, version);
+    list->AddText(pos + ImVec2(MenuWidth - 24 - ImGui::CalcTextSize(version).x, 22), DimColor, version);
     ImGui::PopFont();
     DrawLine(pos + ImVec2(0, height - 2 * GetPixelSize()), MenuWidth);
     ImGui::Dummy(ImVec2(MenuWidth, height));
-}
-
-// the whole row can be tapped. the highlight stays inside the list when it scrolls
-static bool MenuButton(const char* label, ImVec2 size, ImVec2 inset, bool* highlighted)
-{
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImRect box(pos, pos + size);
-    const ImGuiID id = ImGui::GetID(label);
-    ImGui::ItemSize(size);
-    *highlighted = false;
-    if (!ImGui::ItemAdd(box, id))
-        return false;
-    bool hovered, held;
-    const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
-    *highlighted = hovered || held;
-    if (*highlighted)
-    {
-        ImDrawList* list = ImGui::GetWindowDrawList();
-        const float rounding = ImGui::GetStyle().FrameRounding;
-        list->AddRectFilled(box.Min + inset, box.Max - inset, held ? MainActiveColor : HighlightColor, rounding);
-        list->AddRect(box.Min + inset, box.Max - inset, AccentColor, rounding, 2.6f);
-    }
-    return pressed && !WasDragged();
 }
 
 struct ListItem
@@ -122,9 +96,7 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 arrow = pos + ImVec2(width - 34, PluginHeight / 2);
-    const ImU32 color = highlighted ? AccentColor : SecondaryColor;
-    list->AddLine(arrow + ImVec2(-3, -5), arrow + ImVec2(2, 0), color, 2);
-    list->AddLine(arrow + ImVec2(2, 0), arrow + ImVec2(-3, 5), color, 2);
+    DrawChevron(arrow, highlighted);
 
     const char* title = item.Info->GetTitle();
     const float left = pos.x + 30, right = arrow.x - 28;
@@ -138,8 +110,8 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
         const float start = right - ImGui::CalcTextSize(item.Text).x;
         const float x = item.IsRefused() ? start : std::max(min_x, start);
         if (on)
-            list->AddCircleFilled(ImVec2(x - 16, arrow.y), 4, GoodColor);
-        ImGui::PushStyleColor(ImGuiCol_Text, item.IsRefused() ? BusyColor : on ? GoodColor : SecondaryColor);
+            DrawStatusDot(ImVec2(x - 16, arrow.y), GoodColor);
+        ImGui::PushStyleColor(ImGuiCol_Text, item.IsRefused() ? BusyColor : on ? GoodColor : DimColor);
         ImGui::RenderTextEllipsis(list, ImVec2(x, arrow.y - 10), ImVec2(right, arrow.y + 12), right, item.Text, item.Text + strlen(item.Text), nullptr);
         ImGui::PopStyleColor();
         ImGui::PopFont();
@@ -153,7 +125,7 @@ static Plugin* DrawPlugins(const Updater& u)
     const std::vector<ListItem> items = GetItems(true);
     if (items.empty())
     {
-        ImGui::GetWindowDrawList()->AddText(ImGui::GetCursorScreenPos() + ImVec2(30, 18), SecondaryColor, "No plugin with a menu is running");
+        ImGui::GetWindowDrawList()->AddText(ImGui::GetCursorScreenPos() + ImVec2(30, 18), DimColor, "No plugin with a menu is running");
         ImGui::Dummy(ImVec2(MenuWidth, PluginHeight));
         return nullptr;
     }
@@ -167,7 +139,7 @@ static Plugin* DrawPlugins(const Updater& u)
         ImGui::PushID(item.Info);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         bool highlighted;
-        if (MenuButton("plugin", ImVec2(width, PluginHeight), ImVec2(Gap, 2), &highlighted))
+        if (FlatButton("plugin", ImVec2(width, PluginHeight), ImVec2(Gap, 2), &highlighted))
             chosen = &item;
         DragList();
         if (g_WasOpened && g_LastPlugin == item.Info->Name)
@@ -208,11 +180,11 @@ static std::string GetUpdateText(const Updater& u)
     }
 }
 
-static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 color = SecondaryColor)
+static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 color = DimColor)
 {
     const char* label = page == Page_Details ? "Plugin details" : "Updates";
     bool highlighted;
-    const bool pressed = MenuButton(label, ImVec2(MenuWidth / 2, FooterHeight), ImVec2(8, 8), &highlighted);
+    const bool pressed = FlatButton(label, ImVec2(MenuWidth / 2, FooterHeight), ImVec2(8, 8), &highlighted);
     const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
     ImDrawList* list = ImGui::GetWindowDrawList();
     ImGui::PushFont(nullptr, MenuText);
@@ -250,7 +222,7 @@ static void DrawFooter(const Updater& u)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(pos, pos + ImVec2(MenuWidth, FooterHeight), FooterColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
+    list->AddRectFilled(pos, pos + ImVec2(MenuWidth, FooterHeight), PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
     DrawLine(pos, MenuWidth);
     list->AddLine(pos + ImVec2(MenuWidth / 2, 20), pos + ImVec2(MenuWidth / 2, FooterHeight - 20), LineColor, 2 * GetPixelSize());
 
@@ -264,7 +236,7 @@ static void DrawFooter(const Updater& u)
         ImGui::FocusItem();
     ImGui::SameLine();
     const bool is_new = u.State == UpdateState_Available || u.State == UpdateState_Installed;
-    if (DrawFooterButton(Page_Updates, GetUpdateText(u), is_new ? GoodColor : SecondaryColor))
+    if (DrawFooterButton(Page_Updates, GetUpdateText(u), is_new ? GoodColor : DimColor))
     {
         OpenPage(Page_Updates);
         if (u.State == UpdateState_Unknown)
@@ -293,7 +265,7 @@ static void DrawDetailsOf(const ListItem& item, float height)
     ImGui::BeginChild("details", ImVec2(0, height), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar();
     AlignFirstText();
-    ImGui::PushFont(nullptr, 24);
+    ImGui::PushFont(nullptr, TitleText);
     ImGui::TextWrapped("%s", info.GetTitle());
     ImGui::PopFont();
     if (strcmp(info.GetTitle(), info.Name) != 0)
@@ -517,9 +489,6 @@ Plugin* Menu_Draw(Plugin* open)
     const bool is_list = open == nullptr && page == Page_List;
     if (is_list)
     {
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, MenuColor);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     }
@@ -546,10 +515,7 @@ Plugin* Menu_Draw(Plugin* open)
     }
     ImGui::End();
     if (is_list)
-    {
-        ImGui::PopStyleVar(4);
-        ImGui::PopStyleColor();
-    }
+        ImGui::PopStyleVar(2);
     PopTheme();
     return open;
 }

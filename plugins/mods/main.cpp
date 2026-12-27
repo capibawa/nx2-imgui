@@ -119,18 +119,14 @@ static void DrawMark(ImVec2 pos, Mark mark, ImU32 color, bool is_on)
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 center(pos.x + ControlHeight / 2, pos.y + ControlHeight / 2);
     if (mark == Mark_Dot)
-        return list->AddCircleFilled(center, 6, color);
-    const ImU32 frame = ImGui::GetColorU32(is_on ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg);
-    if (mark == Mark_Choice)
-    {
-        list->AddCircleFilled(center, 14, frame);
-        if (is_on)
-            list->AddCircleFilled(center, 6, ImGui::GetColorU32(ImGuiCol_CheckMark));
-        return;
-    }
-    ImGui::RenderFrame(pos, ImVec2(pos.x + ControlHeight, pos.y + ControlHeight), frame, true, ImGui::GetStyle().FrameRounding);
+        return DrawStatusDot(center, color);
+    if (mark != Mark_Choice)
+        return DrawCheckbox(pos, ControlHeight, is_on);
+    list->AddCircleFilled(center, 14, ImGui::GetColorU32(is_on ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg));
     if (is_on)
-        ImGui::RenderCheckMark(list, ImVec2(pos.x + 6, pos.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), ControlHeight - 12);
+        list->AddCircleFilled(center, 6, ImGui::GetColorU32(ImGuiCol_CheckMark));
+    else
+        list->AddCircle(center, 14, ImGui::GetColorU32(ImGuiCol_Border), 0, 2 * GetPixelSize());
 }
 
 // all of it can be pressed, but for the button at its right if there is one
@@ -148,7 +144,8 @@ static bool DrawRow(const StateText& state, const char* name, Mark mark, bool is
     ImGui::EndDisabled();
     if (!can_press)
         ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-    // a game has an arrow at the right
+    if (mark == Mark_Dot)
+        DrawChevron(ImVec2(screen.x + end - 16, screen.y + RowHeight / 2), ImGui::IsItemHovered());
     DrawRowText(screen, Width, NameX, mark == Mark_Dot ? end - 32 : end, state.Color, name, state.Text.c_str());
     ImGui::PopStyleColor(can_press ? 0 : 1);
     ImGui::SetCursorPos(ImVec2(start.x + end + Gap, start.y + (RowHeight - ControlHeight) / 2));
@@ -236,17 +233,13 @@ static void DrawGame(const GameEntry& game, const char* name)
         state = { GoodColor, "Other files on" };
     else if (game.OnCount != 0)
         state.Text = std::to_string(game.OnCount) + " of " + std::to_string(game.Count) + " on";
-    const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
+    const ImVec2 start = ImGui::GetCursorPos();
     if (DrawRow(state, name, Mark_Dot, false, 0))
         Manager_Show(game.Id);
     if (g_IsNewPage && game.Id == g_LastGame)
         GoBackToItem();
     else if (!g_IsNewPage && ImGui::IsItemFocused())
         g_LastGame = game.Id;
-    // says that there is more
-    const float x = screen.x + Width - 20, y = screen.y + RowHeight / 2;
-    const ImVec2 arrow[] = { ImVec2(x, y - 8), ImVec2(x + 8, y), ImVec2(x, y + 8) };
-    ImGui::GetWindowDrawList()->AddPolyline(arrow, 3, DimColor, 2.0f);
     EndRow(start);
     ImGui::PopID();
 }

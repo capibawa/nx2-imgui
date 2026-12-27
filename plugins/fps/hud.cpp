@@ -493,7 +493,7 @@ HudRect Hud_Draw(const Settings& settings, const HudData& data)
     g_Scale = io.DisplayFramebufferScale.y;
     const int margin = ToPixels(Margin), screen_width = ToPixels(io.DisplaySize.x), screen_height = ToPixels(io.DisplaySize.y);
     // the gray is hard to read on top of a bright game, so it's lighter with less background than usual
-    static constexpr int usual = Settings().Background, gray = DimColor >> IM_COL32_A_SHIFT, light = 230;
+    static constexpr int usual = Settings().Background, gray = 150, light = 230;
     g_LabelColor = IM_COL32(255, 255, 255, light - (light - gray) * std::min(settings.Background, usual) / usual);
     g_List = nullptr;
     Point size;

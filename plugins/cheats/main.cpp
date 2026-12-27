@@ -632,9 +632,7 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     ImGui::PopStyleColor();
     if (!cheat.IsValid)
         return list->AddText(nullptr, SmallText, ImVec2(control.x, pos.y + (ListButtonHeight - SmallText) / 2), DimColor, mistake);
-    ImGui::RenderFrame(control, ImVec2(control.x + MarkSize, control.y + MarkSize), ImGui::GetColorU32(cheat.IsOn ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg), true, ImGui::GetStyle().FrameRounding);
-    if (cheat.IsOn)
-        ImGui::RenderCheckMark(list, ImVec2(control.x + 6, control.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), MarkSize - 12);
+    DrawCheckbox(control, MarkSize, cheat.IsOn);
 }
 
 static void DrawCodes(const Cheats& cheats)

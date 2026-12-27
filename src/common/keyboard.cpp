@@ -23,9 +23,7 @@ static constexpr float MaxNameWidth = 300, NameSpace = 20;
 static constexpr u64 RepeatDelayNs = 400000000, RepeatNs = 60000000;
 static constexpr int MaxNameFrames = 4;
 
-static constexpr ImU32 SpecialKeyColor = IM_COL32(48, 51, 59, 255);
 static constexpr ImU32 DisabledColor = IM_COL32(255, 255, 255, 60);
-static constexpr ImU32 TextBgColor = IM_COL32(20, 20, 22, 255);
 
 enum Action
 {
@@ -620,13 +618,11 @@ static void DrawKey(const Key& key)
     const bool is_main = is_accent || key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
     const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
-    ImU32 color = is_accent ? MainActiveColor : is_main ? MainColor : key.Label != nullptr ? SpecialKeyColor : ButtonColor;
-    // like buttons. the frame alone is hard to see on blue
-    if (is_touched || has_highlight)
-        color = is_main ? MainHoveredColor : ButtonHoveredColor;
-    list->AddRectFilled(rect.Min, rect.Max, color, 6);
+    const ImU32 color = is_accent ? MainActiveColor : is_main ? MainColor : key.Label != nullptr ? PanelColor : ButtonColor;
     if (has_highlight)
-        list->AddRect(rect.Min - ImVec2(2, 2), rect.Max + ImVec2(2, 2), ImGui::GetColorU32(ImGuiCol_NavCursor), 8, 2);
+        DrawFocus(list, rect, is_touched);
+    else
+        list->AddRectFilled(rect.Min, rect.Max, is_touched ? MainActiveColor : color, ControlRadius);
 
     char letter[5];
     ImTextCharToUtf8(letter, key.Letter);
@@ -660,7 +656,7 @@ static void DrawText(ImVec2 pos)
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const float width = GetLayout().GetWidth();
     const ImVec2 end = pos + ImVec2(width, TextHeight);
-    list->AddRectFilled(pos, end, TextBgColor, 6);
+    list->AddRectFilled(pos, end, FieldColor, ControlRadius);
     // or the text would move once the name is there
     if (k.NameFrames != 0)
         return;
@@ -694,7 +690,7 @@ static void DrawText(ImVec2 pos)
     // in the space between two letters, on whole pixels
     const float pixel = GetPixelSize(), cursor_x = (ImFloor((x + before) / pixel) - 1) * pixel;
     if (!k.Selected)
-        list->AddRectFilled(ImVec2(cursor_x, y), ImVec2(cursor_x + 2, y + LetterSize), ImGui::GetColorU32(ImGuiCol_NavCursor));
+        list->AddRectFilled(ImVec2(cursor_x, y), ImVec2(cursor_x + 2, y + LetterSize), AccentColor);
     list->PopClipRect();
     ImGui::PopFont();
 }
@@ -720,8 +716,8 @@ void Keyboard_Draw()
     const Layout layout = GetLayout();
     const ImVec2 start(layout.GetLeft(), layout.GetTop()), text_pos = start - ImVec2(0, KeySpace + TextHeight), pos = text_pos - ImVec2(Padding, Padding);
     const ImVec2 end = start + ImVec2(layout.GetWidth() + Padding, layout.GetHeight() + Padding);
-    list->AddRectFilled(pos, end, ImGui::GetColorU32(ImGuiCol_WindowBg), 8);
-    list->AddRect(pos, end, ImGui::GetColorU32(ImGuiCol_Border), 8, GetPixelSize());
+    list->AddRectFilled(pos, end, MenuColor, WindowRadius);
+    list->AddRect(pos, end, OutlineColor, WindowRadius, GetPixelSize());
     DrawText(text_pos);
     Key key;
     for (int y = 0; y < layout.Rows; y++)

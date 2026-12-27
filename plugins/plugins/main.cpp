@@ -112,7 +112,7 @@ static void DrawPlugin(const Manager& m, ListedPlugin& plugin)
     const ImVec2 start = ImGui::GetCursorPos();
     const StateText state = GetStateText(m, plugin);
     const ImVec2 screen = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(screen.x + 8, screen.y + RowHeight / 2), 6, state.Color);
+    DrawStatusDot(ImVec2(screen.x + 8, screen.y + RowHeight / 2), state.Color);
     DrawRowText(screen, Width, NameX, BootX - Gap, state.Color, plugin.Name.name, state.Text);
     DragArea(BootX - Gap);
 

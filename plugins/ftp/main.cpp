@@ -234,7 +234,8 @@ static void DrawFolder(const std::string& folder)
     if (g_IsNewPage && g_LastPage == Page_Folders)
         ImGui::FocusItem();
     // a label would be in the middle, and end at a ##
-    const std::string text = ShortenPath(folder, ControlWidth - 2 * space.x);
+    DrawChevron(ImVec2(pos.x + ControlWidth - 16, pos.y + ControlHeight / 2), ImGui::IsItemHovered());
+    const std::string text = ShortenPath(folder, ControlWidth - space.x - 32);
     ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + space.x, pos.y + space.y), ImGui::GetColorU32(ImGuiCol_Text), text.c_str(), text.c_str() + text.size());
     EndSetting(Width);
 }
@@ -242,7 +243,7 @@ static void DrawFolder(const std::string& folder)
 static void DrawState(const StateText& state)
 {
     const ImVec2 start = ImGui::GetCursorPos(), screen = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(screen.x + 8, screen.y + RowHeight / 2), 6, state.Color);
+    DrawStatusDot(ImVec2(screen.x + 8, screen.y + RowHeight / 2), state.Color);
     DrawRowText(screen, 0, NameX, Width - ButtonWidth - Gap, state.Color, state.Name.c_str(), state.Text.c_str());
     ImGui::SetCursorPos(ImVec2(start.x + Width - ButtonWidth, start.y + (RowHeight - ControlHeight) / 2));
     const ImVec2 size(ButtonWidth, ControlHeight);
@@ -342,9 +343,8 @@ static bool DrawFolderRow(const char* name, bool gets_focus)
     if (gets_focus)
         ImGui::FocusItem();
     DragList();
-    DrawLine(screen, Width);
-    const ImVec2 pos(screen.x + Gap, screen.y + (RowHeight - ImGui::GetFontSize()) / 2), end(screen.x + Width - Gap, screen.y + RowHeight);
-    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), pos, end, end.x, name, name + strlen(name), nullptr);
+    DrawRowText(screen, Width, Gap, Width - 32, DimColor, name, "");
+    DrawChevron(ImVec2(screen.x + Width - 16, screen.y + RowHeight / 2), ImGui::IsItemHovered());
     EndRow(start);
     ImGui::PopID();
     return pressed;

@@ -9,65 +9,90 @@
 #include <string.h>
 #include <string>
 
-static constexpr float RowHeight = 60, ControlHeight = 40, ListButtonHeight = 44, Gap = 12, SmallText = 16;
+static constexpr float RowHeight = 60, ControlHeight = 40, ListButtonHeight = 44, Gap = 12;
+static constexpr float SmallText = 16, MenuText = 18, TitleText = 24;
+static constexpr float WindowRadius = 10, ControlRadius = 6;
 static constexpr float RowSpace = 6; // from what is in a row to its highlight
 
+static constexpr ImU32 MenuColor = IM_COL32(32, 35, 41, 255);
+static constexpr ImU32 PanelColor = IM_COL32(43, 47, 54, 255);
+static constexpr ImU32 FieldColor = IM_COL32(22, 25, 30, 255);
+static constexpr ImU32 AccentColor = IM_COL32(103, 186, 255, 255);
+static constexpr ImU32 HighlightColor = IM_COL32(32, 59, 86, 255);
 static constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
 static constexpr ImU32 MainHoveredColor = IM_COL32(55, 120, 205, 255);
 static constexpr ImU32 MainActiveColor = IM_COL32(30, 85, 155, 255);
 static constexpr ImU32 ButtonColor = IM_COL32(62, 66, 76, 255);
-static constexpr ImU32 ButtonHoveredColor = IM_COL32(78, 83, 96, 255);
+static constexpr ImU32 ButtonHoveredColor = HighlightColor;
 static constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
 static constexpr ImU32 GoodColor = IM_COL32(110, 210, 130, 255);
 static constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
-static constexpr ImU32 DimColor = IM_COL32(255, 255, 255, 150);
+static constexpr ImU32 DimColor = IM_COL32(174, 183, 198, 255);
+static constexpr ImU32 OutlineColor = IM_COL32(255, 255, 255, 70);
 static constexpr ImU32 LineColor = IM_COL32(255, 255, 255, 25);
 
 static inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.y; }
 
+static constexpr struct { ImGuiCol Id; ImU32 Color; } ThemeColors[] =
+{
+    { ImGuiCol_WindowBg, MenuColor },
+    { ImGuiCol_PopupBg, MenuColor },
+    { ImGuiCol_TitleBg, PanelColor },
+    { ImGuiCol_TitleBgActive, PanelColor },
+    { ImGuiCol_TitleBgCollapsed, PanelColor },
+    { ImGuiCol_Border, OutlineColor },
+    { ImGuiCol_Text, IM_COL32_WHITE },
+    { ImGuiCol_TextDisabled, DimColor },
+    { ImGuiCol_Separator, LineColor },
+    { ImGuiCol_NavCursor, AccentColor },
+    { ImGuiCol_Button, ButtonColor },
+    { ImGuiCol_ButtonHovered, ButtonHoveredColor },
+    { ImGuiCol_ButtonActive, MainActiveColor },
+    { ImGuiCol_FrameBg, PanelColor },
+    { ImGuiCol_FrameBgHovered, HighlightColor },
+    { ImGuiCol_FrameBgActive, MainActiveColor },
+    { ImGuiCol_CheckMark, IM_COL32_WHITE },
+    { ImGuiCol_CheckboxSelectedBg, MainColor },
+    { ImGuiCol_SliderGrab, AccentColor },
+    { ImGuiCol_SliderGrabActive, IM_COL32_WHITE },
+    { ImGuiCol_Header, MainColor },
+    { ImGuiCol_HeaderHovered, HighlightColor },
+    { ImGuiCol_HeaderActive, MainActiveColor },
+    { ImGuiCol_PlotHistogram, MainColor },
+    { ImGuiCol_TableHeaderBg, 0 }, // a gray bar looks like a control
+};
+
 static inline void PushTheme()
 {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, GetPixelSize());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, GetPixelSize());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 16));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap, 8));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(Gap, 4)); // or a highlight touches the label next to it
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ControlRadius);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, WindowRadius);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, WindowRadius);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f);
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, DimColor);
-    ImGui::PushStyleColor(ImGuiCol_Separator, LineColor);
-    ImGui::PushStyleColor(ImGuiCol_Button, ButtonColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ButtonHoveredColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(50, 53, 62, 255));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(44, 47, 54, 255));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(50, 53, 62, 255));
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, IM_COL32_WHITE);
-    ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, MainColor);
-    // the main one is hard to see on the dark frame
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImGui::GetStyleColorVec4(ImGuiCol_NavCursor));
-    ImGui::PushStyleColor(ImGuiCol_Header, MainColor);
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, MainActiveColor);
-    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, MainColor);
-    ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, 0); // a gray bar looks like a control
+    for (const auto& entry : ThemeColors)
+        ImGui::PushStyleColor(entry.Id, entry.Color);
 }
 
 static inline void PopTheme()
 {
-    ImGui::PopStyleColor(15);
+    ImGui::PopStyleColor(IM_COUNTOF(ThemeColors));
     ImGui::PopStyleVar(11);
 }
 
 // the title starts where the content does
 static inline bool BeginFixedWindow(const char* title, bool* open, ImGuiWindowFlags flags = 0)
 {
-    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
+    ImGui::PushFont(nullptr, TitleText);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (ControlHeight - TitleText) / 2));
     const bool is_shown = ImGui::Begin(title, open, flags | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
+    ImGui::PopFont();
     return is_shown;
 }
 
@@ -158,11 +183,34 @@ static inline bool ThemeCheckbox(const char* label, bool* value)
     }
     // without a border, an empty one is hard to see
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, *value ? 0 : 2 * GetPixelSize());
-    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 70));
     const bool pressed = ImGui::Checkbox(label, value);
-    ImGui::PopStyleColor(1 + colors);
+    ImGui::PopStyleColor(colors);
     ImGui::PopStyleVar();
     return pressed;
+}
+
+// for lists where the whole row toggles the check
+static inline void DrawCheckbox(ImVec2 pos, float size, bool checked)
+{
+    const ImVec2 end(pos.x + size, pos.y + size);
+    const float rounding = ImGui::GetStyle().FrameRounding;
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddRectFilled(pos, end, ImGui::GetColorU32(checked ? ImGuiCol_CheckboxSelectedBg : ImGuiCol_FrameBg), rounding);
+    if (checked)
+        ImGui::RenderCheckMark(list, ImVec2(pos.x + 6, pos.y + 6), ImGui::GetColorU32(ImGuiCol_CheckMark), size - 12);
+    else
+        list->AddRect(pos, end, ImGui::GetColorU32(ImGuiCol_Border), rounding, 2 * GetPixelSize());
+}
+
+static inline void DrawStatusDot(ImVec2 center, ImU32 color)
+{
+    ImGui::GetWindowDrawList()->AddCircleFilled(center, 4, ImGui::GetColorU32(color));
+}
+
+static inline void DrawChevron(ImVec2 center, bool highlighted)
+{
+    const ImVec2 points[] = { ImVec2(center.x - 3, center.y - 5), ImVec2(center.x + 2, center.y), ImVec2(center.x - 3, center.y + 5) };
+    ImGui::GetWindowDrawList()->AddPolyline(points, IM_COUNTOF(points), highlighted ? AccentColor : DimColor, 2);
 }
 
 // the value is next to it, as the handle would cover it
@@ -226,6 +274,8 @@ static inline void DrawRowText(ImVec2 pos, float width, float start, float end, 
     const ImVec2 name_pos(pos.x + start, pos.y + (*text != 0 ? 9 : (RowHeight - ImGui::GetFontSize()) / 2)), name_end(pos.x + end, pos.y + RowHeight);
     DrawLine(pos, width);
     ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, name + strlen(name), nullptr); // or it would end at a ##
+    if (!*text)
+        return;
     ImGui::PushFont(nullptr, SmallText);
     ImGui::PushStyleColor(ImGuiCol_Text, color);
     ImGui::RenderTextEllipsis(list, ImVec2(name_pos.x, pos.y + 33), name_end, name_end.x, text, text + strlen(text), nullptr);
@@ -262,17 +312,50 @@ static inline bool WasDragged()
     return ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold * io.MouseDragThreshold;
 }
 
-// only the selected row is blue. a finger can drag the list without choosing a row
+static inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)
+{
+    list->AddRectFilled(box.Min, box.Max, held ? MainActiveColor : HighlightColor, ControlRadius);
+    list->AddRect(box.Min, box.Max, AccentColor, ControlRadius, 2.6f);
+}
+
+static inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, bool* highlighted)
+{
+    ImRect nav = box;
+    nav.Expand(ImVec2(0, -nav_space));
+    ImGui::ItemSize(box.GetSize());
+    *highlighted = false;
+    if (!ImGui::ItemAdd(box, id, &nav))
+        return false;
+    bool hovered, held;
+    const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
+    *highlighted = hovered || held;
+    return pressed && !WasDragged();
+}
+
+// inset the highlight without shrinking the touch target
+static inline bool FlatButton(const char* label, ImVec2 size, ImVec2 inset, bool* highlighted)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImRect box(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+    const bool pressed = FlatButtonBehavior(ImGui::GetID(label), box, 0, highlighted);
+    if (*highlighted)
+    {
+        box.Expand(ImVec2(-inset.x, -inset.y));
+        DrawFocus(ImGui::GetWindowDrawList(), box, ImGui::IsItemActive());
+    }
+    return pressed;
+}
+
+// a marked item stays distinct when focused. a finger can drag without choosing a row
 static inline bool ThemeListItem(const char* label, ImVec2 size, bool selected, bool select_on_focus = false)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
-    if (!selected)
-    {
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
-    }
+    if (select_on_focus)
+        ImGui::PushStyleColor(ImGuiCol_Header, HighlightColor);
+    else if (selected)
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
     const bool pressed = ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, size) && !WasDragged();
-    ImGui::PopStyleColor(selected ? 0 : 2);
+    ImGui::PopStyleColor(select_on_focus || selected ? 1 : 0);
     ImGui::PopStyleVar();
     DragList();
     // a touch gives the item focus too, even at the start of a drag
@@ -319,32 +402,29 @@ static inline void EndList()
 
 static inline void DrawHighlight(const ImRect& row, ImGuiID id, bool is_filled)
 {
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    if (!is_filled && !(g.NavId == id && g.NavCursorVisible))
+        return;
     static constexpr float inset = (RowHeight - ControlHeight) / 2 - RowSpace;
     const ImRect box(row.Min.x - RowSpace, row.Min.y + inset, row.Max.x + RowSpace, row.Max.y - inset);
-    const float rounding = ImGui::GetStyle().WindowRounding;
-    // imgui scrolls to the button in a row, so the highlight can start above the list, or end below it
+    // imgui scrolls to the button, so the highlight can extend beyond the list
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     ImGui::PushClipRect(ImVec2(clip.Min.x, clip.Min.y - RowSpace), ImVec2(clip.Max.x, clip.Max.y + RowSpace), false);
-    if (is_filled)
-        ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImGuiCol_FrameBgHovered), rounding);
-    ImGui::RenderNavCursor(box, id, ImGuiNavRenderCursorFlags_Compact, rounding);
+    DrawFocus(ImGui::GetWindowDrawList(), box, g.ActiveId == id);
     ImGui::PopClipRect();
 }
 
 static inline bool RowButton(ImVec2 size, bool can_press)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    // as high as the button next to it, or up and down go from that one to the row
-    const float space = (RowHeight - ControlHeight) / 2;
-    const ImRect box(pos, ImVec2(pos.x + size.x, pos.y + size.y)), nav_box(pos.x, pos.y + space, pos.x + size.x, pos.y + size.y - space);
+    const ImRect box(pos, ImVec2(pos.x + size.x, pos.y + size.y));
     const ImGuiID id = ImGui::GetID("row");
-    ImGui::ItemSize(size);
-    if (!ImGui::ItemAdd(box, id, &nav_box))
-        return false;
-    bool hovered, held;
-    const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
-    DrawHighlight(box, id, can_press && (held || hovered));
-    return pressed && can_press && !WasDragged();
+    // as high as the button next to it, or up and down go from that one to the row
+    bool highlighted;
+    const bool pressed = FlatButtonBehavior(id, box, (RowHeight - ControlHeight) / 2, &highlighted);
+    if (ImGui::IsItemVisible())
+        DrawHighlight(box, id, can_press && highlighted);
+    return pressed && can_press;
 }
 
 static inline void EndRow(ImVec2 start)

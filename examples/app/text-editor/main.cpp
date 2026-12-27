@@ -350,15 +350,12 @@ static void DrawButtons(Editor& e)
     static constexpr float width = 110;
     const bool edits = Theme::IconButton("Edit", width, 0xE0E0);
     ImGui::SameLine();
-    ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    const bool adds = Theme::IconButton("Add", width, 0xE0E2);
+    const bool adds = Theme::ShortcutButton("Add", width, ImGuiKey_GamepadFaceUp);
     ImGui::SameLine();
-    ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceLeft);
-    const bool deletes = Theme::IconButton("Delete", width, 0xE0E3);
+    const bool deletes = Theme::ShortcutButton("Delete", width, ImGuiKey_GamepadFaceLeft);
     ImGui::SameLine();
     ImGui::BeginDisabled(e.Changes.empty());
-    ImGui::SetNextItemShortcut(ImGuiKey_GamepadL2);
-    const bool undoes = Theme::IconButton("Undo", width, 0xE0E6);
+    const bool undoes = Theme::ShortcutButton("Undo", width, ImGuiKey_GamepadL2);
     ImGui::EndDisabled();
     ImGui::SameLine();
     DrawMessage(e);
@@ -426,9 +423,7 @@ static void DrawWindow(Editor& e, bool closes)
     static constexpr float button_width = 110;
     const ImGuiStyle& style = ImGui::GetStyle();
     BeginLargeWindow("Text Editor");
-    ImGui::SetNextItemShortcut(ImGuiKey_GamepadL1);
-    const ImVec2 size(button_width, Theme::ControlHeight);
-    const bool opens = e.Path.empty() ? Theme::MainButton("Open", size, 0xE0E4) : Theme::IconButton("Open", button_width, 0xE0E4);
+    const bool opens = e.Path.empty() ? Theme::MainShortcutButton("Open", button_width, ImGuiKey_GamepadL1) : Theme::ShortcutButton("Open", button_width, ImGuiKey_GamepadL1);
     ImGui::SameLine();
     if (e.Path.empty())
     {
@@ -443,8 +438,7 @@ static void DrawWindow(Editor& e, bool closes)
         FilePicker::DrawPath(ImVec2(pos.x, pos.y + style.FramePadding.y), path_width, e.Path);
         ImGui::SetCursorScreenPos(ImVec2(pos.x + path_width + style.ItemSpacing.x, pos.y));
         ImGui::BeginDisabled(!e.IsChanged);
-        ImGui::SetNextItemShortcut(ImGuiKey_GamepadR1);
-        const bool saves = e.IsChanged ? Theme::MainButton("Save", size, 0xE0E5) : Theme::IconButton("Save", button_width, 0xE0E5);
+        const bool saves = e.IsChanged ? Theme::MainShortcutButton("Save", button_width, ImGuiKey_GamepadR1) : Theme::ShortcutButton("Save", button_width, ImGuiKey_GamepadR1);
         ImGui::EndDisabled();
         if (saves && e.EditedLine < 0)
             Save(e);

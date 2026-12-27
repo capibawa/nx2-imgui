@@ -30,9 +30,6 @@ static constexpr struct { CheatType Type; const char* Name; } Types[] =
 };
 
 // the button of the controller that does the same, and its icon. not zl, zr and -, they close the menu
-struct Shortcut { ImGuiKey Key; ImWchar Icon; };
-static constexpr Shortcut ShortcutX = { ImGuiKey_GamepadFaceUp, 0xE0E2 }, ShortcutY = { ImGuiKey_GamepadFaceLeft, 0xE0E3 };
-static constexpr Shortcut ShortcutL = { ImGuiKey_GamepadL1, 0xE0E4 }, ShortcutR = { ImGuiKey_GamepadR1, 0xE0E5 }, ShortcutPlus = { ImGuiKey_GamepadStart, 0xE0EF };
 
 static struct
 {
@@ -70,25 +67,13 @@ static struct
     bool      Freeze;
 } g_Pad;
 
-static bool ShortcutButton(const char* label, ImVec2 size, Shortcut shortcut, ImGuiInputFlags flags = 0)
-{
-    ImGui::SetNextItemShortcut(shortcut.Key, flags);
-    return Theme::IconButton(label, size.x, shortcut.Icon, size.y);
-}
-
-static bool MainShortcutButton(const char* label, ImVec2 size, Shortcut shortcut)
-{
-    ImGui::SetNextItemShortcut(shortcut.Key);
-    return Theme::MainButton(label, size, shortcut.Icon);
-}
-
-static void ShortcutSwitch(const char* name, bool* value, float width, Shortcut shortcut)
+static void ShortcutSwitch(const char* name, bool* value, float width, ImGuiKey key)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::SetNextItemShortcut(shortcut.Key);
+    ImGui::SetNextItemShortcut(key);
     Theme::Settings(width).Switch(name, value);
-    if (Theme::HasButtonIcon(shortcut.Icon))
-        Theme::DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(pos.x + ImGui::CalcTextSize(name).x + Theme::Gap + ImGui::GetFontSize() / 2, pos.y + Theme::Settings::Height / 2 + 2), shortcut.Icon, Theme::DimColor); // letters are a bit below the middle
+    if (const ImWchar icon = Theme::GetButtonIcon(key); Theme::HasButtonIcon(icon))
+        Theme::DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(pos.x + ImGui::CalcTextSize(name).x + Theme::Gap + ImGui::GetFontSize() / 2, pos.y + Theme::Settings::Height / 2 + 2), icon, Theme::DimColor); // letters are a bit below the middle
 }
 
 static void OpenSearchPad()
@@ -197,21 +182,21 @@ static bool DrawPad(Cheats& cheats, u32* out)
             ImGui::SetItemDefaultFocus();
     }
     if (g_Pad.Edit >= 0)
-        ShortcutSwitch("Freeze", &g_Pad.Freeze, width, ShortcutL);
-    if (ShortcutButton("Delete", wide, ShortcutY, ImGuiInputFlags_Repeat))
+        ShortcutSwitch("Freeze", &g_Pad.Freeze, width, ImGuiKey_GamepadL1);
+    if (Theme::ShortcutButton("Delete", wide.x, ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_Repeat, wide.y))
         DeleteKey();
     ImGui::SameLine();
     // after all keys, or the message below flashes up
     *out = g_Pad.Value;
     const bool is_valid = g_Pad.IsNew || Cheats_ParseValue(g_Pad.Type, g_Pad.Text, out);
     ImGui::BeginDisabled(!is_valid);
-    if (MainShortcutButton(g_Pad.Edit < 0 ? "Search" : "Change", wide, ShortcutPlus))
+    if (Theme::MainShortcutButton(g_Pad.Edit < 0 ? "Search" : "Change", wide.x, ImGuiKey_GamepadStart, 0, wide.y))
     {
         done = true;
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();
-    if (g_Pad.Edit >= 0 && ShortcutButton("View memory", ImVec2(width, Theme::ControlHeight), ShortcutX))
+    if (g_Pad.Edit >= 0 && Theme::ShortcutButton("View memory", width, ImGuiKey_GamepadFaceUp))
     {
         ViewMemory(cheats, g_Pad.Address, g_Pad.Type);
         ImGui::CloseCurrentPopup();
@@ -313,7 +298,7 @@ static void DrawNewSearch()
     Theme::SmallHint("Save your game first, a search can crash it in rare cases.");
     DrawTypes(&g_Menu.Type, Width);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap / 2);
-    if (MainShortcutButton("Enter value", ImVec2(Width, Theme::ControlHeight), ShortcutX))
+    if (Theme::MainShortcutButton("Enter value", Width, ImGuiKey_GamepadFaceUp))
         OpenSearchPad();
 }
 
@@ -401,7 +386,7 @@ static void DrawResults(Cheats& cheats)
         snprintf(text, sizeof(text), "Searching, %u MB", status.SearchedMb);
         ImGui::ProgressBar(-(float)ImGui::GetTime(), ImVec2(Width, Theme::ControlHeight), text);
         Theme::SmallHint("The search pauses while the game is suspended.");
-        if (ShortcutButton("New search", ImVec2(Width, Theme::ControlHeight), ShortcutY))
+        if (Theme::ShortcutButton("New search", Width, ImGuiKey_GamepadFaceLeft))
             g_Menu.HasMatches = false;
         // what started it can be pressed again afterwards. and pressing it twice must not start over
         Theme::KeepFocus();
@@ -424,11 +409,11 @@ static void DrawResults(Cheats& cheats)
 
     if (status.MatchCount > 0)
     {
-        if (MainShortcutButton("Enter new value", ImVec2(EnterWidth, Theme::ControlHeight), ShortcutX))
+        if (Theme::MainShortcutButton("Enter new value", EnterWidth, ImGuiKey_GamepadFaceUp))
             OpenSearchPad();
         ImGui::SameLine();
     }
-    if (ShortcutButton("New search", ImVec2(status.MatchCount > 0 ? Width - Theme::Gap - EnterWidth : Width, Theme::ControlHeight), ShortcutY))
+    if (Theme::ShortcutButton("New search", status.MatchCount > 0 ? Width - Theme::Gap - EnterWidth : Width, ImGuiKey_GamepadFaceLeft))
         g_Menu.HasMatches = false;
     if (status.MatchCount == 0)
         return;
@@ -436,10 +421,10 @@ static void DrawResults(Cheats& cheats)
     Theme::SmallHint("Filter by change");
     // the same space around each text
     static constexpr float up_width = 160, down_width = 160, changed_width = 112, same_width = Width - 3 * Theme::Gap - up_width - down_width - changed_width;
-    if (ShortcutButton("Increased", ImVec2(up_width, Theme::ControlHeight), ShortcutL))
+    if (Theme::ShortcutButton("Increased", up_width, ImGuiKey_GamepadL1))
         StartSearch(cheats, CheatSearch_Increased, 0);
     ImGui::SameLine();
-    if (ShortcutButton("Decreased", ImVec2(down_width, Theme::ControlHeight), ShortcutR))
+    if (Theme::ShortcutButton("Decreased", down_width, ImGuiKey_GamepadR1))
         StartSearch(cheats, CheatSearch_Decreased, 0);
     ImGui::SameLine();
     if (ImGui::Button("Changed", ImVec2(changed_width, Theme::ControlHeight)))
@@ -569,10 +554,10 @@ static void DrawValues(Cheats& cheats)
         GoToPage(cheats, g_Menu.Page + ViewRows / 2 * (last_size - GetViewRowSize())); // the middle stays there
     const u32 row_size = GetViewRowSize();
     ImGui::SetCursorPos(ImVec2(top.x + buttons_x, top.y + (Theme::Settings::Height - Theme::ControlHeight) / 2));
-    if (ShortcutButton("Up", ImVec2(ButtonWidth, Theme::ControlHeight), ShortcutL, ImGuiInputFlags_Repeat))
+    if (Theme::ShortcutButton("Up", ButtonWidth, ImGuiKey_GamepadL1, ImGuiInputFlags_Repeat))
         GoToPage(cheats, g_Menu.Page - ViewRows * row_size);
     ImGui::SameLine();
-    if (ShortcutButton("Down", ImVec2(ButtonWidth, Theme::ControlHeight), ShortcutR, ImGuiInputFlags_Repeat))
+    if (Theme::ShortcutButton("Down", ButtonWidth, ImGuiKey_GamepadR1, ImGuiInputFlags_Repeat))
         GoToPage(cheats, g_Menu.Page + ViewRows * row_size);
     const int columns = row_size / GetTypeSize(Types[g_Menu.ViewType].Type);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -830,7 +815,7 @@ static void DrawMenu()
         case CheatsState_Ready:     DrawReady(cheats); break;
         }
         // where no button has it, or imgui moves the highlight and shows a list of windows
-        ImGui::Shortcut(ShortcutY.Key);
+        ImGui::Shortcut(ImGuiKey_GamepadFaceLeft);
         ImGui::PopID();
         ImGui::PopTextWrapPos();
     }

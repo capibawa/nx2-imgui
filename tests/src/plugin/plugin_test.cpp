@@ -701,6 +701,54 @@ static void TestTaps()
     Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
 }
 
+static void TestShortcutButtons()
+{
+    int adds = 0, saves = 0, deletes = 0, others = 0;
+    bool can_save = true;
+    const auto draw = [&]
+    {
+        PushTheme();
+        BeginWindow();
+        others += ImGui::Button("Other", ImVec2(100, 40));
+        adds += Theme::ShortcutButton("Add", 110, ImGuiKey_GamepadFaceUp);
+        ImGui::BeginDisabled(!can_save);
+        saves += Theme::MainShortcutButton("Save", 110, ImGuiKey_GamepadR1);
+        ImGui::EndDisabled();
+        deletes += Theme::ShortcutButton("Delete", 110, ImGuiKey_GamepadL2, ImGuiInputFlags_Repeat);
+        ImGui::End();
+        PopTheme();
+    };
+    const auto press = [&](u64 button, int pictures)
+    {
+        for (int i = 0; i < pictures + 4; i++)
+            DrawPicture({ .Buttons = i < pictures ? button : 0 }, draw);
+    };
+    press(0, 3);
+    press(HidNpadButton_X, 60);
+    press(HidNpadButton_R, 3);
+    Check(adds == 1 && saves == 1 && deletes == 0 && others == 0, "a button of the controller presses the one on the screen that has it");
+    can_save = false;
+    press(HidNpadButton_R, 3);
+    Check(saves == 1, "but not a disabled one");
+    press(HidNpadButton_ZL, 60);
+    Check(deletes > 3, "and it can repeat");
+
+    // a font with the console's icons, all of them look like an O
+    static ImFontLoader loader = *ImFontAtlasGetFontLoaderForStbTruetype();
+    static const auto find = loader.FontSrcGetGlyphIndexFromCodepoint;
+    loader.FontSrcGetGlyphIndexFromCodepoint = [](ImFontAtlas* fonts, ImFontConfig* font, ImWchar c) { return c >= 0xE0E0 && c <= 0xE0F0 ? find(fonts, font, 'O') : 0; };
+    ImFontConfig config;
+    config.MergeMode = true;
+    config.FontLoader = &loader;
+    ImGui::GetIO().Fonts->AddFontDefaultVector(&config);
+    press(0, 3);
+    std::string icons; // a letter is loaded once it's drawn
+    for (ImWchar icon = 0xE0E0; icon <= 0xE0F0; icon++)
+        if (ImGui::GetFont()->GetFontBaked(ImGui::GetStyle().FontSizeBase)->IsGlyphLoaded(icon))
+            icons += "abxylrLR...udlr+-"[icon - 0xE0E0];
+    Check(icons == "xrL", "each shows the icon of its button");
+}
+
 static void TestPressedLook()
 {
     static constexpr float height = 48;
@@ -1284,6 +1332,7 @@ int main()
     TestScrollingAround();
     TestStick();
     TestTaps();
+    TestShortcutButtons();
     TestPressedLook();
     TestListSize();
     TestLongChoices();

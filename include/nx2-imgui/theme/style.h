@@ -128,7 +128,30 @@ inline void BeginHud(const char* name, float x, float y)
 inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
 
 // the console's fonts have the buttons of the controller, like 0xE0E0 for a. false if there's only imgui's font
-inline bool HasButtonIcon(ImWchar icon) { return ImGui::GetFont()->IsGlyphInFont(icon); }
+inline bool HasButtonIcon(ImWchar icon) { return icon != 0 && ImGui::GetFont()->IsGlyphInFont(icon); }
+
+// 0 for a key without one
+inline ImWchar GetButtonIcon(ImGuiKey key)
+{
+    switch (key)
+    {
+    case ImGuiKey_GamepadFaceRight: return 0xE0E0; // a
+    case ImGuiKey_GamepadFaceDown:  return 0xE0E1; // b
+    case ImGuiKey_GamepadFaceUp:    return 0xE0E2; // x
+    case ImGuiKey_GamepadFaceLeft:  return 0xE0E3; // y
+    case ImGuiKey_GamepadL1:        return 0xE0E4;
+    case ImGuiKey_GamepadR1:        return 0xE0E5;
+    case ImGuiKey_GamepadL2:        return 0xE0E6;
+    case ImGuiKey_GamepadR2:        return 0xE0E7;
+    case ImGuiKey_GamepadDpadUp:    return 0xE0EB;
+    case ImGuiKey_GamepadDpadDown:  return 0xE0EC;
+    case ImGuiKey_GamepadDpadLeft:  return 0xE0ED;
+    case ImGuiKey_GamepadDpadRight: return 0xE0EE;
+    case ImGuiKey_GamepadStart:     return 0xE0EF; // plus
+    case ImGuiKey_GamepadBack:      return 0xE0F0; // minus
+    default:                        return 0;
+    }
+}
 
 inline void DrawButtonIcon(ImDrawList* list, ImVec2 center, ImWchar icon, ImU32 color)
 {
@@ -152,7 +175,7 @@ inline void ButtonIcon(ImWchar icon, const char* name)
     ImGui::ItemAdd(ImRect(pos, ImVec2(pos.x + size, pos.y + size)), 0);
 }
 
-// shows the button of the controller that does the same
+// shows the button of the controller that does the same. ShortcutButton() also makes it do that
 inline bool IconButton(const char* label, float width, ImWchar icon, float height = ControlHeight)
 {
     static constexpr float space = 6;
@@ -177,6 +200,19 @@ inline bool MainButton(const char* label, ImVec2 size, ImWchar icon = 0)
     const bool pressed = icon != 0 ? IconButton(label, size.x, icon, size.y) : ImGui::Button(label, size);
     ImGui::PopStyleColor(3);
     return pressed;
+}
+
+// the key presses it too, and it shows the icon of that key. flags like ImGuiInputFlags_Repeat
+inline bool ShortcutButton(const char* label, float width, ImGuiKey key, ImGuiInputFlags flags = 0, float height = ControlHeight)
+{
+    ImGui::SetNextItemShortcut(key, flags);
+    return IconButton(label, width, GetButtonIcon(key), height);
+}
+
+inline bool MainShortcutButton(const char* label, float width, ImGuiKey key, ImGuiInputFlags flags = 0, float height = ControlHeight)
+{
+    ImGui::SetNextItemShortcut(key, flags);
+    return MainButton(label, ImVec2(width, height), GetButtonIcon(key));
 }
 
 // imgui's own looks as if it was off while it has the highlight

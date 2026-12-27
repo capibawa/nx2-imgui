@@ -127,8 +127,7 @@ static void DrawWindow(Viewer& viewer)
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 16); // or the wave's highlight nearly touches the buttons
     if (std::exchange(viewer.IsFailed, false))
         ImGui::SetKeyboardFocusHere(); // what had the highlight could be disabled now
-    ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    if (Theme::IconButton("Open a file", 180, 0xE0E2)) // x
+    if (Theme::ShortcutButton("Open a file", 180, ImGuiKey_GamepadFaceUp))
         viewer.Picker.Open();
     ImGui::SameLine();
     const ImVec2 pos = ImGui::GetCursorScreenPos();

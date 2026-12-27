@@ -64,8 +64,7 @@ static void DrawPathAndSize(const std::string& path, const std::string& size)
 static void DrawWindow(Viewer& viewer)
 {
     BeginLargeWindow("File Picker");
-    ImGui::SetNextItemShortcut(ImGuiKey_GamepadFaceUp);
-    if (Theme::MainButton("Open a file", ImVec2(180, Theme::ControlHeight), 0xE0E2)) // x
+    if (Theme::MainShortcutButton("Open a file", 180, ImGuiKey_GamepadFaceUp))
         viewer.Picker.Open();
     ImGui::SameLine();
     if (viewer.Path.empty())

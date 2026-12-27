@@ -28,7 +28,12 @@ int main()
 }
 ```
 
-Users need `nx2-imgui.nso` too.
+Users need nx2-imgui too, in the version that you built your plugin with or a newer one. When you release your plugin:
+
+- Link to [our latest release](https://github.com/capibawa/nx2-imgui/releases/latest), and say which version your plugin needs.
+- Don't include `nx2-imgui.nso`. All plugins share it, so your copy could replace a newer one that another plugin needs.
+
+From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosing that plugin updates nx2-imgui.
 
 [`make`](../README.md#building) builds these [examples](../examples/README.md#plugins):
 

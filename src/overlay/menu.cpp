@@ -1,6 +1,6 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "menu.h"
-#include "nx2-imgui/theme.h"
+#include "setting_rows.h"
 #include "updater.h"
 #include <algorithm>
 #include <strings.h>
@@ -405,16 +405,7 @@ static void DrawStep(const Updater& u)
 static void DrawDailySwitch(const Updater& u)
 {
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
-    const ImVec2 start = ImGui::GetCursorPos();
-    static constexpr float text_width = Width - ControlHeight, space = (RowHeight - ControlHeight) / 2;
-    DrawRowText(ImGui::GetCursorScreenPos(), Width, 0, text_width - Gap, DimColor, "Check automatically", "When you open this menu, at most once a day");
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    const bool tapped = ImGui::InvisibleButton("text", ImVec2(text_width, RowHeight - space)); // the window has space below it
-    ImGui::PopItemFlag();
-    ImGui::SetCursorPos(ImVec2(start.x + text_width, start.y + space));
-    bool checks = u.ChecksDaily;
-    if (ThemeCheckbox("##daily", &checks) || tapped)
-        Updater_SetChecksDaily(!u.ChecksDaily);
+    SwitchWithHint("Check automatically", "On menu open, at most once a day", Width, u.ChecksDaily, [&] { Updater_SetChecksDaily(!u.ChecksDaily); });
     if (u.CantSave)
         ImGui::TextColored(ImColor(ErrorColor), "Can't save that, see /logs/nx2-imgui.log");
 }

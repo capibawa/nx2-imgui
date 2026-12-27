@@ -192,7 +192,7 @@ static void TestWindow()
     Press(HidNpadButton_Left);
     Press(HidNpadButton_Right); // auto-scroll
     Press(HidNpadButton_A);
-    Check(IsAtEnd() && PlayBusyFrames(5) > 50 && IsAtEnd(), "the checkbox goes back to the end");
+    Check(IsAtEnd() && PlayBusyFrames(5) > 50 && IsAtEnd(), "the switch goes back to the end");
     PlayBusyFrames(5, { .Buttons = HidNpadButton_A });
     Check(PlayBusyFrames(5) < 1, "and stops there too");
     Press(HidNpadButton_A);

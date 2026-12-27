@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include "log.h"
 #include "nx2-imgui/mod.h"
-#include "nx2-imgui/theme.h"
+#include "../common/setting_rows.h"
 
 static u64             g_Position, g_Cleared; // of the last line that was read, and when the log was cleared
 static ImVector<u64>   g_Shown;               // positions of the lines that the filter lets through
@@ -49,8 +49,7 @@ static void RemoveOldLines()
 static void DrawTools(float width)
 {
     static constexpr float clear_width = 100;
-    const float check_width = ControlHeight + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Auto-scroll").x;
-    const float x = ImGui::GetCursorPosX(), search_width = width - check_width - clear_width - 2 * Gap;
+    const float x = ImGui::GetCursorPosX(), search_width = width - SwitchWidth("Auto-scroll") - clear_width - 2 * Gap;
     if (ListSearch_DrawFilter(g_Filter, "Filter, such as open or -.bin", search_width))
     {
         g_Shown.clear();
@@ -58,7 +57,7 @@ static void DrawTools(float width)
         g_LastScroll = 0; // it goes to the top, but nobody scrolled up
     }
     ImGui::SameLine(x + search_width + Gap);
-    if (ThemeCheckbox("Auto-scroll", &g_AutoScroll) && !g_AutoScroll)
+    if (InlineSwitch("Auto-scroll", &g_AutoScroll) && !g_AutoScroll)
         g_LastScroll = FLT_MAX; // or the last new line scrolls to the end now, and that would turn it on again
     ImGui::SameLine();
     if (ImGui::Button("Clear", ImVec2(clear_width, ControlHeight)))

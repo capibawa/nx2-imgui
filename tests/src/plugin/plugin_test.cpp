@@ -10,6 +10,7 @@
 #include "picture.h"
 #include "session.h"
 #include "plugin_picture.h"
+#include "setting_rows.h"
 #include "ui.h"
 #include <algorithm>
 #include <deque>
@@ -699,6 +700,33 @@ static void TestTaps()
     };
     Check(touch(8) == 0 && taps == 1, "a finger can slip a bit in a tap on a list");
     Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
+
+    int changes = 0;
+    float strength = 0;
+    const auto setting = [&]
+    {
+        PushTheme();
+        BeginWindow("Setting");
+        changes += BeginSetting("Label", 300, ControlHeight);
+        ImGui::Button("##button", ImVec2(ControlHeight, ControlHeight));
+        SettingRows(440).Slider("Strength", &strength, 0, 1, "%.2f");
+        ImGui::End();
+        PopTheme();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, setting);
+    const ImVec2 label = ImGui::FindWindowByName("Setting")->WorkRect.Min;
+    const auto press = [&](float x, float y, float step)
+    {
+        for (int i = 0; i < 10; i++)
+            DrawPicture({ .Touching = i < 6, .TouchX = label.x + x + step * ImMin(i, 5), .TouchY = label.y + y }, setting);
+    };
+    press(20, ControlHeight / 2, 10);
+    Check(changes == 0, "dragging over a setting label does nothing");
+    press(20, ControlHeight / 2, 0);
+    Check(changes == 1, "a tap on the same label still works");
+    press(264, 72, 0);
+    Check(strength > 0.49f && strength < 0.51f, "the middle of the strength slider gives half strength");
 }
 
 // as a slider does it

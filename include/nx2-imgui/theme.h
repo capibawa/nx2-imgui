@@ -462,7 +462,7 @@ static inline bool BeginSetting(const char* name, float width, float control_wid
 {
     const ImVec2 start = ImGui::GetCursorPos();
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    const bool tapped = ImGui::InvisibleButton(name, ImVec2(width - control_width, ControlHeight));
+    const bool tapped = ImGui::InvisibleButton(name, ImVec2(width - control_width, ControlHeight)) && !WasDragged();
     ImGui::PopItemFlag();
     ImGui::SetCursorPos(start);
     ImGui::AlignTextToFramePadding();

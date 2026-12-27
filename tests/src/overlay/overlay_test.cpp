@@ -948,6 +948,23 @@ static void TestUpdates()
     run(UpdateState_Available, [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_Down) | Press(ms, 3300, HidNpadButton_A); return ms < 3800; });
     Check(g_FakeUpdater.ChecksDaily, "the daily check can be turned on");
 
+    bool after_drag = false;
+    run(UpdateState_Newest, [&](u64 ms)
+    {
+        const bool drags = ms >= 3000 && ms < 3300, taps = ms >= 3600 && ms < 3700;
+        g_Console.In.Touching = drags || taps;
+        if (g_Console.In.Touching)
+        {
+            const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
+            g_Console.In.TouchX = area.Min.x + 40 + (drags ? (ms - 3000) / 4 : 0);
+            g_Console.In.TouchY = area.Max.y - RowHeight / 2;
+        }
+        if (ms > 3400 && ms < 3600)
+            after_drag = g_FakeUpdater.ChecksDaily;
+        return ms < 3900;
+    });
+    Check(!after_drag && g_FakeUpdater.ChecksDaily, "dragging across the daily check does nothing and tapping its label turns it on");
+
     bool page = false, list = false, again = false, reopened = true, details = false;
     run(UpdateState_Newest, [&](u64 ms)
     {

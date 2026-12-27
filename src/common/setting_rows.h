@@ -1,13 +1,15 @@
-// rows for settings, and what goes with them. only for our plugins, theme.h has what others can use
+// settings shared by the overlay, bundled plugins, mods and examples
 #pragma once
 #include "nx2-imgui/theme.h"
+#include <type_traits>
 
 static constexpr ImU32 DangerColor = IM_COL32(92, 40, 40, 255);
 static constexpr ImU32 DangerHoveredColor = IM_COL32(150, 52, 48, 255);
 static constexpr ImU32 DangerActiveColor = IM_COL32(120, 40, 38, 255);
 static constexpr ImU32 DangerTextColor = IM_COL32(255, 200, 190, 255);
 
-static constexpr ImVec2 SwitchSize(68, ControlHeight);
+// the row or toolbar button owns the touch target
+static constexpr ImVec2 SwitchSize(48, 28);
 
 // for what can lose something
 static inline bool DangerButton(const char* label, ImVec2 size)
@@ -23,7 +25,7 @@ static inline bool DangerButton(const char* label, ImVec2 size)
 
 static inline void DrawSwitch(ImVec2 center, bool is_on)
 {
-    static constexpr float space = 5, radius = SwitchSize.y / 2;
+    static constexpr float space = 4, radius = SwitchSize.y / 2;
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 pos(center.x - SwitchSize.x / 2, center.y - radius), end(pos.x + SwitchSize.x, pos.y + SwitchSize.y);
     list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : FieldColor), radius);
@@ -41,6 +43,34 @@ template<typename F> static inline void SwitchButton(const char* label, float wi
     DrawSwitch(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter(), is_on);
 }
 
+// a switch and its label share one target in a toolbar
+static inline float SwitchWidth(const char* label) { return ImGui::CalcTextSize(label).x + Gap + SwitchSize.x; }
+
+static inline bool InlineSwitch(const char* label, bool* value)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = SwitchWidth(label);
+    bool highlighted;
+    const bool pressed = FlatButton(label, ImVec2(width, ControlHeight), ImVec2(-4, -2), &highlighted);
+    if (pressed)
+        *value = !*value;
+    ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x, pos.y + (ControlHeight - ImGui::GetFontSize()) / 2), ImGui::GetColorU32(ImGuiCol_Text), label);
+    DrawSwitch(ImVec2(pos.x + width - SwitchSize.x / 2, pos.y + ControlHeight / 2), *value);
+    return pressed;
+}
+
+// draw the accepted value, also when a setting couldn't be saved
+template<typename F> static inline void SwitchWithHint(const char* name, const char* hint, float width, const bool& value, F&& press)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::PushID(name);
+    if (RowButton(ImVec2(width, RowHeight), true))
+        press();
+    ImGui::PopID();
+    DrawRowText(pos, width, 0, width - SwitchSize.x - Gap, DimColor, name, hint);
+    DrawSwitch(ImVec2(pos.x + width - SwitchSize.x / 2, pos.y + RowHeight / 2), value);
+}
+
 // rows with a name on the left and what it's set to on the right. most are a single item, so a finger can tap all of it.
 // only a slider has to be touched at its track, or a tap on its name would change it
 class SettingRows
@@ -50,12 +80,14 @@ public:
 
     explicit SettingRows(float width) : m_Width(width), m_Start(ImGui::GetCursorPos()) {}
 
-    template<typename T> void Switch(const char* name, T* value)
+    template<typename T> bool Switch(const char* name, T* value)
     {
-        if (DrawItem(name).Pressed)
+        const bool pressed = DrawItem(name).Pressed;
+        if (pressed)
             *value = !*value;
         DrawSwitch(ImVec2(GetRight() - SwitchSize.x / 2, GetCenter()), *value);
         EndRow();
+        return pressed;
     }
 
     // opens another page. gets_focus is for the way back
@@ -97,38 +129,31 @@ public:
         EndRow();
     }
 
-    // the number is next to it, where the handle can't cover it. get_text gets the new value
+    // in a toolbar or a table cell, the field itself has to show where to press
+    template<typename F> static void CompactChoice(const char* id, int* value, int count, F&& get_name)
+    {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(MinPopupWidth, 0), ImVec2(FLT_MAX, 8 * ControlHeight + 2 * PopupPadding));
+        ImGui::PushStyleVarY(ImGuiStyleVar_WindowPadding, PopupPadding);
+        const bool is_open = ImGui::BeginCombo(id, get_name(*value));
+        ImGui::PopStyleVar();
+        if (is_open)
+            DrawOptions(ImGui::GetContentRegionAvail().x, value, count, get_name);
+    }
+
+    void Slider(const char* name, float* value, float min, float max, const char* format)
+    {
+        const auto text = [format](float number)
+        {
+            char out[32];
+            snprintf(out, sizeof(out), format, number);
+            return std::string(out);
+        };
+        DrawSlider(name, value, min, max, text, ImMax(NumberWidth, ImGui::CalcTextSize(text(max).c_str()).x + Gap));
+    }
+
     template<typename F> void Slider(const char* name, int* value, int min, int max, F&& get_text)
     {
-        static constexpr float handle = 20, padding = 2; // imgui has the same one
-        BeginRow();
-        const float left = GetRight() - NumberWidth - TrackWidth, y = GetCenter();
-        // imgui's own isn't visible, so it can come before the highlight below it
-        ImGui::SetCursorScreenPos(ImVec2(left, y - ControlHeight / 2));
-        ImGui::SetNextItemWidth(TrackWidth);
-        ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, handle);
-        static constexpr ImGuiCol colors[] = { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_NavCursor };
-        for (const ImGuiCol color : colors)
-            ImGui::PushStyleColor(color, 0);
-        ImGui::PushID(name); // imgui would leave space for a label
-        ImGui::SliderInt("##slider", value, min, max, "", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
-        ImGui::PopID();
-        ImGui::PopStyleColor(IM_COUNTOF(colors));
-        ImGui::PopStyleVar();
-        const bool held = ImGui::IsItemActive(), highlighted = held || ImGui::IsItemHovered();
-        DrawBack(highlighted ? Look_Highlighted : Look_Plain, held);
-        DrawName(name);
-
-        // imgui makes its handle wider if there are only a few steps
-        const float space = padding + ImMax((TrackWidth - 2 * padding) / (max - min + 1), handle) / 2;
-        const float x = ImLerp(left + space, left + TrackWidth - space, (float)(*value - min) / (max - min));
-        ImDrawList* list = ImGui::GetWindowDrawList();
-        list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + TrackWidth - padding, y + 3), ImGui::GetColorU32(highlighted ? MenuColor : ButtonColor), 3);
-        list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(x, y + 3), ImGui::GetColorU32(AccentColor), 3);
-        list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(IM_COL32_WHITE));
-        const std::string text = get_text(*value);
-        DrawValue(name, text.c_str(), 0, highlighted);
-        EndRow();
+        DrawSlider(name, value, min, max, get_text, NumberWidth);
     }
 
     // for text. draw submits an InputText() with this label
@@ -166,6 +191,42 @@ public:
     }
 
 private:
+    // the number is next to it, where the handle can't cover it. get_text gets the new value
+    template<typename T, typename F> void DrawSlider(const char* name, T* value, T min, T max, F&& get_text, float number_width)
+    {
+        static constexpr float handle = 20, padding = 2; // imgui has the same one
+        BeginRow();
+        const float left = GetRight() - number_width - TrackWidth, y = GetCenter();
+        // imgui's own isn't visible, so it can come before the highlight below it
+        ImGui::SetCursorScreenPos(ImVec2(left, y - ControlHeight / 2));
+        ImGui::SetNextItemWidth(TrackWidth);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, handle);
+        static constexpr ImGuiCol colors[] = { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_NavCursor };
+        for (const ImGuiCol color : colors)
+            ImGui::PushStyleColor(color, 0);
+        ImGui::PushID(name); // imgui would leave space for a label
+        static constexpr bool integer = std::is_same_v<T, int>;
+        ImGui::SliderScalar("##slider", integer ? ImGuiDataType_S32 : ImGuiDataType_Float, value, &min, &max, "", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
+        ImGui::PopID();
+        ImGui::PopStyleColor(IM_COUNTOF(colors));
+        ImGui::PopStyleVar();
+        const bool held = ImGui::IsItemActive(), highlighted = held || ImGui::IsItemHovered();
+        DrawBack(highlighted ? Look_Highlighted : Look_Plain, held);
+        DrawName(name);
+
+        // imgui makes its handle wider if there are only a few steps
+        const float grab = integer ? ImMax((TrackWidth - 2 * padding) / (max - min + 1), handle) : handle;
+        const float space = padding + grab / 2;
+        const float x = ImLerp(left + space, left + TrackWidth - space, (float)(*value - min) / (max - min));
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + TrackWidth - padding, y + 3), ImGui::GetColorU32(highlighted ? MenuColor : ButtonColor), 3);
+        list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(x, y + 3), ImGui::GetColorU32(AccentColor), 3);
+        list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(IM_COL32_WHITE));
+        const std::string text = get_text(*value);
+        DrawValue(name, text.c_str(), 0, highlighted);
+        EndRow();
+    }
+
     enum Look
     {
         Look_Plain,
@@ -176,6 +237,7 @@ private:
     {
         bool Pressed, Highlighted;
     };
+    static constexpr float MinPopupWidth = 232, PopupPadding = 4, TextX = 14, CheckWidth = 40;
     static constexpr float Space = 10, ArrowWidth = 24; // from what is in a row to its highlight, and what an arrow takes
 
     float GetRight() const { return m_Pos.x + m_Width; }
@@ -192,7 +254,7 @@ private:
     {
         m_Start.y += Height;
         ImGui::SetCursorPos(m_Start);
-        ImGui::Dummy(ImVec2(0, 0));
+        ImGui::Dummy(ImVec2(m_Width, 0)); // a slider draws its number past the end of its item
         ImGui::SetCursorPos(m_Start);
     }
 
@@ -240,25 +302,28 @@ private:
     // below the right end of the row, or above it if there's more space
     template<typename F> void DrawChoices(ImGuiID popup, int* value, int count, F&& get_name) const
     {
-        static constexpr float padding = 4, text_x = 14, check_width = 40, min_width = 232;
-        float width = min_width - 2 * padding;
+        float width = MinPopupWidth - 2 * PopupPadding;
         for (int i = 0; i < count; i++)
-            width = ImMax(width, text_x + ImGui::CalcTextSize(get_name(i)).x + check_width);
+            width = ImMax(width, TextX + ImGui::CalcTextSize(get_name(i)).x + CheckWidth);
         width = ImMin(width, m_Width);
         const float right = GetRight() + Space;
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padding, padding)); // a combo takes the space at its sides from this one
-        const bool is_open = ImGui::BeginComboPopup(popup, ImRect(right - width - 2 * padding, m_Pos.y, right, m_Pos.y + Height), ImGuiComboFlags_HeightLargest);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(PopupPadding, PopupPadding));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(PopupPadding, PopupPadding)); // a combo takes the space at its sides from this one
+        const bool is_open = ImGui::BeginComboPopup(popup, ImRect(right - width - 2 * PopupPadding, m_Pos.y, right, m_Pos.y + Height), ImGuiComboFlags_HeightLargest);
         ImGui::PopStyleVar(2);
-        if (!is_open)
-            return;
+        if (is_open)
+            DrawOptions(width, value, count, get_name);
+    }
+
+    template<typename F> static void DrawOptions(float width, int* value, int count, F&& get_name)
+    {
         ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
         ImDrawList* list = ImGui::GetWindowDrawList();
         for (int i = 0; i < count; i++)
         {
             ImGui::PushID(i);
             const ImVec2 pos = ImGui::GetCursorScreenPos();
-            const float y = pos.y + ControlHeight / 2, text_end = pos.x + width - check_width;
+            const float y = pos.y + ControlHeight / 2, text_end = pos.x + width - CheckWidth;
             const char* text = get_name(i);
             bool highlighted;
             if (FlatButton("choice", ImVec2(width, ControlHeight), ImVec2(2, 2), &highlighted))
@@ -272,7 +337,7 @@ private:
                 ImGui::RenderCheckMark(list, ImVec2(pos.x + width - 30, y - 8), AccentColor, 16);
             }
             ImGui::PushStyleColor(ImGuiCol_Text, i == *value ? AccentColor : IM_COL32_WHITE);
-            ImGui::RenderTextEllipsis(list, ImVec2(pos.x + text_x, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text, text + strlen(text), nullptr);
+            ImGui::RenderTextEllipsis(list, ImVec2(pos.x + TextX, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text, text + strlen(text), nullptr);
             ImGui::PopStyleColor();
             ImGui::PopID();
         }

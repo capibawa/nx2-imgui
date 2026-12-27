@@ -750,6 +750,12 @@ int main()
     tap();
     Check(m.Game.Sets.empty() && !Exists(GAME "/mods/A + 1 more.set"), "then it's gone");
     PressMain("Back");
+    const int before = CountOn();
+    const InputState on_switch = { .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth - Gap - SwitchSize.x / 2, .TouchY = name.y + RowHeight };
+    Frame(on_switch);
+    Frame(on_switch);
+    Frames(4);
+    Check(CountOn() != before, "a tap on its switch turns a mod on or off too");
 
     const auto open = [&](u64 id)
     {
@@ -848,7 +854,8 @@ int main()
     Check(GetGameText(m).Text.ends_with(" on, but romfs files didn't load: 0x123"), "and if it couldn't");
     g_Phase = HenLayeredFsPhase_Disabled;
     Reopen();
-    Check(m.IsOff, "it says when kaihen doesn't load mods");
+    OpenGame(Id);
+    Check(m.IsOff && m.Game.Mods.size() > SearchedRows && GetWindow("Mods")->ScrollMax.y == 0, "it says when kaihen doesn't load mods, and that fits with a long list");
     g_Phase = HenLayeredFsPhase_Ready;
     TestPages(m);
     TestFocus(m);

@@ -285,7 +285,7 @@ private:
     bool   m_HasLine = false; // above the next row
 };
 
-// a bar at the bottom of a window that doesn't scroll. draw it last
+// a bar at the bottom of a window that doesn't scroll. nothing can be below it
 template<typename F> static inline void Footer(F&& draw)
 {
     static constexpr float space = (RowHeight - ControlHeight) / 2;
@@ -300,4 +300,5 @@ template<typename F> static inline void Footer(F&& draw)
     draw();
     // the window adds its own space below, which is more than this has
     window->DC.CursorMaxPos.y = end.y - ImGui::GetStyle().WindowPadding.y;
+    ImGui::SetCursorPos(start); // or what is drawn after it would make the window higher again
 }

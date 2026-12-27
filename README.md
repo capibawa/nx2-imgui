@@ -33,7 +33,7 @@ These are the files in `kaihen/plugins`:
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 | [`nx2-imgui-demo.nso`](examples/plugin/demo/README.md) | Shows the Dear ImGui demo |
 
-To update, choose the version at the bottom of the menu. You can also turn on automatic checks there.
+To update, choose **Updates** at the bottom of the menu. You can also turn on automatic checks there.
 
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 

@@ -789,6 +789,8 @@ static void DrawMenu()
 static const char* Describe()
 {
     const Cheats& cheats = Cheats_Update(Overlay_GetStatus().GamePid);
+    if (cheats.State == CheatsState_NoGame)
+        return "No game";
     if (cheats.State != CheatsState_Ready)
         return "";
     const auto& codes = CodeList_Get().Cheats;

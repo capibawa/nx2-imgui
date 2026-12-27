@@ -189,6 +189,7 @@ int main()
         mkdir(path, 0700);
     Ui_Init();
     g_Status.Height = 720;
+    Check(strcmp(Describe(), "No game") == 0, "the plugin list says when no game is running");
     StartGame(5);
     Frames(5);
 

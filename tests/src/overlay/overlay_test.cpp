@@ -900,7 +900,7 @@ static void TestDetails()
         {
             const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Min.x + 50;
-            g_Console.In.TouchY = opens ? area.Max.y - 80 : area.Min.y + 1.5f * RowHeight;
+            g_Console.In.TouchY = opens ? area.Max.y - 34 : area.Min.y + 1.5f * RowHeight;
             if (drags)
                 g_Console.In.TouchY += 2 * RowHeight * ImMax(0.0f, 1 - (ms - 2500) / 400.0f);
         }
@@ -918,13 +918,13 @@ static void TestDetails()
 
 static void TestUpdates()
 {
-    // presses the version below two plugins and their details, and then what the page has first
+    // moves down past two plugins, presses Updates on the right, and then what the page has first
     const auto run = [](UpdateState state, std::function<bool(u64 ms)> script)
     {
         g_FakeUpdater = { .State = state, .Version = "1.0.0", .Size = 1000 };
         Run({ First(), Second() }, [&](u64 ms)
         {
-            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1800, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_Down) | Press(ms, 2200, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
+            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1800, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_Down) | Press(ms, 2200, HidNpadButton_Right) | Press(ms, 2500, HidNpadButton_A);
             return script(ms);
         });
     };
@@ -932,7 +932,7 @@ static void TestUpdates()
     run(UpdateState_Unknown, [](u64 ms) { return ms < 2400; });
     Check(g_Updates == "open exit", "opening the menu doesn't look for updates by itself");
     run(UpdateState_Unknown, [](u64 ms) { return ms < 3000; });
-    Check(g_Updates == "open check exit", "the version looks for a newer one");
+    Check(g_Updates == "open check exit", "opening Updates checks for a newer version");
     run(UpdateState_Newest, press_first);
     Check(g_Updates == "open check exit", "which can be done again on its page");
     run(UpdateState_Checking, press_first);
@@ -948,20 +948,24 @@ static void TestUpdates()
     run(UpdateState_Available, [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_Down) | Press(ms, 3300, HidNpadButton_A); return ms < 3800; });
     Check(g_FakeUpdater.ChecksDaily, "the daily check can be turned on");
 
-    bool page = false, list = false, again = false, reopened = true;
+    bool page = false, list = false, again = false, reopened = true, details = false;
     run(UpdateState_Newest, [&](u64 ms)
     {
-        g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_B) | Press(ms, 4000, HidNpadButton_A) | Press(ms, 5000, OpenCombo) | Press(ms, 6000, OpenCombo);
+        g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_B) | Press(ms, 4000, HidNpadButton_A) | Press(ms, 5000, HidNpadButton_B) |
+                               Press(ms, 5500, HidNpadButton_Left) | Press(ms, 5800, HidNpadButton_A) | Press(ms, 6500, OpenCombo) | Press(ms, 7500, OpenCombo);
         if (ms > 2700 && ms < 3000)
             page = g_Page == Page_Updates;
         if (ms > 3500 && ms < 4000)
             list = g_Page != Page_Updates && IsOwnMenuShown();
         if (ms > 4500 && ms < 5000)
             again = g_Page == Page_Updates;
-        reopened = g_Page == Page_Updates;
-        return ms < 7000;
+        if (ms > 6200 && ms < 6500)
+            details = g_Page == Page_Details;
+        reopened = g_Page != Page_List;
+        return ms < 8000;
     });
-    Check(page && list && again, "b goes back to the list, with the highlight on the version");
+    Check(page && list && again, "b goes back to the list, with the highlight on Updates");
+    Check(details, "left from Updates goes to Plugin details");
     Check(!reopened, "the menu always opens with the list");
 
     page = list = false;
@@ -972,11 +976,11 @@ static void TestUpdates()
         if (ms > 2400 && (ms % 1000 == 400 || ms % 1000 == 416))
             if (const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui"))
             {
-                // the version, the button to install, and back
+                // Updates, the button to install, and back
                 const ImRect area = window->WorkRect;
                 const bool is_back = ms > 4000;
                 g_Console.In.Mouse = MouseSide_Right;
-                g_Console.In.MouseX = is_back ? area.Max.x - 20 : area.GetCenter().x;
+                g_Console.In.MouseX = is_back ? area.Max.x - 20 : ms < 3000 ? area.Max.x - 100 : area.GetCenter().x;
                 g_Console.In.MouseY = is_back ? area.Min.y + RowHeight / 2 : ms < 3000 ? area.Max.y - 20 : area.Min.y + RowHeight + 30;
             }
         if (ms > 3000 && ms < 3500)

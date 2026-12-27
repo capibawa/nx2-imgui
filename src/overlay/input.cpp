@@ -1,4 +1,5 @@
 #include "../common/input.h"
+#include "mouse.h"
 #include "system.h"
 #include "../plugin/log.h"
 #include <initializer_list>
@@ -130,6 +131,7 @@ InputState Input_Read()
     in.Power = hidGetSleepButtonStates(&power, 1) == 1 && power.buttons != 0;
     in.Capture = hidGetCaptureButtonStates(&capture, 1) == 1 && capture.buttons != 0;
     in.Chat = IsChatDown();
+    Mouse_Read(in);
     return in;
 }
 
@@ -167,7 +169,13 @@ void Input_Block(bool block)
     for (int i = 0; i < g_BlockedCount; i++)
         AllowInput(g_Blocked[i], !block);
     if (block)
+    {
         AllowInput(0, true);
+        Mouse_Start();
+    }
     else
+    {
         g_BlockedCount = 0;
+        Mouse_Stop();
+    }
 }

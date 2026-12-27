@@ -715,6 +715,80 @@ static int GetGestureStates(HidGestureState* states, int count)
     return count;
 }
 
+// the right joy-con 2 of the first player, in the hand of the left one
+static struct
+{
+    bool IsConnected, IsOnSurface;
+    int  X, Y; // 1280x720
+    int  RangeX, RangeY, Wheel;
+    int  Starts, Stops;
+    void* Memory; // null while it's off
+    Result StartError;
+} g_Mouse;
+
+static constexpr u64 MouseHandle = 0x700000005;
+
+struct MouseState
+{
+    u64 DeltaTime, SamplingNumber;
+    s32 X, Y, RangeX, RangeY, WheelY, WheelX;
+    u32 Buttons, Flags;
+};
+
+static Result TryInitializeMouse(void* memory, size_t size, int width, int height, int)
+{
+    Check(g_Mouse.Memory == nullptr && size == 0xC000 && (u64)memory % 0x1000 == 0, "the mouse is only turned on once, with the right memory");
+    if (g_Mouse.StartError != 0)
+        return g_Mouse.StartError;
+    g_Mouse.Memory = memory;
+    g_Mouse.RangeX = width;
+    g_Mouse.RangeY = height;
+    g_Mouse.Starts++;
+    return 0;
+}
+static void InitializeMouse(void* memory, size_t size, int width, int height) { TryInitializeMouse(memory, size, width, height, 0); }
+static Result TryFinalizeMouse()
+{
+    g_Mouse.Memory = nullptr;
+    g_Mouse.Stops++;
+    return 0;
+}
+static void FinalizeMouse() { TryFinalizeMouse(); }
+static void CheckMouseIsOn()
+{
+    if (g_Mouse.Memory == nullptr)
+        Check(false, "the mouse is on before it's read");
+}
+static int GetMouseHandles(u64* handles, int count, u32 id)
+{
+    CheckMouseIsOn();
+    if (!g_Mouse.IsConnected || id != 0 || count < 1)
+        return 0;
+    handles[0] = MouseHandle;
+    return 1;
+}
+static bool GetMouseTypes(u32* types, u64 handle)
+{
+    CheckMouseIsOn();
+    *types = 1 << 2;
+    return handle == MouseHandle;
+}
+static bool GetMouseStates(int* out_count, MouseState* states, int count, u64 handle)
+{
+    CheckMouseIsOn();
+    for (int i = 0; i < count; i++)
+        states[i] = { .X = g_Mouse.X * g_Mouse.RangeX / 1280, .Y = g_Mouse.Y * g_Mouse.RangeY / 720, .RangeX = g_Mouse.RangeX, .RangeY = g_Mouse.RangeY,
+            .WheelY = g_Mouse.Wheel, .WheelX = g_Mouse.Wheel, .Buttons = 1, .Flags = g_Mouse.IsOnSurface ? 3u : 1u };
+    *out_count = count;
+    return handle == MouseHandle;
+}
+static bool GetMouseState(MouseState* state, u64 handle)
+{
+    int count;
+    return GetMouseStates(&count, state, 1, handle);
+}
+static int GetRawMouseStates(void*, int count, const void*) { return count; }
+
 static int g_OperationMode;
 static int GetOperationMode() { return g_OperationMode; }
 static bool g_IsHdr;
@@ -757,12 +831,14 @@ static size_t GetSharedFontSize(int) { return GetFont().FontDataSize; }
 
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
+void svcSleepThread(s64) { Check(false, "nothing else uses the mouse"); }
 void Stack_Call(void (*function)(), void*) { function(); }
 
 // ---- the game's module, as the console's loader leaves it
 
 enum { Import_Bootstrap = 1, Import_Npad, Import_Unrelated, Import_Missing, Import_Own, Import_Late, Import_OperationMode, Import_HdrStatus,
-       Import_TouchStart, Import_TouchState, Import_TouchStates, Import_Gestures, Import_Count };
+       Import_TouchStart, Import_TouchState, Import_TouchStates, Import_Gestures,
+       Import_MouseStart, Import_MouseStop, Import_MouseStates, Import_RawMouseStates, Import_Count };
 static const char* const ImportNames[Import_Count] =
 {
     "", "nvnBootstrapLoader", "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", "_ZN2nn2os10SleepThreadENS_8TimeSpanE",
@@ -771,6 +847,8 @@ static const char* const ImportNames[Import_Count] =
     "_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE",
     "_ZN2nn3hid21InitializeTouchScreenEii", "_ZN2nn3hid19GetTouchScreenStateILm1EEEvPNS0_16TouchScreenStateIXT_EEE",
     "_ZN2nn3hid20GetTouchScreenStatesILm2EEEiPNS0_16TouchScreenStateIXT_EEEi", "_ZN2nn3hid16GetGestureStatesEPNS0_12GestureStateEi",
+    "_ZN2nn3hid16InitializeNmouseEPvmii", "_ZN2nn3hid14FinalizeNmouseEv", "_ZN2nn3hid15GetNmouseStatesEPiPNS0_11NmouseStateEiNS0_12NmouseHandleE",
+    "_ZN2nn3hid13GetJcmsStatesEPNS0_9JcmsStateEiRKNS0_10JcmsHandleE",
 };
 
 // a module with functions for others. old and new sdks have different tables to find them with
@@ -784,8 +862,8 @@ struct Library
     {
         char      Magic[4];
         s32       DynamicOffset;
-        Elf64_Sym Symbols[9];
-        char      Names[512];
+        Elf64_Sym Symbols[14];
+        char      Names[1024];
         u32       Hash[16];
         // to its own function, and locked before the mod runs, as the sdk does it
         Elf64_Rela LockedLink;
@@ -805,8 +883,8 @@ alignas(0x1000) static struct
         char       Magic[4];
         s32        Dynamic;
         Elf64_Sym  Symbols[Import_Count];
-        Elf64_Rela Variables[9], Functions[4];
-        char       Names[1024];
+        Elf64_Rela Variables[13], Functions[4];
+        char       Names[1536];
     } Constants;
     alignas(0x1000) struct
     {
@@ -864,7 +942,7 @@ static void BuildModule()
     m.Constants.Variables[2] = link(Import_Missing, R_AARCH64_GLOB_DAT);
     m.Constants.Variables[3] = link(Import_OperationMode, R_AARCH64_GLOB_DAT);
     m.Constants.Variables[4] = link(Import_HdrStatus, R_AARCH64_GLOB_DAT);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 8; i++)
         m.Constants.Variables[5 + i] = link(Import_TouchStart + i, R_AARCH64_GLOB_DAT);
     m.Constants.Functions[0] = link(Import_Unrelated, R_AARCH64_JUMP_SLOT);
     m.Constants.Functions[1] = link(Import_Bootstrap, R_AARCH64_JUMP_SLOT);
@@ -892,6 +970,10 @@ static void BuildModule()
     m.Data.Slots[Import_TouchState] = (void*)GetTouchScreenState<1>;
     m.Data.Slots[Import_TouchStates] = (void*)GetTouchScreenStates<2>;
     m.Data.Slots[Import_Gestures] = (void*)GetGestureStates;
+    m.Data.Slots[Import_MouseStart] = (void*)InitializeMouse;
+    m.Data.Slots[Import_MouseStop] = (void*)FinalizeMouse;
+    m.Data.Slots[Import_MouseStates] = (void*)GetMouseStates;
+    m.Data.Slots[Import_RawMouseStates] = (void*)GetRawMouseStates;
     m.Data.Slots[Import_Own] = &m.Code;
     m.Data.Relative = 0x123;
     // how many lists there are, the number of symbols, then the lists
@@ -899,7 +981,7 @@ static void BuildModule()
     // one list that starts at symbol 1, a filter of one word, then the hashes of the names, as `readelf` and the linker have them
     BuildLibrary(m.NewLibrary, DT_GNU_HASH, { 1, 1, 1, 0, 0, 0, 1, 0x1274B242, 0x227F067B },
         { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Late], (void*)GetNpadStates } });
-    BuildLibrary(m.Sdk, DT_HASH, { 1, 9 },
+    BuildLibrary(m.Sdk, DT_HASH, { 1, 14 },
     {
         { "_ZN2nn2sm10InitializeEv", (void*)SmInitialize }, { "_ZN2nn2sm8FinalizeEv", (void*)SmFinalize },
         { "_ZN2nn2sm16GetServiceHandleEPNS_3svc6HandleEPKcm", (void*)SmGetServiceHandle },
@@ -908,6 +990,11 @@ static void BuildModule()
         { "_ZN2nn2pl17GetSharedFontSizeENS0_14SharedFontTypeE", (void*)GetSharedFontSize },
         { "_ZN2nn3hid21InitializeTouchScreenEv", (void*)InitializeTouchScreen },
         { "_ZN2nn3hid19GetTouchScreenStateILm16EEEvPNS0_16TouchScreenStateIXT_EEE", (void*)GetTouchScreenState<16> },
+        { "_ZN2nn3hid6detail16InitializeNmouseEPvmiiNS0_17NmousePointerTypeE", (void*)TryInitializeMouse },
+        { "_ZN2nn3hid6detail14FinalizeNmouseEv", (void*)TryFinalizeMouse },
+        { "_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", (void*)GetMouseHandles },
+        { "_ZN2nn3hid16GetNmouseTypeSetEPNS_4util10BitFlagSetILi32ENS0_10NmouseTypeEEENS0_12NmouseHandleE", (void*)GetMouseTypes },
+        { "_ZN2nn3hid14GetNmouseStateEPNS0_11NmouseStateENS0_12NmouseHandleE", (void*)GetMouseState },
     });
 }
 
@@ -1527,6 +1614,88 @@ static void TestTouch()
     PressSticks();
 }
 
+// what the game gets. its states are all the same
+static MouseState ReadMouse()
+{
+    MouseState states[2];
+    int count = 0;
+    ((decltype(&GetMouseStates))g_Module.Data.Slots[Import_MouseStates])(&count, states, 2, MouseHandle);
+    Check(count == 2 && memcmp(&states[0], &states[1], sizeof(states[0])) == 0, "the game gets all states of the mouse");
+    return states[0];
+}
+
+static int ReadRawMouse() { return ((decltype(&GetRawMouseStates))g_Module.Data.Slots[Import_RawMouseStates])(nullptr, 3, nullptr); }
+
+static bool IsPointing() { return ImGui::GetIO().MouseDrawCursor; }
+
+static void MoveMouse(int x, int y)
+{
+    g_Mouse.X = x;
+    g_Mouse.Y = y;
+    PlayFrames(2);
+}
+
+static void Click(u64 button = HidNpadButton_ZR)
+{
+    g_Pad.buttons = button;
+    PlayFrames(2);
+    g_Pad.buttons = 0;
+    PlayFrames(2);
+}
+
+static void TestMouse()
+{
+    static constexpr int x = 350, y = 200;
+    alignas(0x1000) static char memory[0xC000];
+    const auto start = (decltype(&InitializeMouse))g_Module.Data.Slots[Import_MouseStart];
+    const auto stop = (decltype(&FinalizeMouse))g_Module.Data.Slots[Import_MouseStop];
+    g_Clicks = 0;
+    Check(g_Mouse.Starts == 1 && g_Mouse.Memory != nullptr, "turned the mouse on once, as the game doesn't use it yet");
+    g_Mouse.IsConnected = g_Mouse.IsOnSurface = true;
+    PressSticks();
+    Check(!IsPointing(), "there's no pointer until the joy-con moves");
+    MoveMouse(x, y);
+    Check(IsPointing() && ImGui::GetIO().MousePos.x == x && ImGui::GetIO().MousePos.y == y, "then there is one");
+    Click();
+    Check(g_Clicks == 1 && IsPointing() && !ImGui::IsKeyDown(ImGuiKey_GamepadR2), "zr clicks, and is nothing else");
+    Click(HidNpadButton_ZL);
+    Check(g_Clicks == 1 && !IsPointing(), "the rest of the controller hides it");
+    MoveMouse(x + 100, y);
+    Check(IsPointing(), "until it moves again");
+    PlayFrames(200);
+    Check(!IsPointing(), "doing nothing hides it too");
+
+    start(memory, sizeof(memory), 1280, 720);
+    Check(g_Mouse.Starts == 2 && g_Mouse.Stops == 1 && g_Mouse.Memory == memory, "the game can turn it on itself, with another range");
+    MoveMouse(x, y);
+    Click();
+    Check(g_Clicks == 2, "and the pointer is still in the right place");
+
+    PlayFrames(3);
+    g_Mouse.X = x + 5;
+    Check(PauseGame(100) == 3, "a paused game makes a few pictures when it moves");
+    stop();
+    PlayFrames(2);
+    Check(g_Mouse.Starts == 3 && g_Mouse.Memory != memory, "if the game turns it off, the menu turns it on again");
+    start(memory, sizeof(memory), 1920, 1080);
+
+    PressSticks();
+    g_Mouse.Wheel = 120;
+    MoveMouse(640, 360);
+    MouseState state = ReadMouse();
+    Check(IsUntouched(PlayFrame()) && state.X == 960 && state.Y == 540 && state.WheelX == 120 && state.WheelY == 120 && state.Buttons == 1 && state.Flags == 3 && ReadRawMouse() == 3,
+          "without the menu, the game gets the mouse");
+    PressSticks();
+    MoveMouse(x, y);
+    state = ReadMouse();
+    Check(state.X == 960 && state.Y == 540 && state.WheelX == 0 && state.WheelY == 0 && state.Buttons == 0 && state.Flags == 1 && ReadRawMouse() == 0,
+          "with it, nothing moves there");
+    PressSticks();
+    MoveMouse(x, y);
+    Check(ReadMouse().X == x * 3 / 2 && ReadMouse().Flags == 3, "and then it's back");
+    g_Mouse.IsConnected = false;
+}
+
 static void TestMenuButtons()
 {
     g_Overlay.Info.MenuButtons = HidNpadButton_L | HidNpadButton_Down;
@@ -1731,6 +1900,7 @@ int main()
     TestHud();
     TestPause();
     TestTouch();
+    TestMouse();
     TestMenuButtons();
     TestBrokenImages();
     TestBlending();

@@ -283,8 +283,26 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         Send(*plugin, LinkCommand_NextRequest, std::exchange(plugin->Pending, std::nullopt).value_or(LinkDone{ 0, plugin->HudShown }));
     else
     {
-        DrawRequest request;
-        memcpy(&request, data, sizeof(request));
+        DrawRequest request = {};
+        if (plugin->Version == LinkVersion)
+            memcpy(&request, data, sizeof(request));
+        else
+        {
+            // what plugins built for 0.9.1 or before get
+            struct
+            {
+                u64                 Buttons;
+                HidAnalogStickState StickL, StickR;
+                bool                Touching;
+                float               TouchX, TouchY;
+                bool                Home, Power, Capture, Chat;
+                OverlayStatus       Status;
+                bool                Menu, Hud, Opened;
+            } old;
+            Check(size == sizeof(old), "an old plugin gets what it was built for");
+            memcpy(&old, data, sizeof(old));
+            request = { { old.Buttons, old.StickL, old.StickR, old.Touching, old.TouchX, old.TouchY, old.Home, old.Power, old.Capture, old.Chat }, old.Status, old.Menu, old.Hud, old.Opened };
+        }
         Answer(*plugin, request);
     }
     return 0;
@@ -826,6 +844,24 @@ static void TestTouchingList()
     Check(find_opened(2, 350, 350) == 0 && find_opened(2, 400, 400) == 1, "a tap opens the menu of that plugin");
     const int before = find_opened(Count, 200, 200), after = find_opened(Count, 300, 200);
     Check(before >= 0 && after > before, "a long list can be dragged without opening one");
+
+    bool points = false;
+    int opened = -1;
+    Run({ { "first", DrawBoxMenu<100> }, { "second", DrawBoxMenu<100> } }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 7000, HidNpadButton_ZR);
+        g_Console.In.Mouse = ms >= 6000 ? MouseSide_Right : MouseSide_None;
+        g_Console.In.MouseX = 640;
+        g_Console.In.MouseY = 400;
+        for (int i = 0; i < 2; i++)
+            if (g_Console.Plugins[i]->Last.Menu)
+            {
+                opened = i;
+                points = g_Console.Plugins[i]->Last.Input.Mouse == MouseSide_Right && g_Console.Plugins[i]->Last.Input.MouseY == 400;
+            }
+        return ms < 7500;
+    });
+    Check(opened == 1 && points, "a click does too, and the plugin gets the mouse");
 }
 
 static void DrawLargeMenu()
@@ -954,6 +990,9 @@ static void TestBrokenPlugins()
     old.Version = LinkVersion_FixedMemory;
     Run({ old, Second() }, [&](u64 ms) { after = IsHudShown(100) && IsHudShown(200); return ms < 5000; });
     Check(after && Plugin0().MemorySize == LinkMaxMemorySize, "but one for 0.6.0 to 0.8.0 is");
+    old.Version = LinkVersion_NoMouse;
+    Run({ old, Second() }, [&](u64 ms) { after = IsHudShown(100) && IsHudShown(200); return ms < 5000; });
+    Check(after && Plugin0().MemorySize == LinkFirstMemorySize && Plugin0().Last.Status.Width == ScreenWidth, "and one for 0.9.0 and 0.9.1");
 
     Run({ { "large", DrawLargeMenu } }, [&](u64 ms)
     {

@@ -6,7 +6,7 @@ This is experimental and was only tested in a few games.
 
 For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h).
 
-Press both sticks to open or close the menu, unless the mod [chooses other buttons](#in-your-code). The menu works with a controller, and with the touch screen when the console isn't docked. The game keeps running, but gets no buttons, sticks or touches while the menu is open. Motion and the mouse still reach it.
+Press both sticks to open or close the menu, unless the mod [chooses other buttons](#in-your-code). The menu works with a controller, with the Joy-Con 2 as a mouse, and with the touch screen when the console isn't docked. The game keeps running, but gets no buttons, sticks, touches or mouse movement while the menu is open. Motion still reaches it.
 
 ## Installing the demo
 
@@ -16,7 +16,7 @@ Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2
 
 `Overlay_Run` replaces the game's GOT entries for functions like `nvnBootstrapLoader` and `nn::hid::GetNpadStates`. It doesn't patch code, only [`Hooks_Install`](#replacing-the-games-functions) does. Before each `nvnQueuePresentTexture`, it draws the windows into the game's texture with an NVN queue of its own, so the state of the game's queue stays as it is.
 
-In a game that doesn't use touch, the mod turns on the touch screen when the menu opens for the first time.
+In a game that doesn't use touch or the mouse, the mod turns them on when the menu opens for the first time.
 
 ## A new mod
 

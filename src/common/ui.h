@@ -16,7 +16,7 @@ static constexpr SystemFont SystemFonts[] =
 void Ui_Init();
 // for characters that imgui's font doesn't have, like in the names of games. add them in the order of SystemFonts. the data isn't copied
 void Ui_AddSystemFont(SystemFont type, void* data, int size);
-void Ui_NewFrame(const InputState& in, const OverlayStatus& status);
+void Ui_NewFrame(InputState in, const OverlayStatus& status);
 // instead of ImGui::Render()
 void Ui_Render();
 // a window that fits what is in it is one picture late

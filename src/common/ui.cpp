@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "mouse_control.h"
 #include "raster.h"
 #include <algorithm>
 #include <stdlib.h>
@@ -16,9 +17,12 @@
 
 static constexpr float StickDeadZone = 0.25f;
 static constexpr int   MaxOldSizes = 4;
+static constexpr float WheelSpeed = 20; // as fast as imgui scrolls with a stick
 
 static u64  g_LastTick;
-static bool g_WasTouching;
+static bool g_WasTouching, g_WasPointing, g_WasPressed;
+static float g_Wheel;       // that imgui didn't get yet
+static bool g_WasScrolled;
 static int  g_LostFocus;    // for how many pictures what had the focus is gone
 static u64  g_Ignored;      // buttons that only brought the highlight back, until they are released
 static ImGuiID g_MovedFrom; // what had the highlight before scrolling moved it on
@@ -276,7 +280,49 @@ static void DropOldSizes()
         ImFontAtlasBuildDiscardBakes(fonts, 1);
 }
 
-static void SendInput(const InputState& in)
+// a finger or the mouse
+static void SendPointer(const InputState& in, const MouseInput& mouse)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    // a slider that a controller changes keeps everything else from being touched, until a or b
+    const bool is_pressed = in.Touching || mouse.Left;
+    if (is_pressed && !g_WasPressed && ImGui::GetCurrentContext()->ActiveIdSource == ImGuiInputSource_Gamepad)
+        ImGui::ClearActiveID();
+    // a finger lets go where it was
+    const bool is_pointing = in.Mouse != MouseSide_None && !in.Touching && !g_WasTouching;
+    if (in.Touching || g_WasTouching)
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+    else if (is_pointing || g_WasPointing)
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+    io.MouseDrawCursor = is_pointing;
+    // as after a touch, or two items look chosen
+    if (is_pointing && !g_WasPointing)
+    {
+        ImGui::SetNavCursorVisible(false);
+        ImGui::GetCurrentContext()->NavHighlightItemUnderNav = false;
+    }
+    g_Wheel = is_pointing ? g_Wheel + mouse.Wheel * WheelSpeed * io.DeltaTime : 0;
+    // imgui takes the wheel and a new position in separate pictures, so take turns or they queue up
+    g_WasScrolled = g_Wheel != 0 && !g_WasScrolled && is_pressed == g_WasPressed;
+    if (g_WasScrolled)
+        io.AddMouseWheelEvent(0, std::exchange(g_Wheel, 0.0f));
+    else if (is_pointing)
+        io.AddMousePosEvent(in.MouseX, in.MouseY);
+    else if (in.Touching)
+        io.AddMousePosEvent(in.TouchX, in.TouchY);
+    // before the button, or what it was on would count as clicked
+    else if (g_WasPointing)
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, is_pressed);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, mouse.Right);
+    if (g_WasTouching && !in.Touching)
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    g_WasTouching = in.Touching;
+    g_WasPointing = is_pointing;
+    g_WasPressed = is_pressed;
+}
+
+static void SendInput(const InputState& in, const MouseInput& mouse)
 {
     ImGuiIO& io = ImGui::GetIO();
     // in HidNpadButton bit order. imgui names face buttons by position
@@ -293,22 +339,12 @@ static void SendInput(const InputState& in)
         io.AddKeyEvent(keys[bit], (buttons >> bit & 1) != 0);
     // imgui scrolls with the left one, and has no use for the right one
     AddStick(in.StickR, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown);
-
-    // a slider that a controller changes keeps everything else from being touched, until a or b
-    if (in.Touching && !g_WasTouching && ImGui::GetCurrentContext()->ActiveIdSource == ImGuiInputSource_Gamepad)
-        ImGui::ClearActiveID();
-    if (in.Touching || g_WasTouching)
-        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
-    if (in.Touching)
-        io.AddMousePosEvent(in.TouchX, in.TouchY);
-    io.AddMouseButtonEvent(0, in.Touching);
-    if (g_WasTouching && !in.Touching)
-        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
-    g_WasTouching = in.Touching;
+    SendPointer(in, mouse);
 }
 
-void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
+void Ui_NewFrame(InputState in, const OverlayStatus& status)
 {
+    const MouseInput mouse = Mouse_Take(in);
     // for sharp text
     const float scale = status.Height / 720.0f;
     ImGui::GetIO().DisplayFramebufferScale = ImVec2(scale, scale);
@@ -316,7 +352,7 @@ void Ui_NewFrame(const InputState& in, const OverlayStatus& status)
     ImGui::GetIO().DeltaTime = ImMax(armTicksToNs(tick - g_LastTick) / 1e9f, 0.0001f);
     g_LastTick = tick;
     KeepScroll();
-    SendInput(in);
+    SendInput(in, mouse);
     DropOldSizes();
     DropLettersIfFull();
     ImGui::NewFrame();
@@ -398,7 +434,8 @@ void Ui_Reopen()
     io.ClearEventsQueue();
     io.ClearInputKeys();
     io.ClearInputMouse();
-    g_WasTouching = false;
+    g_WasTouching = g_WasPointing = g_WasPressed = g_WasScrolled = false;
+    g_Wheel = 0;
     g_Ignored = 0;
     g_LastTick = armGetSystemTick();
     // or what a finger was on when the menu closed hides the highlight again

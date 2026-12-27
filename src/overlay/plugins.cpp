@@ -111,9 +111,9 @@ static Result Connect(Plugin& plugin, Message& message)
     if (message.Size < sizeof(info) || message.Attached == INVALID_HANDLE || plugin.IsConnected())
         return BadInput;
     memcpy(&info, message.Data, sizeof(info));
-    if (info.Version != LinkVersion && info.Version != LinkVersion_FixedMemory)
+    if (info.Version < LinkVersion_FixedMemory || info.Version > LinkVersion)
         return LinkResult_WrongVersion;
-    if (const Result rc = OpenMemory(plugin, message, info.Version == LinkVersion ? LinkFirstMemorySize : LinkMaxMemorySize); R_FAILED(rc))
+    if (const Result rc = OpenMemory(plugin, message, info.Version == LinkVersion_FixedMemory ? LinkMaxMemorySize : LinkFirstMemorySize); R_FAILED(rc))
         return rc;
     info.Name[sizeof(info.Name) - 1] = 0;
     plugin.Info = info;
@@ -141,7 +141,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
     const bool has_drawn = plugin.State == PluginState_Drawing;
     plugin.State = PluginState_Waiting;
     plugin.HudShown = done.HudShown;
-    plugin.Problem = has_drawn && plugin.Info.Version == LinkVersion ? done.Problem : LinkProblem_None;
+    plugin.Problem = has_drawn && plugin.Info.Version != LinkVersion_FixedMemory ? done.Problem : LinkProblem_None;
     if (!has_drawn)
         return nullptr;
     static constexpr PictureHeader nothing = {};
@@ -232,7 +232,10 @@ void Plugins_Ask(Plugin& plugin, const DrawRequest& request)
 {
     plugin.State = PluginState_Drawing;
     plugin.Asked = { request.Menu, request.Hud };
-    if (R_FAILED(Session_Reply(plugin.Session, 0, &request, sizeof(request), INVALID_HANDLE)))
+    LinkOldRequest old = { .Status = request.Status, .Menu = request.Menu, .Hud = request.Hud, .Opened = request.Opened };
+    memcpy(old.Input, &request.Input, sizeof(old.Input));
+    const bool is_old = plugin.Info.Version <= LinkVersion_NoMouse;
+    if (R_FAILED(Session_Reply(plugin.Session, 0, is_old ? (const void*)&old : &request, is_old ? sizeof(old) : sizeof(request), INVALID_HANDLE)))
         Remove(plugin);
 }
 

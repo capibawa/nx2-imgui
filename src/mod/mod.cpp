@@ -11,6 +11,7 @@
 #include "imgui.h"
 #include "log.h"
 #include "log_file.h"
+#include "mouse.h"
 #include "nx2-imgui/links.h"
 #include "stack.h"
 #include "touch.h"
@@ -49,7 +50,8 @@ static struct
     TimingSecond     Second;
     u64              HudAt;   // when it's drawn again
 
-    u64              Buttons, ShownAt; // of the game's last picture
+    InputState       LastInput;        // of the game's last picture
+    u64              ShownAt;
     int              PicturesLeft;     // that a button still needs
 } g_Mod;
 
@@ -181,6 +183,11 @@ static void CloseAfter(const char* error)
 // a touch counts as one too
 static u64 GetButtons(const InputState& in) { return in.Buttons | Ui_GetDirection(in.StickL) | (u64)in.Touching << 63; }
 
+static bool HasChanged(const InputState& in, const InputState& last)
+{
+    return GetButtons(in) != GetButtons(last) || in.Mouse != last.Mouse || in.MouseX != last.MouseX || in.MouseY != last.MouseY;
+}
+
 static bool HasMenuButtons(const InputState& in)
 {
     const u64 buttons = g_Overlay.Info.MenuButtons != 0 ? g_Overlay.Info.MenuButtons : DefaultMenuButtons;
@@ -194,12 +201,14 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
     if (o.Info.OnDrawMenu != nullptr)
     {
         InputState in = Input_Read();
-        const u64 last_buttons = std::exchange(g.Buttons, GetButtons(in));
-        g.PicturesLeft = g.Buttons != last_buttons ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
+        g.PicturesLeft = HasChanged(in, std::exchange(g.LastInput, in)) ? PicturesPerChange - 1 : std::max(g.PicturesLeft - 1, 0);
         g.ShownAt = NowMs();
         g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = in.Buttons != 0 || in.Touching });
         if (g.Menu.Open)
+        {
             Touch_Start();
+            Mouse_Start();
+        }
         if (o.StopRequested)
             g.Menu.Close();
         Input_Block(g.Menu.BlockGame);
@@ -251,9 +260,8 @@ bool Mod_NeedsPicture()
     if (!Input_Refresh() && passed >= NoControllerMs)
         return true;
     const InputState in = Input_Read();
-    const u64 buttons = GetButtons(in);
     if (g.Menu.BlockGame || HasMenuButtons(in))
-        if (buttons != g.Buttons || (buttons != 0 && passed >= HeldButtonMs))
+        if (HasChanged(in, g.LastInput) || (GetButtons(in) != 0 && passed >= HeldButtonMs))
             return true;
     return g.PicturesLeft > 0;
 }

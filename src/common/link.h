@@ -3,10 +3,12 @@
 // larger memory first
 #pragma once
 #include "draw.h"
+#include <stddef.h>
 
 static constexpr char   LinkPluginName[] = "nx2-imgui"; // its folder in /kaihen/plugins
-static constexpr u32    LinkVersion = 3;                // change it with anything here, in picture.h or in DrawRequest
-static constexpr u32    LinkVersion_FixedMemory = 2;    // plugins built for 0.6.0 to 0.8.0. always shares LinkMaxMemorySize
+static constexpr u32    LinkVersion = 4;                // change it with anything here, in picture.h or in DrawRequest
+static constexpr u32    LinkVersion_NoMouse = 3;        // plugins built for 0.9.0 and 0.9.1. gets LinkOldRequest
+static constexpr u32    LinkVersion_FixedMemory = 2;    // plugins built for 0.6.0 to 0.8.0. gets LinkOldRequest, and always shares LinkMaxMemorySize
 static constexpr size_t LinkFirstMemorySize = 0x20000, LinkMaxMemorySize = 0x200000; // doubled until a picture fits
 static constexpr Result LinkResult_WrongVersion = MAKERESULT(Module_Libnx, LibnxError_IncompatSysVer);
 
@@ -38,6 +40,14 @@ struct LinkDone
     u32         PictureSize; // of the picture in the memory, 0 for nothing
     bool        HudShown;
     LinkProblem Problem; // not in LinkVersion_FixedMemory
+};
+
+// DrawRequest up to LinkVersion_NoMouse
+struct LinkOldRequest
+{
+    alignas(InputState) u8 Input[offsetof(InputState, Mouse)];
+    OverlayStatus Status;
+    bool          Menu, Hud, Opened;
 };
 
 struct LinkMemory

@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "mouse_control.h"
 #include "nx2-imgui/theme.h"
 #include "ui.h"
 #include <algorithm>
@@ -500,9 +501,19 @@ static void UpdateTouch(const InputState& in, u64 now)
         Do(key);
 }
 
-InputState Keyboard_Update(const InputState& in)
+InputState Keyboard_Update(const InputState& all)
 {
     auto& k = g_Keyboard;
+    // the windows still show the mouse
+    const InputState none = { .Mouse = all.Mouse, .MouseX = all.MouseX, .MouseY = all.MouseY };
+    InputState in = all;
+    // a click is the same as a touch here
+    if (Mouse_Take(in).Left)
+    {
+        in.Touching = true;
+        in.TouchX = all.MouseX;
+        in.TouchY = all.MouseY;
+    }
     // a field that was disabled in the meantime ignores enter, and it would never open for that one again
     if (const ImGuiContext& g = *ImGui::GetCurrentContext(); !k.Open && k.Field != 0 && g.ActiveId == k.Field && g.InputEventsQueue.empty())
         ImGui::ClearActiveID();
@@ -512,15 +523,15 @@ InputState Keyboard_Update(const InputState& in)
         k.WaitRelease = buttons != 0 || in.Touching;
         k.LastButtons = 0;
         k.WasTouching = false;
-        return {};
+        return none;
     }
     if (!k.Open)
-        return in;
+        return all;
     const u64 now = NowNs();
     UpdateButtons(buttons, now);
     if (k.Open)
         UpdateTouch(in, now);
-    return {};
+    return none;
 }
 
 void Keyboard_Close()

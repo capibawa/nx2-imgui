@@ -1,6 +1,9 @@
-// controllers, touch and the system buttons
+// controllers, touch, the joy-con 2 mouse and the system buttons
 #pragma once
 #include <switch.h>
+
+// the joy-con 2 that is used as a mouse
+enum MouseSide : u8 { MouseSide_None, MouseSide_Left, MouseSide_Right };
 
 struct InputState
 {
@@ -10,6 +13,9 @@ struct InputState
     float               TouchX, TouchY; // 1280x720
     bool                Home, Power, Capture;
     bool                Chat; // c, once it was down for 225 ms
+    // its buttons and stick are still in the ones above, see mouse_control.h. the last fields, LinkVersion_NoMouse doesn't have them
+    MouseSide           Mouse;
+    float               MouseX, MouseY; // 1280x720
 };
 
 // the menu is for all controllers together

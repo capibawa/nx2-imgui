@@ -91,6 +91,12 @@ static void Tap(ImVec2 pos, int frames = 3)
     Wait();
 }
 
+static void Click(ImVec2 pos)
+{
+    for (int i = 0; i < 6; i++)
+        Frame({ .Buttons = i < 3 ? (u64)HidNpadButton_ZR : 0, .Mouse = MouseSide_Right, .MouseX = pos.x, .MouseY = pos.y });
+}
+
 static ImVec2 GetKeyPos(int x, int y) { return ImVec2(138 + x * 92 + 42, 364 + y * 68 + 30); }
 static void TapKey(int x, int y) { Tap(GetKeyPos(x, y)); }
 
@@ -625,6 +631,19 @@ static void CheckIcons()
     Check(GetDrawn(icon_size, icons) == icons && GetDrawn(name_size, names).empty(), "and their icons with them");
 }
 
+static void CheckMouse()
+{
+    auto& p = g_Plugin;
+    Reset();
+    Click(ImVec2(100, ImGui::GetStyle().WindowPadding.y + 10));
+    Click(GetKeyPos(0, 1));
+    Check(ImGui::GetIO().MouseDrawCursor, "the pointer stays while the keyboard is open");
+    Click(GetKeyPos(1, 1));
+    Click(GetKeyPos(DoneX, 4));
+    Wait();
+    Check(!IsOpen() && strcmp(p.Name, "qw") == 0 && p.Presses == 0, "clicks open the keyboard and type on it");
+}
+
 int main()
 {
     Ui_Init();
@@ -639,5 +658,6 @@ int main()
     CheckGone();
     CheckSearch();
     CheckIcons();
+    CheckMouse();
     return CheckResult();
 }

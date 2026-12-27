@@ -63,6 +63,7 @@ Users need `nx2-imgui.nso` too.
 
 - `DisplaySize` is always 1280x720, and the overlay draws at 1920x1080.
 - The game keeps running while the menu is open, but gets no input.
+- With the Joy-Con 2 as a mouse, ZL or ZR is the left button, L or R the right one, and the stick scrolls. Plugins built with 0.9.1 or older have to be built again for it.
 - Large areas that change in each frame are slow, because the CPU draws them.
 - Only ImGui's own font textures work. Draw callbacks are ignored.
 - The vertices, indices and new glyphs of a frame have to fit into 2 MB.

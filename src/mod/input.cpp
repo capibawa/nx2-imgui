@@ -2,6 +2,7 @@
 #include "../common/input.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/overlay.h"
+#include "mouse.h"
 #include "touch.h"
 #include <algorithm>
 #include <atomic>
@@ -98,6 +99,7 @@ Result Input_Init()
     // one of these can call another one, which would hide the buttons from us too
     Links_Replace(g_Links, LinkCount, false);
     Touch_Init();
+    Mouse_Init();
     const bool is_found = std::any_of(g_Links, g_Links + LinkCount, [](const Link& link) { return link.Original != nullptr; });
     return is_found ? 0 : MAKERESULT(Module_Libnx, LibnxError_NotFound);
 }
@@ -115,6 +117,7 @@ InputState Input_Read()
                 Input_Add(in, controller.Buttons, controller.StickL, controller.StickR);
         }
     Touch_Read(in);
+    Mouse_Read(in);
     return in;
 }
 
@@ -152,4 +155,5 @@ void Input_Block(bool block)
 {
     g_Blocked = block;
     Touch_Block(block);
+    Mouse_Block(block);
 }

@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <utility>
 
 static constexpr Result HostGone = 1;
 
@@ -430,6 +431,57 @@ static int CountMissing(std::initializer_list<float> sizes)
     return missing;
 }
 
+static void TestMouse()
+{
+    int clicks = 0, others = 0;
+    const auto window = [&]
+    {
+        BeginWindow();
+        for (int i = 0; i < 40; i++)
+            clicks += ImGui::Button(std::to_string(i).c_str(), ImVec2(300, 30));
+        others += ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+        ImGui::End();
+    };
+    Ui_Reopen();
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, window);
+    ImGui::SetScrollY(GetWindow(), 0);
+    InputState in = { .Mouse = MouseSide_Left, .MouseX = GetWindow()->InnerRect.Min.x + 50, .MouseY = GetWindow()->InnerRect.Min.y + 100 };
+    const auto draw = [&](u64 buttons, int count)
+    {
+        in.Buttons = buttons;
+        for (int i = 0; i < count; i++)
+            DrawPicture(in, window);
+    };
+    draw(0, 3);
+    Check(!ImGui::GetCurrentContext()->NavCursorVisible && ImGui::GetCurrentContext()->HoveredId != 0, "the pointer hides the highlight");
+    draw(HidNpadButton_ZL, 3);
+    draw(0, 3);
+    draw(HidNpadButton_L, 3);
+    draw(0, 3);
+    Check(clicks == 1 && others == 1, "the left joy-con clicks with zl and l");
+
+    draw(HidNpadButton_ZL, 3);
+    const float x = std::exchange(in.MouseX, 0);
+    in.Mouse = MouseSide_None;
+    draw(0, 5);
+    Check(clicks == 1 && !ImGui::IsMouseDown(0) && !ImGui::GetIO().MouseDrawCursor, "a pointer that disappears clicks nothing");
+
+    in.Mouse = MouseSide_Left;
+    in.MouseX = x;
+    in.StickL.y = -JOYSTICK_MAX;
+    // it can move at the same time
+    for (int i = 0; i < 30; i++)
+    {
+        in.MouseX += i % 2 == 0 ? 1 : -1;
+        draw(0, 1);
+    }
+    const float scrolled = GetWindow()->Scroll.y;
+    in.StickL.y = 0;
+    draw(0, 3);
+    Check(scrolled > 200 && GetWindow()->Scroll.y - scrolled < 50 && !ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), "its stick scrolls, and stops right away");
+}
+
 static void TestFullTexture()
 {
     g_Host.Log.clear();
@@ -756,6 +808,7 @@ int main()
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
     TestTitleBar();
     TestScrolling();
+    TestMouse();
     TestFullTexture();
     TestManySizes();
     TestScrollingAround();

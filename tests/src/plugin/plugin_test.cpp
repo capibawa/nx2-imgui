@@ -245,7 +245,7 @@ static void TestTitleBar()
 
 static void TestScrolling()
 {
-    static constexpr InputState down = { .StickR = { 0, -JOYSTICK_MAX } }, up = { .StickR = { 0, JOYSTICK_MAX } };
+    static constexpr InputState down = { .StickR = { 0, -JOYSTICK_MAX } };
     const auto only_text = []
     {
         BeginWindow();
@@ -300,23 +300,62 @@ static void TestScrolling()
         DrawPicture({}, buttons);
     Check(was_held && ImGui::GetCurrentContext()->NavCursorVisible, "and if a finger was on a button when the menu closed");
 
-    bool is_steady = true;
-    for (int held = 1; held < 80; held += 3)
+    // as in imgui, the right stick only scrolls, and the d-pad goes on from what is in view
+    const auto is_in_view = []
     {
-        DrawPicture({}, far_apart);
+        const float y = ImGui::WindowRectRelToAbs(GetWindow(), GetWindow()->NavRectRel[0]).GetCenter().y;
+        return y > GetWindow()->InnerRect.Min.y && y < GetWindow()->InnerRect.Max.y;
+    };
+    const auto start = [&](const std::function<void()>& draw)
+    {
+        DrawPicture({}, draw);
         ImGui::SetScrollY(GetWindow(), 0);
-        DrawPicture({}, far_apart);
+        DrawPicture({}, draw);
         ImGui::NavInitWindow(GetWindow(), true);
         for (int i = 0; i < 5; i++)
-            DrawPicture({}, far_apart);
-        for (int i = 0; i < held + 10; i++)
-        {
-            const float last = GetWindow()->Scroll.y;
-            DrawPicture(i < held ? down : i < held + 5 ? up : InputState{}, far_apart);
-            is_steady = is_steady && fabsf(GetWindow()->Scroll.y - last) < 100;
-        }
-    }
-    Check(is_steady, "scrolling doesn't jump where only text is in view");
+            DrawPicture({}, draw);
+    };
+    start(buttons);
+    const ImGuiID first = ImGui::GetCurrentContext()->NavId;
+    for (int i = 0; i < 20; i++)
+        DrawPicture(down, buttons);
+    Check(first != 0 && ImGui::GetCurrentContext()->NavId == first && !is_in_view(), "the right stick scrolls without moving the highlight");
+    const float y = GetWindow()->Scroll.y;
+    for (int i = 0; i < 5; i++)
+        DrawPicture({ .Buttons = i == 0 ? (u64)HidNpadButton_Down : 0 }, buttons);
+    Check(ImGui::GetCurrentContext()->NavId != first && is_in_view() && fabsf(GetWindow()->Scroll.y - y) < 50, "then the d-pad goes on in view");
+
+    int presses = 0;
+    const auto counted = [&]
+    {
+        BeginWindow();
+        for (int i = 0; i < 40; i++)
+            presses += ImGui::Button(std::to_string(i).c_str());
+        ImGui::End();
+    };
+    const auto press_a = [&]
+    {
+        for (int i = 0; i < 5; i++)
+            DrawPicture({ .Buttons = i < 2 ? (u64)HidNpadButton_A : 0 }, counted);
+        return presses;
+    };
+    start(counted);
+    for (int i = 0; i < 20; i++)
+        DrawPicture(down, counted);
+    const float pressed_y = GetWindow()->Scroll.y;
+    const bool was_out = !is_in_view();
+    Check(was_out && press_a() == 0 && is_in_view() && GetWindow()->Scroll.y == pressed_y, "a only brings the highlight back into view");
+    Check(press_a() == 1, "and the next one presses what has it");
+
+    // a finger scrolled to where only text is
+    start(far_apart);
+    ImGui::SetNavCursorVisible(false);
+    ImGui::SetScrollY(GetWindow(), 200);
+    DrawPicture({}, far_apart);
+    const float text_y = GetWindow()->Scroll.y;
+    for (int i = 0; i < 10; i++)
+        DrawPicture({ .Buttons = i == 0 ? (u64)HidNpadButton_A : 0 }, far_apart);
+    Check(text_y > 0 && ImGui::GetCurrentContext()->NavCursorVisible && GetWindow()->Scroll.y == text_y, "showing the highlight again doesn't jump where only text is in view");
 
     // a list in a window that scrolls too
     int hidden = 0, shown = 0;
@@ -349,7 +388,7 @@ static void TestScrolling()
 
     for (int i = 0; i < 5; i++)
         DrawPicture({}, no_nav);
-    int presses = 0;
+    presses = 0;
     for (int i = 0; i < 8; i++)
     {
         DrawPicture({ .Buttons = i % 2 == 0 ? (u64)HidNpadButton_A : 0 }, no_nav);

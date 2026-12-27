@@ -276,16 +276,17 @@ static void TestFocus(const Manager& m)
         for (int i = 0; i < 12 && direction < 0 && !HasFocus("a", "row"); i++)
             PressButton(HidNpadButton_Up);
         const ImGuiID top = ImGui::GetFocusID();
-        bool is_shown = true, is_slow = true;
+        bool is_slow = true;
         for (int i = 0; i < 40; i++)
         {
             const float before = GetList()->Scroll.y;
             Frame({ .StickR = { 0, direction * JOYSTICK_MAX / 2 } });
-            is_shown &= i == 0 || get_shown().ends_with(" row");
             is_slow &= (GetList()->Scroll.y - before) * direction <= 0;
         }
         const float end = direction > 0 ? 0 : GetList()->ScrollMax.y;
-        Check(is_shown && is_slow && ImGui::GetFocusID() != top && GetList()->Scroll.y == end, direction > 0 ? "the highlight stays in view when the right stick scrolls up" : "and down");
+        Check(is_slow && ImGui::GetFocusID() == top && get_shown().empty() && GetList()->Scroll.y == end, direction > 0 ? "the right stick scrolls up without moving the highlight" : "and down");
+        PressButton(direction > 0 ? HidNpadButton_Down : HidNpadButton_Up);
+        Check(ImGui::GetFocusID() != top && get_shown().ends_with(" row") && fabsf(GetList()->Scroll.y - end) < 2 * RowHeight, "then the d-pad goes on at a row in view");
     }
 
     const ImVec2 pos(GetList()->Pos.x + 100, GetList()->Pos.y + 100);

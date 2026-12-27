@@ -25,7 +25,7 @@ static float g_Wheel;       // that imgui didn't get yet
 static bool g_WasScrolled;
 static int  g_LostFocus;    // for how many pictures what had the focus is gone
 static u64  g_Ignored;      // buttons that only brought the highlight back, until they are released
-static ImGuiID g_MovedFrom; // what had the highlight before scrolling moved it on
+static ImGuiID g_MovedFrom; // what had the highlight before it moved into view
 static bool g_WasFull;      // the font texture, although all letters were dropped before
 
 void Ui_Init()
@@ -138,27 +138,6 @@ static void MoveFocusIntoView()
     ImGui::NavMoveRequestForward(dir, dir, ImGuiNavMoveFlags_AlsoScoreVisibleSet | keep_height, ImGuiScrollFlags_None);
 }
 
-// call it after ImGui::NewFrame(). the highlight goes on to the next item before the right stick scrolls it out of view
-static void MoveFocusWithScroll(float stick)
-{
-    const ImGuiContext& g = *ImGui::GetCurrentContext();
-    ImGuiWindow* window = g.NavWindow;
-    if (window == nullptr || g.NavId == 0 || g.NavMoveSubmitted || !g.NavCursorVisible)
-        return;
-    const ImRect rect = ImGui::WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]);
-    // imgui scrolls that far until it has moved
-    const float space = ImMin(2 * window->FontRefSize * 100 * g.IO.DeltaTime * fabsf(stick), (window->InnerRect.GetHeight() - rect.GetHeight()) / 2);
-    ImGuiDir dir = ImGuiDir_None;
-    if (stick < 0 && window->Scroll.y < window->ScrollMax.y && rect.Min.y < window->InnerRect.Min.y + space)
-        dir = ImGuiDir_Down;
-    else if (stick > 0 && window->Scroll.y > 0 && rect.Max.y > window->InnerRect.Max.y - space)
-        dir = ImGuiDir_Up;
-    if (dir == ImGuiDir_None)
-        return;
-    g_MovedFrom = g.NavId;
-    ImGui::NavMoveRequestSubmit(dir, dir, ImGuiNavMoveFlags_None, ImGuiScrollFlags_None);
-}
-
 // call it after ImGui::NewFrame(). at the end of a list, the right stick goes on with the window around it, like a finger
 static void ScrollAround(float stick)
 {
@@ -238,8 +217,6 @@ static u64 UpdateFocus(const InputState& in, u64 buttons)
         ShowHighlight();
         MoveFocusIntoView();
     }
-    else if (is_visible && abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
-        MoveFocusIntoView();
     return buttons & ~g_Ignored;
 }
 
@@ -357,10 +334,7 @@ void Ui_NewFrame(InputState in, const OverlayStatus& status)
     DropLettersIfFull();
     ImGui::NewFrame();
     if (abs(in.StickR.y) > JOYSTICK_MAX * StickDeadZone)
-    {
-        MoveFocusWithScroll((float)in.StickR.y / JOYSTICK_MAX);
         ScrollAround((float)in.StickR.y / JOYSTICK_MAX);
-    }
     RestoreFocus();
 }
 

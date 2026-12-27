@@ -701,6 +701,48 @@ static void TestTaps()
     Check(touch(40) > 20 && taps == 1, "but not when it drags the list");
 }
 
+static void TestLongChoices()
+{
+    static constexpr int count = 12;
+    int choice = 0, changes = 0;
+    const auto field = [&]
+    {
+        PushTheme();
+        BeginWindow();
+        ImGui::SetNextItemWidth(200);
+        changes += Theme::Choice("##choice", &choice, count, [](int i) { return i % 2 ? "Odd" : "Even"; });
+        DrawText(40);
+        ImGui::End();
+        PopTheme();
+    };
+    // from there, up by this much
+    const auto touch = [&](ImVec2 pos, float distance)
+    {
+        for (int i = 0; i < 15; i++)
+            DrawPicture({ .Touching = i < 11, .TouchX = pos.x, .TouchY = pos.y - distance * ImMin(i, 10) / 10 }, field);
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, field);
+    ImGui::SetScrollY(GetWindow(), 10);
+    DrawPicture({}, field);
+    touch(ImVec2(GetWindow()->WorkRect.Min.x + 20, GetWindow()->InnerRect.Min.y + 20), 0);
+    const auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+    Check(popups.Size == 1, "a tap opens a long choice");
+    if (popups.Size != 1)
+        return;
+    const ImGuiWindow* list = popups[0].Window;
+    const float max = list->ScrollMax.y, behind = GetWindow()->Scroll.y;
+    const ImVec2 middle = list->InnerRect.GetCenter();
+    touch(middle, 60);
+    Check(max > 100 && list->Scroll.y > 40 && list->Scroll.y < 70, "a finger scrolls the entries of a long choice");
+    touch(middle, 150);
+    touch(middle, 150);
+    Check(list->Scroll.y == max && behind > 0 && GetWindow()->Scroll.y == behind, "at their end, the window behind them stays where it is");
+    Check(popups.Size == 1 && choice == 0 && changes == 0, "and none of this chooses an entry");
+    touch(ImVec2(middle.x, list->InnerRect.Max.y - ControlHeight / 2), 0);
+    Check(popups.Size == 0 && choice == count - 1 && changes == 1, "a tap then chooses the last one");
+}
+
 static void TestSettings()
 {
     int changes = 0, strength_changes = 0, layout_changes = 0, switch_changes = 0;
@@ -1087,6 +1129,7 @@ int main()
     TestScrollingAround();
     TestStick();
     TestTaps();
+    TestLongChoices();
     TestSettings();
     ImGui::DestroyContext();
     TestLargePictures();

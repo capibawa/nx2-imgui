@@ -27,9 +27,9 @@ inline void DragList()
     ImGuiWindow* list = ImGui::GetCurrentWindow();
     const float wanted = list->Scroll.y - ImGui::GetIO().MouseDelta.y, y = ImClamp(wanted, 0.0f, list->ScrollMax.y);
     ImGui::SetScrollY(list, y);
-    // at its end, the window around it goes on
-    if (ImGuiWindow* window = list->ParentWindow)
-        ImGui::SetScrollY(window, window->Scroll.y + wanted - y);
+    // at its end, the window around it goes on. the parent of a popup is only behind it
+    if (list->Flags & ImGuiWindowFlags_ChildWindow)
+        ImGui::SetScrollY(list->ParentWindow, list->ParentWindow->Scroll.y + wanted - y);
 }
 
 // the part of a row that isn't a button

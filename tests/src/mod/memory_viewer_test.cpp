@@ -9,6 +9,7 @@
 #include <string>
 #include <sys/mman.h>
 #include <utility>
+#include <vector>
 
 static u64 g_Ns = 1000000000;
 u64 armGetSystemTick() { return g_Ns; }
@@ -19,7 +20,7 @@ void Overlay_Log(const char*, ...) {}
 
 struct Region { u64 Page, Count; u32 Type, Perm; };
 static constexpr u64 PageSize = 0x1000;
-static Region g_Map[] =
+static std::vector<Region> g_Map =
 {
     { 1, 1, MemType_CodeStatic, Perm_Rx }, { 2, 1, MemType_CodeStatic, Perm_R }, // rtld
     { 3, 2, MemType_CodeStatic, Perm_Rx }, { 5, 1, MemType_CodeStatic, Perm_Rx }, // main, with changed code
@@ -27,7 +28,7 @@ static Region g_Map[] =
     { 8, 1, MemType_CodeStatic, Perm_Rx }, { 9, 1, MemType_CodeMutable, Perm_Rw }, // sdk
     { 11, 2, MemType_Heap, Perm_Rw }, { 14, 1, MemType_Heap, Perm_Rw },
 };
-enum { Page_Main = 3, Page_MainConstants = 6, Page_MainData = 7, Page_Heap = 11, Page_OtherHeap = 14, Page_Count = 16 };
+enum { Page_Main = 3, Page_MainConstants = 6, Page_MainData = 7, Page_Heap = 11, Page_OtherHeap = 14, Page_Modules = 16, Page_Count = 28 };
 static char* g_Memory;
 
 Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
@@ -307,6 +308,38 @@ static void CheckPopup()
     Check(At<u8>(Page_Heap, 0x500) == 0x83, "b only closes an open list");
 }
 
+// 11 with those of six mods
+static void CheckManyAreas()
+{
+    for (int i = 0; i < 6; i++)
+        Protect(g_Map.emplace_back(Region{ (u64)Page_Modules + 2 * i, 1, MemType_CodeStatic, Perm_Rx }));
+    Press(0, 10); // it looks for new ones once a second
+    GoTo(&At<u32>(Page_Main));
+    Press(HidNpadButton_Up, 2);
+    Press(HidNpadButton_A);
+    const auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+    Check(popups.Size == 1 && popups[0].Window->ScrollMax.y > 0, "the list of areas can be longer than what is shown");
+    if (popups.Size != 1)
+        return;
+    const ImRect list = popups[0].Window->InnerRect;
+    const auto touch = [&](float y, float distance)
+    {
+        for (int i = 0; i < 15; i++)
+        {
+            g_Ns += 16666667;
+            Ui_Draw({ .Touching = i < 11, .TouchX = list.GetCenter().x, .TouchY = y - distance * ImMin(i, 10) / 10 }, { .Width = 1920, .Height = 1080 }, DrawMenu);
+        }
+    };
+    touch(list.GetCenter().y, 150);
+    Check(popups.Size == 1, "a finger that scrolls it chooses nothing");
+    touch(list.Max.y - 20, 0);
+    Check(popups.Size == 0, "a tap does");
+    Press(HidNpadButton_Down, 3); // the first one shows the highlight again
+    g_Type = Type_Hex;
+    Change("84");
+    Check(At<u8>(Page_Heap) == 0x84, "and goes to the heap at its end");
+}
+
 int main()
 {
     StartGame();
@@ -321,5 +354,6 @@ int main()
     CheckGaps();
     CheckHidden();
     CheckPopup();
+    CheckManyAreas();
     return CheckResult();
 }

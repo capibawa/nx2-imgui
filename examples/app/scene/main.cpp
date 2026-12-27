@@ -69,8 +69,13 @@ int main(int, char**)
         PushTheme();
         ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
         BeginWindow("Scene");
-        ImGui::ColorEdit3("Color", &uniforms.Color.x);
         SettingRows rows(400);
+        static constexpr float color_width = SettingRows::TrackWidth + SettingRows::NumberWidth;
+        rows.Controls("Color", color_width, [&]
+        {
+            ImGui::SetNextItemWidth(color_width);
+            ImGui::ColorEdit3("##Color", &uniforms.Color.x);
+        });
         rows.Slider("Size", &uniforms.Size, 0.2f, 2, "%.2f");
         rows.Slider("Speed", &speed, 0, 5, "%.2f");
         rows.Slider("Tilt", &tilt, -90, 90, "%4.0f");

@@ -26,6 +26,7 @@ static void DrawPicture(const Picture& picture)
     SettingRows rows(400);
     rows.Slider("Zoom", &zoom, 1, 16, "%4.1f");
     rows.Switch("Smooth", &is_smooth);
+    ImGui::Spacing();
 
     // smooth is the default. this is for everything that is drawn until it's changed back
     ImDrawList* list = ImGui::GetWindowDrawList();

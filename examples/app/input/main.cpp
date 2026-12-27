@@ -64,6 +64,7 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     BeginWindow("Input");
     SettingRows(420).Switch("ImGui uses the controller", is_imguis);
+    ImGui::Spacing();
     DrawButtonHint(0xE0F0, "-", "Switch");
     ImGui::SameLine(0, 2 * Gap);
     DrawButtonHint(0xE0EF, "+", "Close");

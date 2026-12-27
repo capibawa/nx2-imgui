@@ -92,6 +92,8 @@ static std::string GetTimeText(int seconds)
 static void DrawControls(Viewer& viewer)
 {
     static constexpr ImVec2 button_size(120, 0);
+    const float y = ImGui::GetCursorPosY();
+    ImGui::SetCursorPosY(y + (SettingRows::Height - ImGui::GetFrameHeight()) / 2);
     SoundPlayer& player = viewer.Player;
     ImGui::BeginDisabled(player.Length == 0);
     // it stays the same button for imgui, or the controller's highlight would be gone
@@ -113,6 +115,7 @@ static void DrawControls(Viewer& viewer)
 
     static constexpr float width = 400;
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - width);
+    ImGui::SetCursorPosY(y);
     float volume = player.Volume * 100;
     SettingRows(width).Slider("Volume", &volume, 0, 100, "%3.0f%%");
     player.Volume = volume / 100;

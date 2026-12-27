@@ -273,6 +273,7 @@ static void DrawMenu()
         g_ChangeFrames = !g_ChangeFrames;
         SaveSettings();
     });
+    DrawLine(ImGui::GetCursorScreenPos(), width);
     bool is_shown = Overlay_IsHudShown();
     if (SettingRows(width).Switch("Show the speed during the game", &is_shown))
     {

@@ -221,7 +221,7 @@ struct Question { ImGuiID Button; int DrawnAt; };
 inline Question g_Question;
 }
 
-// the same without a dialog. the first press only asks, and it's true at the second one. going away from it takes the question back
+// for what deletes something, without a dialog. the first press only asks, and it's true at the second one. going away from it takes the question back
 inline bool ConfirmButton(const char* label, ImVec2 size = ImVec2(0, 0))
 {
     static constexpr const char* question = "Are you sure?";

@@ -315,7 +315,7 @@ static int FindEdit(const CheatCommand& command, u64 address)
 // a value that was changed isn't as bright as what has the highlight or the main button
 static void DrawChanged(const ImRect& box)
 {
-    ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, Theme::HighlightColor, Theme::ControlRadius);
+    ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(Theme::HighlightColor, 0.5f), Theme::ControlRadius);
 }
 
 // like in the other menus, the highlight is a bit wider than what is in the row

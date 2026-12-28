@@ -89,7 +89,7 @@ enum { Row_Show, Row_Layout, Row_Lows, Row_Graph, Row_CpuLoad, Row_GpuLoad, Row_
 
 static float GetRowY(int row) { return GetMenu()->InnerRect.Min.y + 10 + (row + 0.5f) * Theme::Settings::Height; }
 static void TapName(int row) { Tap(GetMenu()->Pos.x + 40, GetRowY(row)); }
-static void TapReset() { Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 36, GetMenu()->Pos.y + GetMenu()->Size.y - RowHeight / 2); }
+static void TapReset() { Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 36, GetMenu()->Pos.y + GetMenu()->Size.y - Theme::RowHeight / 2); }
 static void TapControl(int row) { Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 36, GetRowY(row)); }
 
 static void Press(u64 button)

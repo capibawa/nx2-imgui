@@ -2,7 +2,8 @@
 #include "imgui.h"
 #include "log.h"
 #include "nx2-imgui/mod.h"
-#include "nx2-imgui/theme.h"
+#include "nx2-imgui/theme/controls.h"
+#include "nx2-imgui/theme/search.h"
 
 static u64             g_Position, g_Cleared; // of the last line that was read, and when the log was cleared
 static ImVector<u64>   g_Shown;               // positions of the lines that the filter lets through

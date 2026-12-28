@@ -1,7 +1,7 @@
 // shared by the plugins shipped with the overlay
 #pragma once
 #include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "nx2-imgui/theme/lists.h"
 
 namespace Bundled
 {

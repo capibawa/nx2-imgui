@@ -182,7 +182,7 @@ int main()
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32_BLACK);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     Reopen();
-    Check(HasColor(Theme::Detail::MenuColor) && HasColor(Theme::Detail::PanelColor) && HasColor(DimColor), "the plugin menu uses the overlay theme");
+    Check(HasColor(Theme::Detail::MenuColor) && HasColor(Theme::Detail::PanelColor) && HasColor(Theme::DimColor), "the plugin menu uses the overlay theme");
     Check(ImGui::GetColorU32(ImGuiCol_WindowBg) == IM_COL32_BLACK && ImGui::GetStyle().WindowRounding == 0, "the menu restores the caller's style");
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
@@ -364,7 +364,7 @@ int main()
         ImGui::SetScrollY(GetList(), 0);
         Frames(2);
         for (int i = 0; i <= 10; i++)
-            Frame({ .Touching = true, .TouchX = GetList()->Pos.x + x, .TouchY = GetList()->Pos.y + 3 * RowHeight + 45 - i * 3 });
+            Frame({ .Touching = true, .TouchX = GetList()->Pos.x + x, .TouchY = GetList()->Pos.y + 3 * Theme::RowHeight + 45 - i * 3 });
         Frames(3);
         return GetList()->Scroll.y;
     };

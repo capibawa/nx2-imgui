@@ -214,7 +214,7 @@ int main()
     g_HelperPaused = true;
     PressPad("Search");
     const ImGuiWindow* menu = ImGui::FindWindowByName("Cheats");
-    Check(Cheats_IsSearching() && menu->ContentSize.y >= 3 * ControlHeight + SmallText, "the tabs, progress bar, hint and new search button each have their own line");
+    Check(Cheats_IsSearching() && menu->ContentSize.y >= 3 * Theme::ControlHeight + Theme::SmallTextSize, "the tabs, progress bar, hint and new search button each have their own line");
     const ImVec2 tab(menu->WorkRect.Max.x - 100, menu->WorkRect.Min.y + 16);
     for (int i = 0; i < 6; i++)
         Frames(1, { .Touching = true, .TouchX = tab.x + i * 10, .TouchY = tab.y });

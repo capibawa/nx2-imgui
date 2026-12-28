@@ -2,6 +2,7 @@
 
 #include "bundled.h"
 #include "manager.h"
+#include "nx2-imgui/theme/search.h"
 #include <algorithm>
 #include <stdio.h>
 #include <utility>

@@ -3,6 +3,7 @@
 #include "autosave.h"
 #include "bundled.h"
 #include "hud.h"
+#include "nx2-imgui/theme/settings.h"
 
 static constexpr u32   IntervalMs = 500;
 static constexpr float MenuWidth = 520;

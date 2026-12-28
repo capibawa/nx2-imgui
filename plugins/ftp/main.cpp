@@ -3,6 +3,7 @@
 #include "autosave.h"
 #include "bundled.h"
 #include "directory.h"
+#include "nx2-imgui/theme/settings.h"
 #include "settings.h"
 #include <algorithm>
 #include <errno.h>

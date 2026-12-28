@@ -1,7 +1,8 @@
 #include "nx2-imgui/memory_viewer.h"
 #include "../common/clock.h"
-#include "nx2-imgui/theme.h"
+#include "nx2-imgui/theme/controls.h"
 #include <switch.h>
+#include <algorithm>
 #include <cmath>
 #include <stdlib.h>
 #include <utility>

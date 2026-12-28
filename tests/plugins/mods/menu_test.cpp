@@ -286,7 +286,7 @@ static void TestFocus(const Manager& m)
         const float end = direction > 0 ? 0 : GetList()->ScrollMax.y;
         Check(is_slow && ImGui::GetFocusID() == top && get_shown().empty() && GetList()->Scroll.y == end, direction > 0 ? "the right stick scrolls up without moving the highlight" : "and down");
         PressButton(direction > 0 ? HidNpadButton_Down : HidNpadButton_Up);
-        Check(ImGui::GetFocusID() != top && get_shown().ends_with(" row") && fabsf(GetList()->Scroll.y - end) < 2 * RowHeight, "then the d-pad goes on at a row in view");
+        Check(ImGui::GetFocusID() != top && get_shown().ends_with(" row") && fabsf(GetList()->Scroll.y - end) < 2 * Theme::RowHeight, "then the d-pad goes on at a row in view");
     }
 
     const ImVec2 pos(GetList()->Pos.x + 100, GetList()->Pos.y + 100);
@@ -298,7 +298,7 @@ static void TestFocus(const Manager& m)
     const int before = CountOn();
     PressButton(HidNpadButton_A);
     const std::string shown = get_shown();
-    Check(CountOn() == before && ImGui::GetFocusID() != old && shown.ends_with(" row") && fabsf(GetList()->Scroll.y - dragged) < RowHeight / 2, "after it was dragged, a only shows the highlight, on a row in view");
+    Check(CountOn() == before && ImGui::GetFocusID() != old && shown.ends_with(" row") && fabsf(GetList()->Scroll.y - dragged) < Theme::RowHeight / 2, "after it was dragged, a only shows the highlight, on a row in view");
     PressButton(HidNpadButton_A);
     Check(CountOn() == before + 1 && IsOn(shown.substr(0, 1)), "and the next one switches that mod");
 }
@@ -420,7 +420,7 @@ static void TestSearch(const Manager& m)
 {
     static constexpr u64 id = 0x0100000000080000;
 #define MANY CONTENTS "0100000000080000/mods/"
-    const auto count_rows = [] { return (GetList()->ContentSize.y + 10) / RowHeight; };
+    const auto count_rows = [] { return (GetList()->ContentSize.y + 10) / Theme::RowHeight; };
     const auto in_search = [](const char* hint) { return ImHashStr(hint, 0, GetWindow("Mods")->ID); };
     const auto at_search = [&] { return ImGui::GetFocusID() == ImHashStr("##Search", 0, in_search("Search mods")); };
     for (int i = 0; i < 10; i++)
@@ -515,7 +515,7 @@ int main()
     Switch("A");
     Check(IsOn("A") && GetText("A").empty() && Exists(GAME "/romfs/a"), "a mod can be turned on");
     Switch("B");
-    Check(GetText("B") == "All files come from A" && Exists(GAME "/mods/B/romfs/a") && GetStateText(m, 1).Color == BusyColor, "it says if another one wins");
+    Check(GetText("B") == "All files come from A" && Exists(GAME "/mods/B/romfs/a") && GetStateText(m, 1).Color == Theme::BusyColor, "it says if another one wins");
     PressRow("B", "Details");
     Check(g_Page == Page_Details && m.HasDetails, "a mod has details");
     PressRow("A", "Swap");
@@ -731,11 +731,11 @@ int main()
     ImGui::SetScrollY(GetList(), 0);
     Frames(2);
     for (int i = 0; i <= 10; i++)
-        Frame({ .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth / 2, .TouchY = GetList()->Pos.y + 3 * RowHeight + 45 - i * 3 });
+        Frame({ .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth / 2, .TouchY = GetList()->Pos.y + 3 * Theme::RowHeight + 45 - i * 3 });
     Frames(4);
     Check(g_Page == Page_Mods && GetList()->Scroll.y >= 15, "a swipe that starts on details only drags it too");
-    Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y + RowHeight });
-    Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y + RowHeight });
+    Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y + Theme::RowHeight });
+    Frame({ .Touching = true, .TouchX = name.x, .TouchY = name.y + Theme::RowHeight });
     Frames(4);
     Check(CountOn() != on, "a tap on its name does");
 
@@ -743,7 +743,7 @@ int main()
     const ImGuiWindow* list = GetList();
     const auto tap = [&]
     {
-        const InputState touch = { .Touching = true, .TouchX = list->Pos.x + Width - ButtonWidth / 2, .TouchY = list->Pos.y + RowHeight / 2 };
+        const InputState touch = { .Touching = true, .TouchX = list->Pos.x + Width - ButtonWidth / 2, .TouchY = list->Pos.y + Theme::RowHeight / 2 };
         Frame(touch);
         Frame(touch);
         Frames(4);
@@ -758,7 +758,7 @@ int main()
     Check(m.Game.Sets.empty() && !Exists(GAME "/mods/A + 1 more.set"), "then it's gone");
     PressMain("Back");
     const int before = CountOn();
-    const InputState on_switch = { .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth - Gap - Theme::SwitchSize.x / 2, .TouchY = name.y + RowHeight };
+    const InputState on_switch = { .Touching = true, .TouchX = GetList()->Pos.x + Width - ButtonWidth - Theme::Gap - Theme::SwitchSize.x / 2, .TouchY = name.y + Theme::RowHeight };
     Frame(on_switch);
     Frame(on_switch);
     Frames(4);

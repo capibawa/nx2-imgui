@@ -1,11 +1,11 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "keyboard.h"
-#include "nx2-imgui/theme/accents.h"
 #include "clock.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "mouse_control.h"
-#include "nx2-imgui/theme.h"
+#include "nx2-imgui/theme/accents.h"
+#include "nx2-imgui/theme/buttons.h"
 #include "ui.h"
 #include <algorithm>
 #include <array>

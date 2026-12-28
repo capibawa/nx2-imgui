@@ -102,12 +102,12 @@ static void Press(u64 button)
 enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_ReadOnly, Row_Idle, Row_Clients };
 
 static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP server"); }
-static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (RowHeight - ControlHeight) / 2; }
-static float GetRowY(int row) { return GetTop() + RowHeight + 8 + (row + 0.5f) * Theme::Settings::Height; }
+static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (Theme::RowHeight - Theme::ControlHeight) / 2; }
+static float GetRowY(int row) { return GetTop() + Theme::RowHeight + 8 + (row + 0.5f) * Theme::Settings::Height; }
 static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + 16 + Width - from_right, GetRowY(row)); }
-static void TapTopButton() { Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + RowHeight / 2); }
-static void UseFolder() { Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - ControlHeight / 2); }
-static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + RowHeight + (row + 0.5f) * RowHeight); }
+static void TapTopButton() { Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + Theme::RowHeight / 2); }
+static void UseFolder() { Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - Theme::ControlHeight / 2); }
+static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + Theme::RowHeight + (row + 0.5f) * Theme::RowHeight); }
 
 // on the keyboard
 static void TapKey(int x, int y) { Tap(138 + x * 92 + 42, 364 + y * 68 + 30); }
@@ -299,7 +299,7 @@ static void CheckState()
     Check(get().Name == "ftp://192.168.1.20:2122", "it shows what to type on the pc");
     Check(strcmp(Describe(), "192.168.1.20:2122") == 0, "without the start in the list of plugins");
     g_Status.Error = ServerError_Port;
-    Check(get().Color == ErrorColor && get().Name == "Can't use port 2122", "and what is wrong");
+    Check(get().Color == Theme::ErrorColor && get().Name == "Can't use port 2122", "and what is wrong");
     g_Status.Error = ServerError_None;
 
     TapRow(Row_Clients, 100);
@@ -311,7 +311,7 @@ static void CheckState()
     g_Status.Clients.pop_back();
     TapRow(Row_Clients, 100);
     Check(g_Page == Page_Clients, "with some, there is");
-    Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + RowHeight * 2.5f);
+    Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + Theme::RowHeight * 2.5f);
     Check(g_Disconnected == 5, "one can be disconnected");
     g_Status.Clients.clear();
     Frames(3);

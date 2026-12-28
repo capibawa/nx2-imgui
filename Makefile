@@ -34,11 +34,13 @@ HOSTCXX     ?= g++
 HOSTFLAGS   := -g -O1 -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
 APPS        := $(patsubst examples/app/%/main.cpp,%,$(wildcard examples/app/*/main.cpp))
-PLUGINS     := $(notdir $(patsubst %/main.cpp,%,$(wildcard examples/plugin/*/main.cpp plugins/*/main.cpp)))
+PLUGIN_EXAMPLES := $(patsubst examples/plugin/%/main.cpp,%,$(wildcard examples/plugin/*/main.cpp))
+PLUGINS     := $(PLUGIN_EXAMPLES) $(patsubst plugins/%/main.cpp,%,$(wildcard plugins/*/main.cpp))
 MODS        := demo $(patsubst examples/mod/%/main.cpp,%,$(wildcard examples/mod/*/main.cpp))
 # what more than one of the overlay, plugins and mods use
 COMMON      := $(wildcard src/common/*.cpp)
-IMGUI       := imgui.cpp imgui_demo.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp
+IMGUI       := imgui.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp
+EXAMPLE_UI  := $(IMGUI) imgui_demo.cpp
 vpath imgui%.cpp $(IMGUI_DIR)
 objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
@@ -57,7 +59,8 @@ mods: $(MODS:%=mod-%.nso)
 NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 
 # the files in an app's romfs folder are at romfs:/
-nx2-imgui-%$(DEBUG).nro: build/app$(DEBUG)/%.elf build/app/%.nacp $$(shell find examples/app/$$*/romfs 2>/dev/null)
+romfs_files  = $(if $(wildcard examples/app/$*/romfs),$(shell find examples/app/$*/romfs))
+nx2-imgui-%$(DEBUG).nro: build/app$(DEBUG)/%.elf build/app/%.nacp $$(romfs_files)
 	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/app/$*.nacp $(addprefix --romfsdir=,$(wildcard examples/app/$*/romfs))
 
 # "Dear ImGui File Picker" for examples/app/file-picker
@@ -65,7 +68,7 @@ build/app/%.nacp: Makefile
 	@mkdir -p $(@D)
 	nacptool --create "Dear ImGui $$(echo $* | sed 's/-/ /g; s/\<./\u&/g')" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
-$(APPS:%=build/app$(DEBUG)/%.elf): build/app$(DEBUG)/%.elf: $$(call objects,app$(DEBUG),$$(wildcard examples/app/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(IMGUI))
+$(APPS:%=build/app$(DEBUG)/%.elf): build/app$(DEBUG)/%.elf: $$(call objects,app$(DEBUG),$$(wildcard examples/app/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(EXAMPLE_UI))
 	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@
 
 # the dockerfile has the versions of the toolchain
@@ -86,7 +89,7 @@ MODULE_LINK  := -nostdlib -shared -Wl,-T,src/startup/module.ld -Wl,-Bsymbolic -W
 $(MODS:%=mod-%.nso): mod-%.nso: build/mod/%.elf
 	elf2nso $< $@
 
-$(MODS:%=build/mod/%.elf): build/mod/%.elf: $$(call objects,mod,$$(wildcard examples/plugin/$$*/*.cpp examples/mod/$$*/*.cpp src/mod/*.cpp src/startup/*.cpp) backends/imgui_impl_nvn.cpp $(COMMON) $(IMGUI)) $(MODULE)
+$(MODS:%=build/mod/%.elf): build/mod/%.elf: $$(call objects,mod,$$(wildcard examples/plugin/$$*/*.cpp examples/mod/$$*/*.cpp src/mod/*.cpp src/startup/*.cpp) backends/imgui_impl_nvn.cpp $(COMMON) $(EXAMPLE_UI)) $(MODULE)
 	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -Wl,-init=ModuleInit -Wl,--build-id $(filter %.o %.s,$^) -L$(LIBNX)/lib -lounce_core -lc -lm -lgcc -o $@
 
 build/mod/%.o: %.cpp Makefile Dockerfile
@@ -116,6 +119,8 @@ build/overlay/src/overlay/%.o: CPPFLAGS += -Isrc/common -Iexamples/app/download
 
 $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
+
+$(PLUGIN_EXAMPLES:%=build/overlay/%.elf): build/overlay/imgui_demo.o
 
 build/overlay/%.o: %.cpp Makefile Dockerfile
 	@mkdir -p $(@D)
@@ -177,10 +182,10 @@ build/check/tests/plugins/mods/patches_test:     $(call objects,check,plugins/mo
 build/check/tests/plugins/mods/names_test:       $(call objects,check,plugins/mods/names.cpp src/common/inflate.cpp)
 build/check/tests/plugins/plugins/menu_test:     $(call objects,check,plugins/plugins/manager.cpp src/plugin/log.cpp $(UI))
 build/check/tests/src/common/keyboard_test:      $(call objects,check,$(UI))
-build/check/tests/src/common/raster_test:        $(call objects,check,src/common/raster.cpp $(IMGUI))
-build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/plugins.cpp src/overlay/menu_settings.cpp src/plugin/control.cpp $(PICTURE) $(UI))
+build/check/tests/src/common/raster_test:        $(call objects,check,src/common/raster.cpp $(EXAMPLE_UI))
+build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/plugins.cpp src/overlay/menu_settings.cpp src/plugin/control.cpp $(PICTURE) $(UI) imgui_demo.cpp)
 build/check/tests/src/overlay/mouse_test:        $(call objects,check,src/overlay/mouse.cpp)
-build/check/tests/src/overlay/picture_test:      $(call objects,check,$(PICTURE) $(IMGUI))
+build/check/tests/src/overlay/picture_test:      $(call objects,check,$(PICTURE) $(EXAMPLE_UI))
 build/check/tests/src/overlay/release_test:      $(call objects,check,src/overlay/release.cpp src/common/inflate.cpp)
 build/check/tests/src/overlay/screen_test:       $(call objects,check,src/overlay/screen.cpp)
 build/check/tests/src/overlay/system_test:       $(call objects,check,src/overlay/system.cpp)
@@ -201,6 +206,7 @@ check: $(TESTS)
 $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) -no-pie $^ -o $@
 
+# the updater tests compare against a fixed release, even after APP_VERSION changes
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -DAPP_VERSION='"0.10.0"' -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
 build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/download

@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "menu.h"
-#include "nx2-imgui/theme.h"
+#include "nx2-imgui/theme/lists.h"
+#include "nx2-imgui/theme/settings.h"
 #include "updater.h"
 #include <algorithm>
 #include <strings.h>

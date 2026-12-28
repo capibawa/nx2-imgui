@@ -5,6 +5,8 @@
 #include "clock.h"
 #include "code_list.h"
 #include "install.h"
+#include "nx2-imgui/theme/search.h"
+#include "nx2-imgui/theme/settings.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>

@@ -861,7 +861,7 @@ static void TestThemeSettings()
             const ImGuiContext& g = *ImGui::GetCurrentContext();
             const ImRect area = option && !g.OpenPopupStack.empty() ? g.OpenPopupStack[0].Window->WorkRect : ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Max.x - 50;
-            g_Console.In.TouchY = footer || option ? area.Max.y - 20 : area.Min.y + (field ? RowHeight + 24 : 90);
+            g_Console.In.TouchY = footer || option ? area.Max.y - 20 : area.Min.y + (field ? Theme::RowHeight + 24 : 90);
         }
         if (ms > 3100 && ms < 3400)
             tapped = g_Page == Page_Settings && g_Host.Status.LightTheme;
@@ -1040,7 +1040,7 @@ static void TestDetails()
         {
             const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui");
             g_Console.In.TouchX = window->WorkRect.Min.x + 50;
-            g_Console.In.TouchY = window->WorkRect.Min.y + 3.5f * RowHeight; // below the header, on the third plugin
+            g_Console.In.TouchY = window->WorkRect.Min.y + 3.5f * Theme::RowHeight; // below the header, on the third plugin
         }
         if (ms == 0 || !g_Plugins[2].IsConnected())
             return ms < 4000;
@@ -1079,9 +1079,9 @@ static void TestDetails()
         {
             const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Min.x + 50;
-            g_Console.In.TouchY = opens ? area.Max.y - 34 : area.Min.y + 1.5f * RowHeight;
+            g_Console.In.TouchY = opens ? area.Max.y - 34 : area.Min.y + 1.5f * Theme::RowHeight;
             if (drags)
-                g_Console.In.TouchY += 2 * RowHeight * ImMax(0.0f, 1 - (ms - 2500) / 400.0f);
+                g_Console.In.TouchY += 2 * Theme::RowHeight * ImMax(0.0f, 1 - (ms - 2500) / 400.0f);
         }
         if (ms > 3200 && ms < 3500)
             dragged = g_Page == Page_Details && g_DetailsOf == "Plugin A";
@@ -1187,7 +1187,7 @@ static void TestUpdates()
         {
             const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Min.x + 40 + (drags ? (ms - 3000) / 4 : 0);
-            g_Console.In.TouchY = area.Max.y - RowHeight / 2;
+            g_Console.In.TouchY = area.Max.y - Theme::RowHeight / 2;
         }
         if (ms > 3400 && ms < 3600)
             after_drag = g_Host.Settings.ChecksDaily;
@@ -1228,7 +1228,7 @@ static void TestUpdates()
                 const bool is_back = ms > 5000;
                 g_Console.In.Mouse = MouseSide_Right;
                 g_Console.In.MouseX = is_back ? area.Max.x - 20 : ms < 3000 ? area.Max.x - 100 : area.GetCenter().x;
-                g_Console.In.MouseY = is_back ? area.Min.y + RowHeight / 2 : ms < 4000 ? area.Max.y - 24 : area.Min.y + RowHeight + 30;
+                g_Console.In.MouseY = is_back ? area.Min.y + Theme::RowHeight / 2 : ms < 4000 ? area.Max.y - 24 : area.Min.y + Theme::RowHeight + 30;
             }
         if (ms > 4000 && ms < 4500)
             page = g_Page == Page_Updates && g_Updates == "open ";

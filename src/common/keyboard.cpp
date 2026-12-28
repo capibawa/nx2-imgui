@@ -1,6 +1,6 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "keyboard.h"
-#include "accents.h"
+#include "nx2-imgui/theme/accents.h"
 #include "clock.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -286,7 +286,7 @@ static void ShowAccents()
     // the letter is in the text already, and an accented one needs another byte
     if ((int)k.Text.size() + 1 >= k.MaxSize)
         return;
-    for (const auto& key : AccentKeys)
+    for (const auto& key : Theme::Detail::AccentKeys)
         if (key.Letter == letter)
             for (const char16_t* c = key.Accents; *c != 0; c++)
                 if (IsAllowed(*c) && ImGui::GetDefaultFont()->IsGlyphInFont(*c))

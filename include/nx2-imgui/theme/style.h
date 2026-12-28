@@ -1,10 +1,7 @@
 #pragma once
 #include "imgui.h"
 #include "imgui_internal.h"
-#include <stdarg.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <string>
 
 namespace Theme
 {
@@ -149,9 +146,6 @@ inline void Pop()
     Detail::g_PushCount--;
 }
 
-// letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
-inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
-
 inline void DrawStatusDot(ImVec2 center, ImU32 color)
 {
     ImGui::GetWindowDrawList()->AddCircleFilled(center, 4, ImGui::GetColorU32(color));
@@ -161,26 +155,6 @@ inline void DrawChevron(ImVec2 center, bool highlighted)
 {
     const ImVec2 points[] = { ImVec2(center.x - 3, center.y - 5), ImVec2(center.x + 2, center.y), ImVec2(center.x - 3, center.y + 5) };
     ImGui::GetWindowDrawList()->AddPolyline(points, IM_COUNTOF(points), ImGui::GetColorU32(highlighted ? AccentColor : DimColor), 2);
-}
-
-// like ImGui::TextColored(), but with a color from here
-inline void TextColored(ImU32 color, const char* format, ...) IM_FMTARGS(2);
-inline void TextColored(ImU32 color, const char* format, ...)
-{
-    va_list args;
-    va_start(args, format);
-    ImGui::TextColoredV(ImGui::ColorConvertU32ToFloat4(color), format, args);
-    va_end(args);
-}
-
-// an explanation. long ones get more lines
-inline void SmallHint(const char* text)
-{
-    ImGui::PushFont(nullptr, SmallTextSize);
-    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
 }
 
 // two pixels thick, from pos down
@@ -194,15 +168,5 @@ inline void Separator()
 {
     DrawLine(ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x);
     ImGui::Dummy(ImVec2(0, 0));
-}
-
-inline std::string GetSizeText(uint64_t size)
-{
-    char text[32];
-    if (size < 1000000)
-        snprintf(text, sizeof(text), "%.1f KB", size / 1e3);
-    else
-        snprintf(text, sizeof(text), size < 1000000000 ? "%.1f MB" : "%.2f GB", size < 1000000000 ? size / 1e6 : size / 1e9);
-    return text;
 }
 }

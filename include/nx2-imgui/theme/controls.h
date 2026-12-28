@@ -254,4 +254,17 @@ template<size_t N> inline bool Choice(const char* name, int* value, const char* 
 {
     return Choice(name, value, N, [&](int i) { return names[i]; });
 }
+
+// a bar, and a text at its right side. a negative part moves back and forth, for when it isn't known. a width of 0 is up to the
+// side of the window. longest_text keeps the bar as long as it is while the text changes
+inline void Progress(float part, float width, const char* text = "", const char* longest_text = "")
+{
+    const float text_width = ImMax(ImGui::CalcTextSize(text).x, ImGui::CalcTextSize(longest_text).x);
+    const float bar_width = (width > 0 ? width : ImGui::GetContentRegionAvail().x) - (text_width > 0 ? text_width + Gap : 0);
+    ImGui::ProgressBar(part < 0 ? -(float)ImGui::GetTime() : part, ImVec2(bar_width, ControlHeight), "");
+    if (text_width == 0)
+        return;
+    ImGui::SameLine(0, Gap);
+    TextRight(text, text_width);
+}
 }

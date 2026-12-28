@@ -168,8 +168,7 @@ private:
             DrawBack(active ? Look_Highlighted : Look_Plain, held);
         });
         ImGui::PopID();
-        const ImVec2 text_pos(m_Pos.x, y - ImGui::GetFontSize() / 2);
-        ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), text_pos, ImVec2(left - Gap, m_Pos.y + Height), left - Gap, name, ImGui::FindRenderedTextEnd(name), nullptr);
+        Detail::DrawText(ImVec2(m_Pos.x, y - ImGui::GetFontSize() / 2), left - Gap - m_Pos.x, name, ImGui::FindRenderedTextEnd(name));
         const std::string text = get_text(*value);
         DrawValue(right, text.c_str(), 0, highlighted);
         EndRow();
@@ -247,13 +246,10 @@ private:
     // like in a list. next to a switch
     void DrawNameAndHint(const char* name, const char* hint) const
     {
-        ImDrawList* list = ImGui::GetWindowDrawList();
-        const ImVec2 end(GetRight() - SwitchSize.x - Gap, m_Pos.y + m_Height);
-        ImGui::RenderTextEllipsis(list, ImVec2(m_Pos.x, m_Pos.y + 9), end, end.x, name, ImGui::FindRenderedTextEnd(name), nullptr);
+        const float width = m_Width - SwitchSize.x - Gap;
+        Detail::DrawText(ImVec2(m_Pos.x, m_Pos.y + 9), width, name, ImGui::FindRenderedTextEnd(name));
         ImGui::PushFont(nullptr, SmallTextSize);
-        ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-        ImGui::RenderTextEllipsis(list, ImVec2(m_Pos.x, m_Pos.y + 33), end, end.x, hint, hint + strlen(hint), nullptr);
-        ImGui::PopStyleColor();
+        DrawText(ImVec2(m_Pos.x, m_Pos.y + 33), width, hint, DimColor);
         ImGui::PopFont();
     }
 
@@ -267,9 +263,7 @@ private:
         const float right = GetRight() - space, x = ImMax(min + (color != 0 ? dot_space : 0), right - ImGui::CalcTextSize(text).x);
         if (color != 0)
             DrawStatusDot(ImVec2(x - dot_space, GetCenter() + Detail::LetterOffset), color);
-        ImGui::PushStyleColor(ImGuiCol_Text, color != 0 ? color : highlighted ? TextColor : DimColor);
-        ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(x, GetCenter() - ImGui::GetFontSize() / 2), ImVec2(right, m_Pos.y + m_Height), right, text, text + strlen(text), nullptr);
-        ImGui::PopStyleColor();
+        DrawText(ImVec2(x, GetCenter() - ImGui::GetFontSize() / 2), right - x, text, color != 0 ? color : highlighted ? TextColor : DimColor);
     }
 
     float  m_Width, m_Height = Height; // of the row

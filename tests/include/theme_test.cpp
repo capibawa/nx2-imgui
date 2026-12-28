@@ -1,0 +1,171 @@
+// the parts of the theme that do more than draw
+
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "../check.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "log.h"
+#include "nx2-imgui/theme.h"
+#include "ui.h"
+#include <functional>
+#include <string>
+#include <utility>
+
+static u64 g_Ns = 1000000000;
+u64 armGetSystemTick() { return g_Ns; }
+u64 armTicksToNs(u64 tick) { return tick; }
+void Overlay_Log(const char*, ...) {}
+
+static std::function<void()> g_Draw;
+
+static void Frames(const InputState& in, int count)
+{
+    while (count-- > 0)
+    {
+        g_Ns += 16666667;
+        Ui_Draw(in, { .Width = 1920, .Height = 1080 }, []
+        {
+            ImGui::SetNextWindowPos(ImVec2(100, 100));
+            Theme::BeginWindow("test");
+            g_Draw();
+            Theme::EndWindow();
+        });
+    }
+}
+
+static void Show(std::function<void()> draw)
+{
+    g_Draw = std::move(draw);
+    Frames({}, 5);
+}
+
+static void Press(u64 buttons)
+{
+    Frames({ .Buttons = buttons }, 3);
+    Frames({}, 5);
+}
+
+static void Tap(ImVec2 pos)
+{
+    Frames({ .Touching = true, .TouchX = pos.x, .TouchY = pos.y }, 3);
+    Frames({}, 5);
+}
+
+static ImRect GetItem() { return ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); }
+
+static void CheckDialog()
+{
+    static bool is_open, opens, goes_back;
+    static int answers, presses;
+    static ImRect behind;
+    opens = true;
+    Show([]
+    {
+        goes_back |= Theme::Page({ "Page" }, 400, []
+        {
+            presses += Theme::Button("Behind", ImVec2(400, 300));
+            behind = GetItem();
+            if (std::exchange(opens, false))
+                ImGui::OpenPopup("Sure?");
+            is_open = Theme::BeginDialog("Sure?");
+            if (!is_open)
+                return;
+            if (Theme::Button("Yes"))
+                answers++;
+            if (Theme::BackButton("No"))
+                ImGui::CloseCurrentPopup();
+            Theme::EndDialog();
+        });
+    });
+    const ImGuiWindow* window = ImGui::FindWindowByName("Sure?");
+    const ImVec2 center = window->Rect().GetCenter();
+    Check(is_open && fabsf(center.x - 640) <= 1 && fabsf(center.y - 360) <= 1, "a dialog opens in the middle of the screen");
+    Tap(behind.Min + ImVec2(10, 10));
+    Check(is_open && presses == 0, "what is behind it can't be pressed");
+    Press(HidNpadButton_A);
+    Check(is_open && answers == 1, "a presses its first button");
+    Press(HidNpadButton_B);
+    Check(!is_open && !goes_back, "b closes it, and the page stays open");
+    Press(HidNpadButton_B);
+    Check(goes_back, "the next one goes back");
+}
+
+static void CheckSearchField()
+{
+    static Theme::Search search;
+    static bool has_changed;
+    static ImRect field, next;
+    search = { "abc" };
+    Show([]
+    {
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        has_changed |= Theme::SearchField("Search", &search, 300);
+        field = ImRect(pos, pos + ImVec2(300, Theme::ControlHeight));
+        ImGui::SameLine();
+        ImGui::Button("next");
+        next = GetItem();
+    });
+    Check(next.Min.x == field.Max.x + Theme::Gap && !has_changed, "what is next to a search starts after its cross");
+    Tap(field.Max - ImVec2(20, 20));
+    Check(search.Text[0] == 0 && has_changed, "the cross clears it");
+    Check(next.Min.x == field.Max.x + Theme::Gap, "and what is next to it stays there");
+}
+
+// the names of cheats come from files that can have any encoding
+static void CheckMatches()
+{
+    static constexpr Theme::Search search = { "illimit" }, behind = { "x" };
+    Check(search.Matches("Énergie ILLIMITÉE") && !search.Matches("Énergie"), "a search finds large letters and accents");
+    // what is in the memory behind it isn't part of the name
+    static constexpr char name[] = "Vies illimit\xE9\0x illimit";
+    Check(search.Matches(name) && !behind.Matches(name), "and also if the last letter is cut off");
+}
+
+static void CheckText()
+{
+    static const std::string text(200, 'a');
+    static ImRect item;
+    Show([]
+    {
+        Theme::TextWrapped(Theme::ErrorColor, 300, "%s", text.c_str());
+        item = GetItem();
+    });
+    Check(ImGui::FindWindowByName("test")->Size.x <= 300 + 2 * Theme::WindowPadding && item.GetHeight() > 2 * ImGui::GetFontSize(), "a long text gets more lines, and not a wider window");
+
+    static float ends[2], values[2];
+    Show([]
+    {
+        for (const int i : { 0, 1 })
+        {
+            Theme::Label(i == 0 ? "a" : "longer", 100);
+            values[i] = ImGui::GetCursorScreenPos().x;
+            Theme::TextRight(i == 0 ? "1" : "1000", 200);
+            ends[i] = GetItem().Max.x;
+        }
+    });
+    Check(values[0] == values[1] && ends[0] == ends[1] && ends[0] == values[0] + 200, "values start below each other, and numbers end there");
+}
+
+static void CheckProgress()
+{
+    static const char* text;
+    static ImRect item;
+    const auto draw = [] { Theme::Progress(0.5f, 400, text, "1000 files"); item = GetItem(); };
+    for (const char* t : { "1 file", "1000 files" })
+    {
+        text = t;
+        Show(draw);
+        Check(item.Max.x == 100 + Theme::WindowPadding + 400, "the text of a progress ends at its right side");
+    }
+}
+
+int main()
+{
+    Ui_Init();
+    CheckDialog();
+    CheckSearchField();
+    CheckMatches();
+    CheckText();
+    CheckProgress();
+    return CheckResult();
+}

@@ -475,7 +475,7 @@ static void TestSearch(const Manager& m)
     Reopen();
     Press(in_search("Search"), "##Search");
     Type("first");
-    Check(m.Games.size() > SearchedRows && count_rows() == 1, "games can be searched too");
+    Check(m.Games.size() > Theme::SearchedRows && count_rows() == 1, "games can be searched too");
     PressButton(HidNpadButton_Down);
     PressButton(HidNpadButton_A);
     const bool was_shown = m.Shown == Id;
@@ -861,7 +861,7 @@ int main()
     g_Phase = HenLayeredFsPhase_Disabled;
     Reopen();
     OpenGame(Id);
-    Check(m.IsOff && m.Game.Mods.size() > SearchedRows && GetWindow("Mods")->ScrollMax.y == 0, "it says when kaihen doesn't load mods, and that fits with a long list");
+    Check(m.IsOff && m.Game.Mods.size() > Theme::SearchedRows && GetWindow("Mods")->ScrollMax.y == 0, "it says when kaihen doesn't load mods, and that fits with a long list");
     g_Phase = HenLayeredFsPhase_Ready;
     TestPages(m);
     TestFocus(m);

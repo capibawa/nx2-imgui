@@ -1,6 +1,5 @@
 // turns layeredfs mods on and off
 
-#include "list_search.h"
 #include "manager.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
@@ -36,7 +35,7 @@ static u64         g_Shown;
 static Page        g_LastPage;
 static bool        g_IsNewPage, g_HasLostFocus; // what had it is gone
 static float       g_KeptScroll = -1;
-static ListSearch  g_GameSearch, g_ModSearch;
+static Theme::Search g_GameSearch, g_ModSearch;
 
 static int CountOn(const std::vector<Mod>& mods) { return std::count_if(mods.begin(), mods.end(), [](const Mod& mod) { return mod.IsWanted; }); }
 
@@ -208,17 +207,24 @@ template<typename F> static void DrawList(const char* id, size_t count, float sh
 }
 
 // with a search if it's long
-template<typename N, typename F> static void DrawSearchedList(const char* id, std::vector<size_t> rows, ListSearch& search, const char* hint, float search_width, N&& get_name, F&& draw_row)
+template<typename N, typename F> static void DrawSearchedList(const char* id, std::vector<size_t> rows, Theme::Search& search, const char* hint, float search_width, N&& get_name, F&& draw_row)
 {
     const size_t count = rows.size();
-    if (count <= SearchedRows)
+    if (count <= Theme::SearchedRows)
         return DrawList(id, count, ShownRows, [&](size_t i) { draw_row(rows[i]); });
-    ListSearch_Draw(search, hint, search_width);
-    std::erase_if(rows, [&](size_t row) { return !ListSearch_Matches(search, get_name(row)); });
+    Theme::SearchField(hint, &search, search_width);
+    std::erase_if(rows, [&](size_t row) { return !search.Matches(get_name(row).c_str()); });
     // one row less, or the window gets too high
     static constexpr float shown_rows = ShownRows - 1;
     if (rows.empty())
-        return DrawList(id, 1, shown_rows, [](size_t) { ListSearch_DrawNothing(); }, count - 1);
+    {
+        const auto draw_nothing = [](size_t)
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("Nothing found");
+        };
+        return DrawList(id, 1, shown_rows, draw_nothing, count - 1);
+    }
     DrawList(id, rows.size(), shown_rows, [&](size_t i) { draw_row(rows[i]); }, count - rows.size());
 }
 
@@ -263,9 +269,7 @@ static void DrawFooterText(const std::string& text, float width)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float y = pos.y + (Theme::ControlHeight - Theme::SmallTextSize) / 2;
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
-    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(pos.x, y), ImVec2(pos.x + width, pos.y + Theme::ControlHeight), pos.x + width, text.c_str(), text.c_str() + text.size(), nullptr);
-    ImGui::PopStyleColor();
+    Theme::DrawText(ImVec2(pos.x, y), width, text.c_str(), Theme::DimColor);
     ImGui::PopFont();
     ImGui::SetCursorScreenPos(ImVec2(pos.x + width + Theme::Gap, pos.y));
 }
@@ -377,9 +381,7 @@ static void DrawDetails(const Manager& m, size_t index)
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8);
     if (!description.empty())
     {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + Width);
-        ImGui::TextUnformatted(description.c_str());
-        ImGui::PopTextWrapPos();
+        Theme::TextWrapped(Theme::TextColor, Width, "%s", description.c_str());
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8);
     }
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
@@ -471,15 +473,16 @@ static void DrawGames(const Manager& m)
     }
     std::vector<size_t> rows(m.Games.size());
     std::iota(rows.begin(), rows.end(), 0);
+    static constexpr float search_width = 320;
     const float start = ImGui::GetCursorPosX();
-    const bool has_search = rows.size() > SearchedRows;
+    const bool has_search = rows.size() > Theme::SearchedRows;
     has_search ? ImGui::AlignTextToFramePadding() : Theme::AlignFirstText();
     ImGui::TextDisabled("Games with mods");
     if (has_search)
-        ImGui::SameLine(start + Width - SearchWidth);
+        ImGui::SameLine(start + Width - search_width);
     if (g_IsNewPage && std::none_of(m.Games.begin(), m.Games.end(), [](const GameEntry& game) { return game.Id == g_LastGame; }))
         ScrollToTop();
-    DrawSearchedList("games", rows, g_GameSearch, "Search", SearchWidth, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str()); });
+    DrawSearchedList("games", rows, g_GameSearch, "Search", search_width, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str()); });
 }
 
 // or it would stay at a button that is gone

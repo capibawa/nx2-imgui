@@ -91,7 +91,8 @@ inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
     ImGui::PushFont(nullptr, TitleTextSize);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (ControlHeight - TitleTextSize) / 2));
     PushScrollbarColor(ImGui::FindWindowByName(title));
-    const bool is_shown = ImGui::Begin(title, open, flags | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+    flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+    const bool is_shown = flags & ImGuiWindowFlags_Modal ? ImGui::BeginPopupModal(title, open, flags) : ImGui::Begin(title, open, flags);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
     ImGui::PopFont();
@@ -127,6 +128,30 @@ inline void EndWindow()
 {
     DragWindow();
     Detail::EndWindow();
+    Pop();
+}
+
+// a window in the middle of the screen, that has to be closed before anything behind it can be used. ImGui::OpenPopup(title)
+// opens it, and ImGui::CloseCurrentPopup() closes it. b doesn't, that needs a BackButton(). ends with EndDialog(), but only if it's true
+inline bool BeginDialog(const char* title, ImGuiWindowFlags flags = 0)
+{
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
+    Push();
+    if (!Detail::BeginWindow(title, nullptr, flags | ImGuiWindowFlags_Modal | ImGuiWindowFlags_NoMove))
+    {
+        Pop();
+        return false;
+    }
+    // imgui's own makes what is behind it lighter. it's only drawn after all windows, so this can't be pushed
+    ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f);
+    return true;
+}
+
+inline void EndDialog()
+{
+    DragWindow();
+    Detail::DrawWindowOutline();
+    ImGui::EndPopup();
     Pop();
 }
 

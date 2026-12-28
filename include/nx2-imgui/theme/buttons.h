@@ -1,5 +1,7 @@
 #pragma once
+#include "text.h"
 #include "window.h"
+#include <initializer_list>
 
 namespace Theme
 {
@@ -109,6 +111,26 @@ inline void KeyIcon(ImGuiKey key)
     Detail::ButtonIcon(info.Icon, info.Name);
 }
 
+// buttons to press together, and what they do
+inline void KeyHint(std::initializer_list<ImGuiKey> keys, const char* text = "")
+{
+    static constexpr float space = 6;
+    for (const ImGuiKey& key : keys)
+    {
+        if (&key != keys.begin())
+        {
+            ImGui::SameLine(0, space);
+            ImGui::TextDisabled("+");
+            ImGui::SameLine(0, space);
+        }
+        KeyIcon(key);
+    }
+    if (*text == 0)
+        return;
+    ImGui::SameLine(0, space);
+    ImGui::TextDisabled("%s", text);
+}
+
 // next to text that has the same center. nothing if there's only imgui's font
 inline void DrawKeyIcon(ImVec2 center, ImGuiKey key, ImU32 color = DimColor)
 {
@@ -210,15 +232,19 @@ inline bool IconButton(const char* label, ImGuiKey key, ImVec2 size = ImVec2(0, 
 
 namespace Detail
 {
-// imgui itself also uses b, to close a list or to let go of a slider. then it doesn't go back too
+// imgui itself also uses b, to close a list or to let go of a slider. then it doesn't go back too, and neither does what is behind a dialog
 inline bool IsBackPressed()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     if (!ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || g.ActiveIdPreviousFrame != 0)
         return false;
-    for (const ImGuiWindow* window : g.Windows)
-        if (window->Flags & ImGuiWindowFlags_Popup && window->WasActive && !window->Active)
+    for (ImGuiWindow* window : g.Windows)
+    {
+        if (!(window->Flags & ImGuiWindowFlags_Popup) || !window->WasActive)
+            continue;
+        if (!window->Active || (window->Flags & ImGuiWindowFlags_Modal && !ImGui::IsWindowWithinBeginStackOf(g.CurrentWindow, window)))
             return false;
+    }
     return true;
 }
 }

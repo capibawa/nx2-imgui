@@ -1,7 +1,9 @@
 // all of the overlay's controls, see docs/theme.md
 #pragma once
 #include "theme/lists.h"
+#include "theme/search.h"
 #include "theme/settings.h"
+#include "theme/table.h"
 
 // ---- the names of v0.10.0, for what was made with it. new code uses those in Theme
 

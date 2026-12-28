@@ -2,7 +2,9 @@
 // each takes two bytes of text
 #pragma once
 
-static constexpr struct { char16_t Letter; const char16_t* Accents; } AccentKeys[] =
+namespace Theme::Detail
+{
+inline constexpr struct { char16_t Letter; const char16_t* Accents; } AccentKeys[] =
 {
     { 'a', u"áàâäãåæąăā" }, { 'A', u"ÁÀÂÄÃÅÆĄĂĀ" },
     { 'c', u"çćčċ" },       { 'C', u"ÇĆČĊ" },
@@ -23,3 +25,4 @@ static constexpr struct { char16_t Letter; const char16_t* Accents; } AccentKeys
     { 'y', u"ýÿŷ" },        { 'Y', u"ÝŸŶ" },
     { 'z', u"żźž" },        { 'Z', u"ŻŹŽ" },
 };
+}

@@ -1,5 +1,4 @@
 // shows what was logged. runs only on the thread that draws the windows
-#include "../common/list_search.h"
 #include "imgui.h"
 #include "log.h"
 #include "nx2-imgui/mod.h"
@@ -50,7 +49,7 @@ static void DrawTools(float width)
 {
     static constexpr float clear_width = 100;
     const float x = ImGui::GetCursorPosX(), search_width = width - Theme::Detail::GetSwitchWidth("Auto-scroll") - clear_width - 2 * Theme::Gap;
-    if (ListSearch_DrawFilter(g_Filter, "Filter, such as open or -.bin", search_width))
+    if (Theme::SearchField("Filter, such as open or -.bin", &g_Filter, search_width))
     {
         g_Shown.clear();
         g_Position = g_Cleared;
@@ -101,7 +100,7 @@ static void DrawLines()
     if (g_AutoScroll)
         ImGui::SetScrollHereY(1);
     if (g_Shown.empty())
-        ImGui::TextDisabled(g_Position == g_Cleared ? "Nothing logged yet" : "Nothing found");
+        Theme::Placeholder(g_Position == g_Cleared ? "Nothing logged yet" : "Nothing found");
 }
 
 static void DrawCount()

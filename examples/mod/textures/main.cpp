@@ -1,6 +1,5 @@
 // lists the game's textures, and shows the selected one
 
-#include "../../../src/common/list_search.h"
 #include "imgui.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
@@ -257,7 +256,7 @@ static void DrawMenu()
     Theme::BeginWindow("Textures");
     static constexpr float list_width = 380, height = 400;
     static int changes = -1;
-    if (ListSearch_DrawFilter(g_Filter, "Filter, such as 1920 or depth", list_width) || changes != g_Changes)
+    if (Theme::SearchField("Filter, such as 1920 or depth", &g_Filter, list_width) || changes != g_Changes)
     {
         changes = g_Changes;
         UpdateShown();
@@ -275,7 +274,7 @@ static void DrawMenu()
     ImGui::BeginChild("list", ImVec2(list_width, height), ImGuiChildFlags_FrameStyle);
     DrawList();
     if (g_Shown.empty())
-        ImGui::TextDisabled(g_Filter.IsActive() ? "Nothing found" : "No textures yet");
+        Theme::Placeholder(g_Filter.IsActive() ? "Nothing found" : "No textures yet");
     ImGui::EndChild();
     ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
@@ -287,7 +286,7 @@ static void DrawMenu()
         DrawTexture(size);
     }
     else
-        ImGui::TextDisabled(g_Selected < 0 ? "Select a texture in the list" : "The game deleted this texture");
+        Theme::Placeholder(g_Selected < 0 ? "Select a texture in the list" : "The game deleted this texture");
     ImGui::EndChild();
     char text[64];
     const char* end = g_IsFull ? ", no space for more" : "";

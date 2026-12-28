@@ -9,8 +9,10 @@ Everything is in the namespace `Theme` and works like Dear ImGui: call it in eac
 - [Buttons](#buttons)
 - [Controls outside of rows](#controls-outside-of-rows)
 - [Lists](#lists)
+- [Tables](#tables)
 - [Scrolling](#scrolling)
 - [Pages](#pages)
+- [Dialogs](#dialogs)
 - [Text, colors and sizes](#text-colors-and-sizes)
 - [Your own controls](#your-own-controls)
 - [On screen during a game](#on-screen-during-a-game)
@@ -141,7 +143,7 @@ static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
     if (Theme::Settings(480).Switch("Start with the console", starts_at_boot))
         has_failed = !set_boot(!starts_at_boot);
     if (has_failed)
-        Theme::TextColored(Theme::ErrorColor, "Can't change that, see /logs/my-plugin.log");
+        Theme::TextWrapped(Theme::ErrorColor, 480, "Can't change that, see /logs/my-plugin.log");
 }
 ```
 
@@ -185,7 +187,8 @@ static void DrawShortcuts(int* count)
 - The size works like that of `ImGui::Button`: 0 fits the text, and a negative one goes up to that distance from the right side.
 - `ShortcutButton` sets the shortcut and shows the icon of the key. With `ImGuiInputFlags_Repeat` it repeats while the key is held.
 - ImGui names the buttons by their place. `ImGuiKey_GamepadFaceRight` is A, `FaceDown` is B, `FaceUp` is X and `FaceLeft` is Y. A and B already press and go back.
-- To mention a key in a line of text, use `Theme::KeyIcon(key)`, like the [stopwatch](../examples/plugin/stopwatch/main.cpp).
+- `Theme::KeyHint({ key, ... }, text)` shows keys in a line of text, and what they do. Several keys have a + between them. The [stopwatch](../examples/plugin/stopwatch/main.cpp) has one.
+- If the label of a button changes, end each of them with the same `###`, like `"Start###run"` and `"Stop###run"`. Otherwise the button loses the highlight.
 - A finger can scroll the window or list from a button without pressing it.
 
 ## Controls outside of rows
@@ -212,6 +215,15 @@ static void DrawToolbar(bool* is_on, int* mode, float* speed)
 - In a table, pass a switch the width of its column: `Theme::Switch("##boot", &value, 120)`. It's in the middle of the column, and all of that can be tapped.
 
 See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp).
+
+`Theme::Progress(part, width, text, longest_text)` is a bar from 0 to 1 with a text at its right side. A negative part moves back and forth, for when it isn't known. The longest text keeps the bar as long as it is while the text changes:
+
+```cpp
+static void DrawCopied(int count, int all)
+{
+    Theme::Progress((float)count / all, 480, (std::to_string(count) + " files").c_str(), "1000 files");
+}
+```
 
 ## Lists
 
@@ -270,9 +282,44 @@ In C++17, leave out the `.Name =` and keep the order of the fields: `{ name, tex
 
 For the parts around a list:
 
+- `Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it, for a list with more than `Theme::SearchedRows`. Draw it right before the list, and only the rows for which `search.Matches(name)` is true. `search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
 - `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. See [FTP](../plugins/ftp/main.cpp).
 - `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
+
+## Tables
+
+![A table with a switch, a name and a size in each row](theme/table.png)
+
+`Theme::BeginTable` is `ImGui::BeginTable` with the space that controls need. Use ImGui's own functions for the columns, and call `Theme::EndTable` only if it returned true.
+
+```cpp
+static void DrawSaves(std::vector<Backup>* backups)
+{
+    if (!Theme::BeginTable("saves", 3))
+        return;
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 240);
+    ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 100);
+    ImGui::TableSetupColumn("Keep", ImGuiTableColumnFlags_WidthFixed, 80);
+    Theme::TableHeader();
+    for (Backup& backup : *backups)
+    {
+        ImGui::PushID(&backup);
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(backup.Name.c_str());
+        ImGui::TableNextColumn();
+        Theme::TextRight(Theme::GetSizeText(12400000).c_str());
+        ImGui::TableNextColumn();
+        Theme::Switch("##keep", &backup.IsKept, 80);
+        ImGui::PopID();
+    }
+    Theme::EndTable();
+}
+```
+
+- `TableHeader` shows the names of the columns. The controller skips them.
+- For text without controls, add `ImGuiTableFlags_BordersInnerH`. It draws lines between the rows, and makes them as high as those with controls. See [Folder sizes](../examples/app/folder-sizes/main.cpp).
 
 ## Scrolling
 
@@ -361,11 +408,43 @@ static void DrawPages()
 }
 ```
 
+## Dialogs
+
+![A question with a red and a gray button](theme/dialog.png)
+
+A dialog is in the middle of the screen, and nothing behind it can be used until it's closed.
+
+```cpp
+static void DrawDeleteAll(std::vector<Backup>* backups)
+{
+    if (Theme::Button("Delete all"))
+        ImGui::OpenPopup("Delete all backups?");
+    if (!Theme::BeginDialog("Delete all backups?"))
+        return;
+    const bool deletes = Theme::DangerButton("Delete", ImVec2(140, 0));
+    ImGui::SameLine();
+    const bool is_cancelled = Theme::BackButton("Cancel", ImVec2(140, 0));
+    ImGui::SetItemDefaultFocus();
+    if (deletes)
+        backups->clear();
+    if (deletes || is_cancelled)
+        ImGui::CloseCurrentPopup();
+    Theme::EndDialog();
+}
+```
+
+- Call `ImGui::OpenPopup` and `Theme::BeginDialog` with the same title in the same window. Call `EndDialog` only if `BeginDialog` returned true.
+- B only closes it with a `BackButton` in it. A page behind the dialog stays open.
+
 ## Text, colors and sizes
 
 | Text | |
 |---|---|
 | `TextColored(color, format, ...)` | `ImGui::TextColored` with one of the colors below. |
+| `TextWrapped(color, width, format, ...)` | The same with more lines if it's longer than the width, for errors. Use the width of the rows, or 0 for up to the side of the window. |
+| `TextRight(text, width)` | Ends at the right side of the column or window, or that far from here. |
+| `Label(name, width)` | A name. What you draw next is its value, and starts that far from the name's left side. |
+| `Placeholder(text, color)` | In the middle of what is left of the window, if there is nothing else to show. |
 | `SmallHint(text)` | A smaller, dim explanation. Long ones get more lines. |
 | `AlignFirstText()` | Before a text at the top of a window, or the space above it looks too large. |
 | `GetSizeText(bytes)` | Like `1.5 MB`. |
@@ -402,6 +481,7 @@ The overlay follows the user's [menu theme](menu-settings.png). Each color has t
 
 `FlatButton` handles touch, controller and highlight, and you draw the rest on top of it, like `DrawColor` [above](#pages). These help with that:
 
+- `DrawText(pos, width, text, color)` draws one line of text, which ends with "..." if it's longer than the width.
 - `DrawStatusDot`, `DrawChevron`, `DrawSwitch`, `DrawKeyIcon` and `DrawLine` draw at a position on the screen. `Separator` is a line in the window.
 - `GetPixelSize` is the size of one pixel in ImGui's coordinates, 2/3 in the overlay. Lines that are a multiple of it stay sharp.
 

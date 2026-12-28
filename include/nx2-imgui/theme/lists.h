@@ -28,16 +28,13 @@ inline float GetMarkOffset(const RowInfo& row) { return *row.Text != 0 ? 0 : Let
 // a name and a smaller text below it if there is one, from start to end of a row
 inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
-    ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 name_pos(pos.x + start, pos.y + (*text != 0 ? 9 : (RowHeight - ImGui::GetFontSize()) / 2)), name_end(pos.x + end, pos.y + RowHeight);
+    const float x = pos.x + start, y = pos.y + (*text != 0 ? 9 : (RowHeight - ImGui::GetFontSize()) / 2);
     DrawLine(pos, width);
-    ImGui::RenderTextEllipsis(list, name_pos, name_end, name_end.x, name, name + strlen(name), nullptr); // or it would end at a ##
+    DrawText(ImVec2(x, y), end - start, name, name + strlen(name)); // or it would end at a ##
     if (!*text)
         return;
     ImGui::PushFont(nullptr, SmallTextSize);
-    ImGui::PushStyleColor(ImGuiCol_Text, color);
-    ImGui::RenderTextEllipsis(list, ImVec2(name_pos.x, pos.y + 33), name_end, name_end.x, text, text + strlen(text), nullptr);
-    ImGui::PopStyleColor();
+    Theme::DrawText(ImVec2(x, pos.y + 33), end - start, text, color);
     ImGui::PopFont();
 }
 

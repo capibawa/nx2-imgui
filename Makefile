@@ -147,11 +147,12 @@ build/overlay/src/common/raster.o: CXXFLAGS += -O3
 TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp tests/*/*/*_test.cpp))
 
 # what each one tests. overlay_test includes main.cpp and menu.cpp
-UI          := src/common/keyboard.cpp src/common/list_search.cpp src/common/ui.cpp $(IMGUI)
+UI          := src/common/keyboard.cpp src/common/ui.cpp $(IMGUI)
 CHEATS      := plugins/cheats/cheats.cpp plugins/cheats/code_file.cpp plugins/cheats/code_list.cpp $(patsubst %,plugins/cheats/helper/%.cpp,codes patches search)
 FTP         := $(patsubst %,plugins/ftp/%.cpp,files ring server session)
 PICTURE     := src/overlay/plugin_picture.cpp src/common/picture.cpp src/common/raster.cpp
 build/check/tests/backends/ounce_test:           $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
+build/check/tests/include/theme_test:            $(call objects,check,$(UI))
 build/check/tests/plugins/cheats/cheats_test:    $(call objects,check,$(CHEATS))
 build/check/tests/plugins/cheats/codes_test:     $(call objects,check,$(CHEATS))
 build/check/tests/plugins/cheats/install_test:   $(call objects,check,plugins/cheats/install.cpp src/plugin/log.cpp)

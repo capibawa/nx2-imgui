@@ -4,7 +4,6 @@
 #include "clock.h"
 #include "code_list.h"
 #include "install.h"
-#include "list_search.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include <algorithm>
@@ -40,7 +39,7 @@ static struct
     int  RemovedCount;
     u64  CodesDrawnAt;
     bool HasTooManyCodes, HasSaveFailed;
-    ListSearch CodeSearch;
+    Theme::Search CodeSearch;
     int  NextEdit; // gets the focus of one that was removed. counts from 1
     // the page with the memory around a value
     u64  Viewed; // its address, 0 while the page is closed
@@ -381,7 +380,7 @@ static void DrawResults(Cheats& cheats)
     {
         char text[32];
         snprintf(text, sizeof(text), "Searching, %u MB", status.SearchedMb);
-        ImGui::ProgressBar(-(float)ImGui::GetTime(), ImVec2(Width, Theme::ControlHeight), text);
+        Theme::Progress(-1, Width, text, "Searching, 9999 MB");
         Theme::SmallHint("The search pauses while the game is suspended.");
         if (Theme::ShortcutButton("New search", ImGuiKey_GamepadFaceLeft, ImVec2(Width, 0)))
             g_Menu.HasMatches = false;
@@ -599,13 +598,10 @@ static void DrawCode(const ListedCheat& cheat, size_t index)
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
     const float control_width = cheat.IsValid ? Theme::SwitchSize.x : ImGui::CalcTextSize(mistake).x;
     ImGui::PopFont();
-    ImDrawList* list = ImGui::GetWindowDrawList();
     const float center = pos.y + CodeHeight / 2, control = pos.x + Width - control_width;
-    ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? Theme::TextColor : Theme::DimColor);
-    ImGui::RenderTextEllipsis(list, ImVec2(pos.x, center - ImGui::GetFontSize() / 2), ImVec2(control - Theme::Gap, pos.y + CodeHeight), control - Theme::Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
-    ImGui::PopStyleColor();
+    Theme::DrawText(ImVec2(pos.x, center - ImGui::GetFontSize() / 2), control - Theme::Gap - pos.x, cheat.Name.c_str(), cheat.IsValid ? Theme::TextColor : Theme::DimColor);
     if (!cheat.IsValid)
-        return list->AddText(nullptr, Theme::SmallTextSize, ImVec2(control, center - Theme::SmallTextSize / 2), Theme::DimColor, mistake);
+        return ImGui::GetWindowDrawList()->AddText(nullptr, Theme::SmallTextSize, ImVec2(control, center - Theme::SmallTextSize / 2), Theme::DimColor, mistake);
     Theme::DrawSwitch(ImVec2(control + Theme::SwitchSize.x / 2, center), cheat.IsOn);
 }
 
@@ -651,21 +647,24 @@ static void DrawCodes(const Cheats& cheats)
         return;
     }
     const size_t count = shown.size();
-    const bool has_search = count > SearchedRows;
+    const bool has_search = count > Theme::SearchedRows;
     bool shows_list = false;
     if (has_search)
     {
-        ImGui::BeginGroup(); // or SameLine() continues before the cross
-        shows_list = ListSearch_Draw(g_Menu.CodeSearch, "Search", Width - Theme::Gap - SaveAndLoadWidth);
-        ImGui::EndGroup();
+        shows_list = Theme::SearchField("Search", &g_Menu.CodeSearch, Width - Theme::Gap - SaveAndLoadWidth);
+        // also if a controller came to it. that one can only go on to a list that is in view
+        shows_list |= ImGui::IsItemDeactivated() || ImGui::GetCurrentContext()->NavJustMovedToId == ImGui::GetItemID();
         ImGui::SameLine();
-        std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
+        std::erase_if(shown, [&](size_t i) { return !g_Menu.CodeSearch.Matches(codes.Cheats[i].Name.c_str()); });
     }
     DrawSaveAndLoad(codes, has_search ? SaveAndLoadWidth : Width);
     // the same while searching, or the window would get narrower
     Theme::BeginScrollArea("codes", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownCodes), std::min((float)count, ShownCodes) * CodeHeight));
     if (shown.empty())
-        ListSearch_DrawNothing();
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Nothing found");
+    }
     Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)

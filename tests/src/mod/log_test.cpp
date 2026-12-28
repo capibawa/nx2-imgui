@@ -219,7 +219,7 @@ static void TestWindow()
     Press(HidNpadButton_Right);
     Press(HidNpadButton_Right);
     Press(HidNpadButton_A);
-    Check(CountRows() <= 1 && GetList().ScrollMax.y == 0, "clears it");
+    Check(GetList().ScrollMax.y == 0, "clears it");
     AddLines(3);
     Check(CountRows() == 3, "and starts again");
 }

@@ -49,6 +49,10 @@ The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [
 
 The FPS and cheat plugins only work in Switch 2 games. If something doesn't work, look at the logs in `/logs` on the SD card.
 
+### From others
+
+- [TalNX2](https://github.com/Talixme/TalNX2) by Talixme edits the memory and code of a running game from a Windows PC, with a debugger and hooks. The cheats you make with it get a menu on the console that works without the PC.
+
 ## Using it in your code
 
 To start your own app, plugin or game mod, copy the [starter](https://github.com/capibawa/nx2-imgui-starter). It has one of each, ready to build.

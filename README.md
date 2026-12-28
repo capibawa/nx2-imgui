@@ -23,9 +23,7 @@ Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -**
 
 ![Plugin list with Plugin details and Settings in the footer](docs/menu.png)
 
-Open [**Settings**](docs/menu-settings.png) at the bottom of the plugin list and select **Menu theme**. Choose **System** (the default) to follow the console, or **Dark** or **Light** to keep one theme. The choice applies immediately to the menu and supported plugins and is saved on the SD card. Press **B** to go back.
-
-If only one plugin has a menu, it opens directly unless another plugin needs a newer overlay. The saved theme still applies when the list is skipped.
+The menu has the dark or light theme of the console. To always use one of them, choose **Settings** > [**Menu theme**](docs/menu-settings.png). If only one plugin has a menu, that opens directly, without the list.
 
 These are the files in `kaihen/plugins`:
 

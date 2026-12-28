@@ -9,6 +9,7 @@ Everything is in the namespace `Theme` and works like Dear ImGui: call it in eac
 - [Buttons](#buttons)
 - [Controls outside of rows](#controls-outside-of-rows)
 - [Lists](#lists)
+- [Scrolling](#scrolling)
 - [Pages](#pages)
 - [Text, colors and sizes](#text-colors-and-sizes)
 - [Your own controls](#your-own-controls)

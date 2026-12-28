@@ -96,7 +96,7 @@ inline void ButtonIcon(ImWchar icon, const char* name)
     const float size = ImGui::GetFontSize();
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const ImVec2 pos(window->DC.CursorPos.x, window->DC.CursorPos.y + window->DC.CurrLineTextBaseOffset); // next to a button, text is lower
-    DrawButtonIcon(window->DrawList, ImVec2(pos.x + size / 2, pos.y + size / 2 + 2), icon, DimColor); // letters are a bit below the middle
+    DrawButtonIcon(window->DrawList, ImVec2(pos.x + size / 2, pos.y + size / 2 + LetterOffset), icon, DimColor);
     ImGui::ItemSize(ImVec2(size, size), 0);
     ImGui::ItemAdd(ImRect(pos, ImVec2(pos.x + size, pos.y + size)), 0);
 }
@@ -113,7 +113,7 @@ inline void KeyIcon(ImGuiKey key)
 inline void DrawKeyIcon(ImVec2 center, ImGuiKey key, ImU32 color = DimColor)
 {
     if (const ImWchar icon = Detail::GetKeyInfo(key).Icon; Detail::HasButtonIcon(icon))
-        Detail::DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x, center.y + 2), icon, ImGui::GetColorU32(color)); // letters are a bit below the middle
+        Detail::DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x, center.y + Detail::LetterOffset), icon, ImGui::GetColorU32(color));
 }
 
 namespace Detail
@@ -150,7 +150,7 @@ inline bool Button(const char* label, ImVec2 size, ImWchar icon = 0, ImU32 icon_
     {
         const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
         const float text_width = ImGui::CalcTextSize(label, nullptr, true).x, space = icon_width - ImGui::GetFontSize();
-        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + 2), icon, ImGui::GetColorU32(icon_color)); // letters are a bit below the middle
+        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + LetterOffset), icon, ImGui::GetColorU32(icon_color));
     }
     return pressed && !(can_scroll && WasDragged());
 }

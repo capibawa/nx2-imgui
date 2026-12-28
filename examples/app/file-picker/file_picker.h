@@ -170,7 +170,7 @@ struct FilePicker
             // not as text, the console's fonts have another baseline than imgui's
             const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(icon);
             const ImVec2 size(glyph->X1 - glyph->X0, glyph->Y1 - glyph->Y0), center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
-            const ImVec2 pos(ImFloor(center.x - (text_width + IconSpace + size.x) / 2), ImFloor(center.y + 2 - size.y / 2)); // letters are a bit below the middle
+            const ImVec2 pos(ImFloor(center.x - (text_width + IconSpace + size.x) / 2), ImFloor(center.y + 1 - size.y / 2)); // letters are a bit below the middle
             ImGui::GetWindowDrawList()->AddImage(ImGui::GetIO().Fonts->TexRef, pos, ImVec2(pos.x + size.x, pos.y + size.y), ImVec2(glyph->U0, glyph->V0),
                                                  ImVec2(glyph->U1, glyph->V1), ImGui::GetColorU32(ImGuiCol_Text, 0.6f));
         }

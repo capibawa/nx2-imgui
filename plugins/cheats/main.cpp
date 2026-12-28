@@ -217,9 +217,10 @@ static void DrawNoGame()
     ImGui::Text("No game is running");
     Theme::SmallHint("Start a Switch 2 game to use cheats.");
     Theme::Separator();
-    Theme::SmallHint("The cheat helper is an exefs module. Remove it if a game doesn't start, or before you delete this plugin.");
+    Theme::SmallHint("The cheat helper stays in your games. Remove it if a game doesn't start, or before you delete this plugin.");
     ImGui::Spacing();
-    if (Theme::Button("Remove from all games", ImVec2(Width, 0)))
+    // it has the highlight when the menu opens
+    if (Theme::ConfirmButton("Remove helper from all games"))
     {
         g_Menu.RemovedCount = Install_RemoveAll(CheatHelper);
         g_Menu.HasError = g_Menu.RemovedCount < 0;
@@ -244,27 +245,35 @@ static void DrawInstall(const Cheats& cheats)
     g_Menu.InstallDrawnAt = now;
     if (g_Menu.Install == Install_Added)
     {
-        Theme::TextColored(Theme::GoodColor, "Restart the game");
+        Theme::TextColored(Theme::GoodColor, "Installed, now restart the game");
         Theme::SmallHint("The cheat helper is loaded when the game starts.");
         return;
     }
-    const char* text = "The cheat helper isn't installed in this game";
-    const char* hint = "It's an exefs module that reads and writes the game's memory. Don't play online with it.";
+    const char* text = "Cheats need a helper in this game";
+    const char* hint = "This exefs module reads and writes the game's memory.\nRestart the game after installing it.";
+    const char* warning = "Don't play online while it's installed";
     const char* button = "Install";
     if (g_Menu.Install == Install_Off)
     {
-        text = "The cheat helper is disabled in this game";
-        hint = "It was turned off in the mod plugin, or another mod uses its file. Don't play online with it.";
-        button = "Enable";
+        text = "The cheat helper is off in this game";
+        hint = "It was turned off in the mod plugin.\nRestart the game after turning it on.";
+        warning = "Don't play online while it's on";
+        button = "Turn on";
+    }
+    else if (g_Menu.Install == Install_Blocked)
+    {
+        text = "Another mod uses the cheat helper's file";
+        hint = "The helper can use a different one.\nRestart the game after installing it.";
     }
     else if (cheats.State == CheatsState_OldHelper)
     {
-        text = "The cheat helper in this game has another version";
-        hint = "It has to match this plugin. Don't play online with it.";
-        button = "Replace";
+        text = "The cheat helper doesn't match this plugin";
+        hint = "It's from another version.\nRestart the game after updating it.";
+        button = "Update";
     }
     ImGui::Text("%s", text);
     Theme::SmallHint(hint);
+    Theme::TextColored(Theme::BusyColor, "%s", warning);
     ImGui::Spacing();
     if (Theme::MainButton(button, ImVec2(Width, 0)))
     {
@@ -731,6 +740,7 @@ static void DrawReady(Cheats& cheats)
     if (R_FAILED(cheats.Status.Error))
     {
         Theme::TextColored(Theme::ErrorColor, "The cheat helper failed to start: 0x%x", cheats.Status.Error);
+        Theme::SmallHint("Restart the game. If it happens again, close the game and remove the helper in this menu.");
         return;
     }
     if (g_Menu.Viewed != 0)

@@ -27,7 +27,8 @@ const HelperFile CheatHelper = {};
 static InstallState g_Install;
 InstallState Install_GetState(u64, const HelperFile&) { return g_Install; }
 bool Install_Add(u64, const HelperFile&) { g_Install = Install_Added; return true; }
-int Install_RemoveAll(const HelperFile&) { return 0; }
+static int g_Removals;
+int Install_RemoveAll(const HelperFile&) { return ++g_Removals; }
 static int g_MadeMods;
 void Install_MakeMod(u64, const HelperFile&) { g_MadeMods++; }
 void Overlay_Log(const char*, ...) {}
@@ -599,10 +600,16 @@ int main()
     Ui_Reopen();
     Frames(5);
     Check(g_Menu.Install == Install_Off, "it notices what the mod plugin did while the menu was closed");
-    Press(InMenu("Enable"));
+    Press(InMenu("Turn on"));
     Check(g_Install == Install_Added && g_Menu.Install == Install_Added && !g_Menu.HasError, "a helper that is off can be turned on");
     g_HasHelper = true;
     Frames(50);
     Check(g_MadeMods == made_mods + 1, "one that is only found later is made a mod too");
+    g_Status.GamePid = 0;
+    Frames(10);
+    PressButton(HidNpadButton_A);
+    const bool only_asks = g_Removals == 0;
+    PressButton(HidNpadButton_A);
+    Check(only_asks && g_Removals == 1 && g_Menu.WasRemoved, "the helper isn't removed from all games by one press");
     return CheckResult();
 }

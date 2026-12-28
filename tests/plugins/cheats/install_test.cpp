@@ -86,14 +86,14 @@ int main()
     mkdir(MOD "/exefs", 0700);
     Check(rename(FOLDER "/exefs/subsdk8", MOD "/exefs/subsdk8") == 0 && get_state() == Install_Off, "and stays off");
     Check(WriteFile(Flag, "") && get_state() == Install_Added, "if it's turned on there, it's ready for the next start");
-    Check(WriteFile(FOLDER "/exefs/subsdk8", "another mod") && get_state() == Install_Off, "but not with another mod in its place");
+    Check(WriteFile(FOLDER "/exefs/subsdk8", "another mod") && get_state() == Install_Blocked, "but not with another mod in its place");
     Check(add() && get_state() == Install_Added && Exists(FOLDER "/exefs/subsdk9") && !Exists(MOD "/exefs"), "turning it on here finds another place");
     remove(FOLDER "/exefs/subsdk8");
     data[0xA0] = 2;
     remove(Flag);
     mkdir(MOD "/exefs", 0700);
-    Check(rename(FOLDER "/exefs/subsdk9", MOD "/exefs/subsdk9") == 0 && get_state() == Install_Off && add() && get_state() == Install_Added && Exists(FOLDER "/exefs/subsdk8"),
-        "one that was off during an update is replaced when it's turned on");
+    Check(rename(FOLDER "/exefs/subsdk9", MOD "/exefs/subsdk9") == 0 && get_state() == Install_Off && WriteFile(Flag, "") && get_state() == Install_None && add() && get_state() == Install_Added && Exists(FOLDER "/exefs/subsdk8"),
+        "one that was off during an update has to be replaced, even if it's turned on there");
     Install_RemoveAll(helper);
 
     Check(WriteFile(FOLDER "/exefs/subsdk7", "") && WriteFile(FOLDER "/exefs/subsdk9", "another mod") && add() && Exists(FOLDER "/exefs/subsdk8") && ReadFile(List) == "exefs/subsdk8\n",

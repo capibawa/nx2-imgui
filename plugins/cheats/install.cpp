@@ -81,14 +81,19 @@ InstallState Install_GetState(u64 program_id, const HelperFile& helper)
     if (FindSlot(paths.CodeFolder, helper, Slot_Helper, path) >= 0)
         // or the mod plugin takes it away when the game is closed
         return is_wanted ? Install_Added : Install_Off;
-    if (FindSlot(paths.ModCodeFolder, helper, Slot_OldHelper, path) >= 0)
-        return Install_Off;
-    const int slot = FindSlot(paths.ModCodeFolder, helper, Slot_Helper, path);
+    int slot = FindSlot(paths.ModCodeFolder, helper, Slot_Helper, path);
+    const bool is_old = slot < 0;
+    if (is_old)
+        slot = FindSlot(paths.ModCodeFolder, helper, Slot_OldHelper, path);
     if (slot < 0)
         return Install_None;
+    if (!is_wanted)
+        return Install_Off;
     // the mod plugin puts it there when the game is closed, but not over a file of another mod
     snprintf(path, sizeof(path), "%s/subsdk%d", paths.CodeFolder, slot);
-    return is_wanted && ReadSlot(path, helper) == Slot_Empty ? Install_Added : Install_Off;
+    if (ReadSlot(path, helper) != Slot_Empty)
+        return Install_Blocked;
+    return is_old ? Install_None : Install_Added;
 }
 
 // how many were removed, or -1

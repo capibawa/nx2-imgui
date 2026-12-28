@@ -15,9 +15,10 @@ extern const HelperFile CheatHelper;
 
 enum InstallState
 {
-    Install_None,  // or only another version
-    Install_Off,   // turned off in the mod plugin, or another mod is in its way
-    Install_Added, // the game has it when it's started the next time
+    Install_None,    // or only another version
+    Install_Off,     // in the mod plugin
+    Install_Blocked, // another mod is in its place
+    Install_Added,   // the game has it when it's started the next time
 };
 
 InstallState Install_GetState(u64 program_id, const HelperFile& helper);

@@ -31,18 +31,19 @@ struct Color
 inline void SetLight(bool light) { Detail::g_WantsLight = light; }
 
 inline constexpr Color TextColor = { IM_COL32_WHITE, IM_COL32(28, 31, 36, 255) };
-inline constexpr Color AccentColor = { IM_COL32(103, 186, 255, 255), IM_COL32(0, 100, 200, 255) };
+inline constexpr Color AccentColor = { IM_COL32(103, 186, 255, 255), IM_COL32(0, 93, 187, 255) };
+inline constexpr Color EditedColor = { IM_COL32(210, 190, 255, 255), IM_COL32(87, 53, 159, 255) };
 inline constexpr Color HighlightColor = { IM_COL32(32, 59, 86, 255), IM_COL32(214, 233, 252, 255) };
 // text on these three is white in both
 inline constexpr Color MainColor = { IM_COL32(40, 100, 180, 255), IM_COL32(24, 106, 201, 255) };
-inline constexpr Color MainHoveredColor = { IM_COL32(55, 120, 205, 255), IM_COL32(14, 90, 180, 255) };
+inline constexpr Color MainHoveredColor = { IM_COL32(52, 116, 200, 255), IM_COL32(14, 90, 180, 255) };
 inline constexpr Color MainActiveColor = { IM_COL32(30, 85, 155, 255), IM_COL32(10, 74, 150, 255) };
-inline constexpr Color ButtonColor = { IM_COL32(62, 66, 76, 255), IM_COL32(222, 226, 233, 255) };
-inline constexpr Color ErrorColor = { IM_COL32(255, 130, 110, 255), IM_COL32(190, 40, 28, 255) };
-inline constexpr Color GoodColor = { IM_COL32(110, 210, 130, 255), IM_COL32(20, 118, 52, 255) };
-inline constexpr Color BusyColor = { IM_COL32(240, 190, 90, 255), IM_COL32(146, 88, 0, 255) };
-inline constexpr Color DimColor = { IM_COL32(174, 183, 198, 255), IM_COL32(88, 96, 110, 255) };
-inline constexpr Color LineColor = { IM_COL32(255, 255, 255, 25), IM_COL32(0, 0, 0, 30) };
+inline constexpr Color ButtonColor = { IM_COL32(62, 66, 76, 255), IM_COL32(214, 220, 229, 255) };
+inline constexpr Color ErrorColor = { IM_COL32(255, 130, 110, 255), IM_COL32(180, 34, 24, 255) };
+inline constexpr Color GoodColor = { IM_COL32(110, 210, 130, 255), IM_COL32(15, 110, 48, 255) };
+inline constexpr Color BusyColor = { IM_COL32(240, 190, 90, 255), IM_COL32(136, 80, 0, 255) };
+inline constexpr Color DimColor = { IM_COL32(174, 183, 198, 255), IM_COL32(82, 90, 104, 255) };
+inline constexpr Color LineColor = { IM_COL32(255, 255, 255, 25), IM_COL32(0, 0, 0, 23) };
 
 inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.y; }
 
@@ -53,11 +54,11 @@ inline constexpr float MenuTextSize = 18, TitleTextSize = 24, WindowRadius = 10;
 inline constexpr float HandleSize = 20; // of a slider, and the shortest one of a scrollbar
 inline constexpr Color MenuColor = { IM_COL32(16, 18, 22, 255), IM_COL32(252, 252, 253, 255) };
 inline constexpr Color PanelColor = { IM_COL32(27, 30, 36, 255), IM_COL32(236, 239, 243, 255) };
-inline constexpr Color FieldColor = { IM_COL32(8, 10, 13, 255), IM_COL32(240, 242, 245, 255) };
-inline constexpr Color HeldColor = { IM_COL32(30, 85, 155, 255), IM_COL32(178, 211, 245, 255) }; // of what isn't a blue button
-inline constexpr Color HandleColor = { IM_COL32_WHITE, IM_COL32(0, 100, 200, 255) }; // of a slider
-inline constexpr Color ChosenColor = { IM_COL32(40, 100, 180, 255), IM_COL32(178, 211, 245, 255) }; // a line in a list
-inline constexpr Color ChosenHoveredColor = { IM_COL32(55, 120, 205, 255), IM_COL32(155, 197, 240, 255) };
+inline constexpr Color FieldColor = { IM_COL32(38, 42, 50, 255), IM_COL32(226, 231, 238, 255) };
+inline constexpr Color SwitchOffColor = { IM_COL32(8, 10, 13, 255), IM_COL32(240, 242, 245, 255) };
+inline constexpr Color HeldColor = { IM_COL32(19, 47, 76, 255), IM_COL32(196, 222, 250, 255) }; // of what isn't a blue button
+inline constexpr Color ChosenColor = { MainColor.Dark, IM_COL32(178, 211, 245, 255) }; // a line in a list
+inline constexpr Color ChosenHoveredColor = { MainHoveredColor.Dark, IM_COL32(155, 197, 240, 255) };
 inline constexpr ImU32 MainTextColor = IM_COL32_WHITE, MainIconColor = IM_COL32(225, 235, 250, 255); // on blue
 inline constexpr Color OutlineColor = { IM_COL32(120, 124, 132, 255), IM_COL32(128, 132, 140, 255) }; // clear on the gray of the home menu too
 
@@ -79,7 +80,7 @@ inline constexpr StyleColor Colors[] =
     { ImGuiCol_Button, ButtonColor },
     { ImGuiCol_ButtonHovered, HighlightColor },
     { ImGuiCol_ButtonActive, HeldColor },
-    { ImGuiCol_FrameBg, PanelColor },
+    { ImGuiCol_FrameBg, FieldColor },
     { ImGuiCol_FrameBgHovered, HighlightColor },
     { ImGuiCol_FrameBgActive, HeldColor },
     { ImGuiCol_CheckMark, { MainTextColor, MainTextColor } },

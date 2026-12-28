@@ -28,7 +28,7 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     static constexpr float space = 4, radius = SwitchSize.y / 2;
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 pos(center.x - SwitchSize.x / 2, center.y - radius), end(pos.x + SwitchSize.x, pos.y + SwitchSize.y);
-    list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : Detail::FieldColor), radius);
+    list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : Detail::SwitchOffColor), radius);
     if (!is_on)
         list->AddRect(pos, end, ImGui::GetColorU32(Detail::OutlineColor), radius, 2 * GetPixelSize());
     list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? Detail::MainTextColor : DimColor));
@@ -102,7 +102,7 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + width - padding, y + 3), ImGui::GetColorU32(highlighted ? MenuColor : ButtonColor), 3);
     list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(x, y + 3), ImGui::GetColorU32(AccentColor), 3);
-    list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(HandleColor));
+    list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(TextColor));
     return changed;
 }
 
@@ -239,7 +239,7 @@ template<typename F> inline bool Choice(const char* name, int* value, int count,
     if (highlighted && !open)
         Detail::DrawFocus(list, box, ImGui::IsItemActive());
     else
-        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(open ? HighlightColor : Detail::PanelColor), ControlRadius);
+        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(open ? HighlightColor : Detail::FieldColor), ControlRadius);
     const bool changed = Detail::DrawChoices(popup, value, count, get_name, box);
     const float y = box.GetCenter().y, right = box.Max.x - Detail::FieldPadding;
     Detail::DrawArrow(right, y, highlighted || open);

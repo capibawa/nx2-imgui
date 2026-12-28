@@ -12,6 +12,7 @@
 #include "plugin_picture.h"
 #include "ui.h"
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <functional>
 #include <kaihen.h>
@@ -762,6 +763,7 @@ static void TestShortcutButtons()
 static void TestPressedLook()
 {
     static constexpr float height = 48;
+    static constexpr ImU32 held = Theme::Detail::HeldColor.Dark;
     static constexpr ImU32 danger = IM_COL32(120, 40, 38, 255), danger_hovered = IM_COL32(150, 52, 48, 255);
     int presses = 0;
     const auto rows = [&]
@@ -805,11 +807,11 @@ static void TestPressedLook()
         {
             DrawPicture({ .Touching = i < 9, .TouchX = pos.x, .TouchY = pos.y - 5 * ImMax(i - 3, 0) }, rows);
             if (i == 3)
-                is_marked &= has_color({ row == 3 ? danger : MainActiveColor });
+                is_marked &= has_color({ row == 3 ? danger : held });
             else if (i == 8)
-                is_clear &= GetWindow()->Scroll.y > 5 && !has_color({ MainActiveColor, Theme::HighlightColor, danger, danger_hovered });
+                is_clear &= GetWindow()->Scroll.y > 5 && !has_color({ held, Theme::HighlightColor, danger, danger_hovered });
         }
-        is_gone &= !has_color({ MainActiveColor, Theme::HighlightColor });
+        is_gone &= !has_color({ held, Theme::HighlightColor });
     }
     Check(is_marked, "a row that a finger holds looks pressed");
     Check(is_clear && is_gone && presses == 0, "but not once the finger scrolls the list");
@@ -1146,8 +1148,17 @@ static void TestChoiceAlignment()
           "the focus ring leaves space inside the popup border at both ends");
 }
 
+// relative luminance of an opaque sRGB color
+static float Luminance(ImU32 color)
+{
+    const auto linear = [](float x) { return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f); };
+    const ImVec4 rgb = ImGui::ColorConvertU32ToFloat4(color);
+    return 0.2126f * linear(rgb.x) + 0.7152f * linear(rgb.y) + 0.0722f * linear(rgb.z);
+}
+
 static void TestThemes()
 {
+    bool readable = true, distinct = true;
     static constexpr ImU32 legacy_error = ErrorColor;
     ImU32 hud = 0, text = 0, own = 0, after = 0, legacy = 0;
     ImU32 bar = 0, selected = 0, stripe = 0, outside = 0;
@@ -1165,6 +1176,13 @@ static void TestThemes()
         stripe = ImGui::GetColorU32(ImGuiCol_TableRowBgAlt);
         text = ImGui::GetColorU32(ImGuiCol_Text);
         own = Theme::GoodColor;
+        distinct &= ImGui::GetColorU32(ImGuiCol_FrameBg) != bar && Theme::EditedColor != Theme::AccentColor;
+        for (ImU32 label : { Theme::TextColor, Theme::DimColor, Theme::AccentColor, Theme::EditedColor, Theme::GoodColor, Theme::BusyColor, Theme::ErrorColor })
+            for (ImGuiCol background : { ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive })
+            {
+                const float a = Luminance(label), b = Luminance(ImGui::GetColorU32(background));
+                readable &= (ImMax(a, b) + 0.05f) / (ImMin(a, b) + 0.05f) >= 4.5f;
+            }
         Theme::Footer([] { Theme::Button("Reset"); });
         Theme::EndWindow();
         after = Theme::GoodColor;
@@ -1183,6 +1201,8 @@ static void TestThemes()
     Check(legacy == Theme::TextColor.Dark && legacy_error == Theme::ErrorColor.Dark, "a plugin using the old dark palette keeps its dark theme");
     Check(bar == Theme::Detail::PanelColor.Light && selected == Theme::HighlightColor.Light && stripe == Theme::Detail::PanelColor.Light,
           "the menu bar, selected tab and striped rows use light backgrounds");
+    Check(distinct, "fields stand apart from panels and edits from focus in both themes");
+    Check(readable, "labels keep at least 4.5:1 contrast on highlighted and pressed rows in both themes");
     Check(outside == original, "the original menu bar color is restored after the window");
     g_LightTheme = false;
 }

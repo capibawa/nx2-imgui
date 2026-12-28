@@ -321,7 +321,7 @@ static bool ValueButton(const char* label, ImVec2 size, ImVec2 inset, bool is_ch
     if (is_viewed)
         list->AddRectFilled(box.Min, box.Max, Theme::ButtonColor, Theme::ControlRadius);
     if (is_changed)
-        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(Theme::HighlightColor, 0.5f), Theme::ControlRadius);
+        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(Theme::EditedColor, 0.12f), Theme::ControlRadius);
     return Theme::FlatButton(label, size, inset);
 }
 
@@ -354,7 +354,7 @@ static void DrawMatch(const Cheats& cheats, int index)
         ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddText(ImVec2(pos.x, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : Theme::TextColor, value);
+    list->AddText(ImVec2(pos.x, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::EditedColor : Theme::TextColor, value);
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
     list->AddText(ImVec2(pos.x + Width - ImGui::CalcTextSize(address).x, pos.y + (ValueHeight - Theme::SmallTextSize) / 2), Theme::DimColor, address);
     ImGui::PopFont();
@@ -528,7 +528,7 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
     char text[16];
     Cheats_FormatValue(type, value, text, sizeof(text));
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    ImGui::PushStyleColor(ImGuiCol_Text, is_changed ? Theme::AccentColor : edit < 0 || !is_likely ? Theme::DimColor : Theme::TextColor);
+    ImGui::PushStyleColor(ImGuiCol_Text, is_changed ? Theme::EditedColor : edit < 0 || !is_likely ? Theme::DimColor : Theme::TextColor);
     if (ImGui::CalcTextSize(text).x > size.x - 2 * ValuePadding)
         Cheats_FormatValue(type, value, text, sizeof(text), 4);
     // level with the address

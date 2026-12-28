@@ -377,6 +377,7 @@ static void DrawPages()
 | `ErrorColor` | What failed. |
 | `DimColor` | What is off, and less important text. |
 | `AccentColor` | What is highlighted or chosen. |
+| `EditedColor` | Values the user has changed, even when another item has focus. |
 | `HighlightColor`, `MainColor`, `ButtonColor`, `LineColor` | The background of the highlight, of blue and gray buttons, and lines. |
 
 The overlay follows the user's [menu theme](menu-settings.png). Each color has two variants, and the one in use is selected while the window is drawn.

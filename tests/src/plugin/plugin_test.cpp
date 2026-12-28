@@ -1799,6 +1799,45 @@ static void TestCloseMenu()
     Check(R_SUCCEEDED(rc) && closes[2] == 1 && closes[3] == 1, "the overlay is told once to close an open one, and the plugin stays connected");
 }
 
+static void TestLostConnection()
+{
+    const auto count_lost = []
+    {
+        int count = 0;
+        for (size_t at = 0; (at = g_Host.Log.find("lost the connection", at)) != std::string::npos; at++)
+            count++;
+        return count;
+    };
+    int after_restart = -1, after_first = -1, after_second = -1;
+    g_Host.Requests = 0;
+    g_Host.Log.clear();
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest*)
+    {
+        switch (count)
+        {
+        case 0:
+            g_Host.Ns += 60000000000; // the console has started
+            return HostGone;
+        case 1:
+            after_restart = count_lost();
+            g_Host.HostStartsAt = g_Host.Attempts + 3;
+            return HostGone;
+        case 2:
+            after_first = count_lost();
+            g_Host.HostStartsAt = g_Host.Attempts + 3;
+            return HostGone;
+        }
+        after_second = count_lost();
+        Overlay_Stop();
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "lost", .OnDrawMenu = DrawMenu });
+    g_Host.HostStartsAt = 0;
+    Check(after_restart == 0, "it doesn't log that the overlay restarted");
+    Check(after_first == 1 && after_second == 2, "but once each time that it stays away");
+}
+
 static int  g_Stops;
 static bool g_WasConnected; // when it stopped
 
@@ -1940,6 +1979,7 @@ int main()
     TestDescribe();
     TestCloseMenu();
     TestStart();
+    TestLostConnection();
     TestOnCloseMenu();
     TestScrolling();
     TestMouse();

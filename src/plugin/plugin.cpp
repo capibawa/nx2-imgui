@@ -252,23 +252,26 @@ Result Overlay_Run(const OverlayInfo& info)
     g_SafeAt = NowNs() + LogSafeNs;
     g_WasStarted = false;
     Result last_error = 0;
+    bool was_connected = false;
     while (!IsStopping())
     {
-        const char* failed = "can't connect to nx2-imgui, is it installed?";
         rc = Connect();
-        if (rc == LinkResult_WrongVersion)
-            failed = "this plugin was built for another version of nx2-imgui.";
         if (R_SUCCEEDED(rc))
         {
+            was_connected = true;
+            last_error = 0;
             rc = RunConnected();
             Overlay_CheckClosed({});
             Disconnect();
-            failed = "lost the connection to nx2-imgui";
+            if (R_SUCCEEDED(rc))
+                break;
+            // not logged yet, the overlay also closes the connection when it only restarts
         }
-        if (R_SUCCEEDED(rc))
-            break;
-        if (rc != last_error && NowNs() >= g_SafeAt)
+        else if (rc != last_error && NowNs() >= g_SafeAt)
         {
+            const char* failed = was_connected ? "lost the connection to nx2-imgui" : "can't connect to nx2-imgui, is it installed?";
+            if (rc == LinkResult_WrongVersion)
+                failed = "this plugin was built for another version of nx2-imgui.";
             Overlay_Log("%s 0x%x", failed, rc);
             last_error = rc;
         }

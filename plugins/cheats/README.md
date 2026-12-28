@@ -51,4 +51,4 @@ A cheat with its name in `{}` runs while any other is on. Codes that pause the g
 
 ## Removing it
 
-Close the game and press "Remove helper from all games" in the menu, or the modules stay in your games. Then delete the plugin.
+Close the game and press "Remove helper" in the menu, or the modules stay in your games. Then delete the plugin.

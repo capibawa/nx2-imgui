@@ -206,31 +206,61 @@ static bool DrawPad(Cheats& cheats, u32* out)
     return done;
 }
 
-static void DrawError()
-{
-    if (g_Menu.HasError)
-        Theme::TextColored(Theme::ErrorColor, "Failed, see /logs/nx2-imgui-cheats.log");
-}
+static constexpr const char* FailedText = "Failed, see /logs/nx2-imgui-cheats.log";
 
-static void DrawNoGame()
+static void DrawRemoval()
 {
-    ImGui::Text("No game is running");
-    Theme::SmallHint("Start a Switch 2 game to use cheats.");
-    Theme::Separator();
-    Theme::SmallHint("The cheat helper stays in your games. Remove it if a game doesn't start, or before you delete this plugin.");
-    ImGui::Spacing();
+    static constexpr float button_width = 168, text_width = Width - button_width - Theme::Gap;
+    char text[96] = "Remove the helper from all games if one won't start, or before deleting Cheats";
+    ImU32 color = Theme::DimColor;
+    if (g_Menu.HasError)
+    {
+        snprintf(text, sizeof(text), "%s", FailedText);
+        color = Theme::ErrorColor;
+    }
+    else if (g_Menu.WasRemoved && g_Menu.RemovedCount == 0)
+        snprintf(text, sizeof(text), "The helper isn't installed in any game");
+    else if (g_Menu.WasRemoved)
+    {
+        snprintf(text, sizeof(text), g_Menu.RemovedCount == 1 ? "Removed from 1 game" : "Removed from %d games", g_Menu.RemovedCount);
+        color = Theme::GoodColor;
+    }
+    const ImVec2 pos = ImGui::GetCursorPos();
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
+    ImGui::SetCursorPosY(pos.y + ImFloor((Theme::ControlHeight - ImGui::CalcTextSize(text, nullptr, false, text_width).y) / 2));
+    Theme::TextWrapped(color, text_width, "%s", text);
+    ImGui::PopFont();
+    ImGui::SetCursorPos(ImVec2(pos.x + Width - button_width, pos.y));
     // it has the highlight when the menu opens
-    if (Theme::ConfirmButton("Remove helper from all games"))
+    if (Theme::ConfirmButton("Remove helper", ImVec2(button_width, 0)))
     {
         g_Menu.RemovedCount = Install_RemoveAll(CheatHelper);
         g_Menu.HasError = g_Menu.RemovedCount < 0;
         g_Menu.WasRemoved = !g_Menu.HasError;
     }
-    if (g_Menu.WasRemoved && g_Menu.RemovedCount == 0)
-        ImGui::TextDisabled("The helper isn't installed in any game");
-    else if (g_Menu.WasRemoved)
-        Theme::TextColored(Theme::GoodColor, g_Menu.RemovedCount == 1 ? "Removed from 1 game" : "Removed from %d games", g_Menu.RemovedCount);
-    DrawError();
+}
+
+static void DrawNoGame()
+{
+    Theme::Header({ .Name = "No game is running", .Text = "Start a Switch 2 game to use cheats", .HasDot = true }, Width, 0, [] {});
+    Theme::Footer(DrawRemoval);
+}
+
+// true if the button was pressed, that and the warning can be left out
+static bool DrawState(const Theme::RowInfo& state, const char* hint, const char* warning = nullptr, const char* button = nullptr)
+{
+    static constexpr float button_width = 112;
+    bool is_pressed = false;
+    Theme::Header(state, Width, button != nullptr ? button_width : 0, [&] { is_pressed = button != nullptr && Theme::MainButton(button, ImVec2(button_width, 0)); });
+    Theme::HeaderLine(Width);
+    Theme::SmallHint(hint);
+    if (warning != nullptr)
+    {
+        ImGui::PushFont(nullptr, Theme::SmallTextSize);
+        Theme::TextColored(Theme::BusyColor, "%s", warning);
+        ImGui::PopFont();
+    }
+    return is_pressed;
 }
 
 static void DrawInstall(const Cheats& cheats)
@@ -243,45 +273,48 @@ static void DrawInstall(const Cheats& cheats)
         g_Menu.Install = Install_GetState(cheats.ProgramId, CheatHelper);
     }
     g_Menu.InstallDrawnAt = now;
+    const char* text = "Not installed in this game";
+    ImU32 color = Theme::DimColor;
+    const char* hint = "Cheats need this exefs module to read and write the game's memory. Restart the game after installing it.";
+    const char* warning = "Don't play online while it's installed.";
+    const char* button = "Install";
     if (g_Menu.Install == Install_Added)
     {
-        Theme::TextColored(Theme::GoodColor, "Installed, now restart the game");
-        Theme::SmallHint("The cheat helper is loaded when the game starts.");
-        return;
+        text = "Restart the game to load it";
+        color = Theme::BusyColor;
+        hint = "If you already did, kaiHEN didn't load it.\nThe mod plugin can say why.";
+        button = nullptr;
     }
-    const char* text = "Cheats need a helper in this game";
-    const char* hint = "This exefs module reads and writes the game's memory.\nRestart the game after installing it.";
-    const char* warning = "Don't play online while it's installed";
-    const char* button = "Install";
-    if (g_Menu.Install == Install_Off)
+    else if (g_Menu.Install == Install_Off)
     {
-        text = "The cheat helper is off in this game";
-        hint = "It was turned off in the mod plugin.\nRestart the game after turning it on.";
-        warning = "Don't play online while it's on";
+        text = "Turned off in the mod plugin";
+        hint = "Restart the game after turning it on.";
+        warning = "Don't play online while it's on.";
         button = "Turn on";
     }
     else if (g_Menu.Install == Install_Blocked)
     {
-        text = "Another mod uses the cheat helper's file";
-        hint = "The helper can use a different one.\nRestart the game after installing it.";
+        text = "Another mod uses its file";
+        color = Theme::ErrorColor;
+        hint = "It can use a different one.\nRestart the game after installing it.";
     }
     else if (cheats.State == CheatsState_OldHelper)
     {
-        text = "The cheat helper doesn't match this plugin";
+        text = "Doesn't match this plugin";
+        color = Theme::BusyColor;
         hint = "It's from another version.\nRestart the game after updating it.";
         button = "Update";
     }
-    ImGui::Text("%s", text);
-    Theme::SmallHint(hint);
-    Theme::TextColored(Theme::BusyColor, "%s", warning);
-    ImGui::Spacing();
-    if (Theme::MainButton(button, ImVec2(Width, 0)))
+    if (g_Menu.HasError)
     {
-        g_Menu.HasError = !Install_Add(cheats.ProgramId, CheatHelper);
-        if (!g_Menu.HasError)
-            g_Menu.Install = Install_Added;
+        text = FailedText;
+        color = Theme::ErrorColor;
     }
-    DrawError();
+    if (!DrawState({ .Name = "Cheat helper", .Text = text, .Color = color, .HasDot = true }, hint, warning, button))
+        return;
+    g_Menu.HasError = !Install_Add(cheats.ProgramId, CheatHelper);
+    if (!g_Menu.HasError)
+        g_Menu.Install = Install_Added;
 }
 
 static void StartSearch(Cheats& cheats, CheatSearch search, u32 value)
@@ -739,10 +772,12 @@ static void DrawReady(Cheats& cheats)
     }
     if (R_FAILED(cheats.Status.Error))
     {
-        Theme::TextColored(Theme::ErrorColor, "The cheat helper failed to start: 0x%x", cheats.Status.Error);
-        Theme::SmallHint("Restart the game. If it happens again, close the game and remove the helper in this menu.");
+        char text[32];
+        snprintf(text, sizeof(text), "Failed to start: 0x%x", cheats.Status.Error);
+        DrawState({ .Name = "Cheat helper", .Text = text, .Color = Theme::ErrorColor, .HasDot = true }, "Restart the game. If it happens again, close the game and remove the helper in this menu.");
         return;
     }
+    Theme::AlignFirstText();
     if (g_Menu.Viewed != 0)
     {
         DrawMemory(cheats);
@@ -794,7 +829,6 @@ static void DrawMenu()
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, MaxHeight));
     if (Theme::BeginWindow("Cheats"))
     {
-        Theme::AlignFirstText();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + Width);
         // so that a pad that was open doesn't come back in the next game
         ImGui::PushID((int)pid);
@@ -802,8 +836,7 @@ static void DrawMenu()
         {
         case CheatsState_NoGame:    DrawNoGame(); break;
         case CheatsState_NoAccess:
-            ImGui::Text("Can't attach to this game");
-            Theme::SmallHint("Only Switch 2 games are supported, and kaiHEN's attach module has to be enabled.");
+            DrawState({ .Name = "Can't attach to this game", .Text = "Only Switch 2 games are supported", .HasDot = true }, "kaiHEN's attach module also has to be enabled.");
             break;
         case CheatsState_NoHelper:
         case CheatsState_OldHelper: DrawInstall(cheats); break;
@@ -845,6 +878,7 @@ int main()
     info.Author = "capibawa";
     info.Repository = "github.com/capibawa/nx2-imgui";
     info.OnDrawMenu = DrawMenu;
+    info.OnOpenMenu = [] { g_Menu.WasRemoved = g_Menu.HasError = false; };
     info.OnDescribe = Describe;
     return Overlay_Run(info);
 }

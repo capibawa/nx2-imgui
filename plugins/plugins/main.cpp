@@ -135,9 +135,8 @@ static void DrawList(Manager& m)
     const auto shows_menu = [](const ListedPlugin& plugin) { return plugin.IsSelf || strcasecmp(plugin.Name.name, OwnName) == 0 || strcasecmp(plugin.Name.name, LinkPluginName) == 0; };
     const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, shows_menu);
     if (rows == 0)
-        return Theme::Header({ .Name = "No other plugins", .Text = "Copy their folders to /kaihen/plugins", .HasDot = true }, Width);
+        return Theme::Message("No other plugins", Width, "Copy their folders to /kaihen/plugins");
 
-    Theme::AlignFirstText();
     const float start = ImGui::GetCursorPosX(), boot = Width - (BootWidth + ImGui::CalcTextSize("At boot").x) / 2;
     ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
     DrawFreeMemory();
@@ -157,12 +156,6 @@ static void DrawList(Manager& m)
     }
 }
 
-// instead of the list
-static void DrawProblem(const char* name, const char* text)
-{
-    Theme::Header({ .Name = name, .Text = text, .Color = Theme::ErrorColor, .HasDot = true }, Width);
-}
-
 static void DrawMenu()
 {
     Manager& m = Manager_Update();
@@ -171,15 +164,16 @@ static void DrawMenu()
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
     if (Theme::BeginWindow("Plugins", nullptr, ImGuiWindowFlags_NoMove))
     {
+        Theme::AlignFirstText();
         if (!m.CanRead)
-            DrawProblem("Can't read the plugins", "Check /kaihen/plugins on the SD card");
+            Theme::Message("Can't read the plugins", Width, "Check /kaihen/plugins on the SD card", Theme::ErrorColor);
         else if (m.Error == HenResult_UnknownCommand)
-            DrawProblem("This kaiHEN is too old", "Update it to start and stop plugins here");
+            Theme::Message("This kaiHEN is too old", Width, "Update it to start and stop plugins here", Theme::ErrorColor);
         else if (R_FAILED(m.Error))
         {
             char text[32];
             snprintf(text, sizeof(text), "Error 0x%x", m.Error);
-            DrawProblem("Can't reach kaiHEN", text);
+            Theme::Message("Can't reach kaiHEN", Width, text, Theme::ErrorColor);
         }
         else
             DrawList(m);

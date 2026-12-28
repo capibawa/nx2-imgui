@@ -139,6 +139,10 @@ build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_li
 build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
 build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
+# menus and the updater share the plugins' memory budget
+build/overlay/plugins/%/main.o build/overlay/plugins/%/settings.o: CXXFLAGS += -Os
+$(patsubst %,build/overlay/src/overlay/%.o,menu menu_settings release updater): CXXFLAGS += -Os
+
 # for vector instructions
 build/overlay/src/common/raster.o: CXXFLAGS += -O3
 

@@ -87,10 +87,10 @@ inline bool RowButton(ImVec2 size, bool can_press)
     return pressed && can_press;
 }
 
-inline void EndRow(ImVec2 start)
+inline void EndRow(ImVec2 start, float width = 0)
 {
     ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
-    ImGui::Dummy(ImVec2(0, 0));
+    ImGui::Dummy(ImVec2(width, 0));
 }
 
 // what is at the right side of a row
@@ -244,8 +244,8 @@ template<typename F = Detail::NoControls> inline bool RowChoice(const RowInfo& r
 
 // ---- the parts of a window
 
-// at its top, like a row
-template<typename F> inline void Header(const RowInfo& row, float width, float controls_width, F&& draw)
+// at its top, like a row. also alone, if there's nothing else to show
+template<typename F = Detail::NoControls> inline void Header(const RowInfo& row, float width, float controls_width = 0, F&& draw = F())
 {
     // its controls start where the first item of other windows does
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (RowHeight - ControlHeight) / 2);
@@ -253,7 +253,7 @@ template<typename F> inline void Header(const RowInfo& row, float width, float c
     const float end = Detail::GetRowEnd(width, controls_width);
     Detail::DrawRowInfo(row, ImGui::GetCursorScreenPos(), 0, end);
     Detail::DrawControls(start, width - controls_width, controls_width, draw);
-    Detail::EndRow(start);
+    Detail::EndRow(start, width); // alone, nothing else makes the window that wide
 }
 
 // right below a header, if there's more than a footer after it

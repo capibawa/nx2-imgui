@@ -293,7 +293,7 @@ For the parts around a list:
 
 - `Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it, for a list with more than `Theme::SearchedRows`. Draw it right before the list, and only the rows for which `search.Matches(name)` is true. If there are none, draw a `Placeholder` in the list. `search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
 - `Theme::EmptyList(name, width, text)` says that there are no rows, in place of the list. The smaller text below the name can be left out. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
+- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. Without the last two, it can also say why there's nothing else in the window. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
 - `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
 

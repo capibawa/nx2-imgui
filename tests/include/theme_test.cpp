@@ -247,6 +247,18 @@ static void CheckConfirmButton()
     Check(says("Sure?") && !says("Are you") && button.GetWidth() == 90, "a small button asks with less text");
 }
 
+static void CheckHeader()
+{
+    static float width;
+    Show([]
+    {
+        Theme::Header({ "a" }, 400);
+        const ImGuiWindow* window = ImGui::GetCurrentWindow();
+        width = window->DC.CursorMaxPos.x - window->DC.CursorStartPos.x;
+    });
+    Check(width == 400, "a header is as wide as it should be, also without controls");
+}
+
 static void CheckEmptyList()
 {
     static float height;
@@ -289,6 +301,7 @@ int main()
     CheckText();
     CheckProgress();
     CheckConfirmButton();
+    CheckHeader();
     CheckEmptyList();
     return CheckResult();
 }

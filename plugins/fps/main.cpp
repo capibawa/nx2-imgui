@@ -121,7 +121,7 @@ static void DrawFooter()
         Theme::SmallHint("Shows up when a game is running.");
     }
     ImGui::SetCursorPos(ImVec2(pos.x + MenuWidth - button_width, pos.y));
-    if (Theme::Button("Reset", ImVec2(button_width, Theme::ControlHeight)))
+    if (Theme::Button("Reset", ImVec2(button_width, 0)))
         g_Settings = Settings();
 }
 

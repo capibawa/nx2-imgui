@@ -60,7 +60,7 @@ static void DrawTools(float width)
     if (Theme::Switch("Auto-scroll", &g_AutoScroll) && !g_AutoScroll)
         g_LastScroll = FLT_MAX; // or the last new line scrolls to the end now, and that would turn it on again
     ImGui::SameLine();
-    if (Theme::Button("Clear", ImVec2(clear_width, Theme::ControlHeight)))
+    if (Theme::Button("Clear", ImVec2(clear_width, 0)))
     {
         g_Cleared = g_Position;
         g_Shown.clear();

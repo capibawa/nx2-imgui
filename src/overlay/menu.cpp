@@ -337,7 +337,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
     {
         Theme::Separator();
         Theme::Settings rows(Width);
-        int theme = (int)settings.Theme;
+        int theme = settings.Theme;
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
             settings.SetTheme((MenuTheme)theme);
         if (rows.Link("Updates", GetUpdateText(u).c_str()))

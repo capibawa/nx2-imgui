@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// Older config files have only check_for_updates.
+// older files only have check_for_updates
 static bool Parse(char* text, MenuTheme& theme, bool& checks)
 {
     char* rest = nullptr;
@@ -17,11 +17,11 @@ static bool Parse(char* text, MenuTheme& theme, bool& checks)
         else if (strcmp(key, "theme") == 0)
         {
             if (strcmp(value, "system") == 0)
-                theme = MenuTheme::System;
+                theme = MenuTheme_System;
             else if (strcmp(value, "dark") == 0)
-                theme = MenuTheme::Dark;
+                theme = MenuTheme_Dark;
             else if (strcmp(value, "light") == 0)
-                theme = MenuTheme::Light;
+                theme = MenuTheme_Light;
             else
                 return false;
         }
@@ -33,16 +33,16 @@ static bool Parse(char* text, MenuTheme& theme, bool& checks)
 
 void MenuSettings::Load()
 {
-    if (m_Loaded)
+    if (m_IsLoaded)
         return;
-    m_Loaded = true;
+    m_IsLoaded = true;
     char text[256];
     if (!Overlay_LoadSettings(text, sizeof(text)))
     {
         Error = "Can't read the settings, see /logs/nx2-imgui.log";
         return;
     }
-    MenuTheme theme = MenuTheme::System;
+    MenuTheme theme = MenuTheme_System;
     bool checks = false;
     if (!Parse(text, theme, checks))
     {
@@ -60,7 +60,7 @@ void MenuSettings::Save(MenuTheme theme, bool checks)
     if (!m_CanSave)
         return;
     char text[80];
-    const char* name = theme == MenuTheme::System ? "system" : theme == MenuTheme::Dark ? "dark" : "light";
+    const char* name = theme == MenuTheme_System ? "system" : theme == MenuTheme_Dark ? "dark" : "light";
     snprintf(text, sizeof(text), "check_for_updates = %d\ntheme = %s\n", checks, name);
     if (!Overlay_SaveSettings(text))
     {

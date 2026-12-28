@@ -9,7 +9,7 @@ using Theme::RowHeight;
 using Theme::ControlHeight;
 using Theme::Gap;
 static constexpr float SmallText = Theme::SmallTextSize, RowSpace = Theme::RowPadding;
-// Older plugins use these in constant expressions and draw on dark backgrounds.
+// older plugins use these in constant expressions, and draw on dark windows
 static constexpr ImU32 MainColor = Theme::MainColor.Dark;
 static constexpr ImU32 MainHoveredColor = Theme::MainHoveredColor.Dark;
 static constexpr ImU32 MainActiveColor = Theme::MainActiveColor.Dark;

@@ -102,7 +102,7 @@ static void DrawMenu()
         ImGui::PushID(i);
         rows.Controls(g_Notes[i].Text, button_width, [&]
         {
-            if (Theme::DangerButton("Remove", ImVec2(button_width, Theme::ControlHeight)))
+            if (Theme::DangerButton("Remove", ImVec2(button_width, 0)))
                 removed = i;
         });
         ImGui::PopID();

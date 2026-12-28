@@ -27,8 +27,6 @@ static constexpr struct { CheatType Type; const char* Name; } Types[] =
     { CheatType_Byte,  "8-bit unsigned" },
 };
 
-// the button of the controller that does the same, and its icon. not zl, zr and -, they close the menu
-
 static struct
 {
     int  Type; // in the list above
@@ -220,7 +218,7 @@ static void DrawNoGame()
     Theme::SmallHint("Start a Switch 2 game to use cheats.");
     Theme::Separator();
     Theme::SmallHint("The cheat helper is an exefs module. Remove it if a game doesn't start, or before you delete this plugin.");
-    if (Theme::Button("Remove from all games", ImVec2(Width, Theme::ControlHeight)))
+    if (Theme::Button("Remove from all games", ImVec2(Width, 0)))
     {
         g_Menu.RemovedCount = Install_RemoveAll(CheatHelper);
         g_Menu.HasError = g_Menu.RemovedCount < 0;
@@ -266,7 +264,7 @@ static void DrawInstall(const Cheats& cheats)
     }
     ImGui::Text("%s", text);
     Theme::SmallHint(hint);
-    if (Theme::MainButton(button, ImVec2(Width, Theme::ControlHeight)))
+    if (Theme::MainButton(button, ImVec2(Width, 0)))
     {
         g_Menu.HasError = !Install_Add(cheats.ProgramId, CheatHelper);
         if (!g_Menu.HasError)
@@ -425,10 +423,10 @@ static void DrawResults(Cheats& cheats)
     if (Theme::ShortcutButton("Decreased", ImGuiKey_GamepadR1, ImVec2(down_width, 0)))
         StartSearch(cheats, CheatSearch_Decreased, 0);
     ImGui::SameLine();
-    if (Theme::Button("Changed", ImVec2(changed_width, Theme::ControlHeight)))
+    if (Theme::Button("Changed", ImVec2(changed_width, 0)))
         StartSearch(cheats, CheatSearch_Changed, 0);
     ImGui::SameLine();
-    if (Theme::Button("Same", ImVec2(same_width, Theme::ControlHeight)))
+    if (Theme::Button("Same", ImVec2(same_width, 0)))
         StartSearch(cheats, CheatSearch_Unchanged, 0);
 }
 
@@ -679,7 +677,7 @@ static void DrawCodes(const Cheats& cheats)
     if (g_Menu.HasTooManyCodes)
         Theme::TextColored(Theme::ErrorColor, "Not enough space, turn off another cheat first");
     if (g_Menu.HasSaveFailed)
-        Theme::TextColored(Theme::ErrorColor, "Can't save, see /logs/nx2-imgui-cheats.log");
+        Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui-cheats.log");
     const auto stopped = std::find_if(codes.Cheats.begin(), codes.Cheats.end(), [&](const ListedCheat& cheat) { return cheat.Id == cheats.Status.StoppedId; });
     if (stopped != codes.Cheats.end())
         Theme::TextColored(Theme::ErrorColor, "\"%s\" has an infinite loop and was stopped", stopped->Name.c_str());

@@ -367,7 +367,7 @@ static Plugin* FindOnlyMenu()
 
 static void ApplyTheme(Host& h)
 {
-    if (h.Settings.Theme == MenuTheme::System)
+    if (h.Settings.Theme == MenuTheme_System)
     {
         if (const Result rc = System_IsLight(&h.SystemLight); R_FAILED(rc))
             Overlay_Log("can't read the console's theme: 0x%x", rc);

@@ -265,16 +265,16 @@ static void TestDaily()
     Updater_Open(settings.ChecksDaily);
     Check(Work().State == UpdateState_Available && c.Urls.size() == 4, "and looks again the next time");
 
-    Check(settings.Theme == MenuTheme::System, "an old settings file follows the console theme");
-    settings.SetTheme(MenuTheme::Light);
+    Check(settings.Theme == MenuTheme_System, "an old settings file follows the console theme");
+    settings.SetTheme(MenuTheme_Light);
     MenuSettings loaded;
     loaded.Load();
     Check(loaded.IsLight(false) && loaded.ChecksDaily, "a light theme survives a restart without disabling update checks");
     settings.SetChecksDaily(false);
     Check(!settings.ChecksDaily && Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 0\ntheme = light\n", "it can be turned off");
     c.IsFull = true;
-    settings.SetTheme(MenuTheme::Dark);
-    Check(settings.Theme == MenuTheme::Light && settings.Error, "a failed save leaves the previous theme selected");
+    settings.SetTheme(MenuTheme_Dark);
+    Check(settings.Theme == MenuTheme_Light && settings.Error, "a failed save leaves the previous theme selected");
     settings.SetChecksDaily(true);
     Check(!settings.ChecksDaily && settings.Error, "a setting that can't be saved doesn't change");
     c.IsFull = false;
@@ -302,7 +302,7 @@ static void TestBrokenSettings()
     Write("sdmc:/config/nx2-imgui/config.ini", invalid);
     MenuSettings broken;
     broken.Load();
-    broken.SetTheme(MenuTheme::Dark);
+    broken.SetTheme(MenuTheme_Dark);
     Check(broken.Error && Read("sdmc:/config/nx2-imgui/config.ini") == invalid, "an unknown theme is reported and left alone");
 }
 

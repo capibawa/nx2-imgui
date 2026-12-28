@@ -8,7 +8,7 @@
 
 namespace Theme
 {
-// Even coordinates stay on whole pixels at 1080p.
+// even numbers are whole pixels at 1080p
 inline constexpr float RowHeight = 60, ControlHeight = 40, Gap = 12, WindowPadding = 16;
 inline constexpr float RowPadding = 10; // from what is in a row to the sides of its highlight
 inline constexpr float ControlRadius = 6;
@@ -135,7 +135,7 @@ inline void PopStyle()
 }
 }
 
-// BeginWindow() already applies the theme. Use Push() for controls outside it.
+// BeginWindow() does this too. only needed around ImGui::Begin()
 inline void Push()
 {
     Detail::g_PushCount++;

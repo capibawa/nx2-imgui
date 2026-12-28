@@ -1,7 +1,6 @@
 // plays wav files. for your own app, copy wav.h and player.h
 
 #include "../common/app.h"
-#include "nx2-imgui/theme.h"
 #include "../common/widgets.h"
 #include "../file-picker/file_picker.h"
 #include "player.h"

@@ -277,7 +277,7 @@ static void DrawModsFooter(const Manager& m)
     const std::vector<ModSet>& sets = m.Game.Sets;
     const auto set = std::find_if(sets.begin(), sets.end(), Manager_IsSetOn);
     DrawFooterText(set != sets.end() ? "Set: " + set->Name : "No set in use", Width - sets_width - all_width - 2 * Theme::Gap);
-    if (Theme::Button("Sets", ImVec2(sets_width, Theme::ControlHeight)))
+    if (Theme::Button("Sets", ImVec2(sets_width, 0)))
     {
         g_Page = Page_Sets;
         Manager_ShowDetails("");
@@ -287,7 +287,7 @@ static void DrawModsFooter(const Manager& m)
     ImGui::SameLine(0, Theme::Gap);
     const bool are_off = CountOn(m.Game.Mods) == 0;
     ImGui::BeginDisabled(are_off && m.Game.AllOff.empty());
-    if (Theme::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "All off###all", ImVec2(all_width, Theme::ControlHeight)))
+    if (Theme::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "All off###all", ImVec2(all_width, 0)))
         are_off ? Manager_TurnBackOn() : Manager_TurnAllOff();
     ImGui::EndDisabled();
 }
@@ -412,7 +412,7 @@ static void DrawSetsFooter(const Manager& m)
     DrawFooterText("A set turns its mods on and all others off.", Width - button_width - Theme::Gap);
     const std::vector<ModSet>& sets = m.Game.Sets;
     ImGui::BeginDisabled(CountOn(m.Game.Mods) == 0 || std::any_of(sets.begin(), sets.end(), Manager_IsSetOn));
-    if (Theme::Button("Save what's on now", ImVec2(button_width, Theme::ControlHeight)))
+    if (Theme::Button("Save what's on now", ImVec2(button_width, 0)))
     {
         Manager_AddSet();
         g_HasLostFocus = true; // the button is off now

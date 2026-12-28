@@ -106,8 +106,9 @@ static void DrawMenu()
     if (const u64 pid = Overlay_GetStatus().GamePid; pid != g_Info.Pid || R_FAILED(g_Info.Error))
         ReadInfo(pid);
     Theme::BeginWindow("Game Info");
+    Theme::AlignFirstText();
     if (g_Info.Pid == 0)
-        ImGui::Text("No game is running");
+        ImGui::TextDisabled("No game is running");
     else if (R_FAILED(g_Info.Error))
         Theme::TextColored(Theme::ErrorColor, "Can't read the game: 0x%x", g_Info.Error);
     else

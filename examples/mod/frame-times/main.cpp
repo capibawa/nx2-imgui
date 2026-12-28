@@ -20,7 +20,7 @@ static void DrawMark(float ms, const char* text)
     const float pixel = Theme::GetPixelSize(), y = ImFloor((max.y - space - (max.y - min.y - 2 * space) * ms / g_Highest) / pixel) * pixel;
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddRectFilled(ImVec2(min.x, y - pixel), ImVec2(max.x, y + pixel), IM_COL32(110, 210, 130, 120)); // two pixels
-    list->AddText(ImVec2(max.x + 8, y - ImGui::GetFontSize() / 2 - 2), Theme::GoodColor, text); // letters are a bit below the middle
+    list->AddText(ImVec2(max.x + 8, y - ImGui::GetFontSize() / 2 - 1), Theme::GoodColor, text); // letters are a bit below the middle
 }
 
 static void DrawHud()
@@ -59,7 +59,7 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(16, 236), ImGuiCond_Once);
     Theme::BeginWindow("Frame Times");
     bool is_shown = Overlay_IsHudShown();
-    Theme::Settings rows(500);
+    Theme::Settings rows(552); // as wide as the graph
     if (rows.Switch("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);
     rows.Slider("Highest time", &g_Highest, 20, 100, "%3.0f ms");

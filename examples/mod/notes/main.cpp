@@ -102,7 +102,7 @@ static void DrawMenu()
         ImGui::PushID(i);
         rows.Controls(g_Notes[i].Text, button_width, [&]
         {
-            if (Theme::DangerButton("Remove", ImVec2(button_width, 0)))
+            if (Theme::Button("Remove", ImVec2(button_width, 0)))
                 removed = i;
         });
         ImGui::PopID();
@@ -119,7 +119,11 @@ static void DrawMenu()
             Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     }
     if (Mod_GetLog()[0] != 0)
+    {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
         Theme::TextColored(Theme::ErrorColor, "%s", Mod_GetLog());
+        ImGui::PopTextWrapPos();
+    }
     Theme::EndWindow();
 }
 

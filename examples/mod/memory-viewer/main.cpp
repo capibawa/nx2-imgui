@@ -14,6 +14,7 @@ static void DrawMenu()
     static bool shows_memory;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Player");
+    Theme::AlignFirstText();
     ImGui::Text("Money  %d", g_Player.Money);
     ImGui::Text("Speed  %g", g_Player.Speed);
     ImGui::Text("Name   %s", g_Player.Name);

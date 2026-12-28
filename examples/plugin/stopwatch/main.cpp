@@ -137,6 +137,7 @@ static void DrawMenu()
     Start();
     const Stopwatch stopwatch = GetStopwatch();
     Theme::BeginWindow("Stopwatch");
+    Theme::AlignFirstText();
     ImGui::PushFont(nullptr, 48);
     DrawTime(stopwatch);
     ImGui::PopFont();

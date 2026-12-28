@@ -51,8 +51,9 @@ static void DrawMenu()
 {
     Start();
     Theme::BeginWindow("Clock");
+    static constexpr float width = 320;
     static constexpr const char* places[] = { "Off", "Top left", "Top right", "Bottom left", "Bottom right" };
-    if (Theme::Settings(320).Choice("Corner", &g_Place, places))
+    if (Theme::Settings(width).Choice("Corner", &g_Place, places))
     {
         Overlay_SetHudShown(g_Place != Place_Off);
         char text[64];
@@ -60,7 +61,11 @@ static void DrawMenu()
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(text);
     }
     if (!g_CanSave || g_HasSaveFailed)
-        Theme::TextColored(Theme::ErrorColor, "Can't save that, see\n/logs/nx2-imgui-clock.log");
+    {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui-clock.log");
+        ImGui::PopTextWrapPos();
+    }
     Theme::EndWindow();
 }
 

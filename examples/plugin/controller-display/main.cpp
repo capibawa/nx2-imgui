@@ -144,14 +144,19 @@ static void DrawMenu()
 {
     LoadSettings();
     Theme::BeginWindow("Controller Display");
+    static constexpr float width = 440; // the path of the log fits into one line
     bool is_shown = Overlay_IsHudShown();
-    if (Theme::Settings(360).Switch("Show the controller", &is_shown))
+    if (Theme::Settings(width).Switch("Show the controller", &is_shown))
     {
         Overlay_SetHudShown(is_shown);
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(is_shown ? "shown = 1\n" : "shown = 0\n");
     }
     if (!g_CanSave || g_HasSaveFailed)
-        Theme::TextColored(Theme::ErrorColor, "Can't save that, see\n/logs/nx2-imgui-controller-display.log");
+    {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui-controller-display.log");
+        ImGui::PopTextWrapPos();
+    }
     Theme::EndWindow();
 }
 

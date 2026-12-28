@@ -175,8 +175,7 @@ static void DrawFunction(const MemoryInfo& main, Function& function)
     char calls[16] = "...";
     if (function.CallsPerSecond >= 0)
         snprintf(calls, sizeof(calls), "%.0f", function.CallsPerSecond);
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(calls).x);
-    ImGui::TextUnformatted(calls);
+    Theme::TextRight(calls);
     ImGui::TableNextColumn();
     ImGui::BeginDisabled(__atomic_load_n(&function.Caller, __ATOMIC_RELAXED) == nullptr || g_Count == MaxFunctions);
     if (Theme::Button("Add caller", ImVec2(ButtonWidth, 0)))
@@ -213,26 +212,23 @@ static void DrawMenu()
     Theme::BeginWindow("Function Calls");
     static float width;
     ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 6); // or a full list is higher than the screen
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Theme::Gap / 2, 4));
-    if (ImGui::BeginTable("functions", 4))
+    if (Theme::BeginTable("functions", 4))
     {
         ImGui::TableSetupColumn("Function", ImGuiTableColumnFlags_WidthFixed, 190);
         ImGui::TableSetupColumn("First bytes", ImGuiTableColumnFlags_WidthFixed, 400);
         ImGui::TableSetupColumn("Calls per second", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("##caller", ImGuiTableColumnFlags_WidthFixed, ButtonWidth);
-        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        ImGui::TableHeadersRow();
-        ImGui::PopItemFlag();
+        Theme::TableHeader();
         for (int i = 0; i < g_Count; i++)
         {
             ImGui::PushID(i);
             DrawFunction(main, g_Functions[i]);
             ImGui::PopID();
         }
-        ImGui::EndTable();
+        Theme::EndTable();
         width = ImGui::GetItemRectSize().x;
     }
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar();
     ImGui::Spacing();
     static char text[128];
     ImGui::BeginDisabled(g_Count == MaxFunctions);

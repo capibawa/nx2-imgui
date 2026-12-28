@@ -58,23 +58,16 @@ static const char* GetModuleName(size_t index)
     return index == 0 ? "rtld" : index == 1 ? "main" : index == g_Info.Modules.size() - 1 ? "sdk" : "subsdk";
 }
 
-// what follows is the value
-static void DrawName(const char* name)
-{
-    ImGui::TextUnformatted(name);
-    ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + ValueX);
-}
-
 static void DrawModules()
 {
     for (size_t i = 0; i < g_Info.Modules.size(); i++)
     {
         const GameModule& module = g_Info.Modules[i];
-        DrawName(GetModuleName(i));
+        const float end = ImGui::GetCursorPosX() + Width;
+        Theme::Label(GetModuleName(i), ValueX);
         ImGui::Text("%lX", module.Start);
-        const std::string size = Theme::GetSizeText(module.End - module.Start);
-        ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + Width - ImGui::CalcTextSize(size.c_str()).x);
-        ImGui::TextUnformatted(size.c_str());
+        ImGui::SameLine();
+        Theme::TextRight(Theme::GetSizeText(module.End - module.Start).c_str(), end - ImGui::GetCursorPosX());
     }
 }
 
@@ -85,7 +78,7 @@ static void DrawValue()
     {
         return ImGui::InputScalar(id, ImGuiDataType_U64, &offset, nullptr, nullptr, "%lX", ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
     });
-    DrawName("Value");
+    Theme::Label("Value", ValueX);
     // not open for longer than needed. the console can freeze when the game is closed, and other plugins need the connection
     Game game;
     if (R_FAILED(game.Open(g_Info.Pid)))
@@ -113,9 +106,9 @@ static void DrawMenu()
         Theme::TextColored(Theme::ErrorColor, "Can't read the game: 0x%x", g_Info.Error);
     else
     {
-        DrawName("Title ID");
+        Theme::Label("Title ID", ValueX);
         ImGui::Text("%016lX", g_Info.TitleId);
-        DrawName("Build ID");
+        Theme::Label("Build ID", ValueX);
         ImGui::TextUnformatted(g_Info.BuildId.empty() ? "not found" : g_Info.BuildId.c_str());
         Theme::Separator();
         DrawModules();

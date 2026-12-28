@@ -79,7 +79,7 @@ static void DrawReceived(const HttpDownload& http)
 {
     const size_t received = http.Received, size = http.Size;
     const std::string text = received == 0 ? "Connecting" : Theme::GetSizeText(received) + (size == 0 ? "" : " of " + Theme::GetSizeText(size));
-    DrawProgress(size == 0 ? -(float)ImGui::GetTime() : (float)received / size, ImGui::CalcTextSize("999.9 KB of 99.9 MB").x, text);
+    Theme::Progress(size == 0 ? -1 : (float)received / size, 0, text.c_str(), "999.9 KB of 99.9 MB");
 }
 
 // in the middle of the rest of the window. large ones get smaller

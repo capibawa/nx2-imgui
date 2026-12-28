@@ -88,7 +88,6 @@ int main(int, char**)
 {
     App app;
     app.Create();
-    ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f); // the default makes what is behind the dialog lighter
     Viewer viewer;
     while (app.BeginFrame())
     {

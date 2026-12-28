@@ -388,15 +388,7 @@ static void AskToSave(Editor& e, Next next)
 
 static void DrawQuestion(Editor& e)
 {
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
-    // like the title and the outline of a window
-    ImGui::PushFont(nullptr, 24);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, 8));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2 * Theme::GetPixelSize());
-    const bool is_open = ImGui::BeginPopupModal("Save your changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
-    ImGui::PopStyleVar(2);
-    ImGui::PopFont();
-    if (!is_open)
+    if (!Theme::BeginDialog("Save your changes?"))
         return;
     static constexpr ImVec2 size(140, 0);
     const bool saves = Theme::MainButton("Save", size);
@@ -409,7 +401,7 @@ static void DrawQuestion(Editor& e)
         ImGui::CloseCurrentPopup();
     if (goes_on || (saves && Save(e)))
         DoNext(e, e.AfterSaving);
-    ImGui::EndPopup();
+    Theme::EndDialog();
 }
 
 static void DrawWindow(Editor& e, bool closes)
@@ -453,7 +445,6 @@ int main(int, char**)
     App app;
     app.Create();
     app.PlusCloses = false; // asks to save first
-    ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f); // the default makes what is behind the dialog lighter
     ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;           // or holding y would choose a window
     Editor editor;
     while (!editor.IsDone && app.BeginFrame())

@@ -80,24 +80,20 @@ static void DrawMenu()
     static const u64 start = Code_GetMain().addr;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Live Values");
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(Theme::Gap / 2, 4));
-    if (ImGui::BeginTable("values", 3))
+    if (Theme::BeginTable("values", 3))
     {
         ImGui::TableSetupColumn("Offsets from main", ImGuiTableColumnFlags_WidthFixed, 260);
         ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 140);
         ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 200);
-        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        ImGui::TableHeadersRow();
-        ImGui::PopItemFlag();
+        Theme::TableHeader();
         for (Value& value : g_Values)
         {
             ImGui::PushID(&value);
             DrawValue(start, value);
             ImGui::PopID();
         }
-        ImGui::EndTable();
+        Theme::EndTable();
     }
-    ImGui::PopStyleVar();
     char text[64];
     snprintf(text, sizeof(text), "main is at %lX", start);
     Theme::SmallHint(text);

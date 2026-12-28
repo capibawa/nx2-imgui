@@ -50,36 +50,33 @@ static ImVec2 ReadStick(const PadState& pad, int index)
     return ImVec2((float)stick.x / JOYSTICK_MAX, (float)stick.y / JOYSTICK_MAX);
 }
 
-// a button, and what it does
-static void DrawKeyHint(ImGuiKey key, const char* text)
-{
-    Theme::KeyIcon(key);
-    ImGui::SameLine(0, 6);
-    ImGui::TextDisabled("%s", text);
-}
-
 static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool* is_imguis)
 {
+    static constexpr float name_width = 140;
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Input");
     Theme::Settings(420).Switch("ImGui uses the controller", is_imguis);
-    DrawKeyHint(ImGuiKey_GamepadBack, "Switch");
+    Theme::KeyHint({ ImGuiKey_GamepadBack }, "Switch");
     ImGui::SameLine(0, 2 * Theme::Gap);
-    DrawKeyHint(ImGuiKey_GamepadStart, "Close");
+    Theme::KeyHint({ ImGuiKey_GamepadStart }, "Close");
     Theme::Separator();
     for (const int i : { 0, 1 })
     {
         const ImVec2 stick = ReadStick(app.Pad, i);
-        ImGui::Text("%-12s %5.2f %5.2f", i == 0 ? "Left stick" : "Right stick", stick.x, stick.y);
+        Theme::Label(i == 0 ? "Left stick" : "Right stick", name_width);
+        ImGui::Text("%5.2f %5.2f", stick.x, stick.y);
     }
-    ImGui::Text("Buttons       %08lx", padGetButtons(&app.Pad));
-    ImGui::Text("Motion       %5.2f %5.2f %5.2f", motion.angle.x, motion.angle.y, motion.angle.z);
-    if (ImGui::IsMousePosValid())
-        ImGui::Text("%-12s %5.0f %5.0f%s", io.MouseSource == ImGuiMouseSource_TouchScreen ? "Touch" : "Mouse", io.MousePos.x, io.MousePos.y,
-                    io.WantCaptureMouse ? ", for ImGui" : "");
+    Theme::Label("Buttons", name_width);
+    ImGui::Text(" %08lx", padGetButtons(&app.Pad));
+    Theme::Label("Motion", name_width);
+    ImGui::Text("%5.2f %5.2f %5.2f", motion.angle.x, motion.angle.y, motion.angle.z);
+    const bool is_used = ImGui::IsMousePosValid();
+    Theme::Label(!is_used ? "Touch, mouse" : io.MouseSource == ImGuiMouseSource_TouchScreen ? "Touch" : "Mouse", name_width);
+    if (is_used)
+        ImGui::Text("%5.0f %5.0f%s", io.MousePos.x, io.MousePos.y, io.WantCaptureMouse ? ", for ImGui" : "");
     else
-        ImGui::Text("Touch, mouse  None");
+        ImGui::Text(" None");
     Theme::EndWindow();
 }
 

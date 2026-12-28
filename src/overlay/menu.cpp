@@ -49,9 +49,7 @@ static void DrawLineAbove()
 
 static void DrawText(const std::string& text, ImU32 color)
 {
-    ImGui::PushStyleColor(ImGuiCol_Text, color);
-    ImGui::TextWrapped("%s", text.c_str());
-    ImGui::PopStyleColor();
+    Theme::TextWrapped(color, 0, "%s", text.c_str());
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6);
 }
 
@@ -102,7 +100,6 @@ static std::vector<ListItem> GetItems(bool only_menus)
 
 static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool highlighted)
 {
-    ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 arrow = pos + ImVec2(width - 22, PluginHeight / 2);
     Theme::DrawChevron(arrow, highlighted);
 
@@ -119,13 +116,11 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
         const float x = item.IsRefused() ? start : std::max(min_x, start);
         if (on)
             Theme::DrawStatusDot(ImVec2(x - 16, arrow.y), Theme::GoodColor);
-        ImGui::PushStyleColor(ImGuiCol_Text, item.IsRefused() ? Theme::BusyColor : on ? Theme::GoodColor : Theme::DimColor);
-        ImGui::RenderTextEllipsis(list, ImVec2(x, arrow.y - 10), ImVec2(right, arrow.y + 12), right, item.Text, item.Text + strlen(item.Text), nullptr);
-        ImGui::PopStyleColor();
+        Theme::DrawText(ImVec2(x, arrow.y - 10), right - x, item.Text, item.IsRefused() ? Theme::BusyColor : on ? Theme::GoodColor : Theme::DimColor);
         ImGui::PopFont();
         end = x - 2 * Theme::Gap - (on ? 20 : 0);
     }
-    ImGui::RenderTextEllipsis(list, ImVec2(left, arrow.y - 11), ImVec2(end, arrow.y + 12), end, title, title + strlen(title), nullptr);
+    Theme::DrawText(ImVec2(left, arrow.y - 11), end - left, title);
 }
 
 static Plugin* DrawPlugins(const Updater& u)
@@ -407,7 +402,7 @@ static void DrawStep(const Updater& u)
         break;
     case UpdateState_Downloading:
     case UpdateState_Installing:
-        ImGui::ProgressBar(u.State == UpdateState_Downloading ? (float)u.Received / u.Size : 1, ImVec2(Width, Theme::ControlHeight), "");
+        Theme::Progress(u.State == UpdateState_Downloading ? (float)u.Received / u.Size : 1, Width);
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
         if (DrawButton("Cancel", false, u.State == UpdateState_Downloading))
             Updater_Cancel();

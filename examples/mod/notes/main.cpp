@@ -119,11 +119,7 @@ static void DrawMenu()
             Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     }
     if (Mod_GetLog()[0] != 0)
-    {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        Theme::TextColored(Theme::ErrorColor, "%s", Mod_GetLog());
-        ImGui::PopTextWrapPos();
-    }
+        Theme::TextWrapped(Theme::ErrorColor, width, "%s", Mod_GetLog());
     Theme::EndWindow();
 }
 

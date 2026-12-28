@@ -61,11 +61,7 @@ static void DrawMenu()
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(text);
     }
     if (!g_CanSave || g_HasSaveFailed)
-    {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui-clock.log");
-        ImGui::PopTextWrapPos();
-    }
+        Theme::TextWrapped(Theme::ErrorColor, width, "Can't save that, see /logs/nx2-imgui-clock.log");
     Theme::EndWindow();
 }
 

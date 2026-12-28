@@ -151,7 +151,6 @@ int main(int, char**)
 {
     App app;
     app.Create();
-    ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f); // the default makes what is behind the dialog lighter
     App::Check(romfsInit());
     Viewer viewer;
     App::Check(viewer.Player.Create());

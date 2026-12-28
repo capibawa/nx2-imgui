@@ -276,13 +276,9 @@ static void DrawMenu()
         SaveSettings();
     }
     if (g_HasSaveFailed)
-    {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        Theme::TextColored(Theme::ErrorColor, "%s", Mod_GetLog());
-        ImGui::PopTextWrapPos();
-    }
+        Theme::TextWrapped(Theme::ErrorColor, width, "%s", Mod_GetLog());
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
-        Theme::TextColored(Theme::ErrorColor, "This game reads the time in an unknown way");
+        Theme::TextWrapped(Theme::ErrorColor, width, "This game reads the time in an unknown way");
     Theme::EndWindow();
 }
 

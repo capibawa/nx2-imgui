@@ -349,11 +349,7 @@ static void DrawMenu()
     rows.Slider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
     rows.Slider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
     if (g_State.Error != nullptr)
-    {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        Theme::TextColored(Theme::ErrorColor, "This doesn't work here: %s", g_State.Error);
-        ImGui::PopTextWrapPos();
-    }
+        Theme::TextWrapped(Theme::ErrorColor, width, "This doesn't work here: %s", g_State.Error);
     Theme::EndWindow();
 }
 

@@ -14,24 +14,11 @@ static inline void BeginLargeWindow(const char* title)
     Theme::BeginWindow(title, nullptr, ImGuiWindowFlags_NoMove);
 }
 
-// the text stands at the right side of the window, after a bar that leaves text_width for it. a negative part goes round and round
-static inline void DrawProgress(float part, float text_width, const std::string& text)
-{
-    ImGui::ProgressBar(part, ImVec2(-text_width - ImGui::GetStyle().ItemSpacing.x, 0), "");
-    ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text.c_str()).x);
-    ImGui::TextUnformatted(text.c_str());
-}
-
 // fills the rest of the window. in the middle of it is what to do first, or what went wrong
 static inline void DrawPlaceholder(const char* text, ImU32 color = Theme::DimColor)
 {
     ImGui::BeginChild("Placeholder", ImVec2(), ImGuiChildFlags_FrameStyle | ImGuiChildFlags_NavFlattened);
-    const ImVec2 pos = ImGui::GetCursorPos(), space = ImGui::GetContentRegionAvail(), size = ImGui::CalcTextSize(text, nullptr, false, space.x);
-    ImGui::SetCursorPos(ImVec2(pos.x + ImFloor((space.x - size.x) / 2), pos.y + ImFloor((space.y - size.y) / 2)));
-    ImGui::PushStyleColor(ImGuiCol_Text, color);
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
+    Theme::Placeholder(text, color);
     ImGui::EndChild();
 }
 

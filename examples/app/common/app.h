@@ -47,6 +47,7 @@ struct App
         ImGui::CreateContext();
         ImGui::GetIO().IniFilename = nullptr;
         ImGui::StyleColorsDark();
+        ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f); // the default makes what is behind a dialog lighter
         ImGui::GetStyle().FontSizeBase = 20; // the default is too small for a 1280x720 screen
 
         ImGui_ImplOunce_InitInfo ounce_info = {};

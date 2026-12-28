@@ -117,21 +117,6 @@ static void DrawHud()
     Theme::EndHud();
 }
 
-static void DrawCombination()
-{
-    ImGui::TextDisabled("or press");
-    ImGui::SameLine();
-    Theme::KeyIcon(ImGuiKey_GamepadL1);
-    ImGui::SameLine(0, 6);
-    ImGui::TextDisabled("+");
-    ImGui::SameLine(0, 6);
-    Theme::KeyIcon(ImGuiKey_GamepadR1);
-    ImGui::SameLine(0, 6);
-    ImGui::TextDisabled("+");
-    ImGui::SameLine(0, 6);
-    Theme::KeyIcon(ImGuiKey_GamepadDpadDown);
-}
-
 static void DrawMenu()
 {
     Start();
@@ -146,7 +131,11 @@ static void DrawMenu()
         NextStep();
     ImGui::SameLine();
     if (R_SUCCEEDED(g_Error))
-        DrawCombination();
+    {
+        ImGui::TextDisabled("or press");
+        ImGui::SameLine();
+        Theme::KeyHint({ ImGuiKey_GamepadL1, ImGuiKey_GamepadR1, ImGuiKey_GamepadDpadDown });
+    }
     else
         Theme::TextColored(Theme::ErrorColor, "Can't read controllers: 0x%x", g_Error);
     Theme::EndWindow();

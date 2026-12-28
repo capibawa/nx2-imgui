@@ -168,19 +168,10 @@ struct Scan
     }
 };
 
-static void DrawNumber(const std::string& text)
-{
-    ImGui::TableNextColumn();
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text.c_str()).x);
-    ImGui::TextUnformatted(text.c_str());
-}
-
 static void DrawFolders(const std::vector<Folder>& folders)
 {
     ImGui::BeginChild("Folders", ImVec2(), ImGuiChildFlags_FrameStyle);
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 10));
-    ImGui::PushStyleColor(ImGuiCol_TableBorderLight, Theme::LineColor);
-    if (ImGui::BeginTable("Folders", 3, ImGuiTableFlags_BordersInnerH))
+    if (Theme::BeginTable("Folders", 3, ImGuiTableFlags_BordersInnerH))
     {
         ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Files", ImGuiTableColumnFlags_WidthFixed, 120);
@@ -191,13 +182,13 @@ static void DrawFolders(const std::vector<Folder>& folders)
             ImGui::TextWrapped("%s", folder.Name.c_str());
             if (folder.Unreadable != 0)
                 ImGui::TextDisabled("%lu unreadable", folder.Unreadable);
-            DrawNumber(GetCountText(folder.Files));
-            DrawNumber(Theme::GetSizeText(folder.Size));
+            ImGui::TableNextColumn();
+            Theme::TextRight(GetCountText(folder.Files).c_str());
+            ImGui::TableNextColumn();
+            Theme::TextRight(Theme::GetSizeText(folder.Size).c_str());
         }
-        ImGui::EndTable();
+        Theme::EndTable();
     }
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
     Theme::DragWindow();
     ImGui::EndChild();
 }
@@ -210,7 +201,7 @@ static void DrawScan(const Scan& scan)
     {
         const Folder total = scan.GetTotal();
         const u64 used = scan.Used;
-        DrawProgress(used == 0 ? 0 : (float)total.Size / used, ImGui::CalcTextSize("100000 files").x, GetCountText(total.Files));
+        Theme::Progress(used == 0 ? 0 : (float)total.Size / used, 0, GetCountText(total.Files).c_str(), "100000 files");
     }
     else
     {

@@ -15,9 +15,13 @@ static void DrawMenu()
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Player");
     Theme::AlignFirstText();
-    ImGui::Text("Money  %d", g_Player.Money);
-    ImGui::Text("Speed  %g", g_Player.Speed);
-    ImGui::Text("Name   %s", g_Player.Name);
+    static constexpr float name_width = 80;
+    Theme::Label("Money", name_width);
+    ImGui::Text("%d", g_Player.Money);
+    Theme::Label("Speed", name_width);
+    ImGui::Text("%g", g_Player.Speed);
+    Theme::Label("Name", name_width);
+    ImGui::TextUnformatted(g_Player.Name);
     ImGui::Spacing();
     if (Theme::Button("Show in memory"))
     {

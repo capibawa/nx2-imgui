@@ -102,7 +102,7 @@ static void DrawMenu()
         ImGui::PushID(i);
         rows.Controls(g_Notes[i].Text, button_width, [&]
         {
-            if (Theme::Button("Remove", ImVec2(button_width, 0)))
+            if (Theme::ConfirmButton("Remove", ImVec2(button_width, 0)))
                 removed = i;
         });
         ImGui::PopID();
@@ -112,14 +112,19 @@ static void DrawMenu()
         g_Notes.erase(g_Notes.Data + removed);
         SaveNotes();
     }
-    if (rows.Switch("Show during the game", &g_IsShown))
+    if (Mod_GetLog()[0] != 0)
+        Theme::TextWrapped(Theme::ErrorColor, width, "%s", Mod_GetLog());
+    // or it looks like another note
+    Theme::Footer([&]
     {
+        // a footer has space for buttons, and a row is higher than them
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (Theme::Settings::Height - Theme::ControlHeight) / 2);
+        if (!Theme::Settings(width).Switch("Show during the game", &g_IsShown))
+            return;
         Overlay_SetHudShown(g_IsShown);
         if (g_CanSaveSettings)
             Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
-    }
-    if (Mod_GetLog()[0] != 0)
-        Theme::TextWrapped(Theme::ErrorColor, width, "%s", Mod_GetLog());
+    });
     Theme::EndWindow();
 }
 

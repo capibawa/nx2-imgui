@@ -49,7 +49,7 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
     else if (is_last && R_FAILED(m.ActionError))
         return GetErrorText(cant[m.Action], m.ActionError);
     else if (!plugin.IsKnown)
-        state = { Theme::DimColor, "..." };
+        state = { Theme::DimColor, "Checking..." };
     else if (plugin.State == HenState_Running)
         state = { Theme::GoodColor, "Running" };
     else if (plugin.State == HenState_Closing)
@@ -135,11 +135,9 @@ static void DrawList(Manager& m)
     const auto shows_menu = [](const ListedPlugin& plugin) { return plugin.IsSelf || strcasecmp(plugin.Name.name, OwnName) == 0 || strcasecmp(plugin.Name.name, LinkPluginName) == 0; };
     const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, shows_menu);
     if (rows == 0)
-    {
-        ImGui::Text("There are no other plugins in /kaihen/plugins");
-        return;
-    }
+        return Theme::Header({ .Name = "No other plugins", .Text = "Copy their folders to /kaihen/plugins", .HasDot = true }, Width);
 
+    Theme::AlignFirstText();
     const float start = ImGui::GetCursorPosX(), boot = Width - (BootWidth + ImGui::CalcTextSize("At boot").x) / 2;
     ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
     DrawFreeMemory();
@@ -159,6 +157,12 @@ static void DrawList(Manager& m)
     }
 }
 
+// instead of the list
+static void DrawProblem(const char* name, const char* text)
+{
+    Theme::Header({ .Name = name, .Text = text, .Color = Theme::ErrorColor, .HasDot = true }, Width);
+}
+
 static void DrawMenu()
 {
     Manager& m = Manager_Update();
@@ -167,13 +171,16 @@ static void DrawMenu()
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
     if (Theme::BeginWindow("Plugins", nullptr, ImGuiWindowFlags_NoMove))
     {
-        Theme::AlignFirstText();
         if (!m.CanRead)
-            Theme::TextColored(Theme::ErrorColor, "Can't read /kaihen/plugins");
+            DrawProblem("Can't read the plugins", "Check /kaihen/plugins on the SD card");
         else if (m.Error == HenResult_UnknownCommand)
-            Theme::TextColored(Theme::ErrorColor, "This kaiHEN is too old, update it first");
+            DrawProblem("This kaiHEN is too old", "Update it to start and stop plugins here");
         else if (R_FAILED(m.Error))
-            Theme::TextColored(Theme::ErrorColor, "Can't reach kaiHEN: error 0x%x", m.Error);
+        {
+            char text[32];
+            snprintf(text, sizeof(text), "Error 0x%x", m.Error);
+            DrawProblem("Can't reach kaiHEN", text);
+        }
         else
             DrawList(m);
         if (m.CantSave)

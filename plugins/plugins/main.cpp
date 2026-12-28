@@ -1,9 +1,8 @@
 // starts and stops kaihen plugins
 
+#include "bundled.h"
 #include "link.h"
 #include "manager.h"
-#include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
@@ -23,12 +22,12 @@ static StateText GetErrorText(const char* what, Result rc)
     const char* why = nullptr;
     switch (rc)
     {
-    case HenResult_NoFile:         why = "its .nso file is missing"; break;
-    case HenResult_BadFile:        why = "its .nso file is broken"; break;
-    case HenResult_Exited:         why = "it closed right away"; break;
+    case HenResult_NoFile:         why = "missing .nso file"; break;
+    case HenResult_BadFile:        why = "invalid .nso file"; break;
+    case HenResult_Exited:         why = "plugin exited immediately"; break;
     case HenResult_Busy:           why = "kaiHEN is busy"; break;
-    case HenResult_UnknownProcess: why = "restart the console instead"; break;
-    case HenResult_StillRunning:   why = "it needs longer"; break;
+    case HenResult_UnknownProcess: why = "restart the console"; break;
+    case HenResult_StillRunning:   why = "plugin still running"; break;
     }
     StateText state = { Theme::ErrorColor, {} };
     if (why != nullptr)
@@ -55,7 +54,7 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
     else if (plugin.State == HenState_Closing)
         strcpy(state.Text, "Closing...");
     else if (plugin.State == HenState_Unknown)
-        strcpy(state.Text, "Unknown, restart the console");
+        strcpy(state.Text, "Unknown state. Restart the console.");
     else if (plugin.StartsAtBoot && !plugin.WasRunning && R_FAILED(plugin.BootError))
         return GetErrorText("Failed at boot", plugin.BootError);
     else
@@ -125,8 +124,8 @@ static void DrawFreeMemory()
 {
     u64 total, used;
     if (R_FAILED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) || R_FAILED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)))
-        return;
-    ImGui::Text("%d MB of memory free", (int)((total - used) >> 20));
+        return ImGui::TextUnformatted("Free memory unavailable");
+    ImGui::Text("%d MB free", (int)((total - used) >> 20));
 }
 
 static void DrawList(Manager& m)
@@ -135,7 +134,7 @@ static void DrawList(Manager& m)
     const auto shows_menu = [](const ListedPlugin& plugin) { return plugin.IsSelf || strcasecmp(plugin.Name.name, OwnName) == 0 || strcasecmp(plugin.Name.name, LinkPluginName) == 0; };
     const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, shows_menu);
     if (rows == 0)
-        return Theme::Message("No other plugins", Width, "Copy their folders to /kaihen/plugins");
+        return Theme::Message("No other plugins", Width, "Copy plugin .nso files to /kaihen/plugins");
 
     const float start = ImGui::GetCursorPosX(), boot = Width - (BootWidth + ImGui::CalcTextSize("At boot").x) / 2;
     ImGui::PushStyleColor(ImGuiCol_Text, Theme::DimColor);
@@ -152,23 +151,20 @@ static void DrawList(Manager& m)
     if (m.HasMore)
     {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-        ImGui::TextDisabled("There are more plugins than fit in this list");
+        ImGui::TextDisabled("Plugin limit reached. Some entries are hidden.");
     }
 }
 
 static void DrawMenu()
 {
     Manager& m = Manager_Update();
-    ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    // as wide as its rows or text, but even
-    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
-    if (Theme::BeginWindow("Plugins", nullptr, ImGuiWindowFlags_NoMove))
+    if (Bundled::BeginListWindow("Plugins", Width))
     {
         Theme::AlignFirstText();
         if (!m.CanRead)
             Theme::Message("Can't read the plugins", Width, "Check /kaihen/plugins on the SD card", Theme::ErrorColor);
         else if (m.Error == HenResult_UnknownCommand)
-            Theme::Message("This kaiHEN is too old", Width, "Update it to start and stop plugins here", Theme::ErrorColor);
+            Theme::Message("Update kaiHEN", Width, "This version can't start or stop plugins from the menu.", Theme::ErrorColor);
         else if (R_FAILED(m.Error))
         {
             char text[32];
@@ -180,7 +176,7 @@ static void DrawMenu()
         if (m.CantSave)
         {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-            Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/%s.log", OwnName);
+            Theme::TextColored(Theme::ErrorColor, "Can't save startup settings. See /logs/%s.log", OwnName);
         }
     }
     Theme::EndWindow();
@@ -188,13 +184,7 @@ static void DrawMenu()
 
 int main()
 {
-    OverlayInfo info = {};
-    info.Name = OwnName;
-    info.Title = "Plugins";
-    info.Version = APP_VERSION;
-    info.Author = "capibawa";
-    info.Repository = "github.com/capibawa/nx2-imgui";
-    info.OnDrawMenu = DrawMenu;
+    OverlayInfo info = Bundled::Info(OwnName, "Plugins", DrawMenu);
     info.OnOpenMenu = Manager_Open;
     return Overlay_Run(info);
 }

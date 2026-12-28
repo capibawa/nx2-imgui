@@ -1,18 +1,19 @@
 // finds values in the memory of the game, changes and freezes them, and runs cheat codes
 
+#include "bundled.h"
 #include "cheats.h"
 #include "clock.h"
 #include "code_list.h"
 #include "install.h"
-#include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <stdio.h>
 #include <string.h>
 
-static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height, AddressWidth = 100, ValueHeight = 44, ValuePadding = 8, ValueSpace = 2;
+static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350;
+static constexpr float ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height;
+static constexpr float AddressWidth = 100, ValueHeight = 44, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 3.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
 static constexpr float ShownCodes = 8.5f;
 static constexpr int ViewRows = 8;
@@ -208,21 +209,10 @@ static bool DrawPad(Cheats& cheats, u32* out)
 
 static constexpr const char* FailedText = "Failed, see /logs/nx2-imgui-cheats.log";
 
-// next to the buttons of a footer, up to two lines
-static void DrawFooterText(ImU32 color, float width, const char* text)
-{
-    const ImVec2 pos = ImGui::GetCursorPos();
-    ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    ImGui::SetCursorPosY(pos.y + ImFloor((Theme::ControlHeight - ImGui::CalcTextSize(text, nullptr, false, width).y) / 2));
-    Theme::TextWrapped(color, width, "%s", text);
-    ImGui::PopFont();
-    ImGui::SetCursorPos(ImVec2(pos.x + width + Theme::Gap, pos.y));
-}
-
 static void DrawRemoval()
 {
     static constexpr float button_width = 168;
-    char text[96] = "Remove the helper from all games if one won't start, or before deleting Cheats.";
+    char text[96] = "Remove from all games if one won't start\nor before deleting Cheats.";
     ImU32 color = Theme::DimColor;
     if (g_Menu.HasError)
     {
@@ -236,7 +226,7 @@ static void DrawRemoval()
         snprintf(text, sizeof(text), g_Menu.RemovedCount == 1 ? "Removed from 1 game" : "Removed from %d games", g_Menu.RemovedCount);
         color = Theme::GoodColor;
     }
-    DrawFooterText(color, Width - button_width - Theme::Gap, text);
+    Theme::FooterHint(text, Width - button_width - Theme::Gap, color);
     // it has the highlight when the menu opens
     if (Theme::ConfirmButton("Remove helper", ImVec2(button_width, 0)))
     {
@@ -261,11 +251,7 @@ static bool DrawState(const Theme::RowInfo& state, const char* hint, const char*
     Theme::HeaderLine(Width);
     Theme::SmallHint(hint);
     if (warning != nullptr)
-    {
-        ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        Theme::TextColored(Theme::BusyColor, "%s", warning);
-        ImGui::PopFont();
-    }
+        Theme::SmallHint(warning, Width, Theme::BusyColor);
     return is_pressed;
 }
 
@@ -340,7 +326,7 @@ static bool DrawTypes(int* type, float width)
 
 static void DrawNewSearch()
 {
-    Theme::SmallHint("Save your game first, a search can crash it in rare cases.");
+    Theme::SmallHint("Save your game first. A search can sometimes crash it.");
     DrawTypes(&g_Menu.Type, Width);
     if (Theme::MainShortcutButton("Enter value", ImGuiKey_GamepadFaceUp, ImVec2(Width, 0)))
         OpenSearchPad();
@@ -660,14 +646,14 @@ static void DrawCode(const ListedCheat& cheat, size_t index, bool has_line)
 static void DrawSaveAndLoad(const CodeList& codes)
 {
     static constexpr ImVec2 size(104, 0);
-    char text[96] = "Cheats turn off with the game.\nSave them to load them later.";
+    char text[96] = "Cheats reset when the game closes.\nSave your selection to reuse it.";
     if (g_Menu.HasSaveFailed)
-        snprintf(text, sizeof(text), "Can't save that, see\n/logs/nx2-imgui-cheats.log");
-    else if (codes.Saved.size() == 1 && !codes.IsSaved)
-        snprintf(text, sizeof(text), "\"Load\" turns on the one you saved\nand all others off.");
+        snprintf(text, sizeof(text), "Can't save codes. See\n/logs/nx2-imgui-cheats.log");
+    else if (codes.IsSaved && !codes.Saved.empty())
+        snprintf(text, sizeof(text), "Selection saved. Use Load after\nrestarting the game.");
     else if (!codes.Saved.empty())
-        snprintf(text, sizeof(text), codes.IsSaved ? "Saved. Load them again after the\nnext start of the game." : "\"Load\" turns on the %d you saved\nand all others off.", (int)codes.Saved.size());
-    DrawFooterText(g_Menu.HasSaveFailed ? Theme::ErrorColor : Theme::DimColor, Width - 2 * (size.x + Theme::Gap), text);
+        snprintf(text, sizeof(text), "Load turns on %zu saved %s\nand turns off all others.", codes.Saved.size(), codes.Saved.size() == 1 ? "code" : "codes");
+    Theme::FooterHint(text, Width - 2 * (size.x + Theme::Gap), g_Menu.HasSaveFailed ? Theme::ErrorColor : Theme::DimColor);
     // with their keys, or a controller would have to go through a long list to get here
     const bool are_any_on = std::any_of(codes.Cheats.begin(), codes.Cheats.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
     ImGui::BeginDisabled(!are_any_on || codes.IsSaved);
@@ -882,13 +868,7 @@ static const char* Describe()
 
 int main()
 {
-    OverlayInfo info = {};
-    info.Name = "nx2-imgui-cheats";
-    info.Title = "Cheats";
-    info.Version = APP_VERSION;
-    info.Author = "capibawa";
-    info.Repository = "github.com/capibawa/nx2-imgui";
-    info.OnDrawMenu = DrawMenu;
+    OverlayInfo info = Bundled::Info("nx2-imgui-cheats", "Cheats", DrawMenu);
     info.OnOpenMenu = [] { g_Menu.WasRemoved = g_Menu.HasError = false; };
     info.OnDescribe = Describe;
     return Overlay_Run(info);

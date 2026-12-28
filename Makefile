@@ -118,7 +118,7 @@ HTTP         := examples/app/download/http.cpp
 build/overlay/overlay.elf: $(call objects,overlay,$(wildcard src/overlay/*.cpp) $(patsubst %,src/plugin/%.cpp,control heap link log session settings system_fonts) $(COMMON) $(HTTP) $(IMGUI))
 	$(LINK_PLUGIN)
 
-build/overlay/src/overlay/%.o: CPPFLAGS += -Isrc/common -Iexamples/app/download
+build/overlay/src/overlay/%.o: CPPFLAGS += -Isrc/common -Iexamples/app/common -Iexamples/app/download
 
 $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$$(wildcard examples/plugin/$$*/*.cpp plugins/$$*/*.cpp src/plugin/*.cpp) $(COMMON) $(IMGUI))
 	$(LINK_PLUGIN)
@@ -215,7 +215,7 @@ $(TESTS): %: %.o
 # the updater's tests expect 0.10.0, so this doesn't change with APP_VERSION
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -DAPP_VERSION='"0.10.0"' -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
-build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/download
+build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/common -Iexamples/app/download
 build/check/backends/imgui_impl_ounce.o build/check/tests/backends/%.o: FAKES = -std=gnu++17 -Itests/backends -Ibackends
 $(call objects,check,$(FTP)) build/check/tests/plugins/ftp/server_test.o: FAKES = -std=gnu++20 -Itests/plugins/ftp -Iinclude -Isrc/common -Isrc/plugin
 build/check/src/mod/%.o build/check/backends/imgui_impl_nvn.o build/check/tests/src/mod/%.o: FAKES += -Isrc/mod -Ibackends

@@ -80,7 +80,7 @@ You only need to set the functions in `OverlayInfo` that you use:
 
 `Name` is for the files of the plugin: the log, `/logs/<name>.log`, and the settings. `Title` is the name in the list of plugins, and `OnDescribe` returns a few words to show next to it, like `On`, or null.
 
-`Version`, `Author` and `Repository` are shown under "Plugin details" in the menu. Please set them, so that users know what they have and where to find updates.
+`Version`, `Author` and `Repository` are shown under "Plugin details" in the menu. Please set them, so that users know what they have and where to find updates. "View log" there opens the log.
 
 `Name`, `Title`, `Author` and the text from `OnDescribe` can have up to 31 bytes, `Version` 15 and `Repository` 63. Longer ones are cut off. The strings in `OverlayInfo` aren't copied, so they have to stay valid while the plugin runs.
 

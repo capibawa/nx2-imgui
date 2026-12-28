@@ -23,7 +23,7 @@ Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -**
 
 ![The list of plugins, with Plugin details and Settings below it](docs/menu.png)
 
-If only one plugin has a menu, that opens directly, without the list. "Plugin details" shows the version, author and repository of each plugin.
+If only one plugin has a menu, that opens directly, without the list. "Plugin details" shows the version, author, repository and log of each plugin.
 
 To open one plugin directly when you hold **C**, choose it at "Hold C to open" in the settings. **ZL + ZR + -** still opens the list.
 
@@ -47,7 +47,7 @@ These are the files in `kaihen/plugins`:
 
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 
-The FPS and cheat plugins only work in Switch 2 games. If something doesn't work, look at the logs in `/logs` on the SD card.
+The FPS and cheat plugins only work in Switch 2 games. If something doesn't work, press "View log" in "Plugin details". The logs of plugins that aren't running are in `/logs` on the SD card.
 
 ### From others
 

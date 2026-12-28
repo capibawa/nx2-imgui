@@ -8,6 +8,7 @@ The menus have a new look with a light and a dark theme, holding C can open a pl
 - **Hold C to open:** choose a plugin in the settings to skip the list. ZL + ZR + - still opens the list.
 - **Updates:** they're in the settings now, and no longer at the bottom of the menu.
 - **Cheats:** "Save" remembers the codes that are on, and "Load" turns them on again after you restart the game.
+- **Logs:** if a plugin doesn't work, open "Plugin details" and press "View log".
 - **Touch:** you can scroll a list with a finger from anywhere in it.
 
 ## Download

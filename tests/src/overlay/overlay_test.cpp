@@ -17,6 +17,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -158,6 +160,8 @@ bool Overlay_LoadSettings(char* out, size_t size)
 {
     return snprintf(out, size, "%s", g_Console.Settings.c_str()) < (int)size;
 }
+
+bool Overlay_OpenSdCard() { return true; }
 
 bool Overlay_SaveSettings(const char* text)
 {
@@ -1162,6 +1166,91 @@ static void TestDetails()
     Check(goes_on, "after a tap on them, the d-pad still goes on in the list");
 }
 
+static void WriteLog(const char* name, const std::string& text)
+{
+    FILE* f = fopen((std::string("sdmc:/logs/") + name + ".log").c_str(), "wb");
+    Check(f != nullptr && fwrite(text.data(), 1, text.size(), f) == text.size() && fclose(f) == 0, "the log of the test could be written");
+}
+
+static void TestLog()
+{
+    char folder[] = "/tmp/overlay_test_XXXXXX";
+    if (mkdtemp(folder) == nullptr || chdir(folder) != 0 || mkdir("sdmc:", 0700) != 0 || mkdir("sdmc:/logs", 0700) != 0)
+        return Check(false, "a folder for the test could be made");
+    std::string lines;
+    for (int i = 0; i < 3000; i++)
+        lines += "    1.00 line " + std::to_string(i) + '\n';
+    WriteLog("first", lines);
+    WriteLog("hud only", "");
+    FakePlugin first = First();
+    first.Title = "A title"; // it is the first in the list
+    bool shown = false, at_end = false, scrolled = false, back = false, moved = false, last = false, missing = false, empty = false, list = false;
+    Run({ first, Second(), HudOnly() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1500, HidNpadButton_Down) | Press(ms, 1700, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_A) |
+                               Press(ms, 2500, HidNpadButton_X) | (ms >= 3000 && ms < 3500 ? HidNpadButton_Up : 0) | Press(ms, 4000, HidNpadButton_B) | Press(ms, 4250, HidNpadButton_Down);
+        // the plugins without lines, one after the other
+        g_Console.In.Touching = (ms >= 4500 && ms < 4600) || (ms >= 6000 && ms < 6100);
+        if (g_Console.In.Touching)
+        {
+            const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
+            g_Console.In.TouchX = area.Min.x + 50;
+            g_Console.In.TouchY = area.Min.y + (ms < 5000 ? 2.5f : 3.5f) * Theme::RowHeight;
+        }
+        g_Console.In.Buttons |= Press(ms, 5000, HidNpadButton_X) | Press(ms, 5500, HidNpadButton_B) | Press(ms, 6500, HidNpadButton_X) | Press(ms, 7000, HidNpadButton_B) |
+                                Press(ms, 7500, HidNpadButton_B);
+        const ImGuiWindow* text = nullptr;
+        if (ImGui::GetCurrentContext() != nullptr)
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+                if (strstr(window->Name, "/Text_") != nullptr && window->WasActive)
+                    text = window;
+        if (ms > 2800 && ms < 3000 && text)
+        {
+            shown = g_Page == Page_Log && g_Log.Title == "A title" && g_Log.Path == "End of /logs/first.log" && !g_Log.Problem;
+            at_end = text->ScrollMax.y > 0 && text->Scroll.y == text->ScrollMax.y;
+        }
+        if (ms > 3600 && ms < 4000 && text)
+            scrolled = text->Scroll.y < text->ScrollMax.y;
+        if (ms > 4150 && ms < 4250)
+            back = g_Page == Page_Details && g_DetailsOf == "first";
+        if (ms > 4400 && ms < 4500)
+            moved = g_DetailsOf == "hud only";
+        if (ms > 7200 && ms < 7500)
+            last = g_Page == Page_Details && g_DetailsOf == "second";
+        if (ms > 5200 && ms < 5500)
+            empty = g_Page == Page_Log && g_Log.Path == "/logs/hud only.log" && g_Log.Problem && strstr(g_Log.Problem, "empty");
+        if (ms > 6700 && ms < 7000)
+            missing = g_Page == Page_Log && g_Log.Path == "/logs/second.log" && g_Log.Problem && strstr(g_Log.Problem, "no log");
+        if (ms > 7700)
+            list = g_Page == Page_List && IsOwnMenuShown();
+        return ms < 8000;
+    });
+    Check(shown, "x opens the log of the plugin with the highlight");
+    Check(at_end && scrolled, "it starts at the newest lines, and the d-pad scrolls up");
+    Check(back && last, "b goes back to the details of the same plugin");
+    Check(moved, "and the d-pad goes on from it in the list");
+    Check(empty && missing, "it says if the log is empty, or if there's none");
+    Check(list, "b still goes from the details to the list");
+
+    LinkConnect info = {};
+    strcpy(info.Name, "first");
+    ReadLog(info);
+    // without the 4 spaces before each time
+    const size_t first_line = g_Log.Text.find("line ") + 5;
+    std::string expected;
+    for (int i = atoi(g_Log.Text.c_str() + first_line); i < 3000; i++)
+        expected += (expected.empty() ? "1.00 line " : "\n1.00 line ") + std::to_string(i);
+    Check(expected.size() > MaxLogSize * 3 / 4 && g_Log.Text == expected && g_Log.Path == "End of /logs/first.log", "of a long log, only whole lines from the end are shown, and it says so");
+    WriteLog("first", "    9.50 a\n   10.00 b\n");
+    ReadLog(info);
+    Check(g_Log.Text == " 9.50 a\n10.00 b" && g_Log.Path == "/logs/first.log", "the times stay aligned without the spaces that all lines have");
+    WriteLog("first", "    9.50 a\nb\n\n   10.00 c\n");
+    ReadLog(info);
+    Check(g_Log.Text == "    9.50 a\nb\n\n   10.00 c", "a message with several lines isn't changed");
+    if (chdir("/") != 0 || system((std::string("rm -r ") + folder).c_str()) != 0)
+        Check(false, "the folder of the test could be removed");
+}
+
 static void TestUpdates()
 {
     // the third setting opens Updates
@@ -1720,6 +1809,7 @@ int main()
     TestUpdates();
     TestRefusedPlugins();
     TestDetails();
+    TestLog();
     TestWindowPosition();
     TestTouchingList();
     TestBrokenPlugins();

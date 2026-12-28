@@ -270,16 +270,20 @@ inline void HeaderLine(float width)
 
 namespace Detail
 {
-template<typename F> inline bool Page(const RowInfo& title, float width, float button_width, const char* button, F&& draw)
+template<typename F, typename G = NoControls> inline bool Page(const RowInfo& title, float width, float button_width, const char* button, F&& draw,
+                                                             float controls_width = 0, G&& draw_controls = G())
 {
     static constexpr float space = (RowHeight - ControlHeight) / 2;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - space);
     const ImVec2 start = ImGui::GetCursorPos();
-    DrawRowInfo(title, ImGui::GetCursorScreenPos(), 0, width - button_width - Gap);
+    const float controls = width - button_width - (controls_width > 0 ? controls_width + Gap : 0);
+    DrawRowInfo(title, ImGui::GetCursorScreenPos(), 0, controls - Gap);
     ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
     draw();
     // drawn last, so that a controller starts below it
     const ImVec2 after = ImGui::GetCursorPos();
+    ImGui::SetCursorPos(ImVec2(start.x + controls, start.y + space));
+    draw_controls();
     ImGui::SetCursorPos(ImVec2(start.x + width - button_width, start.y + space));
     const bool pressed = BackButton(button, ImVec2(button_width, ControlHeight));
     ImGui::SetCursorPos(ImVec2(after.x, after.y - ImGui::GetStyle().ItemSpacing.y));
@@ -288,11 +292,13 @@ template<typename F> inline bool Page(const RowInfo& title, float width, float b
 }
 }
 
-// a title with a back button, and draw() below it. true if that button or b was pressed
-template<typename F> inline bool Page(const RowInfo& title, float width, F&& draw, const char* back = "Back")
+// a title with a back button, and draw() below it. true if that button or b was pressed.
+// draw_controls() can add more buttons on the left of it, after draw(). controls_width is for all of them together
+template<typename F, typename G = Detail::NoControls> inline bool Page(const RowInfo& title, float width, F&& draw, const char* back = "Back",
+                                                                     float controls_width = 0, G&& draw_controls = G())
 {
     const float button_width = ImMax(96.0f, Detail::GetButtonWidth(back, Detail::GetKeyInfo(ImGuiKey_GamepadFaceDown).Icon));
-    return Detail::Page(title, width, button_width, back, draw);
+    return Detail::Page(title, width, button_width, back, draw, controls_width, draw_controls);
 }
 
 // a bar at the bottom of a window that doesn't scroll. call it last

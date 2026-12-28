@@ -2,8 +2,11 @@
 #include "menu.h"
 #include "nx2-imgui/theme/lists.h"
 #include "nx2-imgui/theme/settings.h"
+#include "text_view.h"
 #include "updater.h"
 #include <algorithm>
+#include <errno.h>
+#include <stdio.h>
 #include <strings.h>
 #include <utility>
 #include <vector>
@@ -21,6 +24,7 @@ enum Page
     Page_Refused, // a plugin that needs a newer version
     Page_Settings,
     Page_Details, // of all plugins
+    Page_Log,     // of the plugin that is chosen there
     Page_Updates,
 };
 
@@ -270,7 +274,69 @@ static void DrawFooter(const Updater& u)
         ImGui::FocusItem();
 }
 
-// ---- what plugins say about themselves
+// ---- what plugins say about themselves, and their logs
+
+static constexpr size_t MaxLogSize = 0x8000; // of the end that is shown
+
+static struct
+{
+    std::string Title, Path, Text;
+    const char* Problem; // or null
+    TextView    View;
+} g_Log;
+
+// the times have spaces before them for longer ones. those that all lines have are only wasted space here
+static void RemoveIndent(std::string& text)
+{
+    size_t indent = text.size();
+    for (size_t start = 0; start < text.size();)
+    {
+        const size_t end = std::min(text.find_first_not_of(' ', start), text.size());
+        indent = std::min(indent, end - start);
+        start = std::min(text.find('\n', end), text.size() - 1) + 1;
+    }
+    text.erase(0, indent);
+    for (size_t end = 0; (end = text.find('\n', end)) != std::string::npos;)
+        text.erase(++end, indent);
+}
+
+static void ReadLog(const LinkConnect& info)
+{
+    g_Log = { info.GetTitle(), std::string("/logs/") + info.Name + ".log", "", "Can't read the log", {} };
+    if (!Overlay_OpenSdCard())
+        return;
+    FILE* f = fopen(("sdmc:" + g_Log.Path).c_str(), "rb");
+    if (!f)
+    {
+        if (errno == ENOENT)
+            g_Log.Problem = "This plugin has no log";
+        return;
+    }
+    // the plugin can't write to it until it's closed, so that is done right away
+    std::string& text = g_Log.Text;
+    long start = -1;
+    if (fseek(f, 0, SEEK_END) == 0)
+        start = std::max(ftell(f) - (long)MaxLogSize, 0L);
+    bool ok = start >= 0 && fseek(f, start, SEEK_SET) == 0;
+    if (ok)
+    {
+        text.resize(MaxLogSize);
+        text.resize(fread(text.data(), 1, text.size(), f));
+        ok = !ferror(f);
+    }
+    fclose(f);
+    if (!ok)
+        return;
+    if (start > 0)
+    {
+        text.erase(0, text.find('\n') + 1); // the first line is cut off
+        g_Log.Path.insert(0, "End of ");
+    }
+    while (!text.empty() && text.back() == '\n')
+        text.pop_back();
+    RemoveIndent(text);
+    g_Log.Problem = text.empty() ? "The log is empty" : nullptr;
+}
 
 static void DrawDetail(const char* label, const char* value)
 {
@@ -311,10 +377,12 @@ static void DrawDetailsOf(const ListItem& item, float height)
     ImGui::EndChild();
 }
 
-static void DrawDetails()
+static void DrawDetails(bool opening)
 {
+    static constexpr float log_width = 140;
     const auto& items = GetItems(false);
-    const bool goes_back = Theme::Page({ "Plugin details" }, DetailsWidth, [&]
+    const LinkConnect* shown = nullptr;
+    const auto draw = [&]
     {
         DrawLineAbove();
         if (items.empty())
@@ -335,6 +403,8 @@ static void DrawDetails()
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             if (Theme::Selectable("##plugin", it == chosen, ImGuiSelectableFlags_SelectOnNav, ImVec2(DetailsListWidth, Theme::RowHeight)))
                 chosen = it;
+            if (opening && g_LastPage == Page_Log && it == chosen)
+                ImGui::FocusItem();
             const char* text = it->IsRefused() ? it->Text : it->Info->PluginVersion;
             const ImU32 color = it == chosen ? Theme::TextColor : it->IsRefused() ? Theme::BusyColor : Theme::DimColor;
             if (ImGui::IsItemVisible())
@@ -346,9 +416,39 @@ static void DrawDetails()
         g_DetailsOf = chosen->Info->Name;
         ImGui::SameLine(0, ImGui::GetStyle().ScrollbarSize);
         DrawDetailsOf(*chosen, height);
+        shown = chosen->Info;
+    };
+    const auto draw_log_button = [&]
+    {
+        if (!shown || !Theme::ShortcutButton("View log", ImGuiKey_GamepadFaceUp, ImVec2(log_width, 0)))
+            return;
+        ReadLog(*shown);
+        OpenPage(Page_Log);
+    };
+    if (Theme::Page({ "Plugin details" }, DetailsWidth, draw, "Back", log_width, draw_log_button))
+        OpenPage(Page_List);
+}
+
+static void DrawLog(bool opening)
+{
+    const bool goes_back = Theme::Page({ g_Log.Title.c_str(), g_Log.Path.c_str() }, DetailsWidth, [&]
+    {
+        const ImVec2 size(DetailsWidth, ShownDetails * Theme::RowHeight);
+        if (g_Log.Problem)
+        {
+            ImGui::BeginChild("problem", size, ImGuiChildFlags_FrameStyle);
+            Theme::Placeholder(g_Log.Problem);
+            return ImGui::EndChild();
+        }
+        // the d-pad scrolls it right away
+        if (opening)
+            ImGui::SetNextWindowFocus();
+        ImGui::PushFont(nullptr, Theme::SmallTextSize);
+        g_Log.View.Draw(g_Log.Text, size, true); // the newest lines are at the end
+        ImGui::PopFont();
     });
     if (goes_back)
-        OpenPage(Page_List);
+        OpenPage(Page_Details);
 }
 
 // ---- settings
@@ -531,8 +631,8 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
     const Updater& u = Updater_Update();
     Theme::Push();
     const Page page = open == nullptr ? g_Page : Page_List;
-    // the details are too high for that
-    const bool is_centered = page == Page_List || page == Page_Details;
+    // the details and logs are too high for that
+    const bool is_centered = page == Page_List || page == Page_Details || page == Page_Log;
     ImGui::SetNextWindowPos(ImVec2(640, is_centered ? 360 : PageTop), ImGuiCond_Always, ImVec2(0.5f, is_centered ? 0.5f : 0));
     const bool is_list = open == nullptr && page == Page_List;
     if (is_list)
@@ -540,7 +640,7 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     }
-    ImGui::SetNextWindowContentSize(ImVec2(is_list ? MenuWidth : page == Page_Details ? DetailsWidth : Width, 0));
+    ImGui::SetNextWindowContentSize(ImVec2(is_list ? MenuWidth : page == Page_Details || page == Page_Log ? DetailsWidth : Width, 0));
     Theme::Detail::BeginWindow("nx2-imgui", nullptr, ImGuiWindowFlags_NoMove | (is_list ? ImGuiWindowFlags_NoTitleBar : 0));
     const bool opening = std::exchange(g_IsNewPage, false);
     if (opening)
@@ -557,7 +657,9 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
     else if (page == Page_Refused)
         DrawRefused(u);
     else if (page == Page_Details)
-        DrawDetails();
+        DrawDetails(opening);
+    else if (page == Page_Log)
+        DrawLog(opening);
     else
     {
         DrawMenuHeader();

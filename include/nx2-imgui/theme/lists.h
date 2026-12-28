@@ -30,7 +30,7 @@ inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 c
 {
     const float x = pos.x + start, y = pos.y + (*text != 0 ? 9 : (RowHeight - ImGui::GetFontSize()) / 2);
     DrawLine(pos, width);
-    DrawText(ImVec2(x, y), end - start, name, name + strlen(name)); // or it would end at a ##
+    DrawText(ImVec2(x, y), end - start, name);
     if (!*text)
         return;
     ImGui::PushFont(nullptr, SmallTextSize);
@@ -306,6 +306,22 @@ template<typename F> inline void Footer(F&& draw)
     // the window adds its own space below, which is more than this has
     window->DC.CursorMaxPos.y = end.y - ImGui::GetStyle().WindowPadding.y;
     ImGui::SetCursorPos(start); // or what is drawn after it would make the window higher again
+}
+
+// one or two lines, without pushing the footer buttons out of view
+inline void FooterHint(const char* text, float width, ImU32 color = DimColor)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const char* next = strchr(text, '\n');
+    ImGui::PushFont(nullptr, SmallTextSize);
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    const float height = ImGui::GetFontSize(), y = pos.y + ControlHeight / 2 - (next ? height : height / 2);
+    Detail::DrawText(ImVec2(pos.x, y), width, text, next);
+    if (next)
+        Detail::DrawText(ImVec2(pos.x, y + height), width, next + 1);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::SetCursorScreenPos(ImVec2(pos.x + width + Gap, pos.y));
 }
 
 // like ImGui::Selectable(), for lists of one line each. a finger can scroll them without choosing one.

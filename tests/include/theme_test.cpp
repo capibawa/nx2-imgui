@@ -123,6 +123,7 @@ static void CheckMatches()
 
 static void CheckText()
 {
+    Check(Theme::GetSizeText(0) == "0 B" && Theme::GetSizeText(42) == "42 B" && Theme::GetSizeText(1000) == "1.0 KB", "small files show their size in bytes");
     static const std::string text(200, 'a');
     static ImRect item;
     Show([]
@@ -144,6 +145,46 @@ static void CheckText()
         }
     });
     Check(values[0] == values[1] && ends[0] == ends[1] && ends[0] == values[0] + 200, "values start below each other, and numbers end there");
+}
+
+static void CheckSettings()
+{
+    static constexpr float width = 300;
+    static const std::string name(60, 'W');
+    static bool on;
+    static ImRect row;
+    Show([]
+    {
+        Theme::Settings rows(width);
+        rows.Switch(name.c_str(), &on);
+        row = GetItem();
+        rows.Link("Another long setting that won't fit", "A long value that won't fit either");
+    });
+    // the hit area fits even when the text doesn't
+    float right = 0;
+    bool has_value = false;
+    for (const ImDrawVert& vertex : ImGui::FindWindowByName("test")->DrawList->VtxBuffer)
+    {
+        if (vertex.pos.y > row.Min.y && vertex.pos.y < row.Max.y && vertex.col == Theme::TextColor)
+            right = ImMax(right, vertex.pos.x);
+        if (vertex.pos.y > row.Max.y && vertex.pos.y < row.Max.y + Theme::Settings::Height && vertex.col == Theme::DimColor && vertex.pos.x < row.Max.x - 32)
+            has_value = true;
+    }
+    Check(right > row.Min.x && right < row.Max.x - Theme::SwitchSize.x && has_value, "long names leave room for the switch and the link value");
+    Tap(row.Min + ImVec2(12, 12));
+    Check(on, "the whole row is still tappable");
+
+    static char input[16];
+    static ImGuiID field;
+    Show([]
+    {
+        Theme::Settings(width).Field("Profile###name", 150, [](const char* id) { return ImGui::InputText(id, input, sizeof(input)); });
+        field = ImGui::GetItemID();
+        row = GetItem();
+    });
+    Tap(ImVec2(row.Min.x - 80, row.GetCenter().y));
+    Check(ImGui::GetActiveID() == field, "tapping a field label with a stable ID focuses its input");
+    Press(HidNpadButton_B);
 }
 
 // what is blue in the window
@@ -310,5 +351,7 @@ int main()
     CheckConfirmButton();
     CheckWidth();
     CheckEmptyList();
+    CheckSettings();
+    ImGui::DestroyContext();
     return CheckResult();
 }

@@ -51,8 +51,8 @@ inline bool PressSwitch(const char* label, float width)
 inline void DrawPressedSwitch(const char* label, bool is_on)
 {
     const ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    const float width = GetSwitchWidth(label), x = ImMax(box.Min.x, box.GetCenter().x - width / 2), y = box.GetCenter().y;
-    ImGui::GetWindowDrawList()->AddText(ImVec2(x, y - ImGui::GetFontSize() / 2), ImGui::GetColorU32(ImGuiCol_Text), label, ImGui::FindRenderedTextEnd(label));
+    const float width = ImMin(GetSwitchWidth(label), box.GetWidth()), x = box.GetCenter().x - width / 2, y = box.GetCenter().y;
+    DrawText(ImVec2(x, y - ImGui::GetFontSize() / 2), width - SwitchSize.x - Gap, label, ImGui::FindRenderedTextEnd(label));
     DrawSwitch(ImVec2(x + width - SwitchSize.x / 2, y), is_on);
 }
 }
@@ -100,7 +100,7 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     const float fraction = max == min ? 0 : ImSaturate((float)(*value - min) / (max - min));
     const float x = ImLerp(left + space, left + width - space, fraction);
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + width - padding, y + 3), ImGui::GetColorU32(highlighted ? MenuColor : ButtonColor), 3);
+    list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + width - padding, y + 3), ImGui::GetColorU32(OutlineColor), 3);
     list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(x, y + 3), ImGui::GetColorU32(AccentColor), 3);
     list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(TextColor));
     return changed;
@@ -143,6 +143,10 @@ inline constexpr float ArrowWidth = 24;
 inline constexpr float PopupPadding = 6, ChoicePadding = 8;
 inline constexpr float FieldPadding = PopupPadding + ChoicePadding; // align the field with its entries
 
+// callbacks can return a string or a literal
+inline const char* AsText(const std::string& text) { return text.c_str(); }
+inline const char* AsText(const char* text) { return text; }
+
 inline void DrawArrow(float right, float y, bool highlighted)
 {
     const ImVec2 points[] = { ImVec2(right - 10, y - 2), ImVec2(right - 5, y + 3), ImVec2(right, y - 2) };
@@ -162,7 +166,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
     const float sides = 2 * PopupPadding + (row_width || count <= ShownChoices ? 0 : ImGui::GetStyle().ScrollbarSize);
     float width = (row_width ? MinPopupWidth : ImMax(MinPopupWidth, anchor.GetWidth())) - sides;
     for (int i = 0; i < count; i++)
-        width = ImMax(width, ChoicePadding + ImGui::CalcTextSize(std::string(get_name(i)).c_str()).x + CheckWidth);
+        width = ImMax(width, ChoicePadding + ImGui::CalcTextSize(AsText(get_name(i))).x + CheckWidth);
     // open at the right of a row, or in line with the left edge of a field
     if (row_width)
     {
@@ -191,7 +195,6 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
         ImGui::PushID(i);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const float y = pos.y + ControlHeight / 2, text_end = pos.x + width - CheckWidth;
-        const std::string text = get_name(i);
         if (FlatButton("choice", ImVec2(width, ControlHeight)))
         {
             *value = i;
@@ -202,9 +205,8 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
             ImGui::SetItemDefaultFocus();
             ImGui::RenderCheckMark(list, ImVec2(pos.x + width - ChoicePadding - CheckSize, y - CheckSize / 2), AccentColor, CheckSize);
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, i == *value ? AccentColor : TextColor);
-        ImGui::RenderTextEllipsis(list, ImVec2(pos.x + ChoicePadding, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text.c_str(), text.c_str() + text.size(), nullptr);
-        ImGui::PopStyleColor();
+        const ImVec2 start(pos.x + ChoicePadding, y - ImGui::GetFontSize() / 2);
+        Theme::DrawText(start, text_end - start.x, AsText(get_name(i)), i == *value ? AccentColor : TextColor);
         ImGui::PopID();
     }
     ImGui::PopStyleVar();
@@ -243,9 +245,8 @@ template<typename F> inline bool Choice(const char* name, int* value, int count,
     const bool changed = Detail::DrawChoices(popup, value, count, get_name, box);
     const float y = box.GetCenter().y, right = box.Max.x - Detail::FieldPadding;
     Detail::DrawArrow(right, y, highlighted || open);
-    const std::string text = get_name(*value);
-    ImGui::RenderTextEllipsis(list, ImVec2(box.Min.x + Detail::FieldPadding, y - ImGui::GetFontSize() / 2),
-                              ImVec2(right - Detail::ArrowWidth, box.Max.y), right - Detail::ArrowWidth, text.c_str(), text.c_str() + text.size(), nullptr);
+    const ImVec2 start(box.Min.x + Detail::FieldPadding, y - ImGui::GetFontSize() / 2);
+    Detail::DrawText(start, right - Detail::ArrowWidth - start.x, Detail::AsText(get_name(*value)));
     Detail::FieldLabel(name);
     return changed;
 }

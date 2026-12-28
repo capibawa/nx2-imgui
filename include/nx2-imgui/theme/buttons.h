@@ -140,10 +140,11 @@ inline void DrawKeyIcon(ImVec2 center, ImGuiKey key, ImU32 color = DimColor)
 
 namespace Detail
 {
+inline constexpr float IconGap = 6;
+
 inline float GetButtonWidth(const char* label, ImWchar icon)
 {
-    static constexpr float space = 6;
-    return ImGui::CalcTextSize(label, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x + (HasButtonIcon(icon) ? ImGui::GetFontSize() + space : 0);
+    return ImGui::CalcTextSize(label, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x + (HasButtonIcon(icon) ? ImGui::GetFontSize() + IconGap : 0);
 }
 
 inline bool Button(const char* label, ImVec2 size, ImWchar icon = 0, ImU32 icon_color = DimColor)
@@ -155,11 +156,13 @@ inline bool Button(const char* label, ImVec2 size, ImWchar icon = 0, ImU32 icon_
         for (const ImGuiCol color : { ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive })
             ImGui::PushStyleColor(color, ImGui::GetStyleColorVec4(ImGuiCol_Button));
     // the text moves to the right, so that both together are in the middle
-    const float icon_width = GetButtonWidth(label, icon) - GetButtonWidth(label, 0);
+    float text_width = 0;
     if (has_icon)
     {
-        size.x = ImGui::CalcItemSize(size, GetButtonWidth(label, icon), 0).x;
-        ImGui::PushStyleVarX(ImGuiStyleVar_ButtonTextAlign, 0.5f + icon_width / 2 / ImMax(size.x - GetButtonWidth(label, 0), icon_width));
+        text_width = ImGui::CalcTextSize(label, nullptr, true).x;
+        const float padded = text_width + 2 * ImGui::GetStyle().FramePadding.x, icon_width = ImGui::GetFontSize() + IconGap;
+        size.x = ImGui::CalcItemSize(size, padded + icon_width, 0).x;
+        ImGui::PushStyleVarX(ImGuiStyleVar_ButtonTextAlign, 0.5f + icon_width / 2 / ImMax(size.x - padded, icon_width));
     }
     const bool pressed = ImGui::Button(label, size);
     if (has_icon)
@@ -171,8 +174,7 @@ inline bool Button(const char* label, ImVec2 size, ImWchar icon = 0, ImU32 icon_
     if (has_icon)
     {
         const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
-        const float text_width = ImGui::CalcTextSize(label, nullptr, true).x, space = icon_width - ImGui::GetFontSize();
-        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + space) / 2, center.y + LetterOffset), icon, ImGui::GetColorU32(icon_color));
+        DrawButtonIcon(ImGui::GetWindowDrawList(), ImVec2(center.x - (text_width + IconGap) / 2, center.y + LetterOffset), icon, ImGui::GetColorU32(icon_color));
     }
     return pressed && !(can_scroll && WasDragged());
 }

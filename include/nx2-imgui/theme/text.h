@@ -38,12 +38,10 @@ inline void TextWrapped(ImU32 color, float width, const char* format, ...)
 }
 
 // an explanation. long ones get more lines
-inline void SmallHint(const char* text)
+inline void SmallHint(const char* text, float width = 0, ImU32 color = DimColor)
 {
     ImGui::PushFont(nullptr, SmallTextSize);
-    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
+    TextWrapped(color, width, "%s", text);
     ImGui::PopFont();
 }
 
@@ -58,9 +56,7 @@ inline void Message(const char* name, float width, const char* text = "", ImU32 
     if (*text == 0)
         return;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6); // as close as in a row
-    ImGui::PushFont(nullptr, SmallTextSize);
-    TextWrapped(DimColor, width, "%s", text);
-    ImGui::PopFont();
+    SmallHint(text, width);
 }
 
 // ends width from here, for numbers below each other. 0 is the right side of the window or column
@@ -91,8 +87,12 @@ inline void Placeholder(const char* text, ImU32 color = DimColor)
 namespace Detail
 {
 // up to end, in imgui's current color
-inline void DrawText(ImVec2 pos, float width, const char* text, const char* end)
+inline void DrawText(ImVec2 pos, float width, const char* text, const char* end = nullptr)
 {
+    if (!end)
+        end = text + strlen(text); // preserve literal ## in values
+    if (width <= 0 || text == end)
+        return;
     const ImVec2 max(pos.x + width, pos.y + 2 * ImGui::GetFontSize());
     ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), pos, max, max.x, text, end, nullptr);
 }
@@ -102,17 +102,21 @@ inline void DrawText(ImVec2 pos, float width, const char* text, const char* end)
 inline void DrawText(ImVec2 pos, float width, const char* text, ImU32 color = TextColor)
 {
     ImGui::PushStyleColor(ImGuiCol_Text, color);
-    Detail::DrawText(pos, width, text, text + strlen(text)); // or it would end at a ##
+    Detail::DrawText(pos, width, text);
     ImGui::PopStyleColor();
 }
 
 inline std::string GetSizeText(uint64_t size)
 {
     char text[32];
-    if (size < 1000000)
+    if (size < 1000)
+        snprintf(text, sizeof(text), "%llu B", (unsigned long long)size);
+    else if (size < 1000000)
         snprintf(text, sizeof(text), "%.1f KB", size / 1e3);
+    else if (size < 1000000000)
+        snprintf(text, sizeof(text), "%.1f MB", size / 1e6);
     else
-        snprintf(text, sizeof(text), size < 1000000000 ? "%.1f MB" : "%.2f GB", size < 1000000000 ? size / 1e6 : size / 1e9);
+        snprintf(text, sizeof(text), "%.2f GB", size / 1e9);
     return text;
 }
 }

@@ -17,7 +17,7 @@ public:
     // the hint is a smaller text below the name
     template<typename T> bool Switch(const char* name, T* value, const char* hint = "")
     {
-        const bool pressed = DrawItem(name, Look_Plain, hint).Pressed;
+        const bool pressed = BeginSwitch(name, hint);
         if (pressed)
             *value = !*value;
         DrawSwitch(ImVec2(GetRight() - SwitchSize.x / 2, GetCenter()), *value);
@@ -28,7 +28,7 @@ public:
     // doesn't change it itself, for what can fail or is a flag. true if it was pressed
     bool Switch(const char* name, bool is_on, const char* hint = "")
     {
-        const bool pressed = DrawItem(name, Look_Plain, hint).Pressed;
+        const bool pressed = BeginSwitch(name, hint);
         DrawSwitch(ImVec2(GetRight() - SwitchSize.x / 2, GetCenter()), is_on);
         EndRow();
         return pressed;
@@ -39,7 +39,7 @@ public:
     {
         const Item item = DrawItem(name);
         DrawChevron(ImVec2(GetRight() - 4, GetCenter() + Detail::LetterOffset), item.Highlighted);
-        DrawValue(GetNameEnd(name), value, Detail::ArrowWidth, item.Highlighted, color);
+        DrawNameAndValue(name, value, Detail::ArrowWidth, item.Highlighted, color);
         EndRow();
         return item.Pressed;
     }
@@ -51,7 +51,7 @@ public:
         const ImGuiContext& g = *ImGui::GetCurrentContext();
         DrawItem(name, g.NavId == ImGui::GetID(name) && g.NavCursorVisible ? Look_Highlighted : Look_Plain);
         ImGui::PopItemFlag();
-        DrawValue(GetNameEnd(name), value, 0, false);
+        DrawNameAndValue(name, value, 0, false);
         EndRow();
     }
 
@@ -65,8 +65,7 @@ public:
             ImGui::OpenPopupEx(popup);
         const bool changed = Detail::DrawChoices(popup, value, count, get_name, ImRect(m_Pos.x - RowPadding, m_Pos.y, GetRight() + RowPadding, m_Pos.y + m_Height), m_Width);
         Detail::DrawArrow(GetRight(), GetCenter(), item.Highlighted);
-        const std::string text = get_name(*value);
-        DrawValue(GetNameEnd(name), text.c_str(), Detail::ArrowWidth, item.Highlighted);
+        DrawNameAndValue(name, Detail::AsText(get_name(*value)), Detail::ArrowWidth, item.Highlighted);
         EndRow();
         return changed;
     }
@@ -99,16 +98,18 @@ public:
     template<typename F> bool Field(const char* name, float width, F&& draw)
     {
         BeginRow();
-        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        const bool tapped = ImGui::InvisibleButton(name, ImVec2(m_Width - width, Height)) && !WasDragged();
-        ImGui::PopItemFlag();
-        // the field isn't transparent, so the highlight below it can only know if that was hovered in the last picture
         const std::string label = std::string("##") + name;
         const ImGuiID id = ImGui::GetID(label.c_str());
+        const ImRect box(m_Pos.x, m_Pos.y, GetRight() - width, m_Pos.y + Height);
+        bool hovered;
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+        const bool tapped = Detail::FlatButtonBehavior(ImHashStr("label", 0, id), box, 0, &hovered);
+        ImGui::PopItemFlag();
+        // the field isn't transparent, so the highlight below it can only know if that was hovered in the last picture
         const ImGuiContext& g = *ImGui::GetCurrentContext();
-        const bool highlighted = ImGui::IsItemHovered() || g.HoveredIdPreviousFrame == id || g.ActiveId == id || (g.NavId == id && g.NavCursorVisible);
+        const bool highlighted = hovered || g.HoveredIdPreviousFrame == id || g.ActiveId == id || (g.NavId == id && g.NavCursorVisible);
         DrawBack(highlighted ? Look_Highlighted : Look_Plain, false);
-        DrawName(name);
+        DrawName(name, box.GetWidth() - Gap);
         SetCursorToControl(width);
         ImGui::SetNextItemWidth(width);
         if (tapped)
@@ -126,7 +127,7 @@ public:
     {
         BeginRow();
         DrawBack(Look_Plain, false);
-        DrawName(name);
+        DrawName(name, m_Width - width - Gap);
         SetCursorToControl(width);
         ImGui::PushID(name);
         ImGui::PushItemWidth(width);
@@ -139,16 +140,16 @@ public:
 private:
     template<typename T> bool FormattedSlider(const char* name, T* value, T min, T max, const char* format)
     {
-        const auto text = [format](T number)
+        char out[32];
+        const auto text = [&](T number)
         {
-            char out[32];
             snprintf(out, sizeof(out), format, number);
-            return std::string(out);
+            return out;
         };
         return DrawSlider(name, value, min, max, text, ImMax(GetTextWidth(text(min)), GetTextWidth(text(max))));
     }
 
-    static float GetTextWidth(const std::string& text) { return ImGui::CalcTextSize(text.c_str()).x; }
+    template<typename T> static float GetTextWidth(const T& text) { return ImGui::CalcTextSize(Detail::AsText(text)).x; }
 
     // the number is next to it, where the handle can't cover it. get_text gets the new value
     template<typename T, typename F> bool DrawSlider(const char* name, T* value, T min, T max, F&& get_text, float text_width)
@@ -168,9 +169,10 @@ private:
             DrawBack(active ? Look_Highlighted : Look_Plain, held);
         });
         ImGui::PopID();
-        Detail::DrawText(ImVec2(m_Pos.x, y - ImGui::GetFontSize() / 2), left - Gap - m_Pos.x, name, ImGui::FindRenderedTextEnd(name));
-        const std::string text = get_text(*value);
-        DrawValue(right, text.c_str(), 0, highlighted);
+        DrawName(name, left - Gap - m_Pos.x);
+        const auto& text = get_text(*value);
+        const float width = ImMin(GetRight() - right, GetTextWidth(text));
+        DrawText(ImVec2(GetRight() - width, GetTextY()), width, Detail::AsText(text), highlighted ? TextColor : DimColor);
         EndRow();
         return changed;
     }
@@ -188,6 +190,7 @@ private:
 
     float GetRight() const { return m_Pos.x + m_Width; }
     float GetCenter() const { return m_Pos.y + m_Height / 2; }
+    float GetTextY() const { return GetCenter() - ImGui::GetFontSize() / 2; }
     void SetCursorToControl(float width) const { ImGui::SetCursorScreenPos(ImVec2(GetRight() - width, GetCenter() - ControlHeight / 2)); }
 
     void BeginRow(float height = Height)
@@ -222,48 +225,52 @@ private:
         m_HasLine = look == Look_Plain;
     }
 
-    Item DrawItem(const char* name, Look look = Look_Plain, const char* hint = "")
+    Item DrawItem(const char* name, Look look = Look_Plain, float height = Height)
     {
-        BeginRow(*hint ? RowHeight : Height);
+        BeginRow(height);
         Item item;
         item.Pressed = Detail::FlatButtonBehavior(ImGui::GetID(name), ImRect(m_Pos.x, m_Pos.y, GetRight(), m_Pos.y + m_Height), 0, &item.Highlighted);
         if (item.Highlighted && look == Look_Plain)
             look = Look_Highlighted;
         item.Highlighted = look != Look_Plain;
         DrawBack(look, ImGui::IsItemActive());
-        if (*hint)
-            DrawNameAndHint(name, hint);
-        else
-            DrawName(name);
         return item;
     }
 
-    void DrawName(const char* name) const
+    void DrawName(const char* name, float width) const
     {
-        ImGui::GetWindowDrawList()->AddText(ImVec2(m_Pos.x, GetCenter() - ImGui::GetFontSize() / 2), ImGui::GetColorU32(ImGuiCol_Text), name, ImGui::FindRenderedTextEnd(name));
+        Detail::DrawText(ImVec2(m_Pos.x, GetTextY()), width, name, ImGui::FindRenderedTextEnd(name));
     }
 
-    // like in a list. next to a switch
-    void DrawNameAndHint(const char* name, const char* hint) const
+    bool BeginSwitch(const char* name, const char* hint)
     {
+        const Item item = DrawItem(name, Look_Plain, *hint ? RowHeight : Height);
         const float width = m_Width - SwitchSize.x - Gap;
-        Detail::DrawText(ImVec2(m_Pos.x, m_Pos.y + 9), width, name, ImGui::FindRenderedTextEnd(name));
-        ImGui::PushFont(nullptr, SmallTextSize);
-        DrawText(ImVec2(m_Pos.x, m_Pos.y + 33), width, hint, DimColor);
-        ImGui::PopFont();
+        if (*hint)
+        {
+            Detail::DrawText(ImVec2(m_Pos.x, m_Pos.y + 9), width, name, ImGui::FindRenderedTextEnd(name));
+            ImGui::PushFont(nullptr, SmallTextSize);
+            DrawText(ImVec2(m_Pos.x, m_Pos.y + 33), width, hint, DimColor);
+            ImGui::PopFont();
+        }
+        else
+            DrawName(name, width);
+        return item.Pressed;
     }
 
     static float GetNameWidth(const char* name) { return ImGui::CalcTextSize(name, nullptr, true).x; }
-    float GetNameEnd(const char* name) const { return m_Pos.x + GetNameWidth(name) + 2 * Gap; }
 
-    // it's cut off if it would start before min
-    void DrawValue(float min, const char* text, float space, bool highlighted, ImU32 color = 0) const
+    // split the row evenly only if both texts are long
+    void DrawNameAndValue(const char* name, const char* text, float space, bool highlighted, ImU32 color = 0) const
     {
-        static constexpr float dot_space = 16;
-        const float right = GetRight() - space, x = ImMax(min + (color != 0 ? dot_space : 0), right - ImGui::CalcTextSize(text).x);
+        const float dot = color != 0 ? 16 : 0;
+        const float available = m_Width - space - dot - 2 * Gap;
+        const float width = ImMin(ImGui::CalcTextSize(text).x, available - ImMin(GetNameWidth(name), available / 2));
+        const float x = GetRight() - space - width;
+        DrawName(name, *text || color ? available - width : m_Width - space);
         if (color != 0)
-            DrawStatusDot(ImVec2(x - dot_space, GetCenter() + Detail::LetterOffset), color);
-        DrawText(ImVec2(x, GetCenter() - ImGui::GetFontSize() / 2), right - x, text, color != 0 ? color : highlighted ? TextColor : DimColor);
+            DrawStatusDot(ImVec2(x - dot, GetCenter() + Detail::LetterOffset), color);
+        DrawText(ImVec2(x, GetTextY()), width, text, color != 0 ? color : highlighted ? TextColor : DimColor);
     }
 
     float  m_Width, m_Height = Height; // of the row

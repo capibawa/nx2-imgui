@@ -28,7 +28,7 @@ using Theme::AlignFirstText;
 using Theme::Detail::HasButtonIcon;
 using Theme::Detail::DrawButtonIcon;
 using Theme::Detail::ButtonIcon;
-using Theme::SmallHint;
+static inline void SmallHint(const char* text) { Theme::SmallHint(text); }
 using Theme::DrawLine;
 using Theme::Separator;
 using Theme::Detail::DrawRowText;

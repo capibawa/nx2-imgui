@@ -39,7 +39,8 @@ struct FakePlugin
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
     std::string           Title, Summary, PluginVersion, Author, Repository;
-    size_t                InfoSize = 0; // of an older LinkConnect
+    OverlayDot            Dot = OverlayDot_None; // next to the summary
+    size_t                InfoSize = 0, DoneSize = 0; // of an older LinkConnect and LinkDone
     u32                   HudIntervalMs = 500;
 
     ImGuiContext*         Context = nullptr;
@@ -208,8 +209,9 @@ static void Send(FakePlugin& plugin, u32 command, const T& data, Handle attached
 static void SendDone(FakePlugin& plugin, LinkDone done)
 {
     strncpy(done.Summary, plugin.Summary.c_str(), sizeof(done.Summary) - 1);
+    done.Dot = plugin.Dot;
     // older ones don't know that, but the size of their messages is rounded up
-    Send(plugin, LinkCommand_NextRequest, done, INVALID_HANDLE, plugin.Version <= LinkVersion_NoMouse ? 16 : sizeof(done));
+    Send(plugin, LinkCommand_NextRequest, done, INVALID_HANDLE, plugin.Version <= LinkVersion_NoMouse ? 16 : plugin.DoneSize != 0 ? plugin.DoneSize : sizeof(done));
 }
 
 // it's over without another word
@@ -1034,10 +1036,14 @@ static void TestList()
     FakePlugin first = First(), second = Second(), older = First();
     first.Title = "Zebra";
     first.Summary = "On";
+    first.Dot = OverlayDot_Good;
     second.Title = "ant";
+    second.Summary = "On";
+    second.Dot = OverlayDot_Error; // isn't part of its message, only of what that is rounded up to
+    second.DoneSize = 48;
     older.Name = "older";
     older.Version = LinkVersion_NoMouse;
-    bool quiet = true, asked = false, shown = false, updated = false, again = false, connected = false;
+    bool quiet = true, asked = false, shown = false, is_gray = false, updated = false, again = false, connected = false;
     Run({ first, second, older }, [&](u64 ms)
     {
         g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 8000, HidNpadButton_Down) | Press(ms, 8200, HidNpadButton_Down) | Press(ms, 8500, HidNpadButton_A) |
@@ -1049,11 +1055,17 @@ static void TestList()
         if (ms > 5040 && ms < 5100)
             asked = plugin.Last.Describe;
         if (is_list && ms < 6000)
-            shown = strcmp(g_Plugins[0].Summary, "On") == 0;
+        {
+            shown = strcmp(g_Plugins[0].Summary, "On") == 0 && g_Plugins[0].Dot == OverlayDot_Good;
+            is_gray = strcmp(g_Plugins[1].Summary, "On") == 0 && g_Plugins[1].Dot == OverlayDot_None;
+        }
         if (ms > 6000)
+        {
             plugin.Summary = "Off";
+            plugin.Dot = OverlayDot_None;
+        }
         if (is_list)
-            updated = strcmp(g_Plugins[0].Summary, "Off") == 0;
+            updated = strcmp(g_Plugins[0].Summary, "Off") == 0 && g_Plugins[0].Dot == OverlayDot_None;
         if (ms > 9000 && ms < 9900)
             connected = plugin.Last.Menu && IsHudShown(200) && strcmp(g_Plugins[2].GetTitle(), "older") == 0;
         again = plugin.Last.Menu;
@@ -1061,7 +1073,8 @@ static void TestList()
     });
     Check(connected, "the list is sorted by title, and plugins built for 0.9.1 are in it with their name");
     Check(asked && quiet, "plugins are asked what's next to their title as soon as the list opens, and not without it");
-    Check(shown && updated, "and it changes while the list is open");
+    Check(shown && updated, "and it changes while the list is open, with its dot");
+    Check(is_gray, "the text of plugins built for 0.10.0 has no dot");
     Check(again, "the next time, the highlight is on the plugin that was chosen the last time");
 }
 

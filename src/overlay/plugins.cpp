@@ -173,11 +173,14 @@ static Result SetMemory(Plugin& plugin, Message& message)
 static const char* HandleDone(Plugin& plugin, const Message& message)
 {
     LinkDone done;
-    if (!ReadOlder(message, { offsetof(LinkDone, Summary) }, &done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
+    if (!ReadOlder(message, { offsetof(LinkDone, Summary), offsetof(LinkDone, Dot) }, &done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
         return "it sent a wrong message";
     EndText(done.Summary);
     if (plugin.Describes)
+    {
         strcpy(plugin.Summary, done.Summary);
+        plugin.Dot = done.Dot;
+    }
     const bool has_drawn = plugin.State == PluginState_Drawing;
     plugin.State = PluginState_Waiting;
     plugin.HudShown = done.HudShown;

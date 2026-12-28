@@ -64,7 +64,7 @@ You only need to set the functions in `OverlayInfo` that you use:
 | `OnDrawMenu` | For each frame while the menu is open. |
 | `OnCloseMenu` | Each time after the menu was closed, for example to save what changed. |
 | `OnDrawHud` | Every `HudIntervalMs`, 500 by default and from 33 to 1000, and for each frame while the menu is open. |
-| `OnDescribe` | While the list of plugins is open, once a second or with each `OnDrawHud`. |
+| `OnDescribe`, `OnGetDot` | While the list of plugins is open, once a second or with each `OnDrawHud`. |
 | `OnStop` | Before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop. |
 
 - Load settings and start threads in `OnStart`, not in `main`, because the console may still be starting then. `OnStop` can be called without `OnStart` before it.
@@ -78,7 +78,7 @@ You only need to set the functions in `OverlayInfo` that you use:
 
 ### Name and version
 
-`Name` is for the files of the plugin: the log, `/logs/<name>.log`, and the settings. `Title` is the name in the list of plugins, and `OnDescribe` returns a few words to show next to it, like `On`, or null.
+`Name` is for the files of the plugin: the log, `/logs/<name>.log`, and the settings. `Title` is the name in the list of plugins, and `OnDescribe` returns a few words to show next to it, like `On`, or null. `OnGetDot` adds a dot and gives both its color: green for `OverlayDot_Good`, yellow for `OverlayDot_Busy` and red for `OverlayDot_Error`. Without it, or with `OverlayDot_None`, there is only gray text.
 
 `Version`, `Author` and `Repository` are shown under "Plugin details" in the menu. Please set them, so that users know what they have and where to find updates. "View log" there opens the log.
 

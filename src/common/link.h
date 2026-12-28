@@ -52,6 +52,8 @@ struct LinkDone
     bool        HudShown;
     LinkProblem Problem; // not in LinkVersion_FixedMemory
     char        Summary[32]; // can be empty, and older plugins don't have it
+    OverlayDot  Dot;          // next to the summary. plugins built for 0.10.0 or before don't have it
+    u8          Reserved[31]; // or the overlay couldn't tell if there is a dot
 };
 
 // DrawRequest up to LinkVersion_NoMouse

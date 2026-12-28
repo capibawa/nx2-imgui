@@ -114,6 +114,7 @@ int main()
     OverlayInfo info = Bundled::Info("nx2-imgui-fps", "FPS", DrawMenu);
     info.OnDrawHud = DrawHud;
     info.OnDescribe = Describe;
+    info.OnGetDot = [] { return g_Settings.Shown ? OverlayDot_Good : OverlayDot_None; };
     info.HudIntervalMs = IntervalMs;
     info.OnStart = LoadSettings;
     info.OnCloseMenu = [] { g_Save.Save(g_Settings); };

@@ -1641,6 +1641,7 @@ static const char* Describe()
 static void TestDescribe()
 {
     std::string texts[6];
+    OverlayDot dots[6] = {};
     bool early = true;
     g_Host.Requests = g_Menus = 0;
     g_Overlay.StopRequested = false;
@@ -1649,17 +1650,21 @@ static void TestDescribe()
         if (count == 0)
             early = g_Described != 0;
         else
+        {
             texts[count - 1] = g_Host.Done.Summary;
+            dots[count - 1] = g_Host.Done.Dot;
+        }
         out->Describe = count != 1 && count < 6;
         if (count == 6)
             Overlay_Stop();
         return 0u;
     };
-    (void)Overlay_Run({ .Name = "describe", .OnDrawMenu = DrawMenu, .Title = "Title", .OnDescribe = Describe, .Version = "1.2.3", .Author = "somebody", .Repository = "github.com/somebody/describe" });
+    (void)Overlay_Run({ .Name = "describe", .OnDrawMenu = DrawMenu, .Title = "Title", .OnDescribe = Describe, .OnGetDot = [] { return g_Described == 1 ? OverlayDot_Good : OverlayDot_Error; }, .Version = "1.2.3", .Author = "somebody", .Repository = "github.com/somebody/describe" });
     Check(strcmp(g_Host.Info.Title, "Title") == 0 && strcmp(g_Host.Info.Name, "describe") == 0, "the overlay gets the title");
     Check(strcmp(g_Host.Info.PluginVersion, "1.2.3") == 0 && strcmp(g_Host.Info.Author, "somebody") == 0 && strcmp(g_Host.Info.Repository, "github.com/somebody/describe") == 0, "and the version, author and repository");
     Check(!early && g_Menus == 0 && texts[0] == "On" && texts[1].empty() && texts[2] == "a text that is longer than what", "and what's next to it when it asks, without the menu, cut off if it's too long");
     Check(texts[3].empty(), "that can be nothing");
+    Check(dots[0] == OverlayDot_Good && dots[1] == OverlayDot_None && dots[2] == OverlayDot_Error, "and the dot, which is asked for after the text");
     Check(texts[4] == "12345678901234567890123456789é" && texts[5] == "123456789012345678901234567890", "only whole utf-8 characters reach the plugin list");
 }
 

@@ -201,7 +201,7 @@ int main()
         mkdir(path, 0700);
     Ui_Init();
     g_Status.Height = 720;
-    Check(strcmp(Describe(), "No game") == 0, "the plugin list says when no game is running");
+    Check(strcmp(Describe(), "No game") == 0 && g_OnCount == 0, "the plugin list says when no game is running");
     StartGame(5);
     Frames(5);
 
@@ -473,7 +473,7 @@ int main()
     const std::string count = std::to_string(frozen + 1) + " on";
     const bool is_counted = Describe() == count;
     Cheats_Update(0); // it forgets the game, like after a restart
-    Check(is_counted && Describe() == count, "the list of plugins shows how many are on, also those from before the plugin was restarted");
+    Check(is_counted && Describe() == count && g_OnCount == frozen + 1, "the list of plugins shows how many are on, also those from before the plugin was restarted");
     PressCode(2);
     PressCode(1);
     At<u32>(0x504) = 0;

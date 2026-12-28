@@ -106,18 +106,32 @@ static StateText GetErrorText(const ServerStatus& status)
     }
 }
 
+static OverlayDot GetDot(const ServerStatus& status)
+{
+    if (status.State == ServerState_Off)
+        return g_Save.CanSave() ? OverlayDot_None : OverlayDot_Error;
+    if (status.Error != ServerError_None)
+        return OverlayDot_Error;
+    return status.State == ServerState_Starting || status.Address.empty() ? OverlayDot_Busy : OverlayDot_Good;
+}
+
 static StateText GetStateText(const ServerStatus& status)
 {
-    if (status.State == ServerState_Off && !g_Save.CanSave())
-        return { Theme::ErrorColor, "Check settings", g_Settings.Server.Folder.empty() ? "Choose a folder before sharing." : "Review login and folder before sharing." };
-    if (status.State == ServerState_Off)
+    switch (GetDot(status))
+    {
+    case OverlayDot_None:
         return { Theme::DimColor, "Off", "Turn on to share the selected folder." };
-    if (status.Error != ServerError_None)
-        return GetErrorText(status);
-    if (status.State == ServerState_Starting)
-        return { Theme::BusyColor, "Starting...", "" };
-    if (status.Address.empty())
+    case OverlayDot_Error:
+        if (status.State != ServerState_Off)
+            return GetErrorText(status);
+        return { Theme::ErrorColor, "Check settings", g_Settings.Server.Folder.empty() ? "Choose a folder before sharing." : "Review login and folder before sharing." };
+    case OverlayDot_Busy:
+        if (status.State == ServerState_Starting)
+            return { Theme::BusyColor, "Starting...", "" };
         return { Theme::BusyColor, "No network", "Connect the console to your network" };
+    case OverlayDot_Good:
+        break;
+    }
     StateText state = { Theme::GoodColor, AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port), "On" };
     const ServerClient* transfer = nullptr;
     int count = 0;
@@ -414,6 +428,7 @@ int main()
     OverlayInfo info = Bundled::Info(OwnName, "FTP server", DrawMenu);
     info.OnOpenMenu = [] { g_HasBadPort = false; };
     info.OnDescribe = Describe;
+    info.OnGetDot = [] { return GetDot(Server_GetStatus()); };
     info.OnStop = Server_Stop;
     info.OnStart = LoadSettings;
     info.OnCloseMenu = [] { g_Save.Save(g_Settings); };

@@ -23,6 +23,7 @@ Extract the zip, copy `kaihen` and `switch` to the SD card and restart kaiHEN. T
 - **Theme:** your menus can look like ours, see [Theme and controls](https://github.com/capibawa/nx2-imgui/blob/v0.11.0/docs/theme.md). [The names from 0.10.0](https://github.com/capibawa/nx2-imgui/blob/v0.11.0/docs/theme.md#names-from-v0100) still work, but are always dark.
 - **`Overlay_CloseMenu`:** closes the menu from your code.
 - **`OnStart` and `OnCloseMenu`:** load settings and start threads in `OnStart`, and save in `OnCloseMenu`. Game mods only have `OnCloseMenu`.
+- **`OnGetDot`:** shows a green, yellow or red dot next to the text from `OnDescribe`.
 - **`Version`, `Author` and `Repository`:** set them in `OverlayInfo` to show them under "Plugin details" in the menu.
 - **Settings:** `Overlay_SaveSettings` now fails after `Overlay_LoadSettings` returned false, so that nothing in the file is lost.
 

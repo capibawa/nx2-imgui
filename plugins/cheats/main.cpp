@@ -863,9 +863,11 @@ static void DrawMenu()
     Theme::EndWindow();
 }
 
-// how many are on
+static int g_OnCount; // when the list of plugins asked the last time
+
 static const char* Describe()
 {
+    g_OnCount = 0;
     const Cheats& cheats = Cheats_Update(Overlay_GetStatus().GamePid);
     if (cheats.State == CheatsState_NoGame)
         return "No game";
@@ -875,11 +877,11 @@ static const char* Describe()
     // the menu wasn't opened in this game yet, but the helper can run some since before the plugin was restarted
     if (codes.empty())
         CodeList_Read();
-    const int count = std::count_if(std::begin(cheats.Command.Edits), std::end(cheats.Command.Edits), [](const CheatEdit& edit) { return edit.Address != 0 && edit.Frozen; }) +
-                      std::count_if(codes.begin(), codes.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
+    g_OnCount = std::count_if(std::begin(cheats.Command.Edits), std::end(cheats.Command.Edits), [](const CheatEdit& edit) { return edit.Address != 0 && edit.Frozen; }) +
+                std::count_if(codes.begin(), codes.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
     static char text[16];
-    snprintf(text, sizeof(text), "%d on", count);
-    return count != 0 ? text : "";
+    snprintf(text, sizeof(text), "%d on", g_OnCount);
+    return g_OnCount != 0 ? text : "";
 }
 
 int main()
@@ -887,5 +889,6 @@ int main()
     OverlayInfo info = Bundled::Info("nx2-imgui-cheats", "Cheats", DrawMenu);
     info.OnOpenMenu = [] { g_Menu.WasRemoved = g_Menu.HasError = false; };
     info.OnDescribe = Describe;
+    info.OnGetDot = [] { return g_OnCount != 0 ? OverlayDot_Good : OverlayDot_None; };
     return Overlay_Run(info);
 }

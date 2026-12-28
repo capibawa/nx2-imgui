@@ -9,6 +9,15 @@
 #include <switch.h>
 #endif
 
+// next to the text of a plugin in the list, which has the same color. they are those of the theme, like Theme::GoodColor
+enum OverlayDot : u8
+{
+    OverlayDot_None,  // the text is gray
+    OverlayDot_Good,  // green, it's on
+    OverlayDot_Busy,  // yellow, for example while it waits for something
+    OverlayDot_Error, // red
+};
+
 // start with OverlayInfo info = {}, so that what you don't set is 0. the strings aren't copied,
 // so they have to stay valid while the plugin or mod runs
 struct OverlayInfo
@@ -27,6 +36,8 @@ struct OverlayInfo
     // a few words next to the title, up to 31 bytes, or null. they are copied right away.
     // called while the list is open, once a second or with each hud draw. can be null, not for mods
     const char* (*OnDescribe)();
+    // called right after OnDescribe, for the dot next to that text. can be null, then there is none. not for mods
+    OverlayDot (*OnGetDot)();
     // for the details in the menu, like 1.0.0, a name, and github.com/you/my-plugin. up to 15, 31 and 63 bytes. can be null,
     // not for mods, those have a mod.ini
     const char* Version;

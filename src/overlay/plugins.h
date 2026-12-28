@@ -29,6 +29,7 @@ struct Plugin
     bool           HudShown;
     bool           Describes; // it was asked for that the last time
     char           Summary[sizeof(LinkDone::Summary)];
+    OverlayDot     Dot; // next to it
 
     PluginContent  Wanted; // what should be on screen
     PluginContent  Asked;  // what it was asked to draw the last time

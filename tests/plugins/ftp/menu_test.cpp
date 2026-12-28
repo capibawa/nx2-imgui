@@ -294,12 +294,12 @@ static void CheckFolders()
 static void CheckState()
 {
     const auto get = [] { return GetStateText(g_Status); };
-    Check(get().Name == "No network", "it says when there is no network");
+    Check(get().Name == "No network" && g_Info.OnGetDot() == OverlayDot_Busy, "it says when there is no network");
     g_Status.Address = "192.168.1.20";
     Check(get().Name == "ftp://192.168.1.20:2122", "it shows what to type on the pc");
-    Check(strcmp(Describe(), "192.168.1.20:2122") == 0, "without the start in the list of plugins");
+    Check(strcmp(Describe(), "192.168.1.20:2122") == 0 && g_Info.OnGetDot() == OverlayDot_Good, "without the start in the list of plugins, with a green dot");
     g_Status.Error = ServerError_Port;
-    Check(get().Color == Theme::ErrorColor && get().Name == "Can't use port 2122", "and what is wrong");
+    Check(get().Color == Theme::ErrorColor && get().Name == "Can't use port 2122" && g_Info.OnGetDot() == OverlayDot_Error, "and what is wrong");
     g_Status.Error = ServerError_None;
 
     TapRow(Row_Clients, 100);
@@ -372,7 +372,7 @@ int main()
     g_Info.OnStart();
     Frames(5);
     g_Info.OnCloseMenu();
-    Check(!g_IsServerOn && g_Save.LoadError.find("folder") != std::string::npos && g_File == broken && strcmp(Describe(), "Check settings") == 0,
+    Check(!g_IsServerOn && g_Save.LoadError.find("folder") != std::string::npos && g_File == broken && strcmp(Describe(), "Check settings") == 0 && g_Info.OnGetDot() == OverlayDot_Error,
         "a bad folder never starts sharing the whole card or overwrites the file");
     TapTopButton();
     Check(!g_IsServerOn, "turn on waits for a folder");

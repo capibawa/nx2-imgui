@@ -79,6 +79,7 @@ struct ListItem
     const LinkConnect* Info;
     Plugin*            Connected; // or null
     const char*        Text;
+    OverlayDot         Dot;
 
     bool IsRefused() const { return Connected == nullptr; }
 };
@@ -90,10 +91,10 @@ static const std::vector<ListItem>& GetItems(bool only_menus)
     items.reserve(MaxPlugins);
     for (Plugin& plugin : g_Plugins)
         if (only_menus ? plugin.HasMenu() : plugin.IsConnected())
-            items.push_back({ &plugin.Info, &plugin, plugin.Summary });
+            items.push_back({ &plugin.Info, &plugin, plugin.Summary, plugin.Dot });
     for (const RefusedPlugin& plugin : g_RefusedPlugins)
         if (plugin.IsRunning())
-            items.push_back({ &plugin.Info, nullptr, "Update needed" });
+            items.push_back({ &plugin.Info, nullptr, "Update needed", OverlayDot_Busy });
     // the order that they connect in changes when one is restarted. the refused ones are below the others
     std::sort(items.begin(), items.end(), [](const ListItem& a, const ListItem& b)
     {
@@ -102,6 +103,17 @@ static const std::vector<ListItem>& GetItems(bool only_menus)
         return strcasecmp(a.Info->GetTitle(), b.Info->GetTitle()) < 0;
     });
     return items;
+}
+
+static ImU32 GetDotColor(OverlayDot dot)
+{
+    switch (dot)
+    {
+    case OverlayDot_Good:  return Theme::GoodColor;
+    case OverlayDot_Busy:  return Theme::BusyColor;
+    case OverlayDot_Error: return Theme::ErrorColor;
+    default:               return Theme::DimColor;
+    }
 }
 
 static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool highlighted)
@@ -116,15 +128,16 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
     {
         // a long title gets at most half, so that "Update needed" still fits
         const float min_x = left + std::min(ImGui::CalcTextSize(title).x, width / 2) + 2 * Theme::Gap;
-        const bool on = strcmp(item.Text, "On") == 0;
+        const bool has_dot = item.Dot != OverlayDot_None;
+        const ImU32 color = GetDotColor(item.Dot);
         ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
         const float start = right - ImGui::CalcTextSize(item.Text).x;
         const float x = item.IsRefused() ? start : std::max(min_x, start);
-        if (on)
-            Theme::DrawStatusDot(ImVec2(x - 16, arrow.y), Theme::GoodColor);
-        Theme::DrawText(ImVec2(x, arrow.y - 10), right - x, item.Text, item.IsRefused() ? Theme::BusyColor : on ? Theme::GoodColor : Theme::DimColor);
+        if (has_dot)
+            Theme::DrawStatusDot(ImVec2(x - 16, arrow.y), color);
+        Theme::DrawText(ImVec2(x, arrow.y - 10), right - x, item.Text, color);
         ImGui::PopFont();
-        end = x - 2 * Theme::Gap - (on ? 20 : 0);
+        end = x - 2 * Theme::Gap - (has_dot ? 20 : 0);
     }
     Theme::DrawText(ImVec2(left, arrow.y - 11), end - left, title);
 }

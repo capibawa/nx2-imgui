@@ -275,9 +275,9 @@ int main()
     g_Settings.Graph ^= 1;
     g_Info.OnCloseMenu();
     Check(IsSaved(), "what isn't saved yet is when the menu closes");
-    const bool is_on = strcmp(Describe(), "On") == 0;
+    const bool is_on = strcmp(Describe(), "On") == 0 && g_Info.OnGetDot() == OverlayDot_Good;
     g_Settings.Shown = false;
-    Check(is_on && strcmp(Describe(), "Off") == 0, "the list of plugins shows if it's on");
+    Check(is_on && strcmp(Describe(), "Off") == 0 && g_Info.OnGetDot() == OverlayDot_None, "the list of plugins shows if it's on");
     g_File = "background = 300\ncorner = 2\n";
     g_Info.OnStart();
     TapName(Row_Graph);

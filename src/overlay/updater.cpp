@@ -28,7 +28,6 @@ static constexpr size_t StackSize = 0x20000, MaxUnpacked = 0x400000, NetworkMemo
 
 static Updater g_Updater;
 static u64     g_CheckedAt; // the last time that it worked, 0 for never
-static bool    g_CanSave;
 
 // only the thread uses this until it's done
 static struct
@@ -336,24 +335,11 @@ static void Start(UpdateState type, const char* url)
     g_Updater.Error = "There isn't enough memory. Stop a plugin first";
 }
 
-static void LoadSettings()
+void Updater_Open(bool checks_daily)
 {
-    static bool was_loaded;
-    if (was_loaded)
-        return;
-    was_loaded = true;
-    char text[256];
-    int checks = 0;
-    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
-    g_Updater.ChecksDaily = sscanf(text, "check_for_updates = %d", &checks) == 1 && checks == 1;
-}
-
-void Updater_Open()
-{
-    LoadSettings();
     const bool can_check = g_Updater.State == UpdateState_Unknown || g_Updater.State == UpdateState_Newest || g_Updater.State == UpdateState_Available;
     const bool is_old = g_CheckedAt == 0 || NowMs() - g_CheckedAt >= DayMs;
-    if (g_Updater.ChecksDaily && can_check && is_old)
+    if (checks_daily && can_check && is_old)
         Updater_Check();
     else if (g_Updater.State == UpdateState_Newest && is_old)
         g_Updater.State = UpdateState_Unknown;
@@ -381,15 +367,6 @@ void Updater_Cancel()
 {
     if (g_Work.IsStarted && g_Work.Download != nullptr)
         Http_Cancel(g_Work.Download.get());
-}
-
-void Updater_SetChecksDaily(bool checks)
-{
-    char text[64];
-    snprintf(text, sizeof(text), "check_for_updates = %d\n", checks);
-    g_Updater.CantSave = !g_CanSave || !Overlay_SaveSettings(text);
-    if (!g_Updater.CantSave)
-        g_Updater.ChecksDaily = checks;
 }
 
 void Updater_Exit()

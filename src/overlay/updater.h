@@ -22,12 +22,10 @@ struct Updater
     std::string Summary;    // what's new, for people
     size_t      Size, Received; // of the download
     std::string Error;      // why the last step failed, the state is the one from before it
-    bool        ChecksDaily;
-    bool        CantSave;   // that
 };
 
 // call it each time the menu is opened. looks for a new version if that's wanted, and the last time is a day ago
-void           Updater_Open();
+void           Updater_Open(bool checks_daily);
 // call it for each picture
 const Updater& Updater_Update();
 void           Updater_Check();
@@ -35,6 +33,5 @@ void           Updater_Install();
 void           Updater_Cancel(); // the download
 // restarts our plugins that run, and then this one
 void           Updater_Restart();
-void           Updater_SetChecksDaily(bool checks);
 // before the plugin stops. waits for the thread, but not for the network
 void           Updater_Exit();

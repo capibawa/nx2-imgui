@@ -19,6 +19,7 @@ enum Page
 {
     Page_List,
     Page_Refused, // a plugin that needs a newer version
+    Page_Settings,
     Page_Details, // of all plugins
     Page_Updates,
 };
@@ -181,15 +182,15 @@ static std::string GetUpdateText(const Updater& u)
     }
 }
 
-static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 color = Theme::DimColor)
+static bool DrawFooterButton(Page page, const char* notice = nullptr)
 {
-    const char* label = page == Page_Details ? "Plugin details" : "Updates";
+    const char* label = page == Page_Details ? "Plugin details" : "Settings";
     bool highlighted;
     const bool pressed = Theme::FlatButton(label, ImVec2(MenuWidth / 2, FooterHeight), ImVec2(8, 8), &highlighted);
     const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
     ImDrawList* list = ImGui::GetWindowDrawList();
     ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
-    const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, status.empty() ? 0 : 10);
+    const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, notice ? 10 : 0);
     const ImU32 icon_color = highlighted ? Theme::TextColor : Theme::AccentColor;
     if (page == Page_Details)
     {
@@ -199,21 +200,19 @@ static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 co
     }
     else
     {
-        list->PathArcTo(icon, 8, -0.33f, 5.48f);
-        list->PathStroke(icon_color, 2);
-        list->AddLine(icon + ImVec2(6, -11), icon + ImVec2(6, -5), icon_color, 2);
-        list->AddLine(icon + ImVec2(6, -5), icon + ImVec2(0, -5), icon_color, 2);
+        for (int i = -1; i <= 1; i++)
+        {
+            const ImVec2 line = icon + ImVec2(0, i * 7);
+            list->AddLine(line - ImVec2(9, 0), line + ImVec2(9, 0), icon_color, 2);
+            list->AddCircleFilled(line + ImVec2(i == 0 ? 4 : -4, 0), 3, icon_color);
+        }
     }
     list->AddText(icon + ImVec2(21, -10), Theme::TextColor, label);
     ImGui::PopFont();
-    if (!status.empty())
+    if (notice)
     {
         ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        ImGui::PushStyleColor(ImGuiCol_Text, color);
-        const float space = MenuWidth / 4 - 16;
-        const ImVec2 start = center + ImVec2(-std::min(space, ImGui::CalcTextSize(status.c_str()).x / 2), 2), end = center + ImVec2(space, 22);
-        ImGui::RenderTextEllipsis(list, start, end, end.x, status.c_str(), status.c_str() + status.size(), nullptr);
-        ImGui::PopStyleColor();
+        list->AddText(center + ImVec2(-ImGui::CalcTextSize(notice).x / 2, 2), Theme::GoodColor, notice);
         ImGui::PopFont();
     }
     return pressed;
@@ -236,14 +235,10 @@ static void DrawFooter(const Updater& u)
     if (last == Page_Details)
         ImGui::FocusItem();
     ImGui::SameLine();
-    const bool is_new = u.State == UpdateState_Available || u.State == UpdateState_Installed;
-    if (DrawFooterButton(Page_Updates, GetUpdateText(u), is_new ? Theme::GoodColor : Theme::DimColor))
-    {
-        OpenPage(Page_Updates);
-        if (u.State == UpdateState_Unknown)
-            Updater_Check();
-    }
-    if (last == Page_Updates)
+    const char* notice = u.State == UpdateState_Available ? "Update available" : u.State == UpdateState_Installed ? "Restart to update" : nullptr;
+    if (DrawFooterButton(Page_Settings, notice))
+        OpenPage(Page_Settings);
+    if (last == Page_Settings)
         ImGui::FocusItem();
 }
 
@@ -327,6 +322,35 @@ static void DrawDetails()
         OpenPage(Page_List);
 }
 
+// ---- settings
+
+static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
+{
+    const bool goes_back = Theme::Page({ "Settings" }, Width, [&]
+    {
+        DrawLineAbove();
+        Theme::Settings rows(Width);
+        int theme = (int)settings.Theme;
+        if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
+            settings.SetTheme((MenuTheme)theme);
+        if (rows.Link("Updates", GetUpdateText(u).c_str()))
+        {
+            OpenPage(Page_Updates);
+            if (u.State == UpdateState_Unknown)
+                Updater_Check();
+        }
+        if (opening && g_LastPage == Page_Updates)
+            ImGui::FocusItem();
+        if (settings.Error)
+            Theme::TextColored(Theme::ErrorColor, "%s", settings.Error);
+    });
+    // ImGui closes the choice popup before drawing the frame that receives B.
+    static bool had_popup;
+    if (goes_back && !had_popup)
+        OpenPage(Page_List);
+    had_popup = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+}
+
 // ---- updates
 
 // version is the new one, with or without a name
@@ -403,16 +427,16 @@ static void DrawStep(const Updater& u)
     }
 }
 
-static void DrawDailySwitch(const Updater& u)
+static void DrawDailySwitch(MenuSettings& settings)
 {
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
-    if (Theme::Settings(Width).Switch("Check automatically", u.ChecksDaily, "On menu open, at most once a day"))
-        Updater_SetChecksDaily(!u.ChecksDaily);
-    if (u.CantSave)
-        Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui.log");
+    if (Theme::Settings(Width).Switch("Check automatically", settings.ChecksDaily, "On menu open, at most once a day"))
+        settings.SetChecksDaily(!settings.ChecksDaily);
+    if (settings.Error)
+        Theme::TextColored(Theme::ErrorColor, "%s", settings.Error);
 }
 
-static void DrawUpdates(const Updater& u)
+static void DrawUpdates(const Updater& u, MenuSettings& settings)
 {
     ImU32 color;
     const std::string text = GetPageText(u, u.Version, &color);
@@ -424,10 +448,10 @@ static void DrawUpdates(const Updater& u)
         DrawStep(u);
         // later there is something else to do
         if (u.State <= UpdateState_Available)
-            DrawDailySwitch(u);
+            DrawDailySwitch(settings);
     });
     if (goes_back)
-        OpenPage(Page_List);
+        OpenPage(Page_Settings);
 }
 
 // ---- a plugin that needs a newer version
@@ -458,7 +482,6 @@ void Menu_Open()
 {
     g_IsNewPage = g_WasOpened = true;
     g_Page = g_LastPage = Page_List;
-    Updater_Open();
 }
 
 static void DrawWaiting(const Plugin& plugin)
@@ -472,7 +495,7 @@ static void DrawWaiting(const Plugin& plugin)
         ImGui::TextWrapped("Waiting for %s", plugin.GetTitle());
 }
 
-Plugin* Menu_Draw(Plugin* open)
+Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
 {
     const Updater& u = Updater_Update();
     Theme::Push();
@@ -487,15 +510,18 @@ Plugin* Menu_Draw(Plugin* open)
     }
     ImGui::SetNextWindowContentSize(ImVec2(is_list ? MenuWidth : page == Page_Details ? DetailsWidth : Width, 0));
     Theme::Detail::BeginWindow("nx2-imgui", nullptr, ImGuiWindowFlags_NoMove | (is_list ? ImGuiWindowFlags_NoTitleBar : 0));
-    if (std::exchange(g_IsNewPage, false))
+    const bool opening = std::exchange(g_IsNewPage, false);
+    if (opening)
     {
         ImGui::FocusWindow(ImGui::GetCurrentWindow());
         ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
     }
     if (open != nullptr)
         DrawWaiting(*open);
+    else if (page == Page_Settings)
+        DrawSettings(settings, u, opening);
     else if (page == Page_Updates)
-        DrawUpdates(u);
+        DrawUpdates(u, settings);
     else if (page == Page_Refused)
         DrawRefused(u);
     else if (page == Page_Details)

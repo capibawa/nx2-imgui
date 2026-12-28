@@ -5,6 +5,7 @@
 #include "http.h"
 #include "link.h"
 #include "log.h"
+#include "menu_settings.h"
 #include "updater.h"
 #include "zip.h"
 #include <algorithm>
@@ -208,8 +209,10 @@ static void TestCheck()
 {
     auto& c = g_Console;
     const Updater& u = Updater_Update();
-    Updater_Open();
-    Check(u.State == UpdateState_Unknown && !u.ChecksDaily && c.Thread == nullptr, "opening the menu doesn't go online");
+    MenuSettings settings;
+    settings.Load();
+    Updater_Open(settings.ChecksDaily);
+    Check(u.State == UpdateState_Unknown && !settings.ChecksDaily && c.Thread == nullptr, "opening the menu doesn't go online");
 
     Updater_Check();
     Check(Updater_Update().State == UpdateState_Checking && c.Urls.empty(), "it looks in a thread, so the menu doesn't wait");
@@ -220,10 +223,10 @@ static void TestCheck()
     Check(CheckNow().State == UpdateState_Newest, "the same one is the newest");
     Release("0.9.9", Zip);
     Check(CheckNow().State == UpdateState_Newest, "also if an older one is out");
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     const bool is_kept = u.State == UpdateState_Newest;
     c.Ns += 25 * Hour * 1000000;
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     Check(is_kept && u.State == UpdateState_Unknown && c.Thread == nullptr, "a day later it doesn't say that anymore, without looking");
 
     c.NetworkError = "Can't find api.github.com. Is the console online?";
@@ -243,34 +246,43 @@ static void TestDaily()
     mkdir("sdmc:/config/nx2-imgui", 0700);
     Write("sdmc:/config/nx2-imgui/config.ini", "check_for_updates = 1\n");
     const Updater& u = Updater_Update();
-    Updater_Open();
-    Check(u.ChecksDaily && u.State == UpdateState_Checking && Work().State == UpdateState_Available, "with the setting it looks when the menu opens");
+    MenuSettings settings;
+    settings.Load();
+    Updater_Open(settings.ChecksDaily);
+    Check(settings.ChecksDaily && u.State == UpdateState_Checking && Work().State == UpdateState_Available, "with the setting it looks when the menu opens");
     c.Ns += 23 * Hour * 1000000;
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     const bool is_quiet = c.Thread == nullptr;
     c.Ns += 2 * Hour * 1000000;
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     Check(is_quiet && c.Thread != nullptr && Work().State == UpdateState_Available && c.Urls.size() == 2, "and again after a day, not before");
 
     c.NetworkError = "Can't find the server";
     c.Ns += 25 * Hour * 1000000;
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     Check(Work().State == UpdateState_Available, "without a network, it still knows what it found the last time");
     c.NetworkError.clear();
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     Check(Work().State == UpdateState_Available && c.Urls.size() == 4, "and looks again the next time");
 
-    Updater_SetChecksDaily(false);
-    Check(!u.ChecksDaily && Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 0\n", "it can be turned off");
+    Check(settings.Theme == MenuTheme::System, "an old settings file follows the console theme");
+    settings.SetTheme(MenuTheme::Light);
+    MenuSettings loaded;
+    loaded.Load();
+    Check(loaded.IsLight(false) && loaded.ChecksDaily, "a light theme survives a restart without disabling update checks");
+    settings.SetChecksDaily(false);
+    Check(!settings.ChecksDaily && Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 0\ntheme = light\n", "it can be turned off");
     c.IsFull = true;
-    Updater_SetChecksDaily(true);
-    Check(!u.ChecksDaily && u.CantSave, "a setting that can't be saved doesn't change");
+    settings.SetTheme(MenuTheme::Dark);
+    Check(settings.Theme == MenuTheme::Light && settings.Error, "a failed save leaves the previous theme selected");
+    settings.SetChecksDaily(true);
+    Check(!settings.ChecksDaily && settings.Error, "a setting that can't be saved doesn't change");
     c.IsFull = false;
-    Updater_SetChecksDaily(true);
-    Check(u.ChecksDaily && !u.CantSave && Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 1\n", "until it can");
+    settings.SetChecksDaily(true);
+    Check(settings.ChecksDaily && !settings.Error && Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 1\ntheme = light\n", "until it can");
     InstallNow();
     c.Ns += 25 * Hour * 1000000;
-    Updater_Open();
+    Updater_Open(settings.ChecksDaily);
     Check(u.State == UpdateState_Installed && c.Thread == nullptr, "after an update it doesn't look anymore");
 }
 
@@ -280,10 +292,18 @@ static void TestBrokenSettings()
     mkdir("sdmc:/config/nx2-imgui", 0700);
     const std::string text(1000, 'x');
     Write("sdmc:/config/nx2-imgui/config.ini", text);
-    Updater_Open();
-    Updater_SetChecksDaily(true);
+    MenuSettings settings;
+    settings.Load();
+    settings.SetChecksDaily(true);
     struct stat info;
-    Check(Updater_Update().CantSave && stat("sdmc:/config/nx2-imgui/config.ini", &info) == 0 && info.st_size == 1000, "settings that can't be read aren't overwritten");
+    Check(settings.Error && stat("sdmc:/config/nx2-imgui/config.ini", &info) == 0 && info.st_size == 1000, "settings that can't be read aren't overwritten");
+
+    const char* invalid = "check_for_updates = 0\ntheme = blue\n";
+    Write("sdmc:/config/nx2-imgui/config.ini", invalid);
+    MenuSettings broken;
+    broken.Load();
+    broken.SetTheme(MenuTheme::Dark);
+    Check(broken.Error && Read("sdmc:/config/nx2-imgui/config.ini") == invalid, "an unknown theme is reported and left alone");
 }
 
 static void TestInstall()

@@ -21,9 +21,11 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 
 Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. The menus also work with touch and the Joy-Con 2 as a mouse.
 
-![Plugin menus with Plugin details and Updates in the footer](docs/menu.png)
+![Plugin list with Plugin details and Settings in the footer](docs/menu.png)
 
-If only one plugin has a menu, it opens directly unless another plugin needs a newer overlay.
+Open [**Settings**](docs/menu-settings.png) at the bottom of the plugin list and select **Menu theme**. Choose **System** (the default) to follow the console, or **Dark** or **Light** to keep one theme. The choice applies immediately to the menu and supported plugins and is saved on the SD card. Press **B** to go back.
+
+If only one plugin has a menu, it opens directly unless another plugin needs a newer overlay. The saved theme still applies when the list is skipped.
 
 These are the files in `kaihen/plugins`:
 
@@ -37,7 +39,7 @@ These are the files in `kaihen/plugins`:
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 | [`nx2-imgui-demo.nso`](examples/plugin/demo/README.md) | Shows the Dear ImGui demo |
 
-Choose [**Updates**](docs/updates.png) at the bottom of the plugin list to check for a new version or turn on automatic checks.
+Choose **Settings** > [**Updates**](docs/updates.png) to check for a new version or turn on automatic checks.
 
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 

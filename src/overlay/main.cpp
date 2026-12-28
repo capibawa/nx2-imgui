@@ -86,6 +86,8 @@ struct GameWatch
 struct Host
 {
     OverlayStatus Status;
+    MenuSettings  Settings;
+    bool          SystemLight; // the last successful reading, independent of a menu override
     GameWatch     Game;
     MenuControl   Menu;
     u64           ChatHeldAt; // if it stays down
@@ -142,8 +144,7 @@ static void SetWanted(Host& h)
 static Result Open(Host& h)
 {
     const u64 start = NowNs();
-    // The console's theme survives a layer restart, even if the next read fails.
-    OverlayStatus status = { .LightTheme = h.Status.LightTheme };
+    OverlayStatus status = {};
     Result rc = System_IsHandheld(&status.Handheld);
     if (R_SUCCEEDED(rc))
     {
@@ -364,6 +365,16 @@ static Plugin* FindOnlyMenu()
     return found;
 }
 
+static void ApplyTheme(Host& h)
+{
+    if (h.Settings.Theme == MenuTheme::System)
+    {
+        if (const Result rc = System_IsLight(&h.SystemLight); R_FAILED(rc))
+            Overlay_Log("can't read the console's theme: 0x%x", rc);
+    }
+    h.Status.LightTheme = h.Settings.IsLight(h.SystemLight);
+}
+
 // opens or closes the layer
 static void UpdateView(Host& h, View view, u64 now)
 {
@@ -384,11 +395,12 @@ static void UpdateView(Host& h, View view, u64 now)
     {
         h.MenuPlugin = FindOnlyMenu();
         h.MenuAt = now;
-        if (const Result rc = System_IsLight(&h.Status.LightTheme); R_FAILED(rc))
-            Overlay_Log("can't read the console's theme: 0x%x", rc);
+        h.Settings.Load();
+        ApplyTheme(h);
         if (ImGui::GetCurrentContext() != nullptr)
             Ui_Reopen();
         Menu_Open();
+        Updater_Open(h.Settings.ChecksDaily);
         // the list shows what they do now, and not a second ago
         for (Plugin& plugin : g_Plugins)
             plugin.DrawAt = 0;
@@ -404,7 +416,10 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
     SystemFonts_Add();
     Ui_Draw(in, h.Status, [&]
     {
-        Plugin* const chosen = Menu_Draw(h.MenuPlugin);
+        const MenuTheme theme = h.Settings.Theme;
+        Plugin* const chosen = Menu_Draw(h.MenuPlugin, h.Settings);
+        if (theme != h.Settings.Theme)
+            ApplyTheme(h);
         if (chosen == h.MenuPlugin)
             return;
         h.MenuPlugin = chosen;

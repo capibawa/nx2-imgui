@@ -82,7 +82,7 @@ static struct
     int        Index;
     u64        HiddenAt;
     std::vector<u32> Pixels, Buffers[ScreenBufferCount], Shown;
-    std::string Log;
+    std::string Log, Settings;
     std::function<bool(u64 ms)> Script; // false ends the overlay
 
     std::vector<std::shared_ptr<FakePlugin>> Plugins;
@@ -153,18 +153,28 @@ void Input_Exit() {}
 void Input_Block(bool block) { g_Console.Blocked = block; }
 void SystemFonts_Add() {}
 
+bool Overlay_LoadSettings(char* out, size_t size)
+{
+    return snprintf(out, size, "%s", g_Console.Settings.c_str()) < (int)size;
+}
+
+bool Overlay_SaveSettings(const char* text)
+{
+    g_Console.Settings = text;
+    return true;
+}
+
 // ---- fake updater, updater_test has the real one
 
 static Updater     g_FakeUpdater;
 static std::string g_Updates; // what was asked for
 
-void           Updater_Open() { g_Updates += "open "; }
+void           Updater_Open(bool) { g_Updates += "open "; }
 const Updater& Updater_Update() { return g_FakeUpdater; }
 void           Updater_Check() { g_Updates += "check "; }
 void           Updater_Install() { g_Updates += "install "; }
 void           Updater_Cancel() { g_Updates += "cancel "; }
 void           Updater_Restart() { g_Updates += "restart "; }
-void           Updater_SetChecksDaily(bool checks) { g_FakeUpdater.ChecksDaily = checks; }
 void           Updater_Exit() { g_Updates += "exit"; }
 
 // ---- fake plugins
@@ -786,6 +796,72 @@ static void TestTheme()
           "when the theme can't be read after reopening the layer, it logs why and keeps the last theme");
 }
 
+// past two plugins to the right side of the footer
+static u64 OpenSettings(u64 ms)
+{
+    return Press(ms, 1000, OpenCombo) | Press(ms, 1400, HidNpadButton_Down) | Press(ms, 1600, HidNpadButton_Down) |
+           Press(ms, 1800, HidNpadButton_Right) | Press(ms, 2000, HidNpadButton_A);
+}
+
+static void TestThemeSettings()
+{
+    bool popup = false, cancelled = false, light = false, dark = false, returned = false;
+    Run({ First(), Second() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = OpenSettings(ms) | Press(ms, 2400, HidNpadButton_A) | Press(ms, 2800, HidNpadButton_B) |
+                               Press(ms, 3200, HidNpadButton_A) | Press(ms, 3500, HidNpadButton_Down) | Press(ms, 3800, HidNpadButton_Down) |
+                               Press(ms, 4100, HidNpadButton_A) | Press(ms, 4500, HidNpadButton_A) | Press(ms, 4800, HidNpadButton_Up) |
+                               Press(ms, 5100, HidNpadButton_A) | Press(ms, 5500, HidNpadButton_A) | Press(ms, 5800, HidNpadButton_Up) |
+                               Press(ms, 6100, HidNpadButton_A) | Press(ms, 6500, HidNpadButton_B) | Press(ms, 6900, HidNpadButton_A);
+        if (ms > 2600 && ms < 2800)
+            popup = g_Page == Page_Settings && ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+        if (ms > 3000 && ms < 3200)
+            cancelled = g_Page == Page_Settings && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && g_Console.Settings.empty();
+        if (ms > 4300 && ms < 4500)
+            light = g_Host.Status.LightTheme && g_Console.Settings.find("theme = light") != std::string::npos;
+        if (ms > 5300 && ms < 5500)
+            dark = !g_Host.Status.LightTheme && g_Console.Settings.find("theme = dark") != std::string::npos;
+        g_Console.LightTheme = ms > 5400;
+        returned = g_Page == Page_Settings;
+        return ms < 7300;
+    });
+    Check(popup && cancelled, "B closes the theme choices without leaving Settings or saving");
+    Check(light && dark, "Light and Dark take effect immediately and the dropdown reopens at the saved theme");
+    Check(g_Host.Status.LightTheme && g_Console.Settings.find("theme = system") != std::string::npos, "choosing System reads the current console theme");
+
+    Check(returned, "B returns focus to Settings in the footer");
+
+    bool tapped = false;
+    Run({ First(), Second() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 3400, HidNpadButton_B);
+        const bool footer = ms >= 1500 && ms < 1600, field = ms >= 2100 && ms < 2200, option = ms >= 2700 && ms < 2800;
+        g_Console.In.Touching = footer || field || option || (ms >= 3900 && ms < 4000);
+        if (g_Console.In.Touching)
+        {
+            const ImGuiContext& g = *ImGui::GetCurrentContext();
+            const ImRect area = option && !g.OpenPopupStack.empty() ? g.OpenPopupStack[0].Window->WorkRect : ImGui::FindWindowByName("nx2-imgui")->WorkRect;
+            g_Console.In.TouchX = area.Max.x - 50;
+            g_Console.In.TouchY = footer || option ? area.Max.y - 20 : area.Min.y + (field ? RowHeight + 24 : 90);
+        }
+        if (ms > 3100 && ms < 3400)
+            tapped = g_Page == Page_Settings && g_Host.Status.LightTheme;
+        return ms < 4400;
+    });
+    Check(tapped && Plugin0().Last.Menu && Plugin0().Last.Status.LightTheme, "a theme chosen by touch also applies to a plugin opened from the list");
+
+    Run({ First() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo);
+        g_Console.Settings = "theme = dark\ncheck_for_updates = 0\n";
+        g_Console.LightTheme = true;
+        g_Console.ThemeResult = 1;
+        return ms < 1700;
+    });
+    Check(Plugin0().Last.Menu && !Plugin0().Last.Status.LightTheme && g_Console.Log.find("can't read the console's theme") == std::string::npos,
+          "the single plugin shortcut uses the saved override without querying the console");
+}
+
 static void TestSeveralPlugins()
 {
     bool huds = false, list = false, quiet = false, menu = false, no_leak = true, back = false;
@@ -977,25 +1053,25 @@ static void TestDetails()
 
 static void TestUpdates()
 {
-    // moves down past two plugins, presses Updates on the right, and then what the page has first
+    // the second setting opens Updates
     const auto run = [](UpdateState state, std::function<bool(u64 ms)> script)
     {
         g_FakeUpdater = { .State = state, .Version = "1.0.0", .Size = 1000 };
         Run({ First(), Second() }, [&](u64 ms)
         {
-            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1800, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_Down) | Press(ms, 2200, HidNpadButton_Right) | Press(ms, 2500, HidNpadButton_A);
+            g_Console.In.Buttons = OpenSettings(ms) | Press(ms, 2250, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
             return script(ms);
         });
     };
     const auto press_first = [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_A); return ms < 3500; };
     run(UpdateState_Unknown, [](u64 ms) { return ms < 2400; });
-    Check(g_Updates == "open exit", "opening the menu doesn't look for updates by itself");
+    Check(g_Updates == "open exit", "opening Settings doesn't look for updates by itself");
     run(UpdateState_Unknown, [](u64 ms) { return ms < 3000; });
     Check(g_Updates == "open check exit", "opening Updates checks for a newer version");
     run(UpdateState_Newest, press_first);
     Check(g_Updates == "open check exit", "which can be done again on its page");
     run(UpdateState_Checking, press_first);
-    Check(g_Updates == "open exit" && !g_FakeUpdater.ChecksDaily, "but not while it looks, and the button keeps the highlight");
+    Check(g_Updates == "open exit" && !g_Host.Settings.ChecksDaily, "but not while it looks, and the button keeps the highlight");
     run(UpdateState_Available, press_first);
     Check(g_Updates == "open install exit", "a newer one can be installed");
     run(UpdateState_Downloading, press_first);
@@ -1005,7 +1081,7 @@ static void TestUpdates()
     run(UpdateState_Installed, press_first);
     Check(g_Updates == "open restart exit", "after that, the plugins can be restarted");
     run(UpdateState_Available, [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_Down) | Press(ms, 3300, HidNpadButton_A); return ms < 3800; });
-    Check(g_FakeUpdater.ChecksDaily, "the daily check can be turned on");
+    Check(g_Host.Settings.ChecksDaily, "the daily check can be turned on");
 
     bool after_drag = false;
     run(UpdateState_Newest, [&](u64 ms)
@@ -1019,20 +1095,20 @@ static void TestUpdates()
             g_Console.In.TouchY = area.Max.y - RowHeight / 2;
         }
         if (ms > 3400 && ms < 3600)
-            after_drag = g_FakeUpdater.ChecksDaily;
+            after_drag = g_Host.Settings.ChecksDaily;
         return ms < 3900;
     });
-    Check(!after_drag && g_FakeUpdater.ChecksDaily, "dragging across the daily check does nothing and tapping its label turns it on");
+    Check(!after_drag && g_Host.Settings.ChecksDaily, "dragging across the daily check does nothing and tapping its label turns it on");
 
     bool page = false, list = false, again = false, reopened = true, details = false;
     run(UpdateState_Newest, [&](u64 ms)
     {
         g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_B) | Press(ms, 4000, HidNpadButton_A) | Press(ms, 5000, HidNpadButton_B) |
-                               Press(ms, 5500, HidNpadButton_Left) | Press(ms, 5800, HidNpadButton_A) | Press(ms, 6500, OpenCombo) | Press(ms, 7500, OpenCombo);
+                               Press(ms, 5300, HidNpadButton_B) | Press(ms, 5600, HidNpadButton_Left) | Press(ms, 5900, HidNpadButton_A) | Press(ms, 6500, OpenCombo) | Press(ms, 7500, OpenCombo);
         if (ms > 2700 && ms < 3000)
             page = g_Page == Page_Updates;
         if (ms > 3500 && ms < 4000)
-            list = g_Page != Page_Updates && IsOwnMenuShown();
+            list = g_Page == Page_Settings && IsOwnMenuShown();
         if (ms > 4500 && ms < 5000)
             again = g_Page == Page_Updates;
         if (ms > 6200 && ms < 6500)
@@ -1040,29 +1116,29 @@ static void TestUpdates()
         reopened = g_Page != Page_List;
         return ms < 8000;
     });
-    Check(page && list && again, "b goes back to the list, with the highlight on Updates");
-    Check(details, "left from Updates goes to Plugin details");
+    Check(page && list && again, "b goes back to Settings, with the highlight on Updates");
+    Check(details, "back from Settings and left goes to Plugin details");
     Check(!reopened, "the menu always opens with the list");
 
     page = list = false;
     g_FakeUpdater = { .State = UpdateState_Available, .Version = "1.0.0", .Size = 1000 };
     Run({ First(), Second() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2500, HidNpadButton_ZR) | Press(ms, 3500, HidNpadButton_ZR) | Press(ms, 4500, HidNpadButton_ZR);
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2500, HidNpadButton_ZR) | Press(ms, 3500, HidNpadButton_ZR) | Press(ms, 4500, HidNpadButton_ZR) | Press(ms, 5500, HidNpadButton_ZR);
         if (ms > 2400 && (ms % 1000 == 400 || ms % 1000 == 416))
             if (const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui"))
             {
-                // Updates, the button to install, and back
+                // Settings, Updates, the button to install, and back
                 const ImRect area = window->WorkRect;
-                const bool is_back = ms > 4000;
+                const bool is_back = ms > 5000;
                 g_Console.In.Mouse = MouseSide_Right;
                 g_Console.In.MouseX = is_back ? area.Max.x - 20 : ms < 3000 ? area.Max.x - 100 : area.GetCenter().x;
-                g_Console.In.MouseY = is_back ? area.Min.y + RowHeight / 2 : ms < 3000 ? area.Max.y - 20 : area.Min.y + RowHeight + 30;
+                g_Console.In.MouseY = is_back ? area.Min.y + RowHeight / 2 : ms < 4000 ? area.Max.y - 24 : area.Min.y + RowHeight + 30;
             }
-        if (ms > 3000 && ms < 3500)
+        if (ms > 4000 && ms < 4500)
             page = g_Page == Page_Updates && g_Updates == "open ";
-        list = g_Page != Page_Updates;
-        return ms < 5500;
+        list = g_Page == Page_Settings;
+        return ms < 6200;
     });
     Check(page && list && g_Updates == "open install exit", "the pages work with the mouse too");
 }
@@ -1495,6 +1571,7 @@ int main()
     TestOpenAndClose();
     TestSystem();
     TestTheme();
+    TestThemeSettings();
     TestHud();
     TestChatButton();
     TestIdle();

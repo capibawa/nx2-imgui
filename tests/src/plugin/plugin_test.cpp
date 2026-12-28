@@ -1326,6 +1326,31 @@ static void TestSettings()
         return !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
     };
     const float layout_y = layouts.y - top + Theme::Settings::Height / 2;
+    const auto tap_again = [&](float y)
+    {
+        press(20, y, 0);
+        if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
+            return false;
+        const ImVec2 pos(label.x + 20, label.y + y);
+        // Only the ring uses the accent at the left edge. The open field also has a blue arrow on the right, and the slider above has a blue track.
+        const auto has_ring = [&]
+        {
+            for (const ImDrawVert& v : settings->DrawList->VtxBuffer)
+                if (v.col == Theme::AccentColor && v.pos.x < pos.x && fabsf(v.pos.y - pos.y) < Theme::Settings::Height / 2 + 4)
+                    return true;
+            return false;
+        };
+        bool flashed = false;
+        for (int i = 0; i < 10; i++)
+        {
+            DrawPicture({ .Touching = i < 6, .TouchX = pos.x, .TouchY = pos.y }, setting);
+            flashed |= has_ring();
+        }
+        for (int i = 0; i < 3; i++)
+            DrawPicture({ .Mouse = MouseSide_Right, .MouseX = pos.x, .MouseY = pos.y }, setting);
+        return !flashed && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && has_ring();
+    };
+    Check(tap_again(layout_y) && layout_changes == 0, "tapping an open choice row closes it without a flash and the mouse still highlights it");
     Check(choose_second(layout_y) && layout == 1 && layout_changes == 1, "a choice reports the new selection once");
     Check(choose_second(layout_y) && layout_changes == 1, "selecting the current choice closes the list without a change");
 
@@ -1333,6 +1358,7 @@ static void TestSettings()
     Check(released && volume > 49 && volume < 51, "a standalone slider keeps its width and reports the end of an edit");
     press(20, field.y - top + ControlHeight / 2, 10);
     Check(!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup), "a drag over a compact choice doesn't open it");
+    Check(tap_again(field.y - top + ControlHeight / 2) && choice == 0, "a compact choice also closes without a flash");
     Check(choose_second(field.y - top + ControlHeight / 2) && choice == 1, "a tap opens the compact choice and another chooses the second entry");
 
     press(20, freeze.y - top + ControlHeight / 2, 0);

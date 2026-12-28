@@ -25,7 +25,9 @@ inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, b
     bool hovered, held;
     const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
     DragList();
-    *highlighted = (hovered || held) && !IsDragging();
+    // a finger that pressed something else, like next to an open list to close it, is still here in the picture where it lets go
+    const bool is_leaving = !held && !pressed && ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    *highlighted = (hovered || held) && !is_leaving && !IsDragging();
     return pressed && !WasDragged();
 }
 }

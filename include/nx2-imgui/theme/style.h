@@ -32,6 +32,7 @@ inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.
 namespace Detail
 {
 inline constexpr float MenuTextSize = 18, TitleTextSize = 24, WindowRadius = 10;
+inline constexpr float HandleSize = 20; // of a slider, and the shortest one of a scrollbar
 inline constexpr ImU32 MenuColor = IM_COL32(32, 35, 41, 255);
 inline constexpr ImU32 PanelColor = IM_COL32(43, 47, 54, 255);
 inline constexpr ImU32 FieldColor = IM_COL32(22, 25, 30, 255);
@@ -60,6 +61,10 @@ inline constexpr StyleColor Colors[] =
     { ImGuiCol_CheckboxSelectedBg, MainColor },
     { ImGuiCol_SliderGrab, AccentColor },
     { ImGuiCol_SliderGrabActive, IM_COL32_WHITE },
+    { ImGuiCol_ScrollbarBg, 0 },
+    { ImGuiCol_ScrollbarGrab, DimColor },
+    { ImGuiCol_ScrollbarGrabHovered, IM_COL32_WHITE },
+    { ImGuiCol_ScrollbarGrabActive, AccentColor },
     { ImGuiCol_Header, MainColor },
     { ImGuiCol_HeaderHovered, HighlightColor },
     { ImGuiCol_HeaderActive, MainActiveColor },
@@ -80,7 +85,9 @@ inline void Push()
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ControlRadius);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Detail::WindowRadius);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Detail::WindowRadius);
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 12.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, WindowPadding);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarPadding, (WindowPadding - 4) / 2); // what can be touched is wider than what is visible
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, Detail::HandleSize);
     ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f);
     for (const auto& entry : Detail::Colors)
         ImGui::PushStyleColor(entry.Id, entry.Color);
@@ -89,55 +96,8 @@ inline void Push()
 inline void Pop()
 {
     ImGui::PopStyleColor(IM_COUNTOF(Detail::Colors));
-    ImGui::PopStyleVar(11);
+    ImGui::PopStyleVar(13);
 }
-
-namespace Detail
-{
-// the title starts where the content does
-inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
-{
-    if (!(ImGui::GetCurrentContext()->NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize))
-        flags |= ImGuiWindowFlags_AlwaysAutoResize;
-    ImGui::PushFont(nullptr, TitleTextSize);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (ControlHeight - TitleTextSize) / 2));
-    const bool is_shown = ImGui::Begin(title, open, flags | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
-    ImGui::PopStyleVar();
-    ImGui::PopFont();
-    return is_shown;
-}
-}
-
-// like ImGui::Begin(), with the theme. as large as what is in it, or as ImGui::SetNextWindowSize() says.
-// always ends with EndWindow(), also if it returns false
-inline bool BeginWindow(const char* title, bool* open = nullptr, ImGuiWindowFlags flags = 0)
-{
-    Push();
-    return Detail::BeginWindow(title, open, flags);
-}
-
-inline void EndWindow()
-{
-    ImGui::End();
-    Pop();
-}
-
-// for what stays on screen during a game. in a corner of the screen, 0 is left or top, and 1 is right or bottom.
-// it's only drawn, and stays behind the menu. ends with EndHud()
-inline void BeginHud(const char* name, float x, float y)
-{
-    static constexpr float space = 16;
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    ImGui::SetNextWindowPos(ImVec2(ImLerp(space, screen.x - space, x), ImLerp(space, screen.y - space, y)), 0, ImVec2(x, y));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, GetPixelSize());
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
-    ImGui::Begin(name, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::PopStyleVar(2);
-}
-
-inline void EndHud() { ImGui::End(); }
 
 // letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
 inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }

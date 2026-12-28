@@ -10,7 +10,7 @@
 static constexpr float Width = 480, ShownButtons = 9.5f; // half of one shows that there are more
 // in the middle, its buttons would move with each step. a list of 5 starts here too
 static constexpr float UpdatesTop = 166;
-static constexpr float DetailsWidth = 760, DetailsListWidth = 264, ShownDetails = 8.5f;
+static constexpr float DetailsWidth = 760, DetailsListWidth = 260, ShownDetails = 8.5f;
 
 // the main menu has its own header and a fixed bar below the scrolling list
 static constexpr float MenuWidth = 512, PluginHeight = 56, FooterHeight = 68;
@@ -95,11 +95,11 @@ static std::vector<ListItem> GetItems(bool only_menus)
 static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool highlighted)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImVec2 arrow = pos + ImVec2(width - 34, PluginHeight / 2);
+    const ImVec2 arrow = pos + ImVec2(width - 22, PluginHeight / 2);
     Theme::DrawChevron(arrow, highlighted);
 
     const char* title = item.Info->GetTitle();
-    const float left = pos.x + 30, right = arrow.x - 28;
+    const float left = pos.x + 18, right = arrow.x - 28;
     float end = right;
     if (*item.Text)
     {
@@ -131,26 +131,28 @@ static Plugin* DrawPlugins(const Updater& u)
     }
 
     const ListItem* chosen = nullptr;
-    const float count = items.size(), width = MenuWidth - Theme::GetScrollbarSpace(count, ShownButtons);
-    ImGui::BeginChild("list", ImVec2(MenuWidth, std::min(count, ShownButtons) * PluginHeight), ImGuiChildFlags_NavFlattened);
+    // this window has no padding, so the space at both sides is up to the list
+    const float count = items.size(), width = MenuWidth - Theme::Gap - (count > ShownButtons ? ImGui::GetStyle().ScrollbarSize : Theme::Gap);
+    ImGui::SetCursorPosX(Theme::Gap);
+    Theme::BeginScrollArea("list", ImVec2(width, std::min(count, ShownButtons) * PluginHeight));
     bool was_highlighted = false;
     for (const ListItem& item : items)
     {
         ImGui::PushID(item.Info);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         bool highlighted;
-        if (Theme::FlatButton("plugin", ImVec2(width, PluginHeight), ImVec2(Theme::Gap, 2), &highlighted))
+        if (Theme::FlatButton("plugin", ImVec2(width, PluginHeight), ImVec2(0, 2), &highlighted))
             chosen = &item;
         if (g_WasOpened && g_LastPlugin == item.Info->Name)
             ImGui::FocusItem();
         if (!highlighted && !was_highlighted && &item != &items.front())
-            Theme::DrawLine(pos + ImVec2(26, 0), width - 52);
+            Theme::DrawLine(pos + ImVec2(14, 0), width - 28);
         if (ImGui::IsItemVisible())
             DrawPluginText(item, pos, width, highlighted);
         was_highlighted = highlighted;
         ImGui::PopID();
     }
-    ImGui::EndChild();
+    Theme::EndScrollArea();
     g_WasOpened = false;
     if (chosen == nullptr)
         return nullptr;
@@ -293,32 +295,31 @@ static void DrawDetails()
         DrawLineAbove();
         if (items.empty())
             return ImGui::TextDisabled("No plugins are running");
-        const float count = items.size(), width = DetailsListWidth - Theme::GetScrollbarSpace(count, ShownDetails);
         // leave room for a wrapped title and repository even with just a few plugins
-        const float height = std::clamp(count, 6.0f, ShownDetails) * Theme::RowHeight;
+        const float height = std::clamp((float)items.size(), 6.0f, ShownDetails) * Theme::RowHeight;
         auto chosen = std::find_if(items.begin(), items.end(), [](const ListItem& item) { return g_DetailsOf == item.Info->Name; });
         if (chosen == items.end())
         {
             chosen = items.begin();
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
         }
-        ImGui::BeginChild("plugins", ImVec2(DetailsListWidth, height), ImGuiChildFlags_NavFlattened);
+        Theme::BeginScrollArea("plugins", ImVec2(DetailsListWidth, height));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         for (auto it = items.begin(); it != items.end(); ++it)
         {
             ImGui::PushID(it->Info);
             const ImVec2 pos = ImGui::GetCursorScreenPos();
-            if (Theme::Selectable("##plugin", it == chosen, ImGuiSelectableFlags_SelectOnNav, ImVec2(width, Theme::RowHeight)))
+            if (Theme::Selectable("##plugin", it == chosen, ImGuiSelectableFlags_SelectOnNav, ImVec2(DetailsListWidth, Theme::RowHeight)))
                 chosen = it;
             const char* text = it->IsRefused() ? it->Text : it->Info->PluginVersion;
             const ImU32 color = it == chosen ? IM_COL32_WHITE : it->IsRefused() ? Theme::BusyColor : Theme::DimColor;
-            Theme::Detail::DrawRowText(pos, 0, Theme::Gap, width - Theme::Gap, color, it->Info->GetTitle(), text);
+            Theme::Detail::DrawRowText(pos, 0, Theme::Gap, DetailsListWidth - Theme::Gap, color, it->Info->GetTitle(), text);
             ImGui::PopID();
         }
         ImGui::PopStyleVar();
-        ImGui::EndChild();
+        Theme::EndScrollArea();
         g_DetailsOf = chosen->Info->Name;
-        ImGui::SameLine();
+        ImGui::SameLine(0, ImGui::GetStyle().ScrollbarSize);
         DrawDetailsOf(*chosen, height);
     });
     if (goes_back)

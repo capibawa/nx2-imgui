@@ -1,29 +1,8 @@
 #pragma once
-#include "style.h"
+#include "window.h"
 
 namespace Theme
 {
-// call it after an item, then a finger can scroll its window by it. imgui itself only has the scrollbar.
-// what is in here does that already
-inline void DragList()
-{
-    if (!ImGui::IsItemActive() || !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-        return;
-    ImGuiWindow* list = ImGui::GetCurrentWindow();
-    const float wanted = list->Scroll.y - ImGui::GetIO().MouseDelta.y, y = ImClamp(wanted, 0.0f, list->ScrollMax.y);
-    ImGui::SetScrollY(list, y);
-    // at its end, the window around it goes on. the parent of a popup is only behind it
-    if (list->Flags & ImGuiWindowFlags_ChildWindow)
-        ImGui::SetScrollY(list->ParentWindow, list->ParentWindow->Scroll.y + wanted - y);
-}
-
-// the finger that let go of an item just now dragged the list, and didn't tap
-inline bool WasDragged()
-{
-    const ImGuiIO& io = ImGui::GetIO();
-    return ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold * io.MouseDragThreshold;
-}
-
 namespace Detail
 {
 inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)

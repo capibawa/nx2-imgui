@@ -80,7 +80,7 @@ namespace Detail
 // imgui handles touch, keyboard and gamepad input. the row highlight goes behind the track
 template<typename T, typename F> inline bool SliderTrack(const char* id, T* value, T min, T max, F&& background)
 {
-    static constexpr float handle = 20, padding = 2;
+    static constexpr float handle = HandleSize, padding = 2;
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, handle);
     static constexpr ImGuiCol colors[] = { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_NavCursor };
     for (const ImGuiCol color : colors)
@@ -146,25 +146,28 @@ inline void DrawArrow(float right, float y, bool highlighted)
 template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int count, F&& get_name, ImRect anchor, float row_width = 0)
 {
     static constexpr float MinPopupWidth = 232, PopupPadding = 4, TextX = 14, CheckWidth = 40;
+    static constexpr int ShownChoices = 8;
     if (!ImGui::IsPopupOpen(popup, 0))
     {
         ImGui::GetCurrentContext()->NextWindowData.ClearFlags(); // like BeginComboPopup()
         return false;
     }
-    float width = (row_width ? MinPopupWidth : ImMax(MinPopupWidth, anchor.GetWidth())) - 2 * PopupPadding;
+    // that of a row shows all of them
+    const float sides = 2 * PopupPadding + (row_width || count <= ShownChoices ? 0 : ImGui::GetStyle().ScrollbarSize);
+    float width = (row_width ? MinPopupWidth : ImMax(MinPopupWidth, anchor.GetWidth())) - sides;
     for (int i = 0; i < count; i++)
         width = ImMax(width, TextX + ImGui::CalcTextSize(std::string(get_name(i)).c_str()).x + CheckWidth);
     // open at the right of a row, or in line with the left edge of a field
     if (row_width)
     {
         width = ImMin(width, row_width);
-        anchor.Min.x = anchor.Max.x - width - 2 * PopupPadding;
+        anchor.Min.x = anchor.Max.x - width - sides;
     }
     else
     {
-        width = ImMin(width, ImGui::GetIO().DisplaySize.x - 2 * (ImGui::GetStyle().DisplaySafeAreaPadding.x + PopupPadding));
-        anchor.Max.x = anchor.Min.x + width + 2 * PopupPadding;
-        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, 8 * ControlHeight + 2 * PopupPadding));
+        width = ImMin(width, ImGui::GetIO().DisplaySize.x - 2 * ImGui::GetStyle().DisplaySafeAreaPadding.x - sides);
+        anchor.Max.x = anchor.Min.x + width + sides;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, ShownChoices * ControlHeight + 2 * PopupPadding));
     }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(PopupPadding, PopupPadding));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(PopupPadding, PopupPadding)); // a combo takes the space at its sides from this one
@@ -173,7 +176,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
     if (!is_open)
         return false;
     const int previous = *value;
-    width = ImGui::GetContentRegionAvail().x;
+    width = ImMin(width, ImGui::GetContentRegionAvail().x); // in its first picture, it doesn't have the scrollbar yet
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
     ImDrawList* list = ImGui::GetWindowDrawList();
     for (int i = 0; i < count; i++)

@@ -33,7 +33,6 @@ using Theme::DragList;
 using Theme::Detail::DragArea;
 using Theme::WasDragged;
 using Theme::KeepFocus;
-using Theme::GetScrollbarSpace;
 using Theme::DrawListTop;
 using Theme::EndList;
 using Theme::Detail::DrawHighlight;
@@ -64,10 +63,16 @@ template<typename F> static inline void ThemeCombo(const char* id, int* value, i
     Theme::Choice(id, value, count, get_name);
 }
 
-// here the width is that of the list, with its scrollbar
+// here the scrollbar is part of the list's width
+static inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Theme::Detail::RowGap + ImGui::GetStyle().ScrollbarSize : 0; }
+
 static inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows = 0)
 {
-    Theme::Detail::BeginList(name, width, rows, shown_rows, hidden_rows, 0);
+    const float space = GetScrollbarSpace(rows + hidden_rows, shown_rows);
+    // the window gets as wide as that
+    float& right = ImGui::GetCurrentWindow()->DC.CursorMaxPos.x;
+    right = ImMax(right, ImGui::GetCursorScreenPos().x + width);
+    Theme::Detail::BeginList(name, width - (space > 0 ? ImGui::GetStyle().ScrollbarSize : 0), width - space, rows, shown_rows, hidden_rows, 0);
 }
 
 template<typename F> static inline bool DrawPage(float width, float button_width, ImU32 color, const char* title, const char* text, const char* button, F&& draw)

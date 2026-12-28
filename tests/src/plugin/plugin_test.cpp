@@ -820,6 +820,13 @@ static void Touch(const std::function<void()>& draw, ImVec2 pos, ImVec2 slip = I
         DrawPicture({ .Touching = i < 6, .TouchX = pos.x + slip.x * ImMin(i, 5) / 5, .TouchY = pos.y + slip.y * ImMin(i, 5) / 5 }, draw);
 }
 
+static ImGuiWindow* FindWindow(const char* part)
+{
+    const auto& windows = ImGui::GetCurrentContext()->Windows;
+    const auto window = std::find_if(windows.begin(), windows.end(), [=](const ImGuiWindow* w) { return strstr(w->Name, part) != nullptr; });
+    return window != windows.end() ? *window : nullptr;
+}
+
 static ImVec2 GetItemCenter() { return ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter(); }
 
 static void TestWindows()
@@ -929,23 +936,27 @@ static void TestRows()
     Touch(draw, single);
     Check(disabled == 0 && links == 11, "a disabled one can't be pressed, but one that isn't in a list can");
     Touch(draw, blocked, ImVec2(0, -80));
-    const auto& windows = ImGui::GetCurrentContext()->Windows;
-    const ImGuiWindow* list = *std::find_if(windows.begin(), windows.end(), [](const ImGuiWindow* w) { return strstr(w->Name, "Rows/list") != nullptr; });
+    const ImGuiWindow* list = FindWindow("Rows/list");
     Check(disabled == 0 && list->Scroll.y > 50 && list->Size.x > 400, "a finger can still scroll the list by it");
 }
 
 static void TestListSize()
 {
-    struct Size { float Width, Height, Inner; }; // rows can use the inner width
-    const auto measure = [](int rows, int hidden_rows)
+    struct Size { float Width, Height, Window; };
+    bool is_old = false;
+    const auto measure = [&](int rows, int hidden_rows)
     {
         Size size = {};
         for (int i = 0; i < 5; i++)
             DrawPicture({}, [&]
             {
                 ImGui::Begin("Sizes", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-                Theme::BeginList("rows", 300, rows, 3.5f, hidden_rows);
-                size = { ImGui::GetWindowWidth(), ImGui::GetWindowHeight(), ImGui::GetCurrentWindow()->InnerRect.GetWidth() };
+                const float window = ImGui::GetWindowWidth() - 2 * ImGui::GetStyle().WindowPadding.x;
+                if (is_old)
+                    BeginList("rows", 300 + GetScrollbarSpace(rows + hidden_rows, 3.5f), rows, 3.5f, hidden_rows);
+                else
+                    Theme::BeginList("rows", 300, rows, 3.5f, hidden_rows);
+                size = { ImGui::GetWindowWidth(), ImGui::GetWindowHeight(), window };
                 for (int row = 0; row < rows; row++)
                 {
                     ImGui::PushID(row);
@@ -958,9 +969,128 @@ static void TestListSize()
         return size;
     };
     const Size few = measure(3, 0), many = measure(8, 0), found = measure(2, 6);
-    Check(few.Width == 300 && few.Inner == 300, "a list that shows all rows is as wide as they are");
-    Check(many.Width > 300 && many.Inner > 300 + Theme::RowPadding, "a scrollbar goes next to the rows and their highlight");
+    Check(few.Width == 300 && few.Window == 300, "a list that shows all rows is as wide as they are");
+    Check(many.Width == 300 + Theme::RowPadding && many.Window == many.Width, "with a scrollbar, there is space for the highlight, and the bar is in the padding of the window");
     Check(found.Width == many.Width && found.Height == many.Height, "a search that hides rows keeps the size of the list");
+    is_old = true;
+    const Size old = measure(8, 0);
+    const float bar = ImGui::GetStyle().ScrollbarSize;
+    Check(old.Width >= 300 + Theme::RowPadding && old.Window >= old.Width + bar, "in one made for 0.10.0, the bar is part of the width");
+}
+
+// a list that scrolls, in a window that does too
+static void TestNestedScrollbars()
+{
+    bool values[12] = {};
+    const auto draw = [&]
+    {
+        ImGui::SetNextWindowPos(ImVec2(100, 40));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, 500));
+        Theme::BeginWindow("Nested");
+        Theme::BeginList("inner", 300, IM_COUNTOF(values), 4.5f);
+        for (int i = 0; i < IM_COUNTOF(values); i++)
+            if (Theme::RowSwitch({ .Name = std::to_string(i).c_str() }, values[i]))
+                values[i] = !values[i];
+        Theme::EndList();
+        for (int i = 0; i < 10; i++)
+            Theme::Button(std::to_string(i).c_str());
+        Theme::EndWindow();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+    ImGuiWindow* window = FindWindow("Nested"), *list = FindWindow("Nested/inner");
+    const float end = list->Pos.x + 300, side = window->Pos.x + window->Size.x;
+    const auto reset = [&]
+    {
+        ImGui::SetScrollY(window, 0);
+        ImGui::SetScrollY(list, 0);
+        DrawPicture({}, draw);
+    };
+
+    bool is_list = true, is_window = true, is_neither = true;
+    for (float x = end + 1; x < side; x++)
+    {
+        reset();
+        Touch(draw, ImVec2(x, list->Pos.y + 30), ImVec2(0, 60));
+        const bool list_scrolled = list->Scroll.y > 50, window_scrolled = window->Scroll.y > 50;
+        if (x < end + 5) // imgui's own touch padding
+            is_neither &= !list_scrolled && !window_scrolled;
+        else if (x > end + 7 && x < side - Theme::WindowPadding)
+            is_list &= list_scrolled && !window_scrolled;
+        else if (x > side - Theme::WindowPadding)
+            is_window &= window_scrolled && !list_scrolled;
+    }
+    Check(is_list && is_window, "a finger takes the scrollbar that is closer, of the list or of the window around it");
+    Check(is_neither && std::none_of(values, std::end(values), [](bool value) { return value; }), "and doesn't press a row or scroll when it's next to the switches");
+
+    // what is in the middle of a bar's width
+    const auto get_color = [](const ImGuiWindow* in, float x) -> ImU32
+    {
+        for (const ImDrawVert& vertex : in->DrawList->VtxBuffer)
+            if (fabsf(vertex.pos.x - x) <= 2 && vertex.col >> IM_COL32_A_SHIFT != 0)
+                return vertex.col;
+        return 0;
+    };
+    const float list_bar = end + Theme::RowPadding + Theme::WindowPadding / 2, window_bar = side - Theme::WindowPadding / 2;
+    const auto has_colors = [&](ImU32 in_list, ImU32 in_window) { return get_color(list, list_bar) == in_list && get_color(window, window_bar) == in_window; };
+    const auto press = [&](u64 button, int count)
+    {
+        for (int i = 0; i < 6 * count; i++)
+            DrawPicture({ .Buttons = i % 6 < 3 ? button : 0 }, draw);
+    };
+    reset();
+    press(HidNpadButton_Down, 2);
+    Check(has_colors(Theme::DimColor, Theme::Detail::OutlineColor), "the bar of the list is lighter while the highlight is in it");
+    press(HidNpadButton_Down, 12);
+    Check(has_colors(Theme::Detail::OutlineColor, Theme::DimColor), "and that of the window once it's below the list");
+    reset();
+    for (int i = 0; i < 4; i++)
+        DrawPicture({ .Touching = true, .TouchX = list_bar, .TouchY = list->Pos.y + 30 }, draw);
+    Check(has_colors(Theme::AccentColor, Theme::Detail::OutlineColor), "one that a finger holds is blue");
+    DrawPicture({}, draw);
+    DrawPicture({ .Mouse = MouseSide_Right, .MouseX = window_bar, .MouseY = list->Pos.y + 30 }, draw);
+    DrawPicture({ .Mouse = MouseSide_Right, .MouseX = window_bar, .MouseY = list->Pos.y + 30 }, draw);
+    Check(get_color(window, window_bar) == IM_COL32_WHITE, "and white below the mouse");
+    // the stick scrolls what is below the mouse
+    for (int i = 0; i < 20; i++)
+        DrawPicture({ .StickR = { 0, -JOYSTICK_MAX }, .Mouse = MouseSide_Right, .MouseX = list_bar, .MouseY = list->Pos.y + 30 }, draw);
+    Check(list->Scroll.y > 20, "where the stick scrolls it");
+}
+
+static void TestDragWindow()
+{
+    int lines = 40;
+    const auto draw = [&]
+    {
+        ImGui::SetNextWindowPos(ImVec2(500, 100), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(400, 300));
+        Theme::BeginWindow("Text");
+        DrawText(lines);
+        Theme::EndWindow();
+        ImGui::SetNextWindowPos(ImVec2(0, 100), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(400, 300));
+        Theme::BeginWindow("Frame");
+        ImGui::BeginChild("wide", ImVec2(0, 0), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_HorizontalScrollbar);
+        DrawText(40);
+        ImGui::Dummy(ImVec2(1000, 1));
+        Theme::DragWindow();
+        ImGui::EndChild();
+        Theme::EndWindow();
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+    ImGuiWindow* window = FindWindow("Text"), *wide = FindWindow("Frame/wide");
+    const ImVec2 pos = window->Pos, wide_pos = wide->Pos;
+    Touch(draw, window->InnerRect.GetCenter(), ImVec2(0, -100));
+    Touch(draw, wide->InnerRect.GetCenter(), ImVec2(-80, -100));
+    Check(window->Scroll.y > 60 && window->Scroll.y <= 100, "a finger scrolls a window by its text");
+    Check(wide->Scroll.y > 60 && wide->Scroll.x > 50, "and a list of text, also to the side");
+    Check(window->Pos.x == pos.x && window->Pos.y == pos.y && wide->Pos.x == wide_pos.x && wide->Pos.y == wide_pos.y, "without moving the window");
+    lines = 2;
+    for (int i = 0; i < 3; i++)
+        DrawPicture({}, draw);
+    Touch(draw, window->InnerRect.GetCenter(), ImVec2(50, 0));
+    Check(window->Pos.x > pos.x + 30, "one with nothing to scroll is moved, like imgui's own");
 }
 
 static void TestLongChoices()
@@ -993,6 +1123,7 @@ static void TestLongChoices()
     if (popups.Size != 1)
         return;
     const ImGuiWindow* list = popups[0].Window;
+    Check(list->Size.x == 232, "its scrollbar doesn't make it wider than a short one");
     const float max = list->ScrollMax.y, behind = GetWindow()->Scroll.y;
     const ImVec2 middle = list->InnerRect.GetCenter();
     touch(middle, 60);
@@ -1478,6 +1609,8 @@ int main()
     TestWindows();
     TestRows();
     TestListSize();
+    TestNestedScrollbars();
+    TestDragWindow();
     TestLongChoices();
     TestSettings();
     TestNarrowSliders();

@@ -329,13 +329,6 @@ static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
     return Theme::FlatButton(label, size, ImVec2(-Theme::RowPadding, 0));
 }
 
-// in a list. or the highlight would be cut off at its sides
-static void PushRowClip()
-{
-    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
-    ImGui::PushClipRect(ImVec2(clip.Min.x - Theme::RowPadding, clip.Min.y), ImVec2(clip.Max.x + Theme::RowPadding, clip.Max.y), false);
-}
-
 static void DrawMatch(const Cheats& cheats, int index, float width)
 {
     const CheatCommand& command = cheats.Command;
@@ -371,15 +364,13 @@ static void DrawMatches(const Cheats& cheats)
     ImGui::Text(count == 1 ? "1 result" : "%d results", count);
     ImGui::SameLine(start + width - ImGui::CalcTextSize("Address").x);
     Theme::TextColored(Theme::DimColor, "Address");
-    ImGui::BeginChild("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ValueHeight), ImGuiChildFlags_NavFlattened);
-    PushRowClip();
+    Theme::BeginScrollArea("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ValueHeight));
     Theme::DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < count; i++)
         DrawMatch(cheats, i, width);
     ImGui::PopStyleVar();
-    ImGui::PopClipRect();
-    ImGui::EndChild();
+    Theme::EndScrollArea();
 }
 
 static void DrawResults(Cheats& cheats)
@@ -677,18 +668,16 @@ static void DrawCodes(const Cheats& cheats)
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
     DrawSaveAndLoad(codes, has_search ? SaveAndLoadWidth : Width);
-    ImGui::BeginChild("codes", ImVec2(Width, std::min((float)count, ShownCodes) * CodeHeight), ImGuiChildFlags_NavFlattened);
+    Theme::BeginScrollArea("codes", ImVec2(Width, std::min((float)count, ShownCodes) * CodeHeight));
     if (shown.empty())
         ListSearch_DrawNothing();
     const float width = Width - Theme::GetScrollbarSpace(count, ShownCodes); // the same while searching, or the switches would move
-    PushRowClip();
     Theme::DrawListTop(width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)
         DrawCode(codes.Cheats[i], i, width);
     ImGui::PopStyleVar();
-    ImGui::PopClipRect();
-    ImGui::EndChild();
+    Theme::EndScrollArea();
     if (shows_list)
         ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     if (g_Menu.HasTooManyCodes)

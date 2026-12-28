@@ -246,7 +246,7 @@ static void DrawBackups(std::vector<Backup>* backups)
 }
 ```
 
-`BeginList` takes the width and number of the rows, and how many of them are visible at once. A list with more can be scrolled, and gets wider for its scrollbar. A half visible row shows that there is more. Call `EndList` in any case.
+`BeginList` takes the width and number of the rows, and how many of them are visible at once. A list with more can be scrolled, and is a bit wider than its rows then. A half visible row shows that there is more. Call `EndList` in any case.
 
 | Row | Use it for |
 |---|---|
@@ -273,7 +273,41 @@ For the parts around a list:
 - `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
 
-If you make your own list with `ImGui::BeginChild`, call `Theme::DragList` after each item, so that a finger can scroll by it. If `Theme::WasDragged` is true, that item wasn't tapped.
+## Scrolling
+
+What is in `Theme` can be scrolled with a finger from anywhere in it, not only with the scrollbar. If two scrollbars are next to each other, the one that the controller scrolls is lighter.
+
+For text, or a list whose rows don't come from here, there is a scroll area:
+
+```cpp
+static void DrawNotes(const std::string& notes)
+{
+    Theme::BeginScrollArea("notes", ImVec2(400, 200));
+    ImGui::TextWrapped("%s", notes.c_str());
+    Theme::EndScrollArea();
+}
+```
+
+It's like `ImGui::BeginChild`, but its scrollbar is next to it, in the padding of the window. If its rows have a highlight that is wider than they are, make them narrower by `Theme::GetScrollbarSpace(rows, shown_rows)`. See the results in [Cheats](../plugins/cheats/main.cpp).
+
+ImGui's own windows and lists only have the scrollbar. In those, call `Theme::DragList` after each item, and `Theme::DragWindow` last, for what is between the items:
+
+```cpp
+static void DrawFiles(const std::vector<std::string>& files, std::string* opened)
+{
+    ImGui::BeginChild("files", ImVec2(400, 200), ImGuiChildFlags_FrameStyle);
+    for (const std::string& file : files)
+    {
+        if (ImGui::Selectable(file.c_str()) && !Theme::WasDragged())
+            *opened = file;
+        Theme::DragList();
+    }
+    Theme::DragWindow();
+    ImGui::EndChild();
+}
+```
+
+`Theme::WasDragged` is true if the finger scrolled the list, and didn't tap the item.
 
 ## Pages
 
@@ -388,6 +422,7 @@ The global names from v0.10.0 still work, but new controls are only in `Theme`. 
 | `IconButton(label, width, icon, height)` | `Theme::ShortcutButton(label, key, size)` or `Theme::IconButton(label, key, size)` |
 | `ButtonIcon(icon, name)`, `DrawButtonIcon(list, center, icon, color)` | `Theme::KeyIcon(key)`, `Theme::DrawKeyIcon(center, key, color)` |
 | `BeginList(name, width, ...)`, with the scrollbar in the width | `Theme::BeginList(name, width, ...)`, with the width of the rows |
+| `GetScrollbarSpace(rows, shown_rows)`, with the scrollbar | `Theme::GetScrollbarSpace(rows, shown_rows)`, without it: `Theme::BeginScrollArea` draws it next to the list |
 | `DrawRowText`, `RowButton`, `DragArea`, `EndRow` | `Theme::Row`, `Theme::RowLink`, `Theme::RowSwitch`, `Theme::RowChoice` |
 | `DrawPage(width, button_width, color, title, text, button, draw)` | `Theme::Page({ title, text, color }, width, draw)` |
 | `SmallText`, `RowSpace`, `ButtonHoveredColor` | `Theme::SmallTextSize`, `Theme::RowPadding`, `Theme::HighlightColor` |

@@ -140,10 +140,10 @@ inline float GetListHeight(int rows) { return rows * RowHeight - (RowHeight - Co
 // when the item that has the focus is gone, but comes back. otherwise the first one gets it
 inline void KeepFocus() { ImGui::GetCurrentContext()->NavIdIsAlive = true; }
 
-// what a list needs in addition to its rows
-inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? Detail::RowGap + ImGui::GetStyle().ScrollbarSize : 0; }
+// what a list needs in addition to its rows. the highlight goes to the end of it, and the scrollbar is next to that
+inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? RowPadding : 0; }
 
-// call it at the start of a list that isn't from BeginList(). once it's scrolled, the line of its first row is gone, and rows would touch what is above it
+// call it at the start of a BeginScrollArea(). once it's scrolled, the line of its first row is gone, and rows would touch what is above it
 inline void DrawListTop(float width)
 {
     if (ImGui::GetScrollY() > 0)
@@ -152,18 +152,18 @@ inline void DrawListTop(float width)
 
 namespace Detail
 {
-inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows, float item_width)
+inline void BeginList(const char* name, float width, float row_width, int rows, float shown_rows, int hidden_rows, float item_width)
 {
     ImGui::SetNextWindowContentSize(ImVec2(0, GetListHeight(rows)));
-    ImGui::BeginChild(name, ImVec2(width, std::min(GetListHeight(rows + hidden_rows), shown_rows * RowHeight)), ImGuiChildFlags_NavFlattened);
+    BeginScrollArea(name, ImVec2(width, std::min(GetListHeight(rows + hidden_rows), shown_rows * RowHeight)));
     // imgui scrolls up to the buttons of the first row, but not to its top
     if (ImGui::GetCurrentContext()->NavJustMovedToId != 0 && ImGui::GetScrollY() < (RowHeight - ControlHeight) / 2)
         ImGui::SetScrollY(0);
-    DrawListTop(width - GetScrollbarSpace(rows + hidden_rows, shown_rows));
-    // highlights are a bit wider than the list, and the last row is a bit lower
+    DrawListTop(row_width);
+    // the highlight of the last row is a bit lower than the list
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     const bool is_at_end = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
-    ImGui::PushClipRect(ImVec2(clip.Min.x - RowPadding, clip.Min.y), ImVec2(clip.Max.x + RowPadding, clip.Max.y + (is_at_end ? HighlightSpace : 0)), false);
+    ImGui::PushClipRect(clip.Min, ImVec2(clip.Max.x, clip.Max.y + (is_at_end ? HighlightSpace : 0)), false);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushItemWidth(item_width);
 }
@@ -173,7 +173,7 @@ inline void BeginList(const char* name, float width, int rows, float shown_rows,
 // those that a search hides keep their space, so that the window doesn't move. always ends with EndList()
 inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows = 0)
 {
-    Detail::BeginList(name, width + GetScrollbarSpace(rows + hidden_rows, shown_rows), rows, shown_rows, hidden_rows, width);
+    Detail::BeginList(name, width + GetScrollbarSpace(rows + hidden_rows, shown_rows), width, rows, shown_rows, hidden_rows, width);
 }
 
 inline void EndList()
@@ -181,7 +181,7 @@ inline void EndList()
     ImGui::PopItemWidth();
     ImGui::PopStyleVar();
     ImGui::PopClipRect();
-    ImGui::EndChild();
+    EndScrollArea();
 }
 
 // ---- rows between BeginList() and EndList(). anywhere else, their width is that of ImGui::SetNextItemWidth().

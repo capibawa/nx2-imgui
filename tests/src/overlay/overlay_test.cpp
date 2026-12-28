@@ -914,6 +914,30 @@ static void TestDetails()
     });
     Check(dragged && selected, "dragging the details list keeps the selection until a tap chooses a visible plugin");
     Check(reopened, "after reopening details, tapping the top row chooses the first plugin again");
+
+    // everything as long as it can be
+    FakePlugin longest = First();
+    longest.Title = longest.Author = std::string(31, 'M');
+    longest.PluginVersion = std::string(15, 'M');
+    longest.Repository = std::string(63, 'M');
+    bool fits = false, goes_on = false;
+    Run({ longest, second }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1500, HidNpadButton_Down) | Press(ms, 1700, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_A) | Press(ms, 3000, HidNpadButton_Down);
+        g_Console.In.Touching = ms >= 2500 && ms < 2600;
+        if (g_Console.In.Touching)
+        {
+            const auto& windows = ImGui::GetCurrentContext()->Windows;
+            const ImGuiWindow* panel = *std::find_if(windows.begin(), windows.end(), [](const ImGuiWindow* window) { return strstr(window->Name, "/details") != nullptr; });
+            fits = g_DetailsOf == "first" && panel->ScrollMax.y == 0;
+            g_Console.In.TouchX = panel->InnerRect.GetCenter().x;
+            g_Console.In.TouchY = panel->InnerRect.GetCenter().y;
+        }
+        goes_on = g_DetailsOf == "second";
+        return ms < 3500;
+    });
+    Check(fits, "the longest details fit without scrolling");
+    Check(goes_on, "after a tap on them, the d-pad still goes on in the list");
 }
 
 static void TestUpdates()

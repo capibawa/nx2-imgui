@@ -263,7 +263,8 @@ static void DrawDetailsOf(const ListItem& item, float height)
 {
     const LinkConnect& info = *item.Info;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding);
-    ImGui::BeginChild("details", ImVec2(0, height), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_NoNav);
+    // all of it fits, and a tap on it must not take the focus from the list
+    ImGui::BeginChild("details", ImVec2(0, height), ImGuiChildFlags_FrameStyle, ImGuiWindowFlags_NoInputs);
     ImGui::PopStyleVar();
     Theme::AlignFirstText();
     ImGui::PushFont(nullptr, Theme::Detail::TitleTextSize);

@@ -232,8 +232,7 @@ static void DrawState(const StateText& state)
         if (g_IsOn ? Theme::Button("Turn off###on", size) : Theme::MainButton("Turn on###on", size))
             g_IsOn = !g_IsOn;
     });
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    Theme::DrawLine(ImVec2(pos.x, pos.y - ImGui::GetStyle().ItemSpacing.y - 2 * Theme::GetPixelSize()), Width);
+    Theme::HeaderLine(Width);
 }
 
 static void DrawMain(const ServerStatus& status)

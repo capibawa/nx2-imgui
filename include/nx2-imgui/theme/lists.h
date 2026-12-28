@@ -256,6 +256,13 @@ template<typename F> inline void Header(const RowInfo& row, float width, float c
     Detail::EndRow(start);
 }
 
+// right below a header, if there's more than a footer after it
+inline void HeaderLine(float width)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    DrawLine(ImVec2(pos.x, pos.y - ImGui::GetStyle().ItemSpacing.y - 2 * GetPixelSize()), width);
+}
+
 namespace Detail
 {
 template<typename F> inline bool Page(const RowInfo& title, float width, float button_width, const char* button, F&& draw)

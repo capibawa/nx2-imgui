@@ -199,8 +199,13 @@ build/check/tests/src/files/files_test:          $(call objects,check,src/mod/fi
 build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp $(PICTURE) $(UI))
 
-check: $(TESTS)
-	@set -e; for test in $^; do echo "$$test"; $$test; done
+check: $(TESTS:%=%.run)
+# with -j, the output of each test stays together
+MAKEFLAGS   += --output-sync
+
+.PHONY: $(TESTS:%=%.run)
+$(TESTS:%=%.run): %.run: %
+	@echo "$<"; $<
 
 # avoid intermittent asan startup failures with pie on linux
 $(TESTS): %: %.o

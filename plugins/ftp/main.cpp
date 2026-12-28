@@ -296,15 +296,7 @@ static void DrawClients(const ServerStatus& status)
     const bool goes_back = Theme::Page({ state.Name.c_str(), state.Text.c_str(), state.Color }, Width, [&]
     {
         if (status.Clients.empty())
-        {
-            // as high as one row, or the window would get smaller with the last one
-            const ImVec2 start = ImGui::GetCursorPos();
-            Theme::DrawLine(ImGui::GetCursorScreenPos(), Width);
-            ImGui::SetCursorPosY(start.y + (Theme::RowHeight - ImGui::GetFontSize()) / 2);
-            ImGui::TextDisabled("No connections");
-            ImGui::SetCursorPos(ImVec2(start.x, start.y + (Theme::RowHeight + Theme::ControlHeight) / 2));
-            ImGui::Dummy(ImVec2(0, 0));
-        }
+            Theme::EmptyList("No connections", Width);
         else
             DrawList("clients", status.Clients.size(), [&](int i) { DrawClient(status.Clients[i]); });
     });

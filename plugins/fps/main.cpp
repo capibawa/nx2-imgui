@@ -112,7 +112,7 @@ static void DrawFooter()
     {
         ImGui::SetCursorPosY(pos.y + Theme::ControlHeight / 2 - Theme::SmallTextSize);
         ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        Theme::TextColored(Theme::ErrorColor, "Can't save that, see\n/logs/nx2-imgui-fps.log");
+        Theme::TextColored(Theme::ErrorColor, "%s", g_CanSave ? "Can't save that, see\n/logs/nx2-imgui-fps.log" : "Can't read the settings,\nso changes aren't saved");
         ImGui::PopFont();
     }
     else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)

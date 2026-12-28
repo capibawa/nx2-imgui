@@ -12,6 +12,7 @@
 extern "C" { size_t __nx_heap_size = 0xA00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-mods";
+static constexpr char  CantReadGame[] = "Can't read its mods, see /logs/nx2-imgui-mods.log";
 static constexpr float Width = 680, ButtonWidth = 104, ShownRows = 7.5f; // half of one shows that there are more
 
 struct StateText
@@ -88,6 +89,8 @@ static StateText GetStateText(const Manager& m, size_t index)
 static StateText GetGameText(const Manager& m)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
+    if (!m.CanRead)
+        return { Theme::ErrorColor, CantReadGame };
     if (mods.empty())
         return { Theme::DimColor, "No mods yet" };
     const std::string count = std::to_string(CountOn(mods)) + " of " + std::to_string(mods.size()) + " on";
@@ -165,13 +168,13 @@ static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& s
 {
     const ModSet& set = sets[index];
     const bool is_on = Manager_IsSetOn(set);
-    StateText state = { is_on ? Theme::GoodColor : Theme::DimColor, "" };
+    std::string mods;
     for (const std::string& name : set.Mods)
     {
         const bool is_there = std::any_of(m.Game.Mods.begin(), m.Game.Mods.end(), [&](const Mod& mod) { return IsSameName(mod.Name, name); });
-        state.Text += (state.Text.empty() ? "" : ", ") + name + (is_there ? "" : " (gone)");
+        mods += (mods.empty() ? "" : ", ") + name + (is_there ? "" : " (gone)");
     }
-    if (Theme::RowChoice({ set.Name.c_str(), state.Text.c_str(), state.Color }, is_on, ButtonWidth, [&] { DrawDelete(index, sets); }) && !is_on)
+    if (Theme::RowChoice({ set.Name.c_str(), mods.c_str() }, is_on, ButtonWidth, [&] { DrawDelete(index, sets); }) && !is_on)
         Manager_UseSet(set);
     if (g_IsNewPage && g_LastPage == Page_Sets && index == sets.size() - 1) // it was just saved
         GoBackToItem();
@@ -182,7 +185,7 @@ static void DrawGame(const GameEntry& game, const char* name)
     ImGui::PushID((const void*)game.Id);
     StateText state = { game.OnCount != 0 ? Theme::GoodColor : Theme::DimColor, "All off" };
     if (!game.CanRead)
-        state = { Theme::ErrorColor, "Can't read its mods, see /logs/nx2-imgui-mods.log" };
+        state = { Theme::ErrorColor, CantReadGame };
     else if (game.HasByHand)
         state = { Theme::GoodColor, "Other files on" };
     else if (game.OnCount != 0)
@@ -218,12 +221,9 @@ template<typename N, typename F> static void DrawSearchedList(const char* id, st
     static constexpr float shown_rows = ShownRows - 1;
     if (rows.empty())
     {
-        const auto draw_nothing = [](size_t)
-        {
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("Nothing found");
-        };
-        return DrawList(id, 1, shown_rows, draw_nothing, count - 1);
+        Theme::BeginList(id, Width, 0, shown_rows, count);
+        Theme::Placeholder("Nothing found");
+        return Theme::EndList();
     }
     DrawList(id, rows.size(), shown_rows, [&](size_t i) { draw_row(rows[i]); }, count - rows.size());
 }
@@ -249,11 +249,11 @@ static void DrawProblem(const Manager& m)
     Theme::TextColored(Theme::ErrorColor, m.IsOff ? "kaiHEN loads no mods now, see /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches, kaiHEN uses none");
 }
 
-static void DrawFolderHint(const char* text, u64 id)
+static std::string GetFolder(u64 id)
 {
-    char folder[96];
-    snprintf(folder, sizeof(folder), "%s /kaihen/contents/%016lx/mods", text, (unsigned long)id);
-    Theme::SmallHint(folder);
+    char folder[64];
+    snprintf(folder, sizeof(folder), "/kaihen/contents/%016lx/mods", (unsigned long)id);
+    return folder;
 }
 
 // below a list
@@ -301,7 +301,7 @@ static void DrawMods(const Manager& m)
     const std::vector<Mod>& mods = m.Game.Mods;
     if (mods.empty())
     {
-        DrawFolderHint("Add mods as folders in", m.Shown);
+        Theme::EmptyList("Add mods as folders in", Width, GetFolder(m.Shown).c_str());
         return DrawProblem(m);
     }
     if (g_IsNewPage && g_LastPage == Page_Mods)
@@ -388,7 +388,7 @@ static void DrawDetails(const Manager& m, size_t index)
     const std::string facts = ShortenToLines(GetFactsText(m, mods[index]), 2);
     ImGui::PopFont();
     Theme::SmallHint(facts.c_str());
-    DrawFolderHint(mods[index].IsByHand ? "Add mods as folders in" : "In", m.Shown);
+    Theme::SmallHint(((mods[index].IsByHand ? "Add mods as folders in " : "In ") + GetFolder(m.Shown)).c_str());
     if (m.Started.Id == m.Shown && !m.IsOff && R_SUCCEEDED(m.Started.Error))
         Theme::SmallHint(GetLoadedText(m.Started).c_str());
     if (rivals.empty())
@@ -426,7 +426,7 @@ static void DrawSets(const Manager& m)
 {
     const std::vector<ModSet> sets = m.Game.Sets; // the buttons change them
     if (sets.empty())
-        Theme::SmallHint("No sets saved yet.");
+        Theme::EmptyList("No sets yet", Width);
     else
     {
         if (g_IsNewPage && g_LastPage != Page_Sets)
@@ -455,10 +455,10 @@ static void DrawGamePage(const Manager& m)
         if (Theme::Page(title, Width, [&] { DrawSets(m); }))
             g_Page = Page_Mods;
     }
-    else if (Theme::Page(title, Width, [&] { DrawMods(m); }, "All games"))
+    else if (Theme::Page(title, Width, [&] { m.CanRead ? DrawMods(m) : DrawProblem(m); }, "All games"))
     {
         // the details that were about to open
-        if (!m.DetailsOf.empty() && !Manager_CanShowDetails())
+        if (m.CanRead && !m.DetailsOf.empty() && !Manager_CanShowDetails())
             return Manager_ShowDetails("");
         Manager_Show(0);
     }
@@ -526,22 +526,22 @@ static void DrawMenu()
         const auto is_shown = [&](const Mod& mod) { return mod.Name == m.DetailsOf; };
         if (g_Page == Page_Mods && Manager_CanShowDetails())
             g_Page = Page_Details;
-        if (!m.IsRead || m.Shown != g_Shown || (g_Page == Page_Details && std::none_of(m.Game.Mods.begin(), m.Game.Mods.end(), is_shown)))
+        if (!m.IsRead || !m.CanRead || m.Shown != g_Shown || (g_Page == Page_Details && std::none_of(m.Game.Mods.begin(), m.Game.Mods.end(), is_shown)))
             g_Page = Page_Mods;
         ResetFocus(m);
-        if (!m.IsRead || !m.CanRead)
-            Theme::AlignFirstText();
         if (!m.IsRead)
-            ImGui::Text("Reading the SD card...");
-        else if (!m.CanRead)
         {
-            Theme::TextColored(Theme::ErrorColor, "Can't read the mods, see /logs/%s.log", OwnName);
-            if (m.Shown != 0 && Theme::BackButton("All games"))
-                Manager_Show(0);
-            DrawProblem(m);
+            Theme::AlignFirstText();
+            ImGui::Text("Reading the SD card...");
         }
         else if (m.Shown != 0)
             DrawGamePage(m);
+        else if (!m.CanRead)
+        {
+            Theme::AlignFirstText();
+            Theme::TextColored(Theme::ErrorColor, "Can't read the mods, see /logs/%s.log", OwnName);
+            DrawProblem(m);
+        }
         else
         {
             DrawGames(m);

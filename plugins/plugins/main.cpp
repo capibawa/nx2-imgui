@@ -163,8 +163,8 @@ static void DrawMenu()
 {
     Manager& m = Manager_Update();
     ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    // as wide as its text, but even
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
+    // as wide as its rows or text, but even
+    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; });
     if (Theme::BeginWindow("Plugins", nullptr, ImGuiWindowFlags_NoMove))
     {
         Theme::AlignFirstText();

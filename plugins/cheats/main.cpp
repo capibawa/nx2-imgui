@@ -150,12 +150,22 @@ static bool DrawPad(Cheats& cheats, u32* out)
     const ImVec2 key_size(76, 52), wide((key_size.x * 3 + gap) / 2, 52);
     const float width = key_size.x * 3 + 2 * gap;
     Theme::AlignFirstText();
+    *out = g_Pad.Value;
+    const auto is_valid = [&] { return g_Pad.IsNew || Cheats_ParseValue(g_Pad.Type, g_Pad.Text, out); };
     char hint[40] = "New value";
     if (g_Pad.Edit < 0)
         strcpy(hint, "Value");
     else if (g_Menu.Viewed != 0)
         snprintf(hint, sizeof(hint), "New value at %lX", (unsigned long)g_Pad.Address); // only the lines have one there
-    Theme::SmallHint(hint);
+    // in place of the hint, so that nothing moves
+    if (!is_valid() && g_Pad.Text[0] != 0 && strcmp(g_Pad.Text, "-") != 0)
+    {
+        ImGui::PushFont(nullptr, Theme::SmallTextSize);
+        Theme::TextColored(Theme::ErrorColor, "Invalid for this type");
+        ImGui::PopFont();
+    }
+    else
+        Theme::SmallHint(hint);
     ImGui::PushFont(nullptr, 30.0f);
     if (g_Pad.IsNew)
         ImGui::TextDisabled("%s", g_Pad.Text);
@@ -180,10 +190,7 @@ static bool DrawPad(Cheats& cheats, u32* out)
     if (Theme::ShortcutButton("Delete", ImGuiKey_GamepadFaceLeft, wide, ImGuiInputFlags_Repeat))
         DeleteKey();
     ImGui::SameLine();
-    // after all keys, or the message below flashes up
-    *out = g_Pad.Value;
-    const bool is_valid = g_Pad.IsNew || Cheats_ParseValue(g_Pad.Type, g_Pad.Text, out);
-    ImGui::BeginDisabled(!is_valid);
+    ImGui::BeginDisabled(!is_valid()); // again, a key can have changed it
     if (Theme::MainShortcutButton(g_Pad.Edit < 0 ? "Search" : "Change", ImGuiKey_GamepadStart, wide))
     {
         done = true;
@@ -194,12 +201,6 @@ static bool DrawPad(Cheats& cheats, u32* out)
     {
         ViewMemory(cheats, g_Pad.Address, g_Pad.Type);
         ImGui::CloseCurrentPopup();
-    }
-    if (!is_valid && g_Pad.Text[0] != 0 && strcmp(g_Pad.Text, "-") != 0)
-    {
-        ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        Theme::TextColored(Theme::ErrorColor, "Invalid for this type");
-        ImGui::PopFont();
     }
     ImGui::EndPopup();
     return done;
@@ -217,6 +218,7 @@ static void DrawNoGame()
     Theme::SmallHint("Start a Switch 2 game to use cheats.");
     Theme::Separator();
     Theme::SmallHint("The cheat helper is an exefs module. Remove it if a game doesn't start, or before you delete this plugin.");
+    ImGui::Spacing();
     if (Theme::Button("Remove from all games", ImVec2(Width, 0)))
     {
         g_Menu.RemovedCount = Install_RemoveAll(CheatHelper);
@@ -263,6 +265,7 @@ static void DrawInstall(const Cheats& cheats)
     }
     ImGui::Text("%s", text);
     Theme::SmallHint(hint);
+    ImGui::Spacing();
     if (Theme::MainButton(button, ImVec2(Width, 0)))
     {
         g_Menu.HasError = !Install_Add(cheats.ProgramId, CheatHelper);
@@ -413,6 +416,7 @@ static void DrawResults(Cheats& cheats)
         g_Menu.HasMatches = false;
     if (status.MatchCount == 0)
         return;
+    ImGui::Spacing();
     Theme::SmallHint("Filter by change");
     // the same space around each text
     static constexpr float up_width = 160, down_width = 160, changed_width = 112, same_width = Width - 3 * Theme::Gap - up_width - down_width - changed_width;
@@ -661,10 +665,7 @@ static void DrawCodes(const Cheats& cheats)
     // the same while searching, or the window would get narrower
     Theme::BeginScrollArea("codes", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownCodes), std::min((float)count, ShownCodes) * CodeHeight));
     if (shown.empty())
-    {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("Nothing found");
-    }
+        Theme::Placeholder("Nothing found");
     Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)

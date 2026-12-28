@@ -572,7 +572,7 @@ int main()
     const ImVec2 empty = GetList("/codes_")->Pos;
     Frames(2, { .Touching = true, .TouchX = empty.x + 100, .TouchY = empty.y + 100 });
     Frames(6);
-    Check(GetList("/codes_")->ContentSize.y < CodeHeight && ImGui::GetFocusID() != 0, "if nothing is found, a tap there doesn't take the focus away");
+    Check(GetList("/codes_")->ScrollMax.y == 0 && ImGui::GetFocusID() != 0, "if nothing is found, a tap there doesn't take the focus away");
 
     for (int i = 0; i < 10; i++)
         At<u32>(0x3000 + i * 8) = 4242;

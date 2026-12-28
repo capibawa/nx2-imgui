@@ -197,6 +197,8 @@ static void DrawMeter(int x, int y, int width, int load, ImU32 color)
     DrawTextRight(x + width - g_Unit / 2, GetRowTextY(y, g_RowHeight), g_Size.Text, TextColor, Text("%d%%", load).Data);
 }
 
+static ImU32 GetBatteryColor(const SystemStats& system) { return system.Charging ? Theme::GoodColor : system.BatteryCharge <= 20 ? Theme::ErrorColor : TextColor; }
+
 // as high as the text next to it. returns the end
 static int DrawBatteryIcon(int x, int y, const SystemStats& system)
 {
@@ -209,15 +211,14 @@ static int DrawBatteryIcon(int x, int y, const SystemStats& system)
     DrawRect(x + width - line, top + line, line, height - 2 * line, g_LabelColor);
     const int tip = height / 4;
     DrawRect(x + width, top + tip, line, height - 2 * tip, g_LabelColor);
-    const ImU32 color = system.Charging ? Theme::GoodColor : system.BatteryCharge <= 20 ? Theme::ErrorColor : TextColor;
-    DrawRect(x + space, top + space, std::max((inside * system.BatteryCharge + 50) / 100, 1), height - 2 * space, color);
+    DrawRect(x + space, top + space, std::max((inside * system.BatteryCharge + 50) / 100, 1), height - 2 * space, GetBatteryColor(system));
     return x + width + line;
 }
 
 static int DrawBattery(int x, int y, const SystemStats& system)
 {
     // it changes slowly, so it doesn't need space for 100% all the time
-    return DrawText(DrawBatteryIcon(x, y, system) + g_Unit * 5 / 4, y, g_Size.Text, TextColor, Text("%d%%", system.BatteryCharge).Data);
+    return DrawText(DrawBatteryIcon(x, y, system) + g_Unit * 5 / 4, y, g_Size.Text, GetBatteryColor(system), Text("%d%%", system.BatteryCharge).Data);
 }
 
 static int DrawTemp(int x, int y, const char* name, int temp, ImU32 color) { return DrawPair(x, y, name, color, Text("%2d°", temp).Data); }
@@ -446,7 +447,7 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
             DrawText(x, y, g_Size.Text, g_LabelColor, "Battery");
         else
             DrawBatteryIcon(x, y, system);
-        DrawTextRight(right, y, g_Size.Text, system.Charging ? Theme::GoodColor : system.BatteryCharge <= 20 ? Theme::ErrorColor : TextColor, Text("%d%%", system.BatteryCharge).Data);
+        DrawTextRight(right, y, g_Size.Text, GetBatteryColor(system), Text("%d%%", system.BatteryCharge).Data);
     }
     return { right + g_Pad, EndLayout(y) };
 }

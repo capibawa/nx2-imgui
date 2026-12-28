@@ -1,34 +1,43 @@
 #include "menu_settings.h"
+#include "../plugin/config.h"
 #include "nx2-imgui/overlay.h"
 #include <stdio.h>
-#include <string.h>
 
-// older files only have check_for_updates
-static bool Parse(char* text, MenuTheme& theme, bool& checks)
+static bool ParseField(std::string_view name, std::string_view value, MenuChoices& out)
 {
-    char* rest = nullptr;
-    for (char* line = strtok_r(text, "\r\n", &rest); line != nullptr; line = strtok_r(nullptr, "\r\n", &rest))
+    if (name == "check_for_updates")
+        return Config::ParseNumber(value, 0, 1, &out.ChecksDaily);
+    if (name == "hold_c")
     {
-        char key[32], value[32], extra;
-        if (sscanf(line, " %31[^= \t] = %31s %c", key, value, &extra) != 2)
+        if (value.size() >= sizeof(out.HoldPlugin))
             return false;
-        if (strcmp(key, "check_for_updates") == 0 && (strcmp(value, "0") == 0 || strcmp(value, "1") == 0))
-            checks = value[0] == '1';
-        else if (strcmp(key, "theme") == 0)
-        {
-            if (strcmp(value, "system") == 0)
-                theme = MenuTheme_System;
-            else if (strcmp(value, "dark") == 0)
-                theme = MenuTheme_Dark;
-            else if (strcmp(value, "light") == 0)
-                theme = MenuTheme_Light;
-            else
-                return false;
-        }
-        else
-            return false;
+        out.HoldPlugin[value.copy(out.HoldPlugin, sizeof(out.HoldPlugin) - 1)] = 0;
+        return true;
     }
+    if (name != "theme")
+        return false;
+    if (value == "system")
+        out.Theme = MenuTheme_System;
+    else if (value == "dark")
+        out.Theme = MenuTheme_Dark;
+    else if (value == "light")
+        out.Theme = MenuTheme_Light;
+    else
+        return false;
     return true;
+}
+
+// older files don't have all of them
+static bool Parse(const char* text, MenuChoices& out)
+{
+    // not what Read returns, that is empty for a line without a name too
+    bool ok = true;
+    Config::Read(text, [&](std::string_view name, std::string_view value)
+    {
+        ok &= ParseField(name, Config::Trim(value), out);
+        return true;
+    });
+    return ok;
 }
 
 void MenuSettings::Load()
@@ -42,32 +51,53 @@ void MenuSettings::Load()
         Error = "Can't read settings. See /logs/nx2-imgui.log";
         return;
     }
-    MenuTheme theme = MenuTheme_System;
-    bool checks = false;
-    if (!Parse(text, theme, checks))
+    MenuChoices choices;
+    if (!Parse(text, choices))
     {
         Error = "Invalid settings in /config/nx2-imgui/config.ini";
         Overlay_Log("%s, changes won't be saved", Error);
         return;
     }
-    Theme = theme;
-    ChecksDaily = checks;
+    static_cast<MenuChoices&>(*this) = choices;
     m_CanSave = true;
 }
 
-void MenuSettings::Save(MenuTheme theme, bool checks)
+void MenuSettings::SetTheme(MenuTheme theme)
+{
+    MenuChoices choices = *this;
+    choices.Theme = theme;
+    Save(choices);
+}
+
+void MenuSettings::SetChecksDaily(bool checks)
+{
+    MenuChoices choices = *this;
+    choices.ChecksDaily = checks;
+    Save(choices);
+}
+
+void MenuSettings::SetHoldPlugin(const char* name)
+{
+    MenuChoices choices = *this;
+    snprintf(choices.HoldPlugin, sizeof(choices.HoldPlugin), "%s", name);
+    Save(choices);
+}
+
+void MenuSettings::Save(const MenuChoices& choices)
 {
     if (!m_CanSave)
         return;
-    char text[80];
-    const char* name = theme == MenuTheme_System ? "system" : theme == MenuTheme_Dark ? "dark" : "light";
-    snprintf(text, sizeof(text), "check_for_updates = %d\ntheme = %s\n", checks, name);
-    if (!Overlay_SaveSettings(text))
+    std::string text;
+    Config::Add(text, "check_for_updates", choices.ChecksDaily);
+    Config::Add(text, "theme", choices.Theme == MenuTheme_System ? "system" : choices.Theme == MenuTheme_Dark ? "dark" : "light");
+    // 0.10.0 and older don't know it, and refuse the whole file
+    if (*choices.HoldPlugin)
+        Config::Add(text, "hold_c", choices.HoldPlugin);
+    if (!Overlay_SaveSettings(text.c_str()))
     {
         Error = "Can't save settings. See /logs/nx2-imgui.log";
         return;
     }
-    Theme = theme;
-    ChecksDaily = checks;
+    static_cast<MenuChoices&>(*this) = choices;
     Error = nullptr;
 }

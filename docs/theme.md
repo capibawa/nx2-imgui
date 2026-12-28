@@ -103,7 +103,7 @@ static void DrawSettings()
 }
 ```
 
-- `Choice` needs an index that is in range, also right after you loaded it from a file. If the names are only known at runtime, pass their number and a function: `rows.Choice("Profile", &index, count, [&](int i) { return profiles[i].Name; })`. It can return a `const char*` or a `std::string`.
+- `Choice` needs an index that is in range, also right after you loaded it from a file. If the names are only known at runtime, pass their number and a function: `rows.Choice("Profile", &index, count, [&](int i) { return profiles[i].Name; })`. It can return a `const char*` or a `std::string`. After the function, you can pass a hint, like for `Switch`. With `{ { ImGuiKey_GamepadL2, ImGuiKey_GamepadR2 }, "opens it" }`, it starts with the icons of the buttons.
 - `Slider` can also take a function instead of the format, like "Hide when idle". It's called for each step in each frame, so use it for small ranges.
 - `Field` passes the ID that the input has to use, and returns what your function returns.
 - `Controls` needs the width of all its controls together, with a `Theme::Gap` between two of them.

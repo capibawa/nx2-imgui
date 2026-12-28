@@ -881,6 +881,49 @@ static void TestThemeSettings()
           "the single plugin shortcut uses the saved override without querying the console");
 }
 
+static void TestHoldSetting()
+{
+    // opens Settings and chooses the second plugin there
+    bool direct = false, closed = false, list = false;
+    Run({ First(), Second() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = OpenSettings(ms) | Press(ms, 2300, HidNpadButton_Down) | Press(ms, 2600, HidNpadButton_A) | Press(ms, 2900, HidNpadButton_Down) |
+                               Press(ms, 3200, HidNpadButton_Down) | Press(ms, 3500, HidNpadButton_A) | Press(ms, 4000, OpenCombo) | Press(ms, 8000, OpenCombo);
+        g_Console.In.Chat = (ms > 5000 && ms < 5500) || (ms > 6500 && ms < 7000);
+        if (ms > 6000 && ms < 6500)
+            direct = IsMenuShown(200) && !IsMenuShown(100) && g_Console.Blocked;
+        if (ms > 7500 && ms < 8000)
+            closed = !IsMenuShown(200) && !g_Console.Blocked;
+        if (ms > 8500)
+            list = IsOwnMenuShown() && !IsMenuShown(200) && g_Console.Blocked;
+        return ms < 8800;
+    });
+    Check(g_Console.Settings.find("hold_c = second\n") != std::string::npos, "the plugin for holding c can be chosen in Settings");
+    Check(direct && closed, "holding c opens its menu without the list, and closes it");
+    Check(list, "the combo still opens the list");
+
+    const auto hold = [](std::vector<FakePlugin> plugins, const char* settings)
+    {
+        bool is_list = false;
+        Run(std::move(plugins), [&](u64 ms)
+        {
+            g_Console.Settings = settings;
+            g_Console.In.Chat = ms > 1000 && ms < 1500;
+            if (ms > 2000)
+                is_list = IsOwnMenuShown() && g_Host.MenuPlugin == nullptr && g_Console.Blocked;
+            return ms < 2300;
+        });
+        return is_list;
+    };
+    Check(hold({ First(), Second() }, ""), "without the setting, holding c opens the list");
+    Check(hold({ First(), Second() }, "hold_c = gone\n") && g_Console.Log.find("gone isn't connected") != std::string::npos,
+          "if the chosen plugin isn't running, it opens the list and logs why");
+    Check(hold({ First() }, "hold_c = gone\n"), "even if there is only one other plugin");
+    FakePlugin newer = First();
+    newer.Version = LinkVersion + 1;
+    Check(hold({ newer, Second() }, "hold_c = first\n"), "or if the chosen one needs a newer version");
+}
+
 static void TestSeveralPlugins()
 {
     bool huds = false, list = false, quiet = false, menu = false, no_leak = true, back = false;
@@ -1121,13 +1164,13 @@ static void TestDetails()
 
 static void TestUpdates()
 {
-    // the second setting opens Updates
+    // the third setting opens Updates
     const auto run = [](UpdateState state, std::function<bool(u64 ms)> script)
     {
         g_FakeUpdater = { .State = state, .Version = "1.0.0", .Size = 1000 };
         Run({ First(), Second() }, [&](u64 ms)
         {
-            g_Console.In.Buttons = OpenSettings(ms) | Press(ms, 2250, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
+            g_Console.In.Buttons = OpenSettings(ms) | Press(ms, 2150, HidNpadButton_Down) | Press(ms, 2300, HidNpadButton_Down) | Press(ms, 2500, HidNpadButton_A);
             return script(ms);
         });
     };
@@ -1670,6 +1713,7 @@ int main()
     TestHud();
     TestChatButton();
     TestIdle();
+    TestHoldSetting();
     TestSeveralPlugins();
     TestClosingPlugin();
     TestList();

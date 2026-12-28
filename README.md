@@ -25,6 +25,8 @@ Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -**
 
 If only one plugin has a menu, that opens directly, without the list. "Plugin details" shows the version, author and repository of each plugin.
 
+To open one plugin directly when you hold **C**, choose it at "Hold C to open" in the settings. **ZL + ZR + -** still opens the list.
+
 The menu has the dark or light theme of the console. To always use one of them, change "Menu theme" in the [settings](docs/menu-settings.png).
 
 To update, open "Settings" and then ["Updates"](docs/updates.png). You can also turn on automatic checks there. In v0.10.0, choose the version at the bottom of the menu instead.

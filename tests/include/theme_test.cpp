@@ -204,6 +204,24 @@ static void CheckSettings()
     Tap(ImVec2(row.Min.x - 80, row.GetCenter().y));
     Check(ImGui::GetActiveID() == field, "tapping a field label with a stable ID focuses its input");
     Press(HidNpadButton_B);
+
+    static ImRect next;
+    static bool is_open;
+    Show([]
+    {
+        static int value;
+        static constexpr const char* names[] = { "One", "Two" };
+        Theme::Settings rows(width);
+        rows.Choice("Number", &value, 2, [](int i) { return names[i]; }, { { ImGuiKey_GamepadL2, ImGuiKey_GamepadBack }, "does it too" });
+        row = GetItem();
+        rows.Link("Next");
+        next = GetItem();
+        is_open = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+    });
+    Check(row.GetWidth() == width && row.GetHeight() == Theme::RowHeight && next.Min.y == row.Max.y, "a choice with buttons in its hint is still one row, with space for both lines");
+    Tap(ImVec2(row.Min.x + 12, row.Max.y - 8));
+    Check(is_open, "tapping the hint opens the choices");
+    Press(HidNpadButton_B);
 }
 
 // what is blue in the window

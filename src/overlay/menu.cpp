@@ -353,6 +353,40 @@ static void DrawDetails()
 
 // ---- settings
 
+static void DrawHoldChoice(Theme::Settings& rows, MenuSettings& settings)
+{
+    struct Option
+    {
+        const char *Name, *Title; // no name for the list
+    };
+    std::vector<Option> options = { { "", "Plugin list" } };
+    int index = 0;
+    Theme::Settings::Hint hint = *settings.HoldPlugin ? "Not running, so C opens the plugin list" : "";
+    for (const ListItem& item : GetItems(true))
+    {
+        const bool is_chosen = strcmp(item.Info->Name, settings.HoldPlugin) == 0;
+        // a refused one can't be chosen, but it can be from before
+        if (item.IsRefused() && !is_chosen)
+            continue;
+        if (is_chosen)
+        {
+            index = options.size();
+            if (item.IsRefused())
+                hint = "Needs a newer nx2-imgui, so C opens the list";
+            else
+                hint = { { ImGuiKey_GamepadL2, ImGuiKey_GamepadR2, ImGuiKey_GamepadBack }, "still opens the plugin list" };
+        }
+        options.push_back({ item.Info->Name, item.Info->GetTitle() });
+    }
+    if (*settings.HoldPlugin && index == 0)
+    {
+        index = options.size();
+        options.push_back({ settings.HoldPlugin, settings.HoldPlugin });
+    }
+    if (rows.Choice("Hold C to open", &index, options.size(), [&](int i) { return options[i].Title; }, hint))
+        settings.SetHoldPlugin(options[index].Name);
+}
+
 static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
 {
     const bool goes_back = Theme::Page({ "Settings" }, Width, [&]
@@ -362,6 +396,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         int theme = settings.Theme;
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
             settings.SetTheme((MenuTheme)theme);
+        DrawHoldChoice(rows, settings);
         const UpdateStatus status = GetUpdateStatus(u);
         if (rows.Link("Updates", status.Text.c_str(), GetUpdateMark(u)))
         {

@@ -92,6 +92,7 @@ struct Host
     GameWatch     Game;
     MenuControl   Menu;
     u64           ChatHeldAt; // if it stays down
+    bool          OpenedWithChat;
     Plugin*       MenuPlugin; // the one whose menu is open, null for the list
     u64           MenuAt;     // when it was chosen
     RasterScene   Own;        // the list, or that it waits for the plugin
@@ -309,7 +310,10 @@ static View FindView(Host& h, const InputState& in, u64 now)
 {
     if (!in.Chat)
         h.ChatHeldAt = now + ChatHoldMs;
-    h.Menu.Update({ (in.Buttons & MenuCombo) == MenuCombo || now >= h.ChatHeldAt, in.Buttons != 0 || in.Touching, in.Home || in.Power });
+    const bool combo = (in.Buttons & MenuCombo) == MenuCombo, was_open = h.Menu.Open;
+    h.Menu.Update({ combo || now >= h.ChatHeldAt, in.Buttons != 0 || in.Touching, in.Home || in.Power });
+    if (h.Menu.Open && !was_open)
+        h.OpenedWithChat = !combo;
     // the plugin asked for that, or was stopped
     if (h.MenuPlugin != nullptr && (std::exchange(h.MenuPlugin->ClosesMenu, false) || !h.MenuPlugin->IsConnected()))
     {
@@ -366,6 +370,21 @@ static Plugin* FindOnlyMenu()
     return found;
 }
 
+// what opens first, or null for the list. the combo ignores the setting for c, or there'd be no way to get to the list and change it
+static Plugin* FindFirstMenu(const Host& h)
+{
+    const char* name = h.Settings.HoldPlugin;
+    if (h.OpenedWithChat && *name)
+    {
+        for (Plugin& plugin : g_Plugins)
+            if (plugin.HasMenu() && strcmp(plugin.Info.Name, name) == 0)
+                return &plugin;
+        Overlay_Log("holding c opens the list, %s isn't connected", name);
+        return nullptr;
+    }
+    return FindOnlyMenu();
+}
+
 static void ApplyTheme(Host& h)
 {
     if (h.Settings.Theme == MenuTheme_System)
@@ -394,9 +413,9 @@ static void UpdateView(Host& h, View view, u64 now)
     }
     if (view == View_Menu && h.Shown != View_Menu)
     {
-        h.MenuPlugin = FindOnlyMenu();
-        h.MenuAt = now;
         h.Settings.Load();
+        h.MenuPlugin = FindFirstMenu(h);
+        h.MenuAt = now;
         ApplyTheme(h);
         if (ImGui::GetCurrentContext() != nullptr)
             Ui_Reopen();

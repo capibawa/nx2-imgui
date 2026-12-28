@@ -1,4 +1,5 @@
 #pragma once
+#include "buttons.h"
 #include "controls.h"
 #include <string.h>
 
@@ -55,17 +56,39 @@ public:
         EndRow();
     }
 
+    // smaller text below a name. it can start with buttons to press together, like KeyHint()
+    struct Hint
+    {
+        ImGuiKey    Keys[3] = {};
+        int         KeyCount = 0;
+        const char* Text;
+
+        Hint(const char* text = "") : Text(text) {}
+        template<size_t N> Hint(const ImGuiKey (&keys)[N], const char* text) : KeyCount(N), Text(text)
+        {
+            static_assert(N <= IM_COUNTOF(Keys));
+            for (size_t i = 0; i < N; i++)
+                Keys[i] = keys[i];
+        }
+    };
+
     // get_name returns the name of an index, as a const char* or std::string
-    template<typename F> bool Choice(const char* name, int* value, int count, F&& get_name)
+    template<typename F> bool Choice(const char* name, int* value, int count, F&& get_name, const Hint& hint = {})
     {
         const ImGuiID popup = ImHashStr("list", 0, ImGui::GetID(name));
         // the highlight is in the list while it's open
-        const Item item = DrawItem(name, ImGui::IsPopupOpen(popup, 0) ? Look_Open : Look_Plain);
+        const Item item = DrawItem(name, ImGui::IsPopupOpen(popup, 0) ? Look_Open : Look_Plain, *hint.Text ? RowHeight : Height);
         if (item.Pressed)
             ImGui::OpenPopupEx(popup);
         const bool changed = Detail::DrawChoices(popup, value, count, get_name, ImRect(m_Pos.x - RowPadding, m_Pos.y, GetRight() + RowPadding, m_Pos.y + m_Height), m_Width);
+        if (*hint.Text)
+        {
+            DrawHint(hint, m_Width);
+            m_Height = 2 * HintNameTop + ImGui::GetFontSize(); // the rest is centered on the first line
+        }
         Detail::DrawArrow(GetRight(), GetCenter(), item.Highlighted);
         DrawNameAndValue(name, Detail::AsText(get_name(*value)), Detail::ArrowWidth, item.Highlighted);
+        m_Height = *hint.Text ? RowHeight : Height;
         EndRow();
         return changed;
     }
@@ -242,16 +265,33 @@ private:
         Detail::DrawText(ImVec2(m_Pos.x, GetTextY()), width, name, ImGui::FindRenderedTextEnd(name));
     }
 
+    static constexpr float HintNameTop = 9; // of the name, if there is a hint below it
+
+    void DrawHint(const Hint& hint, float width) const
+    {
+        const ImVec2 pos(m_Pos.x, m_Pos.y + 33);
+        ImGui::PushFont(nullptr, SmallTextSize);
+        if (hint.KeyCount == 0)
+            DrawText(pos, width, hint.Text, DimColor);
+        else
+        {
+            ImGuiContext& g = *ImGui::GetCurrentContext();
+            const ImGuiLastItemData item = g.LastItemData;
+            ImGui::SetCursorScreenPos(pos);
+            Detail::KeyHint(hint.Keys, hint.KeyCount, hint.Text);
+            g.LastItemData = item;
+        }
+        ImGui::PopFont();
+    }
+
     bool BeginSwitch(const char* name, const char* hint)
     {
         const Item item = DrawItem(name, Look_Plain, *hint ? RowHeight : Height);
         const float width = m_Width - SwitchSize.x - Gap;
         if (*hint)
         {
-            Detail::DrawText(ImVec2(m_Pos.x, m_Pos.y + 9), width, name, ImGui::FindRenderedTextEnd(name));
-            ImGui::PushFont(nullptr, SmallTextSize);
-            DrawText(ImVec2(m_Pos.x, m_Pos.y + 33), width, hint, DimColor);
-            ImGui::PopFont();
+            Detail::DrawText(ImVec2(m_Pos.x, m_Pos.y + HintNameTop), width, name, ImGui::FindRenderedTextEnd(name));
+            DrawHint(hint, width);
         }
         else
             DrawName(name, width);

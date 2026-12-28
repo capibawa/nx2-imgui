@@ -111,25 +111,30 @@ inline void KeyIcon(ImGuiKey key)
     Detail::ButtonIcon(info.Icon, info.Name);
 }
 
-// buttons to press together, and what they do
-inline void KeyHint(std::initializer_list<ImGuiKey> keys, const char* text = "")
+namespace Detail
+{
+inline void KeyHint(const ImGuiKey* keys, int count, const char* text)
 {
     static constexpr float space = 6;
-    for (const ImGuiKey& key : keys)
+    for (int i = 0; i < count; i++)
     {
-        if (&key != keys.begin())
+        if (i > 0)
         {
             ImGui::SameLine(0, space);
             ImGui::TextDisabled("+");
             ImGui::SameLine(0, space);
         }
-        KeyIcon(key);
+        KeyIcon(keys[i]);
     }
     if (*text == 0)
         return;
     ImGui::SameLine(0, space);
     ImGui::TextDisabled("%s", text);
 }
+}
+
+// buttons to press together, and what they do
+inline void KeyHint(std::initializer_list<ImGuiKey> keys, const char* text = "") { Detail::KeyHint(keys.begin(), keys.size(), text); }
 
 // draws nothing if there's only imgui's font
 inline void DrawKeyIcon(ImVec2 center, ImGuiKey key, ImU32 color = DimColor)

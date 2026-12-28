@@ -280,6 +280,13 @@ static void TestDaily()
     c.IsFull = false;
     settings.SetChecksDaily(true);
     Check(settings.ChecksDaily && !settings.Error && Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 1\ntheme = light\n", "until it can");
+    settings.SetHoldPlugin("my plugin");
+    settings.SetTheme(MenuTheme_Dark);
+    MenuSettings with_plugin;
+    with_plugin.Load();
+    Check(strcmp(with_plugin.HoldPlugin, "my plugin") == 0 && with_plugin.Theme == MenuTheme_Dark && with_plugin.ChecksDaily, "the plugin for holding c is kept, also with a space in its name");
+    settings.SetHoldPlugin("");
+    Check(Read("sdmc:/config/nx2-imgui/config.ini") == "check_for_updates = 1\ntheme = dark\n", "without one, older versions can still read the file");
     InstallNow();
     c.Ns += 25 * Hour * 1000000;
     Updater_Open(settings.ChecksDaily);
@@ -304,6 +311,13 @@ static void TestBrokenSettings()
     broken.Load();
     broken.SetTheme(MenuTheme_Dark);
     Check(broken.Error && Read("sdmc:/config/nx2-imgui/config.ini") == invalid, "an unknown theme is reported and left alone");
+
+    const char* nameless = "theme = dark\n= light\n";
+    Write("sdmc:/config/nx2-imgui/config.ini", nameless);
+    MenuSettings without_name;
+    without_name.Load();
+    without_name.SetTheme(MenuTheme_Light);
+    Check(without_name.Error && Read("sdmc:/config/nx2-imgui/config.ini") == nameless, "so is a line without a name");
 }
 
 static void TestInstall()

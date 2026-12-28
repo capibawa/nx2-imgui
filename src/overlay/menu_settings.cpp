@@ -39,7 +39,7 @@ void MenuSettings::Load()
     char text[256];
     if (!Overlay_LoadSettings(text, sizeof(text)))
     {
-        Error = "Can't read settings. See /logs/nx2-imgui.log";
+        Error = "Can't read the settings, see /logs/nx2-imgui.log";
         return;
     }
     MenuTheme theme = MenuTheme::System;
@@ -64,7 +64,7 @@ void MenuSettings::Save(MenuTheme theme, bool checks)
     snprintf(text, sizeof(text), "check_for_updates = %d\ntheme = %s\n", checks, name);
     if (!Overlay_SaveSettings(text))
     {
-        Error = "Can't save settings. See /logs/nx2-imgui.log";
+        Error = "Can't save that, see /logs/nx2-imgui.log";
         return;
     }
     Theme = theme;

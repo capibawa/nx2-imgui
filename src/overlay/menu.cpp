@@ -8,12 +8,12 @@
 #include <vector>
 
 static constexpr float Width = 480, ShownButtons = 9.5f; // half of one shows that there are more
-// in the middle, its buttons would move with each step. a list of 5 starts here too
-static constexpr float UpdatesTop = 166;
 static constexpr float DetailsWidth = 760, DetailsListWidth = 260, ShownDetails = 8.5f;
 
 // the main menu has its own header and a fixed bar below the scrolling list
-static constexpr float MenuWidth = 512, PluginHeight = 56, FooterHeight = 68;
+static constexpr float MenuWidth = Width + 2 * Theme::WindowPadding, HeaderHeight = 64, PluginHeight = 56, FooterHeight = 68;
+// where a list of 5 starts. in the middle, the buttons would move from page to page, and with each step of an update
+static constexpr float PageTop = (720 - HeaderHeight - 5 * PluginHeight - FooterHeight) / 2;
 
 enum Page
 {
@@ -47,9 +47,16 @@ static void DrawLineAbove()
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
 }
 
+static void DrawText(const std::string& text, ImU32 color)
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextWrapped("%s", text.c_str());
+    ImGui::PopStyleColor();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6);
+}
+
 static void DrawMenuHeader()
 {
-    static constexpr float height = 64;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddRect(pos + ImVec2(24, 20), pos + ImVec2(37, 38), Theme::AccentColor, 3, 2.3f);
@@ -61,8 +68,8 @@ static void DrawMenuHeader()
     const char* version = "v" APP_VERSION;
     list->AddText(pos + ImVec2(MenuWidth - 24 - ImGui::CalcTextSize(version).x, 22), Theme::DimColor, version);
     ImGui::PopFont();
-    Theme::DrawLine(pos + ImVec2(0, height - 2 * Theme::GetPixelSize()), MenuWidth);
-    ImGui::Dummy(ImVec2(MenuWidth, height));
+    Theme::DrawLine(pos + ImVec2(0, HeaderHeight - 2 * Theme::GetPixelSize()), MenuWidth);
+    ImGui::Dummy(ImVec2(MenuWidth, HeaderHeight));
 }
 
 struct ListItem
@@ -328,7 +335,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
 {
     const bool goes_back = Theme::Page({ "Settings" }, Width, [&]
     {
-        DrawLineAbove();
+        Theme::Separator();
         Theme::Settings rows(Width);
         int theme = (int)settings.Theme;
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
@@ -342,7 +349,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         if (opening && g_LastPage == Page_Updates)
             ImGui::FocusItem();
         if (settings.Error)
-            Theme::TextColored(Theme::ErrorColor, "%s", settings.Error);
+            DrawText(settings.Error, Theme::ErrorColor);
     });
     if (goes_back)
         OpenPage(Page_List);
@@ -370,14 +377,6 @@ static std::string GetPageText(const Updater& u, const std::string& version, ImU
     case UpdateState_Restarting:  return "Restarting the plugins...";
     default:                      return "";
     }
-}
-
-static void DrawText(const std::string& text, ImU32 color)
-{
-    ImGui::PushStyleColor(ImGuiCol_Text, color);
-    ImGui::TextWrapped("%s", text.c_str());
-    ImGui::PopStyleColor();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6);
 }
 
 // the button is always the same one, so that it keeps the highlight
@@ -430,7 +429,7 @@ static void DrawDailySwitch(MenuSettings& settings)
     if (Theme::Settings(Width).Switch("Check automatically", settings.ChecksDaily, "On menu open, at most once a day"))
         settings.SetChecksDaily(!settings.ChecksDaily);
     if (settings.Error)
-        Theme::TextColored(Theme::ErrorColor, "%s", settings.Error);
+        DrawText(settings.Error, Theme::ErrorColor);
 }
 
 static void DrawUpdates(const Updater& u, MenuSettings& settings)
@@ -497,8 +496,9 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
     const Updater& u = Updater_Update();
     Theme::Push();
     const Page page = open == nullptr ? g_Page : Page_List;
-    const bool has_steps = page == Page_Updates || page == Page_Refused;
-    ImGui::SetNextWindowPos(ImVec2(640, has_steps ? UpdatesTop : 360), ImGuiCond_Always, ImVec2(0.5f, has_steps ? 0 : 0.5f));
+    // the details are too high for that
+    const bool is_centered = page == Page_List || page == Page_Details;
+    ImGui::SetNextWindowPos(ImVec2(640, is_centered ? 360 : PageTop), ImGuiCond_Always, ImVec2(0.5f, is_centered ? 0.5f : 0));
     const bool is_list = open == nullptr && page == Page_List;
     if (is_list)
     {

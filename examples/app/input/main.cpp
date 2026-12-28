@@ -79,7 +79,7 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
         ImGui::Text("%-12s %5.0f %5.0f%s", io.MouseSource == ImGuiMouseSource_TouchScreen ? "Touch" : "Mouse", io.MousePos.x, io.MousePos.y,
                     io.WantCaptureMouse ? ", for ImGui" : "");
     else
-        ImGui::Text("No touch or mouse");
+        ImGui::Text("Touch, mouse  None");
     Theme::EndWindow();
 }
 

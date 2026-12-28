@@ -347,7 +347,7 @@ static void DrawMessage(const Editor& e)
 
 static void DrawButtons(Editor& e)
 {
-    static constexpr float width = 110;
+    static constexpr float width = 120;
     const bool edits = Theme::IconButton("Edit", ImGuiKey_GamepadFaceRight, ImVec2(width, 0));
     ImGui::SameLine();
     const bool adds = Theme::ShortcutButton("Add", ImGuiKey_GamepadFaceUp, ImVec2(width, 0));
@@ -389,9 +389,13 @@ static void AskToSave(Editor& e, Next next)
 static void DrawQuestion(Editor& e)
 {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
-    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x);
+    // like the title and the outline of a window
+    ImGui::PushFont(nullptr, 24);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2 * Theme::GetPixelSize());
     const bool is_open = ImGui::BeginPopupModal("Save your changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
+    ImGui::PopFont();
     if (!is_open)
         return;
     static constexpr ImVec2 size(140, 0);
@@ -408,19 +412,9 @@ static void DrawQuestion(Editor& e)
     ImGui::EndPopup();
 }
 
-static void DrawStart()
-{
-    static constexpr const char* text = "Open a text file of up to 1 MB";
-    ImGui::BeginChild("Start", ImVec2(), ImGuiChildFlags_FrameStyle | ImGuiChildFlags_NavFlattened);
-    const ImVec2 space = ImGui::GetContentRegionAvail(), size = ImGui::CalcTextSize(text);
-    ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + (space.x - size.x) / 2, ImGui::GetCursorPosY() + (space.y - size.y) / 2));
-    ImGui::TextDisabled("%s", text);
-    ImGui::EndChild();
-}
-
 static void DrawWindow(Editor& e, bool closes)
 {
-    static constexpr float button_width = 110;
+    static constexpr float button_width = 120;
     const ImGuiStyle& style = ImGui::GetStyle();
     BeginLargeWindow("Text Editor");
     const bool opens = e.Path.empty() ? Theme::MainShortcutButton("Open", ImGuiKey_GamepadL1, ImVec2(button_width, 0)) : Theme::ShortcutButton("Open", ImGuiKey_GamepadL1, ImVec2(button_width, 0));
@@ -429,7 +423,7 @@ static void DrawWindow(Editor& e, bool closes)
     {
         DrawMessage(e);
         ImGui::NewLine();
-        DrawStart();
+        DrawPlaceholder("Open a text file of up to 1 MB");
     }
     else
     {

@@ -40,9 +40,12 @@ struct FilePicker
         const ImGuiViewport* screen = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(screen->GetCenter(), 0, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(screen->Size.x * 0.6f, screen->Size.y * 0.8f));
-        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ImGui::GetStyle().WindowPadding.x); // the title starts where the content does
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f); // of the title
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, 8)); // it starts where the content does
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1); // some themes have none
         const bool is_open = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(2);
+        ImGui::PopFont();
         if (!is_open)
         {
             ImGui::PopID();
@@ -208,7 +211,7 @@ struct FilePicker
         ImGui::BeginChild("list", ImVec2(), ImGuiChildFlags_FrameStyle | ImGuiChildFlags_NavFlattened);
         if (Entries.empty() && R_SUCCEEDED(Error))
             ImGui::TextDisabled("This folder is empty");
-        ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(16, 0)); // the highlight is wider than the text by half of it on each side
         ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding);
         ImGui::PushID(Folder.c_str()); // or a row of the last folder would pass on its highlight for a frame
         const Entry* pressed = nullptr;

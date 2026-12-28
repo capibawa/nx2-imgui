@@ -72,12 +72,12 @@ static void DrawWave(Viewer& viewer, float height)
         list->AddText(ImVec2(pos.x + ImFloor((width - size.x) / 2), center - size.y / 2), Theme::ErrorColor, viewer.Error.c_str());
         return;
     }
-    const ImU32 played_color = ImGui::GetColorU32(ImGuiCol_SliderGrab);
+    const ImU32 played_color = ImGui::GetColorU32(ImGuiCol_SliderGrab), other_color = ImGui::GetColorU32(Theme::DimColor, 0.4f);
     for (int i = 0; i < BarCount; i++)
     {
         const float x = pos.x + WaveSpace + i * BarSpace;
         const float half = 2 + 2 * ImFloor(viewer.Peaks[i] * (height / 2 - WaveSpace - 2) / 2);
-        const ImU32 color = i < position * BarCount ? played_color : IM_COL32(255, 255, 255, 70);
+        const ImU32 color = i < position * BarCount ? played_color : other_color;
         list->AddRectFilled(ImVec2(x, center - half), ImVec2(x + BarWidth, center + half), color, BarWidth / 2);
     }
 }

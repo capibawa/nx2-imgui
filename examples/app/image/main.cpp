@@ -4,6 +4,7 @@
 #include "nx2-imgui/theme.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include <algorithm>
 
 // png, jpeg and other formats that stb_image knows. false if it can't be read
 static bool LoadPicture(App& app, const char* path, Picture* out)
@@ -19,12 +20,13 @@ static bool LoadPicture(App& app, const char* path, Picture* out)
 
 static void DrawPicture(const Picture& picture)
 {
+    static constexpr float width = 512, max_zoom = 16; // the duck has 32 pixels
     static float zoom = 12;
     static bool is_smooth;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Image");
-    Theme::Settings rows(400);
-    rows.Slider("Zoom", &zoom, 1, 16, "%4.1f");
+    Theme::Settings rows(width);
+    rows.Slider("Zoom", &zoom, 1, max_zoom, "%4.1f");
     rows.Switch("Smooth", &is_smooth);
 
     // smooth is the default. this is for everything that is drawn until it's changed back
@@ -32,7 +34,9 @@ static void DrawPicture(const Picture& picture)
     const ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
     if (!is_smooth)
         list->AddCallback(platform.DrawCallback_SetSamplerNearest, nullptr);
-    ImGui::Image(picture.Id, ImVec2(picture.Width * zoom, picture.Height * zoom));
+    const ImVec2 size(picture.Width * zoom, picture.Height * zoom);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (width - size.x) / 2));
+    ImGui::Image(picture.Id, size);
     if (!is_smooth)
         list->AddCallback(platform.DrawCallback_SetSamplerLinear, nullptr);
     Theme::EndWindow();
@@ -54,6 +58,7 @@ int main(int, char**)
         {
             ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
             Theme::BeginWindow("Image");
+            Theme::AlignFirstText();
             Theme::TextColored(Theme::ErrorColor, "Can't read the picture: %s", stbi_failure_reason());
             Theme::EndWindow();
         }

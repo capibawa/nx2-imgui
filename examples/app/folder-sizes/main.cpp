@@ -32,6 +32,7 @@ struct Scan
     std::vector<Folder> Folders;
     Result              Error = 0; // from the last folder that can't be read
     std::string         Status = "See what takes up space on the SD card";
+    bool                HasFailed = false; // Status says why
 
     void Start()
     {
@@ -39,6 +40,7 @@ struct Scan
         Folders.clear();
         Used = 0;
         Error = 0;
+        HasFailed = false;
         IsCancelled = false;
         IsRunning = true;
         Thread = std::thread([this]
@@ -75,6 +77,7 @@ struct Scan
         {
             const std::lock_guard lock(Mutex);
             Status = std::string("Can't read the SD card: ") + strerror(errno);
+            HasFailed = true;
             return;
         }
         Used = (card.f_blocks - card.f_bfree) * card.f_frsize;
@@ -199,19 +202,10 @@ static void DrawFolders(const std::vector<Folder>& folders)
     ImGui::EndChild();
 }
 
-static void DrawWindow(Scan& scan)
+// next to the button, and below it
+static void DrawScan(const Scan& scan)
 {
-    BeginLargeWindow("Folder Sizes");
-    // it stays the same button for imgui, or the controller's highlight would be gone
-    static constexpr ImVec2 button_size(120, 0);
-    const bool is_running = scan.IsRunning;
-    if (is_running && Theme::Button("Cancel###Start", button_size))
-        scan.IsCancelled = true;
-    if (!is_running && Theme::MainButton("Start###Start", button_size))
-        scan.Start();
     ImGui::SameLine();
-
-    const std::lock_guard lock(scan.Mutex);
     if (scan.IsRunning)
     {
         const Folder total = scan.GetTotal();
@@ -223,8 +217,25 @@ static void DrawWindow(Scan& scan)
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(scan.Status.c_str());
     }
-    if (!scan.Folders.empty())
-        DrawFolders(scan.Folders);
+    DrawFolders(scan.Folders);
+}
+
+static void DrawWindow(Scan& scan)
+{
+    BeginLargeWindow("Folder Sizes");
+    // it stays the same button for imgui, or the controller's highlight would be gone
+    static constexpr ImVec2 button_size(120, 0);
+    const bool is_running = scan.IsRunning;
+    if (is_running && Theme::Button("Cancel###Start", button_size))
+        scan.IsCancelled = true;
+    if (!is_running && Theme::MainButton("Start###Start", button_size))
+        scan.Start();
+
+    const std::lock_guard lock(scan.Mutex);
+    if (scan.Folders.empty() && !scan.IsRunning)
+        DrawPlaceholder(scan.Status.c_str(), scan.HasFailed ? Theme::ErrorColor : Theme::DimColor);
+    else
+        DrawScan(scan);
     Theme::EndWindow();
 }
 

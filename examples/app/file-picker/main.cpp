@@ -66,11 +66,11 @@ static void DrawWindow(Viewer& viewer)
     BeginLargeWindow("File Picker");
     if (Theme::MainShortcutButton("Open a file", ImGuiKey_GamepadFaceUp, ImVec2(180, 0)))
         viewer.Picker.Open();
-    ImGui::SameLine();
     if (viewer.Path.empty())
-        ImGui::TextDisabled("Text files up to 4 MB");
+        DrawPlaceholder("Open a text file of up to 4 MB");
     else
     {
+        ImGui::SameLine();
         DrawPathAndSize(viewer.Path, viewer.Size);
         if (viewer.View.IsNew)
             ImGui::SetNextWindowFocus(); // the stick scrolls what has the focus

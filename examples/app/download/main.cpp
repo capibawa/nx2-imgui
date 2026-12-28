@@ -82,11 +82,16 @@ static void DrawReceived(const HttpDownload& http)
     DrawProgress(size == 0 ? -(float)ImGui::GetTime() : (float)received / size, ImGui::CalcTextSize("999.9 KB of 99.9 MB").x, text);
 }
 
+// in the middle of the rest of the window. large ones get smaller
 static void DrawPicture(const Picture& picture)
 {
-    const ImVec2 space = ImGui::GetContentRegionAvail();
+    ImGui::BeginChild("Picture", ImVec2(), ImGuiChildFlags_FrameStyle | ImGuiChildFlags_NavFlattened);
+    const ImVec2 pos = ImGui::GetCursorPos(), space = ImGui::GetContentRegionAvail();
     const float scale = std::min({ 1.0f, space.x / picture.Width, space.y / picture.Height });
-    ImGui::Image(picture.Id, ImVec2(picture.Width * scale, picture.Height * scale));
+    const ImVec2 size(picture.Width * scale, picture.Height * scale);
+    ImGui::SetCursorPos(ImVec2(pos.x + ImFloor((space.x - size.x) / 2), pos.y + ImFloor((space.y - size.y) / 2)));
+    ImGui::Image(picture.Id, size);
+    ImGui::EndChild();
 }
 
 static void DrawResult(App& app, Viewer& viewer)
@@ -108,11 +113,7 @@ static void DrawResult(App& app, Viewer& viewer)
     if (viewer.HasImage)
         DrawPicture(viewer.Image);
     else if (!job.Error.empty())
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, job.Http.IsCancelled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : Theme::ErrorColor);
-        ImGui::TextWrapped("%s", job.Error.c_str());
-        ImGui::PopStyleColor();
-    }
+        DrawPlaceholder(job.Error.c_str(), job.Http.IsCancelled ? Theme::DimColor : Theme::ErrorColor);
     else
         viewer.Text.Draw(job.Http.Body);
 }
@@ -142,9 +143,12 @@ static void DrawWindow(App& app, Viewer& viewer)
 
     ImGui::AlignTextToFramePadding();
     if (viewer.Current == nullptr)
-        ImGui::TextDisabled("PNG, JPEG or text, up to %zu MB", HttpDownload::MaxSize / 1000000);
+        DrawPlaceholder(("PNG, JPEG or text, up to " + std::to_string(HttpDownload::MaxSize / 1000000) + " MB").c_str());
     else if (is_running())
+    {
         DrawReceived(viewer.Current->Http);
+        DrawPlaceholder(""); // the window keeps its look until there is a result
+    }
     else
         DrawResult(app, viewer);
     Theme::EndWindow();

@@ -23,6 +23,18 @@ static inline void DrawProgress(float part, float text_width, const std::string&
     ImGui::TextUnformatted(text.c_str());
 }
 
+// fills the rest of the window. in the middle of it is what to do first, or what went wrong
+static inline void DrawPlaceholder(const char* text, ImU32 color = Theme::DimColor)
+{
+    ImGui::BeginChild("Placeholder", ImVec2(), ImGuiChildFlags_FrameStyle | ImGuiChildFlags_NavFlattened);
+    const ImVec2 pos = ImGui::GetCursorPos(), space = ImGui::GetContentRegionAvail(), size = ImGui::CalcTextSize(text, nullptr, false, space.x);
+    ImGui::SetCursorPos(ImVec2(pos.x + ImFloor((space.x - size.x) / 2), pos.y + ImFloor((space.y - size.y) / 2)));
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    ImGui::EndChild();
+}
+
 // fills the rest of the window with a long text. imgui can wrap it too, but would go through all of it for each frame
 struct TextView
 {

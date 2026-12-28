@@ -344,11 +344,8 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         if (settings.Error)
             Theme::TextColored(Theme::ErrorColor, "%s", settings.Error);
     });
-    // ImGui closes the choice popup before drawing the frame that receives B.
-    static bool had_popup;
-    if (goes_back && !had_popup)
+    if (goes_back)
         OpenPage(Page_List);
-    had_popup = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
 }
 
 // ---- updates

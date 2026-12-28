@@ -22,6 +22,7 @@ static constexpr float WheelSpeed = 20; // as fast as imgui scrolls with a stick
 
 static u64  g_LastTick;
 static bool g_WasTouching, g_WasPointing, g_WasPressed;
+static int  g_PressedPopups; // how many were open when a finger or the mouse was pressed
 static float g_Wheel;       // that imgui didn't get yet
 static bool g_WasScrolled;
 static int  g_LostFocus;    // for how many pictures what had the focus is gone
@@ -316,6 +317,16 @@ static void SendInput(const InputState& in, const MouseInput& mouse)
     SendPointer(in, mouse);
 }
 
+// a tap next to an open list only closes it. where the finger lets go, it would still highlight what is there for one picture
+static void IgnoreClosingTap()
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        g_PressedPopups = g.OpenPopupStack.Size;
+    if (g.IO.MouseSource == ImGuiMouseSource_TouchScreen && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && g.OpenPopupStack.Size < g_PressedPopups)
+        g.HoveredWindow = nullptr;
+}
+
 void Ui_NewFrame(InputState in, const OverlayStatus& status)
 {
     const MouseInput mouse = Mouse_Take(in);
@@ -331,6 +342,7 @@ void Ui_NewFrame(InputState in, const OverlayStatus& status)
     DropOldSizes();
     DropLettersIfFull();
     ImGui::NewFrame();
+    IgnoreClosingTap();
     if (const float tilt = GetTilt(in.StickR.y) - GetTilt(-in.StickR.y); tilt != 0)
         ScrollAround(tilt);
     RestoreFocus();

@@ -48,7 +48,7 @@ static struct
     u64  Viewed; // its address, 0 while the page is closed
     int  ViewType; // in the list above
     u64  Page; // the first address that is shown
-    bool GoToViewed, HadPopup;
+    bool GoToViewed;
     u64  LastViewed; // the one that opened the page. gets the focus again
 } g_Menu;
 
@@ -579,10 +579,7 @@ static void DrawMemory(Cheats& cheats)
     char text[40];
     snprintf(text, sizeof(text), "Around %lX", (unsigned long)g_Menu.Viewed);
     const bool goes_back = Theme::Page({ "Memory", text }, Width, [&] { DrawValues(cheats); });
-    // b also closes these, and that already happened
-    const bool had_popup = g_Menu.HadPopup;
-    g_Menu.HadPopup = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
-    if (!goes_back || had_popup)
+    if (!goes_back)
         return;
     g_Menu.Viewed = cheats.Command.ViewAddress = 0;
     Cheats_Send();

@@ -1332,7 +1332,7 @@ static void TestSettings()
         if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
             return false;
         const ImVec2 pos(label.x + 20, label.y + y);
-        // Only the ring uses the accent at the left edge. The open field also has a blue arrow on the right, and the slider above has a blue track.
+        // only the ring has this color at the left side. the arrow of an open list is at the right, and the track of the slider is above
         const auto has_ring = [&]
         {
             for (const ImDrawVert& v : settings->DrawList->VtxBuffer)
@@ -1441,6 +1441,60 @@ static void TestNarrowSliders()
     press(HidNpadButton_Left);
     Check(step == 1 && changes == 2, "and goes on to the next row");
     press(HidNpadButton_A);
+}
+
+// what closes a list or lets go of a slider does nothing else
+static void TestClosing()
+{
+    static constexpr const char* layouts[] = { "Panel", "Bar" };
+    int layout = 0, size = 50, presses = 0, backs = 0;
+    bool was_hovered = false;
+    ImVec2 choice, button;
+    const auto draw = [&]
+    {
+        ImGui::SetNextWindowPos(ImVec2(100, 100));
+        Theme::BeginWindow("Closing");
+        backs += Theme::Page({ "Page" }, 480, [&]
+        {
+            Theme::Settings rows(480);
+            rows.Choice("Layout", &layout, layouts);
+            choice = GetItemCenter();
+            rows.Slider("Size", &size, 0, 100);
+            presses += ImGui::Button("Button", ImVec2(200, 0));
+            button = GetItemCenter();
+            was_hovered |= ImGui::IsItemHovered();
+        });
+        Theme::EndWindow();
+    };
+    const auto is_open = [] { return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup); };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, draw);
+
+    Touch(draw, choice);
+    const bool was_open = is_open();
+    was_hovered = false;
+    Touch(draw, button);
+    Check(was_open && !is_open() && presses == 0 && !was_hovered, "a tap on a button closes an open list, without a flash of the button");
+    Touch(draw, button);
+    Check(presses == 1 && was_hovered, "and the next one presses it");
+
+    const auto press = [&](u64 buttons)
+    {
+        for (int i = 0; i < 6; i++)
+            DrawPicture({ .Buttons = i < 2 ? buttons : 0 }, draw);
+    };
+    Touch(draw, choice);
+    const bool opened = is_open();
+    press(HidNpadButton_B);
+    Check(opened && !is_open() && backs == 0, "b closes an open list, but not the page");
+    press(HidNpadButton_Down); // only shows the highlight again
+    press(HidNpadButton_Down);
+    press(HidNpadButton_A);
+    const bool was_held = ImGui::IsAnyItemActive();
+    press(HidNpadButton_B);
+    Check(was_held && !ImGui::IsAnyItemActive() && backs == 0, "it also lets go of a slider");
+    press(HidNpadButton_B);
+    Check(backs == 1, "then it goes back");
 }
 
 static void TestManySizes()
@@ -1756,6 +1810,7 @@ int main()
     TestLongChoices();
     TestSettings();
     TestNarrowSliders();
+    TestClosing();
     ImGui::DestroyContext();
     TestLargePictures();
     TestNoMemory();

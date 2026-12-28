@@ -25,9 +25,7 @@ inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, b
     bool hovered, held;
     const bool pressed = ImGui::ButtonBehavior(box, id, &hovered, &held);
     DragList();
-    // a finger that pressed something else, like next to an open list to close it, is still here in the picture where it lets go
-    const bool is_leaving = !held && !pressed && ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-    *highlighted = (hovered || held) && !is_leaving && !IsDragging();
+    *highlighted = (hovered || held) && !IsDragging();
     return pressed && !WasDragged();
 }
 }
@@ -210,10 +208,25 @@ inline bool MainShortcutButton(const char* label, ImGuiKey key, ImVec2 size = Im
 // only shows the icon, for a key that already does the same
 inline bool IconButton(const char* label, ImGuiKey key, ImVec2 size = ImVec2(0, 0)) { return Detail::Button(label, size, Detail::GetKeyInfo(key).Icon); }
 
+namespace Detail
+{
+// imgui itself also uses b, to close a list or to let go of a slider. then it doesn't go back too
+inline bool IsBackPressed()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    if (!ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || g.ActiveIdPreviousFrame != 0)
+        return false;
+    for (const ImGuiWindow* window : g.Windows)
+        if (window->Flags & ImGuiWindowFlags_Popup && window->WasActive && !window->Active)
+            return false;
+    return true;
+}
+}
+
 // b does the same
 inline bool BackButton(const char* label = "Back", ImVec2 size = ImVec2(0, 0))
 {
     const bool pressed = IconButton(label, ImGuiKey_GamepadFaceDown, size);
-    return pressed || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+    return pressed || Detail::IsBackPressed();
 }
 }

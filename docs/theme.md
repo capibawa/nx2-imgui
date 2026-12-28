@@ -313,7 +313,7 @@ static void DrawFiles(const std::vector<std::string>& files, std::string* opened
 
 ![A page with its title, a Back button and three colors](theme/page.png)
 
-`Theme::Page` draws a title and a Back button around your contents. It returns true when that button or B was pressed.
+`Theme::Page` draws a title and a Back button around your contents. It returns true when that button or B was pressed. While a list is open or a slider is changed with the controller, B only ends that.
 
 ```cpp
 static Theme::Color g_Color = Theme::AccentColor;

@@ -142,7 +142,8 @@ static void SetWanted(Host& h)
 static Result Open(Host& h)
 {
     const u64 start = NowNs();
-    OverlayStatus status = {};
+    // The console's theme survives a layer restart, even if the next read fails.
+    OverlayStatus status = { .LightTheme = h.Status.LightTheme };
     Result rc = System_IsHandheld(&status.Handheld);
     if (R_SUCCEEDED(rc))
     {

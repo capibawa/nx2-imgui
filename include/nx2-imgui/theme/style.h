@@ -33,10 +33,10 @@ namespace Detail
 {
 inline constexpr float MenuTextSize = 18, TitleTextSize = 24, WindowRadius = 10;
 inline constexpr float HandleSize = 20; // of a slider, and the shortest one of a scrollbar
-inline constexpr ImU32 MenuColor = IM_COL32(32, 35, 41, 255);
-inline constexpr ImU32 PanelColor = IM_COL32(43, 47, 54, 255);
-inline constexpr ImU32 FieldColor = IM_COL32(22, 25, 30, 255);
-inline constexpr ImU32 OutlineColor = IM_COL32(255, 255, 255, 70);
+inline constexpr ImU32 MenuColor = IM_COL32(16, 18, 22, 255);
+inline constexpr ImU32 PanelColor = IM_COL32(27, 30, 36, 255);
+inline constexpr ImU32 FieldColor = IM_COL32(8, 10, 13, 255);
+inline constexpr ImU32 OutlineColor = IM_COL32(120, 124, 132, 255); // clear on the dark gray of the home menu too
 
 struct StyleColor { ImGuiCol Id; ImU32 Color; };
 inline constexpr StyleColor Colors[] =
@@ -77,7 +77,7 @@ inline constexpr StyleColor Colors[] =
 inline void Push()
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, GetPixelSize());
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2 * GetPixelSize());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(WindowPadding, WindowPadding));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap, 8));

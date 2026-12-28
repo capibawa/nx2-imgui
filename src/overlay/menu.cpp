@@ -506,7 +506,7 @@ Plugin* Menu_Draw(Plugin* open)
         open = DrawPlugins(u);
         DrawFooter(u);
     }
-    ImGui::End();
+    Theme::Detail::EndWindow();
     if (is_list)
         ImGui::PopStyleVar(2);
     Theme::Pop();

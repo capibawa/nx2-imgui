@@ -42,7 +42,12 @@ using Theme::GetSizeText;
 
 static inline void PushTheme() { Theme::Push(); }
 static inline void PopTheme() { Theme::Pop(); }
-static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0) { return Theme::Detail::BeginWindow(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize); }
+static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0)
+{
+    const bool is_shown = Theme::Detail::BeginWindow(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize);
+    Theme::Detail::DrawWindowOutline(); // these end with ImGui::End()
+    return is_shown;
+}
 
 static inline bool IconButton(const char* label, float width, ImWchar icon, float height = ControlHeight)
 {

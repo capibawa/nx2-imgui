@@ -97,6 +97,22 @@ inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
     ImGui::PopFont();
     return is_shown;
 }
+
+// imgui's own border would be below what is drawn up to the sides, like a footer
+inline void DrawWindowOutline()
+{
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImRect box = window->Rect();
+    window->DrawList->PushClipRect(box.Min, box.Max);
+    window->DrawList->AddRect(box.Min, box.Max, OutlineColor, window->WindowRounding, 2 * GetPixelSize());
+    window->DrawList->PopClipRect();
+}
+
+inline void EndWindow()
+{
+    DrawWindowOutline();
+    ImGui::End();
+}
 }
 
 // like ImGui::Begin(), with the theme. as large as what is in it, or as ImGui::SetNextWindowSize() says.
@@ -110,7 +126,7 @@ inline bool BeginWindow(const char* title, bool* open = nullptr, ImGuiWindowFlag
 inline void EndWindow()
 {
     DragWindow();
-    ImGui::End();
+    Detail::EndWindow();
     Pop();
 }
 

@@ -82,6 +82,7 @@ struct ListItem
 static std::vector<ListItem> GetItems(bool only_menus)
 {
     std::vector<ListItem> items;
+    items.reserve(MaxPlugins);
     for (Plugin& plugin : g_Plugins)
         if (only_menus ? plugin.HasMenu() : plugin.IsConnected())
             items.push_back({ &plugin.Info, &plugin, plugin.Summary });
@@ -128,8 +129,11 @@ static Plugin* DrawPlugins(const Updater& u)
     const std::vector<ListItem> items = GetItems(true);
     if (items.empty())
     {
-        ImGui::GetWindowDrawList()->AddText(ImGui::GetCursorScreenPos() + ImVec2(30, 18), Theme::DimColor, "No plugin with a menu is running");
-        ImGui::Dummy(ImVec2(MenuWidth, PluginHeight));
+        ImGui::SetCursorPosX(30);
+        const float width = MenuWidth - 60;
+        Theme::Detail::DrawRowText(ImGui::GetCursorScreenPos(), 0, 0, width, Theme::DimColor,
+                                   "No plugin menus", "Add plugins to /kaihen/plugins and restart kaiHEN.");
+        ImGui::Dummy(ImVec2(width, Theme::RowHeight));
         return nullptr;
     }
 
@@ -172,18 +176,24 @@ static Plugin* DrawPlugins(const Updater& u)
 // the dot on Settings leads to the one on Updates
 static bool HasUpdate(const Updater& u) { return u.State == UpdateState_Available || u.State == UpdateState_Installed; }
 
-static std::string GetUpdateText(const Updater& u)
+struct UpdateStatus
+{
+    std::string Text;
+    ImU32       Color;
+};
+
+static UpdateStatus GetUpdateStatus(const Updater& u)
 {
     switch (u.State)
     {
-    case UpdateState_Checking:    return "Checking...";
-    case UpdateState_Newest:      return "Up to date";
-    case UpdateState_Available:   return u.Version + " is available";
-    case UpdateState_Downloading: return "Downloading " + GetPercent(u);
-    case UpdateState_Installing:  return "Installing...";
-    case UpdateState_Installed:   return "Restart to update";
-    case UpdateState_Restarting:  return "Restarting...";
-    default:                      return "";
+    case UpdateState_Checking:    return { "Checking for updates...", Theme::BusyColor };
+    case UpdateState_Newest:      return { "Up to date", Theme::GoodColor };
+    case UpdateState_Available:   return { u.Version + " is available", Theme::GoodColor };
+    case UpdateState_Downloading: return { "Downloading " + u.Version + " (" + GetPercent(u) + ")", Theme::BusyColor };
+    case UpdateState_Installing:  return { "Installing " + u.Version + "...", Theme::BusyColor };
+    case UpdateState_Installed:   return { "Restart to use " + u.Version, Theme::GoodColor };
+    case UpdateState_Restarting:  return { "Restarting plugins...", Theme::BusyColor };
+    default:                      return { u.Error.empty() ? "" : "Check failed", Theme::ErrorColor };
     }
 }
 
@@ -278,7 +288,7 @@ static void DrawDetailsOf(const ListItem& item, float height)
         ImGui::TextDisabled("HUD only");
     Theme::Separator();
     if (!*info.PluginVersion && !*info.Author && !*info.Repository)
-        ImGui::TextDisabled("This plugin provided no details.");
+        ImGui::TextDisabled("No details provided.");
     else
     {
         DrawDetail("Version", info.PluginVersion);
@@ -338,7 +348,8 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         int theme = settings.Theme;
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
             settings.SetTheme((MenuTheme)theme);
-        if (rows.Link("Updates", GetUpdateText(u).c_str(), HasUpdate(u) ? (ImU32)Theme::GoodColor : 0))
+        const UpdateStatus status = GetUpdateStatus(u);
+        if (rows.Link("Updates", status.Text.c_str(), HasUpdate(u) || !u.Error.empty() ? status.Color : 0))
         {
             OpenPage(Page_Updates);
             if (u.State == UpdateState_Unknown)
@@ -355,42 +366,22 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
 
 // ---- updates
 
-// version is the new one, with or without a name
-static std::string GetPageText(const Updater& u, const std::string& version, ImU32* color)
-{
-    *color = Theme::GoodColor;
-    switch (u.State)
-    {
-    case UpdateState_Newest:      return "Up to date";
-    case UpdateState_Available:   return version + " is available";
-    case UpdateState_Installed:   return version + " is installed";
-    default: break;
-    }
-    *color = Theme::BusyColor;
-    switch (u.State)
-    {
-    case UpdateState_Checking:    return "Checking for updates...";
-    case UpdateState_Downloading: return "Downloading " + version + " (" + GetPercent(u) + ")";
-    case UpdateState_Installing:  return "Installing " + version + "...";
-    case UpdateState_Restarting:  return "Restarting the plugins...";
-    default:                      return "";
-    }
-}
-
 // the button is always the same one, so that it keeps the highlight
-static bool DrawButton(const std::string& label, bool is_main, bool can_press = true)
+static bool DrawButton(std::string label, bool is_main, bool can_press = true)
 {
     static constexpr ImVec2 size(Width, Theme::ControlHeight);
     // it isn't disabled, or the highlight would go to the next one
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, can_press ? 1 : ImGui::GetStyle().DisabledAlpha);
-    const bool pressed = is_main ? Theme::MainButton((label + "###step").c_str(), size) : Theme::Button((label + "###step").c_str(), size);
+    label += "###step";
+    const bool pressed = is_main ? Theme::MainButton(label.c_str(), size) : Theme::Button(label.c_str(), size);
     ImGui::PopStyleVar();
     return pressed && can_press;
 }
 
 static void DrawStep(const Updater& u)
 {
-    const bool is_busy = u.State == UpdateState_Checking || u.State == UpdateState_Restarting;
+    if (!u.Error.empty())
+        DrawText(u.Error, Theme::ErrorColor);
     switch (u.State)
     {
     case UpdateState_Available:
@@ -398,24 +389,26 @@ static void DrawStep(const Updater& u)
             DrawText(u.Summary, Theme::TextColor);
         if (DrawButton("Download and install (" + Theme::GetSizeText(u.Size) + ")", true))
             Updater_Install();
-        Theme::SmallHint("Updates your plugins and keeps your settings.");
+        Theme::SmallHint("Updates installed files and keeps your settings.");
         break;
     case UpdateState_Downloading:
     case UpdateState_Installing:
-        Theme::Progress(u.State == UpdateState_Downloading ? (float)u.Received / u.Size : 1, Width);
+        if (u.State == UpdateState_Downloading)
+            Theme::Progress((float)u.Received / u.Size, Width);
+        else
+            Theme::IndeterminateProgress(Width);
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
         if (DrawButton("Cancel", false, u.State == UpdateState_Downloading))
             Updater_Cancel();
         break;
     case UpdateState_Installed:
     case UpdateState_Restarting:
-        DrawText("Restart the plugins to use the new version", Theme::TextColor);
-        if (DrawButton("Restart now", true, !is_busy))
+        if (DrawButton("Restart plugins", true, u.State == UpdateState_Installed))
             Updater_Restart();
         Theme::SmallHint("This closes the menu and stops the FTP server.");
         break;
     default:
-        if (DrawButton(!u.Error.empty() ? "Try again" : u.State == UpdateState_Newest ? "Check again" : "Check for updates", false, !is_busy))
+        if (DrawButton(!u.Error.empty() ? "Try again" : u.State == UpdateState_Newest ? "Check again" : "Check for updates", false, u.State != UpdateState_Checking))
             Updater_Check();
         break;
     }
@@ -432,15 +425,11 @@ static void DrawDailySwitch(MenuSettings& settings)
 
 static void DrawUpdates(const Updater& u, MenuSettings& settings)
 {
-    ImU32 color;
-    const std::string text = GetPageText(u, u.Version, &color);
-    const bool goes_back = Theme::Page({ "Version " APP_VERSION, text.c_str(), color }, Width, [&]
+    const UpdateStatus status = GetUpdateStatus(u);
+    const bool goes_back = Theme::Page({ "Version " APP_VERSION, status.Text.c_str(), status.Color }, Width, [&]
     {
         DrawLineAbove();
-        if (!u.Error.empty())
-            DrawText(u.Error, Theme::ErrorColor);
         DrawStep(u);
-        // later there is something else to do
         if (u.State <= UpdateState_Available)
             DrawDailySwitch(settings);
     });
@@ -452,15 +441,14 @@ static void DrawUpdates(const Updater& u, MenuSettings& settings)
 
 static void DrawRefused(const Updater& u)
 {
-    ImU32 color = Theme::DimColor;
-    const std::string text = u.State == UpdateState_Newest ? "No newer nx2-imgui is available" : GetPageText(u, "nx2-imgui " + u.Version, &color);
+    const UpdateStatus status = GetUpdateStatus(u);
     const bool goes_back = Theme::Page({ g_Refused.GetTitle(), "Needs a newer nx2-imgui", Theme::BusyColor }, Width, [&]
     {
         DrawLineAbove();
-        if (!text.empty())
-            DrawText(text, color);
-        if (!u.Error.empty())
-            DrawText(u.Error, Theme::ErrorColor);
+        if (u.State == UpdateState_Newest)
+            DrawText("No newer version is available.", Theme::DimColor);
+        else if (!status.Text.empty())
+            DrawText(status.Text, status.Color);
         DrawStep(u);
     });
     if (goes_back)
@@ -484,7 +472,7 @@ static void DrawWaiting(const Plugin& plugin)
     if (plugin.Problem == LinkProblem_NoMemory)
         ImGui::TextWrapped("There isn't enough memory to open %s. Stop another plugin first.", plugin.GetTitle());
     else if (plugin.Problem == LinkProblem_TooLarge)
-        ImGui::TextWrapped("%s can't be shown, there is too much in its menu.", plugin.GetTitle());
+        ImGui::TextWrapped("The menu for %s is too large to display.", plugin.GetTitle());
     else
         ImGui::TextWrapped("Waiting for %s", plugin.GetTitle());
 }

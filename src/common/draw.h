@@ -18,10 +18,13 @@ struct OverlayState
     OverlayInfo       Info;
     OverlayStatus     Status;
     std::atomic<bool> StopRequested, HudOff, CloseRequested;
+    bool              IsMenuOpen; // until OnCloseMenu was called
 };
 extern OverlayState g_Overlay;
 
 inline u32 Overlay_GetHudIntervalMs() { return g_Overlay.Info.HudIntervalMs != 0 ? g_Overlay.Info.HudIntervalMs : 500; }
 
+// before it's drawn, or if nothing is. calls OnCloseMenu if the menu isn't open anymore
+void Overlay_CheckClosed(const DrawRequest& request);
 // runs imgui. what it drew is in ImGui::GetDrawData()
 void Overlay_Draw(const DrawRequest& request);

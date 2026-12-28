@@ -1150,7 +1150,7 @@ static bool g_HasSecondWindow, g_HasText, g_OpenText, g_HasLongBox, g_ClosesWith
 static char g_Text[8];
 static ImTextureRef g_Image, g_HudImage;
 static ImU32 g_BoxColor;
-static int g_Clicks, g_Huds, g_Opens, g_Alpha = 255, g_Boxes, g_LetterSize;
+static int g_Clicks, g_Huds, g_Opens, g_Closes, g_Alpha = 255, g_Boxes, g_LetterSize;
 
 static void DrawMenu()
 {
@@ -1726,10 +1726,15 @@ static void TestCloseMenu()
     Overlay_CloseMenu();
     PressSticks();
     Check(!IsUntouched(PlayFrame()), "closing the menu before it's open does nothing");
+    const int closes = g_Closes;
+    PlayFrames(2);
+    const bool stays = g_Closes == closes;
     g_Pad.buttons = HidNpadButton_B;
     PlayFrame();
     const bool is_gone = IsUntouched(PlayFrame());
     Check(is_gone && ReadPad().buttons == 0, "the mod can close it with b, and the game doesn't get that");
+    PlayFrames(2);
+    Check(stays && g_Closes == closes + 1, "it's told once that it's closed");
     g_Pad.buttons = 0;
     PlayFrame();
     g_Pad.buttons = HidNpadButton_B;
@@ -1750,7 +1755,7 @@ int main()
 {
     BuildModule();
     Overlay_SetHudShown(false);
-    Check(R_SUCCEEDED(Overlay_Run({ .Name = "test", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud, .OnOpenMenu = [] { g_Opens++; } })) && Mod_GetLog()[0] == 0, "finds the game's links");
+    Check(R_SUCCEEDED(Overlay_Run({ .Name = "test", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud, .OnOpenMenu = [] { g_Opens++; }, .OnCloseMenu = [] { g_Closes++; } })) && Mod_GetLog()[0] == 0, "finds the game's links");
     Check(g_SdCardOpens == 1 && g_LogFiles == 1, "opens the sd card before the game starts, then writes the log there");
     Check(g_Module.Data.Slots[Import_Unrelated] == (void*)Unrelated && g_Module.Data.Slots[Import_Missing] == nullptr && g_Module.Data.Relative == 0x123,
           "leaves other links alone");

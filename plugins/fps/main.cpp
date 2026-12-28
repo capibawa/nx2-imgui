@@ -25,6 +25,17 @@ static void LoadSettings()
 
 static void SaveSettings()
 {
+    if (g_Settings == g_Saved)
+        return;
+    char text[1024];
+    Settings_Format(g_Settings, text, sizeof(text));
+    // the sd card can be full now, but not at the next change
+    g_HasSaveFailed = !Overlay_SaveSettings(text);
+    g_Saved = g_Settings;
+}
+
+static void SaveWhileOpen()
+{
     static Settings last;
     static u64 changed_at;
     const u64 now = NowMs();
@@ -32,13 +43,8 @@ static void SaveSettings()
         changed_at = now;
     last = g_Settings;
     // not while a slider moves. with a controller it can stay active until the menu closes
-    if (g_Settings == g_Saved || (ImGui::IsAnyItemActive() && now < changed_at + SaveDelayMs))
-        return;
-    char text[1024];
-    Settings_Format(g_Settings, text, sizeof(text));
-    // the sd card can be full now, but not at the next change
-    g_HasSaveFailed = !Overlay_SaveSettings(text);
-    g_Saved = g_Settings;
+    if (!ImGui::IsAnyItemActive() || now >= changed_at + SaveDelayMs)
+        SaveSettings();
 }
 
 static void LogError(const char* what, Result error, Result* last)
@@ -74,7 +80,6 @@ static void UpdateData()
 
 static void DrawHud()
 {
-    SaveSettings();
     if (!g_Settings.Shown)
         return;
     UpdateData();
@@ -131,7 +136,7 @@ static void DrawMenu()
         DrawSettings(g_Settings);
         Theme::Footer(DrawFooter);
         Overlay_SetHudShown(g_Settings.Shown);
-        SaveSettings();
+        SaveWhileOpen();
     }
     Theme::EndWindow();
 }
@@ -151,6 +156,7 @@ int main()
     info.OnDescribe = Describe;
     info.HudIntervalMs = IntervalMs;
     info.OnStart = LoadSettings;
+    info.OnCloseMenu = SaveSettings;
     g_SamplerError = Sampler_Start(); // the log can't be used yet
     System_Start();
     return Overlay_Run(info);

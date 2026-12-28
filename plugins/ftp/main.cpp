@@ -76,6 +76,15 @@ static void LoadSettings()
 
 static void SaveSettings()
 {
+    if (g_Settings == g_Saved)
+        return;
+    // the sd card can be full now, but not at the next change
+    g_HasSaveFailed = !Overlay_SaveSettings(Settings_Format(g_Settings).c_str());
+    g_Saved = g_Settings;
+}
+
+static void SaveWhileOpen()
+{
     static Settings last;
     static u64 changed_at;
     const u64 now = NowMs();
@@ -83,11 +92,8 @@ static void SaveSettings()
         changed_at = now;
     last = g_Settings;
     // not while a slider moves. with a controller it can stay active until the menu closes
-    if (g_Settings == g_Saved || (ImGui::IsAnyItemActive() && now < changed_at + SaveDelayMs))
-        return;
-    // the sd card can be full now, but not at the next change
-    g_HasSaveFailed = !Overlay_SaveSettings(Settings_Format(g_Settings).c_str());
-    g_Saved = g_Settings;
+    if (!ImGui::IsAnyItemActive() || now >= changed_at + SaveDelayMs)
+        SaveSettings();
 }
 
 // ---- texts
@@ -358,7 +364,7 @@ static void DrawMenu()
         case Page_Clients: DrawClients(status); break;
         case Page_Folders: DrawFolders(); break;
         }
-        SaveSettings();
+        SaveWhileOpen();
         if (g_HasBadPort)
             Theme::TextColored(Theme::ErrorColor, "The port has to be from 1 to %d", MaxPort);
         if (!g_CanSave)
@@ -396,5 +402,6 @@ int main()
     info.OnDescribe = Describe;
     info.OnStop = Server_Stop;
     info.OnStart = LoadSettings;
+    info.OnCloseMenu = SaveSettings;
     return Overlay_Run(info);
 }

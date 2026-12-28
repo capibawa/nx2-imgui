@@ -19,6 +19,7 @@ u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
 static std::string   g_Log;
 static bool          g_IsRunning;
+static OverlayInfo   g_Info;
 void Overlay_Log(const char* fmt, ...)
 {
     if (!g_IsRunning)
@@ -38,6 +39,7 @@ const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 Result Overlay_Run(const OverlayInfo& info)
 {
     g_IsRunning = true;
+    g_Info = info;
     info.OnStart();
     return 0;
 }
@@ -254,6 +256,9 @@ int main()
     g_CanWrite = true;
     TapName(Row_Battery);
     Check(!g_HasSaveFailed && Settings_Parse(g_File.c_str()) == g_Settings, "it tries again at the next change");
+    g_Settings.Graph ^= 1;
+    g_Info.OnCloseMenu();
+    Check(Settings_Parse(g_File.c_str()) == g_Settings, "what isn't saved yet is when the menu closes");
     const bool is_on = strcmp(Describe(), "On") == 0;
     g_Settings.Shown = false;
     Check(is_on && strcmp(Describe(), "Off") == 0, "the list of plugins shows if it's on");

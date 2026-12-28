@@ -33,6 +33,9 @@ struct OverlayInfo
     // once, before all others except OnStop. for settings, services and what goes on without the menu. if nothing is shown
     // by then, it's called 30 seconds after the plugin started, as the console is still starting before. can be null, not for mods
     void      (*OnStart)();
+    // each time after the menu was closed, for example to save what changed. if a plugin stops while it's open, only with
+    // an OnStop or after Overlay_Stop. can be null
+    void      (*OnCloseMenu)();
 };
 
 struct OverlayStatus

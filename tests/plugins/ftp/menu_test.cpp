@@ -205,6 +205,11 @@ static void CheckSettings()
     const int minutes = g_Set.IdleMinutes;
     Frames(15);
     Check(minutes > 0 && Settings_Parse(g_File.c_str()).Server.IdleMinutes == minutes, "with a controller, that is saved although the slider stays active");
+    Press(HidNpadButton_Right);
+    const auto is_saved = [] { return Settings_Parse(g_File.c_str()).Server.IdleMinutes == g_Set.IdleMinutes; };
+    const bool is_waiting = g_Set.IdleMinutes > minutes && !is_saved();
+    g_Info.OnCloseMenu();
+    Check(is_waiting && is_saved(), "or as soon as the menu closes");
     Press(HidNpadButton_A);
 }
 

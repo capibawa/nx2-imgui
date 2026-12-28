@@ -1725,6 +1725,38 @@ static void TestStart()
     Check(is_in_time(), "also without the overlay");
 }
 
+static void TestOnCloseMenu()
+{
+    OverlayInfo info = {};
+    info.Name = "close";
+    info.OnOpenMenu = [] { g_Calls += "open "; };
+    info.OnDrawMenu = [] { g_Calls += "menu "; };
+    info.OnDrawHud = [] { g_Calls += "hud "; };
+    info.OnStop = [] { g_Calls += "stop "; };
+    info.OnCloseMenu = [] { g_Calls += "close "; };
+    std::string calls[9]; // before each request
+    g_Host.Requests = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        calls[count] = std::exchange(g_Calls, "");
+        out->Status.Height = 1080;
+        // opened, drawn again, only the hud, opened, closed and opened, nothing, opened, lost, opened and stopped
+        out->Menu = count != 2 && count != 5;
+        out->Opened = out->Menu && count != 1;
+        out->Hud = count == 2;
+        if (count == 8)
+            Overlay_Stop();
+        return count == 7 ? HostGone : 0u;
+    };
+    g_Calls.clear();
+    (void)Overlay_Run(info);
+    Check(calls[1] == "open menu " && calls[2] == "menu " && calls[3] == "close hud " && calls[6] == "close ", "a plugin is told once when its menu was closed");
+    Check(calls[4] == "open menu " && calls[5] == "close open menu ", "also if it's open again already");
+    Check(calls[7] == "open menu " && calls[8] == "close ", "and if the overlay is gone");
+    Check(g_Calls == "open menu close stop ", "and before it stops");
+}
+
 static bool g_CloseNow;
 
 static void DrawClosingMenu()
@@ -1898,6 +1930,7 @@ int main()
     TestDescribe();
     TestCloseMenu();
     TestStart();
+    TestOnCloseMenu();
     TestScrolling();
     TestMouse();
     TestFullTexture();

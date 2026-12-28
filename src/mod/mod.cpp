@@ -222,6 +222,8 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         g.Input = g.Menu.PassInput ? in : InputState{};
     }
     const bool menu = g.Menu.Open, hud = o.Info.OnDrawHud != nullptr && !o.HudOff && !o.StopRequested;
+    if (o.IsMenuOpen && !menu)
+        Stack_Call([] { Overlay_CheckClosed({}); }, g_Stack + sizeof(g_Stack));
     if (!menu && !hud)
     {
         g.Request = {};

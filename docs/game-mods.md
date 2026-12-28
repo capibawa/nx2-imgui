@@ -97,7 +97,7 @@ ImGui needs a heap of 4 MB:
 ## In your code
 
 - `OnDrawMenu` and `OnDrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `OnDrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
-- `MenuButtons` in `OverlayInfo` changes the buttons that open the menu, like `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`. `Overlay_CloseMenu` closes it from your code, [as in plugins](plugins.md#in-your-code).
+- `MenuButtons` in `OverlayInfo` changes the buttons that open the menu, like `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`. `Overlay_CloseMenu` closes it from your code, [as in plugins](plugins.md#in-your-code), and `OnCloseMenu` is called each time after it was closed.
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.

@@ -1,11 +1,22 @@
 #include "draw.h"
 #include "imgui.h"
 #include "ui.h"
+#include <utility>
 
 OverlayState g_Overlay;
 
+void Overlay_CheckClosed(const DrawRequest& request)
+{
+    // it can be open again already
+    if (request.Menu && !request.Opened)
+        return;
+    if (std::exchange(g_Overlay.IsMenuOpen, false) && g_Overlay.Info.OnCloseMenu != nullptr)
+        g_Overlay.Info.OnCloseMenu();
+}
+
 void Overlay_Draw(const DrawRequest& request)
 {
+    g_Overlay.IsMenuOpen = request.Menu;
     const OverlayInfo& info = g_Overlay.Info;
     if (request.Opened)
     {

@@ -130,7 +130,7 @@ static void DrawAndSave()
 }
 ```
 
-Use `|=` and not `||`, which would skip the rows after one that changed. The [clock](../examples/plugin/clock/main.cpp) also loads its setting, and shows an error if it can't be saved.
+Use `|=` and not `||`, which would skip the rows after one that changed. If the menu closes while something is held, this saves the next time it opens. To save right away, do it in `OnCloseMenu` too. The [clock](../examples/plugin/clock/main.cpp) also loads its setting, and shows an error if it can't be saved.
 
 ### Changes that can fail
 

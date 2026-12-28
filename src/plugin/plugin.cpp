@@ -150,6 +150,7 @@ static LinkDone Draw(DrawRequest request)
     static bool was_too_large;
     static Result last_error;
     g_Overlay.Status = request.Status;
+    Overlay_CheckClosed(request);
     size_t size = 0;
     if (request.Menu || request.Hud)
     {
@@ -251,6 +252,7 @@ Result Overlay_Run(const OverlayInfo& info)
         if (R_SUCCEEDED(rc))
         {
             rc = RunConnected();
+            Overlay_CheckClosed({});
             Disconnect();
             failed = "lost the connection to nx2-imgui";
         }

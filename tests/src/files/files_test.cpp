@@ -271,6 +271,9 @@ static void TestSettings()
     Check(Overlay_SaveSettings("too long") && !Overlay_LoadSettings(text, sizeof(text)) && text[0] == 0, "those that don't fit are an error, not cut off");
     Check(!Overlay_SaveSettings("new") && files[path] == "too long", "and saving doesn't replace them");
     Check(Loads("too long") && Overlay_SaveSettings("new") && Loads("new"), "until they were loaded");
+    Check(!Overlay_LoadSettings(nullptr, 0) && !Overlay_SaveSettings("next") && Loads("new"), "an empty buffer blocks saving until a successful read");
+    files[path] = std::string("a\0b", 3);
+    Check(!Overlay_LoadSettings(text, sizeof(text)) && !text[0] && !Overlay_SaveSettings("next") && files[path].size() == 3, "a corrupt file isn't read as a shorter one or overwritten");
 }
 
 static void TestFiles()

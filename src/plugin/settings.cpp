@@ -27,9 +27,10 @@ static bool Load(char* out, size_t size)
     bool ok = f != nullptr;
     if (ok)
     {
-        out[fread(out, 1, size - 1, f)] = 0;
-        ok = fgetc(f) == EOF && !ferror(f);
-        fclose(f);
+        const size_t length = fread(out, 1, size - 1, f);
+        out[length] = 0;
+        ok = fgetc(f) == EOF && !ferror(f) && !memchr(out, 0, length);
+        ok = fclose(f) == 0 && ok;
     }
     if (!ok)
     {
@@ -39,7 +40,7 @@ static bool Load(char* out, size_t size)
     return ok;
 }
 
-bool Overlay_LoadSettings(char* out, size_t size) { return g_CanSave = Load(out, size); }
+bool Overlay_LoadSettings(char* out, size_t size) { return g_CanSave = size > 0 && Load(out, size); }
 
 bool Overlay_SaveSettings(const char* text)
 {

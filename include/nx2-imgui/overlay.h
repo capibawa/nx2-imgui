@@ -70,7 +70,7 @@ bool   Overlay_OpenSdCard();
 // there is never half a file at the path, unless the first two times are both cut off. if it was cut off, the path can be missing, and the temporary one has everything.
 // that has to be on the sd card too, and only for this path. the next time, it's put back first
 bool   Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size);
-// any text, in /config/<name>/config.ini. empty if there is none yet, false if it can't be read or doesn't fit
+// text in /config/<name>/config.ini, empty if missing. size includes the terminator.
+// read errors, embedded zeros and short buffers block saving until the next successful load
 bool   Overlay_LoadSettings(char* out, size_t size);
-// false too if they couldn't be loaded, or it would replace what is still in the file
 bool   Overlay_SaveSettings(const char* text);

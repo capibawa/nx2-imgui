@@ -30,11 +30,17 @@ static bool Load(char* out, size_t size)
         return true;
     if (R_SUCCEEDED(rc) && file_size >= size)
         rc = MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    if (R_SUCCEEDED(rc) && memchr(out, 0, file_size))
+    {
+        out[0] = 0;
+        Overlay_Log("invalid text in %s, changes won't be saved", path.Text);
+        return false;
+    }
     out[R_SUCCEEDED(rc) ? file_size : 0] = 0;
     return Files_Check(rc, "read", path);
 }
 
-bool Overlay_LoadSettings(char* out, size_t size) { return g_CanSave = Load(out, size); }
+bool Overlay_LoadSettings(char* out, size_t size) { return g_CanSave = size > 0 && Load(out, size); }
 
 bool Overlay_SaveSettings(const char* text)
 {

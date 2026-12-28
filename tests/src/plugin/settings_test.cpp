@@ -98,6 +98,8 @@ int main()
     char longer[16];
     Check(!Overlay_SaveSettings("new") && Overlay_LoadSettings(longer, sizeof(longer)) && strcmp(longer, "too long") == 0, "and saving doesn't replace them");
     Check(Overlay_SaveSettings("new") && Loads("new"), "until they were loaded");
+    Check(!Overlay_LoadSettings(nullptr, 0) && !Overlay_SaveSettings("next") && Loads("new"), "an empty buffer blocks saving until a successful read");
+    Check(Overlay_ReplaceFile(path, temporary, "a\0b", 3) && !Overlay_LoadSettings(text, sizeof(text)) && !text[0] && !Overlay_SaveSettings("next"), "a corrupt file isn't read as a shorter one or overwritten");
     Check(remove(path) == 0 && mkdir(path, 0700) == 0 && !Overlay_LoadSettings(text, sizeof(text)), "a file that can't be read is an error");
 
     char line[128] = {};

@@ -391,6 +391,33 @@ static void CheckClippedRows()
           "a disabled row dims its label just once");
 }
 
+static void CheckDisabledSlider()
+{
+    static ImU32 filled, empty;
+    static ImRect box;
+    Show([]
+    {
+        static float value = 0.5f;
+        ImGui::BeginDisabled();
+        filled = ImGui::GetColorU32(Theme::AccentColor);
+        empty = ImGui::GetColorU32(Theme::Detail::OutlineColor);
+        Theme::Slider("Volume", &value, 0.0f, 1.0f);
+        box = GetItem();
+        ImGui::EndDisabled();
+    });
+    float filled_end = 0, empty_start = FLT_MAX;
+    for (const ImDrawVert& v : ImGui::FindWindowByName("test")->DrawList->VtxBuffer)
+    {
+        if (v.col == filled)
+            filled_end = ImMax(filled_end, v.pos.x);
+        else if (v.col == empty)
+            empty_start = ImMin(empty_start, v.pos.x);
+    }
+    const float handle = box.GetCenter().x, radius = Theme::Detail::HandleSize / 2;
+    Check(filled_end > box.Min.x && filled_end < handle - radius + 1.5f && empty_start < box.Max.x && empty_start > handle + radius - 1.5f,
+          "the track doesn't show through the handle of a disabled slider");
+}
+
 static void CheckEmptyList()
 {
     static float height;
@@ -435,6 +462,7 @@ int main()
     CheckConfirmButton();
     CheckWidth();
     CheckClippedRows();
+    CheckDisabledSlider();
     CheckEmptyList();
     CheckSettings();
     ImGui::DestroyContext();

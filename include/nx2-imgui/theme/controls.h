@@ -100,8 +100,13 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     const float fraction = max == min ? 0 : ImSaturate((float)(*value - min) / (max - min));
     const float x = ImLerp(left + space, left + width - space, fraction);
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + width - padding, y + 3), ImGui::GetColorU32(OutlineColor), 3);
-    list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(x, y + 3), ImGui::GetColorU32(AccentColor), 3);
+    // the track ends at the handle, or it would show through while the slider is disabled
+    static constexpr float covered = handle / 2 - 0.5f; // the handle is round, so there would be a gap without the half
+    const float start = left + padding, end = left + width - padding;
+    if (start + 1 < x - covered) // at the ends, that half is all there is
+        list->AddRectFilled(ImVec2(start, y - 3), ImVec2(x - covered, y + 3), ImGui::GetColorU32(AccentColor), 3, ImDrawFlags_RoundCornersLeft);
+    if (x + covered + 1 < end)
+        list->AddRectFilled(ImVec2(x + covered, y - 3), ImVec2(end, y + 3), ImGui::GetColorU32(OutlineColor), 3, ImDrawFlags_RoundCornersRight);
     list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(TextColor));
     return changed;
 }

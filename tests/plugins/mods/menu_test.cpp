@@ -800,6 +800,7 @@ int main()
 
     Write(GAME "/mods/Code/exefs/00ff.ips");
     Write(GAME "/mods/Code/romfs/code");
+    Write(GAME "/mods/Alternative/romfs/code");
     g_Program = 0;
     Reopen();
     OpenGame(Id);
@@ -823,6 +824,14 @@ int main()
     Switch("B");
     g_IsThreadStuck = false;
     Frames(4);
+    PressRow("Code", "Details");
+    g_IsThreadStuck = true;
+    const auto code_index = [&] { return std::ranges::find(m.Game.Mods, "Code", &Mod::Name) - m.Game.Mods.begin(); };
+    const auto old_index = code_index();
+    PressRow("Alternative", "Swap");
+    Check(code_index() != old_index && GetText("Code") == "Patch is for a different game version" && GetText("Alternative").empty(),
+        "the patch result stays with the mod when priorities change before the next read");
+    g_IsThreadStuck = false;
     g_PatchUse = PatchUse_Used;
     Reopen();
     Check(GetText("Code") == "Patch applied", "or that it's used");

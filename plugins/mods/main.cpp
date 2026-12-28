@@ -141,36 +141,33 @@ static void DrawMod(const Manager& m, size_t index, bool has_details)
         Manager_SetWanted(mod.Name, !mod.IsWanted);
 }
 
-static void DrawDelete(size_t index, const std::vector<ModSet>& sets)
+// true if the set should be deleted after the list
+static bool DrawSet(const Manager& m, size_t index, bool focus_delete)
 {
-    static size_t next = SIZE_MAX; // to go on with after one was deleted
-    const bool is_confirmed = Theme::ConfirmButton("Delete", ImVec2(ButtonWidth, 0));
-    if (index == next)
-    {
-        ImGui::FocusItem();
-        next = SIZE_MAX;
-    }
-    if (!is_confirmed)
-        return;
-    Manager_RemoveSet(sets[index].Name);
-    g_HasLostFocus = sets.size() == 1;
-    next = g_HasLostFocus ? SIZE_MAX : std::min(index, sets.size() - 2);
-}
-
-static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& sets)
-{
-    const ModSet& set = sets[index];
+    const ModSet& set = m.Game.Sets[index];
     const bool is_on = Manager_IsSetOn(set);
     std::string mods;
     for (const std::string& name : set.Mods)
     {
         const bool is_there = std::any_of(m.Game.Mods.begin(), m.Game.Mods.end(), [&](const Mod& mod) { return IsSameName(mod.Name, name); });
-        mods += (mods.empty() ? "" : ", ") + name + (is_there ? "" : " (gone)");
+        if (!mods.empty())
+            mods += ", ";
+        mods += name;
+        if (!is_there)
+            mods += " (gone)";
     }
-    if (Theme::RowChoice({ set.Name.c_str(), mods.c_str() }, is_on, ButtonWidth, [&] { DrawDelete(index, sets); }) && !is_on)
+    bool deleted = false;
+    const auto draw_delete = [&]
+    {
+        deleted = Theme::ConfirmButton("Delete", ImVec2(ButtonWidth, 0));
+        if (focus_delete)
+            ImGui::FocusItem();
+    };
+    if (Theme::RowChoice({ set.Name.c_str(), mods.c_str() }, is_on, ButtonWidth, draw_delete) && !is_on)
         Manager_UseSet(set);
-    if (g_IsNewPage && g_LastPage == Page_Sets && index == sets.size() - 1) // it was just saved
+    if (g_IsNewPage && g_LastPage == Page_Sets && index == m.Game.Sets.size() - 1) // it was just saved
         GoBackToItem();
+    return deleted;
 }
 
 static void DrawGame(const GameEntry& game, const char* name, bool is_off)
@@ -226,10 +223,13 @@ template<typename N, typename F> static void DrawSearchedList(const char* id, st
 static void ScrollToTop() { ImGui::SetNextWindowScroll(ImVec2(0, 0)); }
 
 // by name, so that a mod stays where it is when another one wins
-static std::vector<size_t> GetSorted(const std::vector<Mod>& mods)
+static std::vector<size_t> GetSorted(const std::vector<Mod>& mods, size_t rival_of = SIZE_MAX)
 {
-    std::vector<size_t> sorted(mods.size());
-    std::iota(sorted.begin(), sorted.end(), 0);
+    std::vector<size_t> sorted;
+    sorted.reserve(mods.size());
+    for (size_t i = 0; i < mods.size(); i++)
+        if (rival_of == SIZE_MAX || (i != rival_of && HasCommon(mods[rival_of].Files, mods[i].Files)))
+            sorted.push_back(i);
     std::sort(sorted.begin(), sorted.end(), [&](size_t a, size_t b) { return ComesBefore(mods[a].Name, mods[b].Name); });
     return sorted;
 }
@@ -358,8 +358,7 @@ static std::string ShortenToLines(const std::string& text, int max_lines)
 static void DrawDetails(const Manager& m, size_t index)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
-    std::vector<size_t> rivals = GetSorted(mods);
-    std::erase_if(rivals, [&](size_t other) { return other == index || !HasCommon(mods[index].Files, mods[other].Files); });
+    const std::vector<size_t> rivals = GetSorted(mods, index);
     const std::string description = m.HasDetails ? ShortenToLines(m.Details.Description, 7) : "";
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -412,14 +411,28 @@ static void DrawSetsFooter(const Manager& m)
 
 static void DrawSets(const Manager& m)
 {
-    const std::vector<ModSet> sets = m.Game.Sets; // the buttons change them
+    const std::vector<ModSet>& sets = m.Game.Sets;
     if (sets.empty())
         Theme::EmptyList("No sets yet", Width);
     else
     {
         if (g_IsNewPage && g_LastPage != Page_Sets)
             ScrollToTop();
-        DrawList("sets", sets.size(), ShownRows, [&](size_t i) { DrawSet(m, i, sets); });
+        static size_t next = SIZE_MAX; // the delete button to go on with
+        size_t deleted = SIZE_MAX;
+        DrawList("sets", sets.size(), ShownRows, [&](size_t i)
+        {
+            if (DrawSet(m, i, i == next))
+                deleted = i;
+        });
+        next = SIZE_MAX;
+        if (deleted != SIZE_MAX)
+        {
+            Manager_RemoveSet(sets[deleted].Name);
+            g_HasLostFocus = sets.empty();
+            if (!sets.empty())
+                next = std::min(deleted, sets.size() - 1);
+        }
     }
     DrawFooter(m, [&] { DrawSetsFooter(m); });
 }

@@ -5,7 +5,6 @@
 #include "names.h"
 #include <algorithm>
 #include <kaihen.h>
-#include <map>
 #include <optional>
 #include <utility>
 
@@ -452,13 +451,7 @@ bool Manager_CanShowDetails() { return !g_Manager.DetailsOf.empty() && (g_Manage
 static void Add(Change change)
 {
     change.Id = g_Manager.Shown;
-    std::map<std::string, PatchUse> uses;
-    for (size_t i = 0; i < g_Manager.PatchUses.size(); i++)
-        uses[g_Manager.Game.Mods[i].Name] = g_Manager.PatchUses[i];
     Apply(g_Manager.Game, change);
-    // they can have another place now
-    for (size_t i = 0; i < g_Manager.PatchUses.size(); i++)
-        g_Manager.PatchUses[i] = uses[g_Manager.Game.Mods[i].Name];
     g_Manager.Plans = Mods_GetPlans(g_Manager.Game);
     // what failed is tried again
     g_Manager.Errors.assign(g_Manager.Game.Mods.size(), ModError_None);
@@ -475,13 +468,19 @@ void Manager_RemoveSet(const std::string& set) { Add({ .Type = Change_RemoveSet,
 void Manager_Swap(size_t mod, size_t other)
 {
     std::vector<std::string> names;
+    names.reserve(g_Manager.Game.Mods.size());
     for (const Mod& listed : g_Manager.Game.Mods)
         names.push_back(listed.Name);
-    const auto first = names.begin();
-    if (mod > other)
-        std::rotate(first + other, first + mod, first + mod + 1);
-    else
-        std::rotate(first + mod, first + mod + 1, first + other + 1);
+    // keep each patch result with its mod until the thread reads them again
+    const auto reorder = [&](auto first)
+    {
+        if (mod > other)
+            std::rotate(first + other, first + mod, first + mod + 1);
+        else
+            std::rotate(first + mod, first + mod + 1, first + other + 1);
+    };
+    reorder(names.begin());
+    reorder(g_Manager.PatchUses.begin());
     Add({ .Type = Change_Order, .Names = std::move(names) });
 }
 

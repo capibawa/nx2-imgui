@@ -517,6 +517,7 @@ std::vector<ModPlan> Mods_GetPlans(const GameMods& game)
 {
     static const PathHashes images = Join({ HashPath("romfs.bin") }, { HashPath("romfs.bin/00") }), replace = { HashPath("romfs.replace") };
     std::vector<ModPlan> plans;
+    plans.reserve(game.Mods.size());
     PathHashes taken; // by the mods above
     for (const Mod& mod : game.Mods)
     {

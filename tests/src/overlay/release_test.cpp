@@ -46,11 +46,20 @@ static void TestAnswer()
         words += "word ";
     const std::string cut = GetSummary(words);
     Check(cut.size() > 280 && cut.size() <= 303 && cut.ends_with(" word..."), "a long one is cut off after a word, so that it fits on the screen");
+    const std::string long_word(299, 'a');
+    Check(GetSummary(long_word + "ééé") == long_word + "...", "notes without spaces still fit and end on a complete character");
     Check(GetSummary("").empty(), "it can be empty");
 
     Check(!Parses(MakeAnswer("nightly", Good, "")) && !Parses(MakeAnswer("v1.12", Good, "")) && !Parses(MakeAnswer("v1.12.3-rc1", Good, "")), "a tag that isn't a version is refused");
     Check(!Parses(MakeAnswer("v1.12.4", Good, "")) && !Parses(MakeAnswer("v1.12.3", "", "")), "and a release without our zip");
     const std::string name = "nx2-imgui-v1.12.3.zip";
+    const std::string reordered = R"({"label":"a \"}\"","size":1234,"digest":"sha256:)" + Hash + R"(","browser_download_url":"https://host/zip","name":")" + name + R"("})";
+    Check(Parses(MakeAnswer("v1.12.3", reordered, "")), "the asset name can come last, even with braces in the label");
+    const std::string missing = R"({"name":"nx2-imgui-v1.12.3.zip","size":1234},)" + std::string(reordered).replace(reordered.find(name), name.size(), "other.zip");
+    Check(!Parses(MakeAnswer("v1.12.3", missing, "")), "a different file's URL and hash can't fill in missing values");
+    Check(!Parses(MakeAnswer("v1.12.3", std::string(reordered).replace(reordered.find("https"), 5, "http"), "")), "the download URL must use HTTPS");
+    Check(!Parses(MakeAnswer("v1.12.3", MakeAsset(name, "\"sha256:" + std::string(63, '0') + "x\""), "")), "each byte of the hash needs two hex digits");
+    Check(!Parses(MakeAnswer("v1.12.3", std::string(Good).replace(Good.rfind("1234"), 4, "1234.5"), "")), "a download size has to be a whole number");
     Check(!Parses(MakeAnswer("v1.12.3", MakeAsset(name, "null"), "")) && !Parses(MakeAnswer("v1.12.3", MakeAsset(name, "\"sha256:12\""), "")) &&
           !Parses(MakeAnswer("v1.12.3", MakeAsset(name, "\"sha256:" + std::string(64, 'x') + "\""), "")), "or without its hash");
     Check(!Parses("") && !Parses("<html>") && !Parses(R"({"message":"API rate limit exceeded"})"), "and what isn't a release");
@@ -65,6 +74,7 @@ static void TestVersions()
     Check(Release_IsNewer("0.10.0", "0.9.1") && Release_IsNewer("1.0.0", "0.99.99") && Release_IsNewer("0.9.10", "0.9.9"), "versions are compared as numbers");
     Check(!Release_IsNewer("0.9.1", "0.9.1") && !Release_IsNewer("0.9.1", "0.10.0") && !Release_IsNewer("1.2.3", "2.0.0"), "the same one isn't newer, and an older one neither");
     Check(!Release_IsNewer("", "0.9.1") && !Release_IsNewer("9.9", "0.9.1") && !Release_IsNewer("9.9.9 ", "0.9.1"), "and what isn't a version neither");
+    Check(!Release_IsNewer("2.-1.0", "1.0.0") && !Release_IsNewer("2.4294967296.0", "1.0.0"), "negative and overflowing version numbers are refused");
 }
 
 static bool Reads(const std::string& zip)

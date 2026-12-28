@@ -356,6 +356,11 @@ static void TestInstallProblems()
     CheckNow();
     Check(fails(), "nor one without the overlay");
     Release("0.11.0", Zip);
+    c.Answer.replace(c.Answer.find("\"size\":") + 7, std::to_string(Zip.size()).size(), std::to_string(HttpDownload::MaxSize + 1));
+    CheckNow();
+    const size_t requests = c.Urls.size();
+    Check(fails() && c.Urls.size() == requests && u.Error.find("too large") != std::string::npos, "an oversized update is refused before starting the download");
+    Release("0.11.0", Zip);
     CheckNow();
     c.NetworkError = "The connection was lost";
     Check(fails() && u.Error == "The connection was lost", "it says so if the network stops");

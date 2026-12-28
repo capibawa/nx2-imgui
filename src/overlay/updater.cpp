@@ -56,6 +56,8 @@ static bool Fail(const char* text)
 // size is 0 if it isn't known
 static bool Download(size_t size, size_t needed_later)
 {
+    if (size > HttpDownload::MaxSize)
+        return Fail("This update is too large. Install it from the release ZIP instead.");
     if (!Heap_HasRoom(size + needed_later + NetworkMemory))
         return Fail("There isn't enough memory. Stop a plugin first");
     // or it takes more than twice as much while it grows
@@ -284,7 +286,7 @@ static void Finish()
     u.Error = w.WasCancelled ? "" : w.Error;
     if (!u.Error.empty())
         Overlay_Log("update: %s", u.Error.c_str());
-    if (w.Download != nullptr)
+    if (w.Download != nullptr && !u.Error.empty())
         u.Error = NameGitHub(u.Error, w.Download->Url);
     w.Download.reset();
     if (!u.Error.empty() || w.WasCancelled)

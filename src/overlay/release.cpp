@@ -1,18 +1,19 @@
 #include "release.h"
 #include "inflate.h"
-#include <stdio.h>
-#include <stdlib.h>
+#include <array>
+#include <charconv>
 #include <string.h>
+#include <string_view>
 
 static constexpr size_t MaxFileSize = 0x1000000, MaxSummarySize = 300;
 
 // ---- github's answer
 
 // a quote inside of a text has a \ before it, so this only finds real keys. returns where the value starts
-static size_t FindValue(const std::string& json, const char* key, size_t start)
+static size_t FindValue(std::string_view json, const char* key)
 {
     const std::string name = '"' + std::string(key) + '"';
-    for (size_t at = json.find(name, start); at != std::string::npos; at = json.find(name, at + 1))
+    for (size_t at = json.find(name); at != json.npos; at = json.find(name, at + 1))
     {
         const size_t colon = json.find_first_not_of(" \t\r\n", at + name.size());
         if (colon != std::string::npos && json[colon] == ':')
@@ -31,11 +32,11 @@ static void AddCharacter(std::string& out, unsigned c)
         out += { (char)(0xE0 | c >> 12), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F)) };
 }
 
-static std::string GetText(const std::string& json, const char* key, size_t start = 0)
+static std::string GetText(std::string_view json, const char* key)
 {
     std::string text;
-    size_t at = FindValue(json, key, start);
-    if (at == std::string::npos || json[at] != '"')
+    size_t at = FindValue(json, key);
+    if (at == json.npos || json[at] != '"')
         return text;
     for (at++; at < json.size() && json[at] != '"'; at++)
     {
@@ -52,23 +53,67 @@ static std::string GetText(const std::string& json, const char* key, size_t star
         case 't': text += ' '; break;
         case 'r': case 'b': case 'f': break;
         case 'u':
-            AddCharacter(text, strtoul(json.substr(at + 1, 4).c_str(), nullptr, 16));
+        {
+            if (json.size() - at <= 4)
+                return {};
+            const char* hex = json.data() + at + 1;
+            unsigned code;
+            const auto parsed = std::from_chars(hex, hex + 4, code, 16);
+            if (parsed.ec != std::errc{} || parsed.ptr != hex + 4 || !code)
+                return {};
+            AddCharacter(text, code);
             at += 4;
             break;
+        }
         default: text += json[at];
         }
     }
+    if (at == json.size())
+        return {};
     return text;
+}
+
+// keep the size, url and digest in the same object even if github reorders the fields
+static std::string_view FindAsset(std::string_view json, const std::string& name)
+{
+    size_t at = FindValue(json, "assets");
+    if (at == json.npos || json[at] != '[')
+        return {};
+    size_t start = 0, depth = 0;
+    bool quoted = false;
+    for (++at; at < json.size(); ++at)
+    {
+        const char c = json[at];
+        if (c == '"')
+            quoted = !quoted;
+        else if (quoted)
+            at += c == '\\';
+        else if (c == ']' && !depth)
+            break;
+        else if (c == '{' && depth++ == 0)
+            start = at;
+        else if (c == '}' && depth && --depth == 0)
+        {
+            const auto asset = json.substr(start, at + 1 - start);
+            if (GetText(asset, "name") == name)
+                return asset;
+        }
+    }
+    return {};
 }
 
 static bool ParseHash(const std::string& text, u8 (&out)[32])
 {
     static constexpr char type[] = "sha256:";
-    if (text.size() != strlen(type) + 2 * sizeof(out) || text.compare(0, strlen(type), type) != 0)
+    if (text.size() != strlen(type) + 2 * sizeof(out) || !text.starts_with(type))
         return false;
-    for (size_t i = 0; i < sizeof(out); i++)
-        if (sscanf(&text[strlen(type) + 2 * i], "%2hhx", &out[i]) != 1)
+    const char* hex = text.data() + strlen(type);
+    for (u8& byte : out)
+    {
+        if (std::from_chars(hex, hex + 2, byte, 16).ptr != hex + 2)
             return false;
+        hex += 2;
+    }
     return true;
 }
 
@@ -76,54 +121,66 @@ static bool ParseHash(const std::string& text, u8 (&out)[32])
 static std::string GetFirstParagraph(const std::string& notes)
 {
     std::string text;
-    for (const char c : notes.substr(0, notes.find("\n\n")))
+    for (const char c : std::string_view(notes).substr(0, notes.find("\n\n")))
+    {
         if (c != '*' && c != '`')
             text += c == '\n' ? ' ' : c;
-    // or it doesn't fit on the screen
-    if (text.size() > MaxSummarySize)
-        text = text.substr(0, text.rfind(' ', MaxSummarySize)) + "...";
+        if (text.size() <= MaxSummarySize)
+            continue;
+        // a paragraph without spaces can end inside a utf-8 character
+        size_t end = text.rfind(' ');
+        if (end == std::string::npos)
+        {
+            end = MaxSummarySize;
+            while (end && (text[end] & 0xC0) == 0x80)
+                --end;
+        }
+        return text.substr(0, end) + "...";
+    }
     return text;
 }
 
-static bool ParseVersion(const std::string& text, int (&out)[3])
+using Version = std::array<unsigned, 3>;
+
+static bool ParseVersion(std::string_view text, Version& out)
 {
-    int end = 0;
-    return sscanf(text.c_str(), "%d.%d.%d%n", &out[0], &out[1], &out[2], &end) == 3 && end == (int)text.size();
+    const char* at = text.data(), *end = at + text.size();
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        if (i && (at == end || *at++ != '.'))
+            return false;
+        const auto number = std::from_chars(at, end, out[i]);
+        if (number.ec != std::errc{})
+            return false;
+        at = number.ptr;
+    }
+    return at == end;
 }
 
 bool Release_IsNewer(const std::string& version, const std::string& other)
 {
-    int a[3], b[3];
-    if (!ParseVersion(version, a) || !ParseVersion(other, b))
-        return false;
-    for (int i = 0; i < 3; i++)
-        if (a[i] != b[i])
-            return a[i] > b[i];
-    return false;
+    Version a, b;
+    return ParseVersion(version, a) && ParseVersion(other, b) && a > b;
 }
 
 bool Release_Parse(const std::string& json, Release* out)
 {
     const std::string tag = GetText(json, "tag_name");
-    int numbers[3];
-    if (tag[0] != 'v' || !ParseVersion(tag.substr(1), numbers))
+    Version numbers;
+    if (!tag.starts_with('v') || !ParseVersion(std::string_view(tag).substr(1), numbers))
         return false;
     out->Version = tag.substr(1);
     out->Summary = GetFirstParagraph(GetText(json, "body"));
-    // the values of a file follow its name
-    const std::string name = "nx2-imgui-" + tag + ".zip";
-    size_t at = FindValue(json, "assets", 0);
-    for (bool found = false; !found && at != std::string::npos;)
-    {
-        found = GetText(json, "name", at) == name;
-        at = FindValue(json, "name", at);
-    }
-    if (at == std::string::npos)
+    const std::string_view asset = FindAsset(json, "nx2-imgui-" + tag + ".zip");
+    out->Url = GetText(asset, "browser_download_url");
+    const size_t size = FindValue(asset, "size");
+    if (size == std::string::npos || !out->Url.starts_with("https://"))
         return false;
-    out->Url = GetText(json, "browser_download_url", at);
-    const size_t size = FindValue(json, "size", at);
-    out->Size = size != std::string::npos ? strtoul(&json[size], nullptr, 10) : 0;
-    return out->Size != 0 && !out->Url.empty() && ParseHash(GetText(json, "digest", at), out->Hash);
+    const char* end = asset.data() + asset.size();
+    const auto parsed = std::from_chars(asset.data() + size, end, out->Size);
+    if (parsed.ec != std::errc{} || !out->Size || parsed.ptr == end || !strchr(",} \r\n\t", *parsed.ptr))
+        return false;
+    return ParseHash(GetText(asset, "digest"), out->Hash);
 }
 
 // ---- zip, see https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT

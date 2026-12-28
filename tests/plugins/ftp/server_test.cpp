@@ -423,7 +423,8 @@ static void TestTransfers()
     WriteFile("/shared/huge", std::string(30000000, 'y'));
     data = client.OpenData();
     client.Ask("RETR huge");
-    WaitFor([] { return Server_GetStatus().Clients[0].Moved > 0; });
+    // Moved is still that of the last transfer until this one starts
+    WaitFor([] { return !Server_GetStatus().Clients[0].File.empty(); });
     shown = Server_GetStatus().Clients[0];
     Check(shown.File == "/huge" && !shown.IsUpload && shown.Size == 30000000, "a download has a size");
     // like ftp clients on unix do

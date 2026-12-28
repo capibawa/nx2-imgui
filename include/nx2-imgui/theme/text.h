@@ -47,6 +47,22 @@ inline void SmallHint(const char* text)
     ImGui::PopFont();
 }
 
+// in place of what the window would show, or an error. the text below it is smaller, and both get more lines if they're longer than width
+inline void Message(const char* name, float width, const char* text = "", ImU32 color = TextColor)
+{
+    // the window is that wide, also with a short text
+    const ImVec2 pos = ImGui::GetCursorPos();
+    ImGui::Dummy(ImVec2(width, 0));
+    ImGui::SetCursorPos(pos);
+    TextWrapped(color, width, "%s", name);
+    if (*text == 0)
+        return;
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6); // as close as in a row
+    ImGui::PushFont(nullptr, SmallTextSize);
+    TextWrapped(DimColor, width, "%s", text);
+    ImGui::PopFont();
+}
+
 // ends width from here, for numbers below each other. 0 is the right side of the window or column
 inline void TextRight(const char* text, float width = 0)
 {

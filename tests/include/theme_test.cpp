@@ -247,16 +247,23 @@ static void CheckConfirmButton()
     Check(says("Sure?") && !says("Are you") && button.GetWidth() == 90, "a small button asks with less text");
 }
 
-static void CheckHeader()
+static void CheckWidth()
 {
-    static float width;
-    Show([]
+    const auto measure = [](std::function<void()> draw)
     {
-        Theme::Header({ "a" }, 400);
-        const ImGuiWindow* window = ImGui::GetCurrentWindow();
-        width = window->DC.CursorMaxPos.x - window->DC.CursorStartPos.x;
-    });
-    Check(width == 400, "a header is as wide as it should be, also without controls");
+        static ImVec2 size;
+        Show([=]
+        {
+            draw();
+            const ImGuiWindow* window = ImGui::GetCurrentWindow();
+            size = ImVec2(window->DC.CursorMaxPos.x - window->DC.CursorStartPos.x, window->DC.CursorMaxPos.y - window->DC.CursorStartPos.y);
+        });
+        return size;
+    };
+    Check(measure([] { Theme::Header({ "a" }, 400); }).x == 400, "a header is as wide as it should be, also without controls");
+    const ImVec2 small = measure([] { Theme::Message("a", 400, "b"); });
+    const ImVec2 large = measure([] { Theme::Message("a", 400, "a text that is too long for one line of a window that is only this wide"); });
+    Check(small.x == 400 && large.x == 400 && large.y > small.y, "so is a message, and a long one gets more lines");
 }
 
 static void CheckEmptyList()
@@ -301,7 +308,7 @@ int main()
     CheckText();
     CheckProgress();
     CheckConfirmButton();
-    CheckHeader();
+    CheckWidth();
     CheckEmptyList();
     return CheckResult();
 }

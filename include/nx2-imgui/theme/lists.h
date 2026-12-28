@@ -11,7 +11,7 @@ struct RowInfo
     const char* Name;
     const char* Text = "";          // a smaller one below it
     ImU32       Color = DimColor;   // of that
-    bool        HasDot = false;     // in that color, before both
+    bool        HasDot = false;     // in that color, before both. for what can be on or off
     bool        IsDisabled = false; // can't be pressed, but a finger can still scroll the list by it
     const char* Id = nullptr;       // for imgui, if the name can change or isn't the only one. "" if ImGui::PushID() around it is enough
 };
@@ -244,7 +244,7 @@ template<typename F = Detail::NoControls> inline bool RowChoice(const RowInfo& r
 
 // ---- the parts of a window
 
-// at its top, like a row. also alone, if there's nothing else to show
+// at its top, like a row
 template<typename F = Detail::NoControls> inline void Header(const RowInfo& row, float width, float controls_width = 0, F&& draw = F())
 {
     // its controls start where the first item of other windows does

@@ -283,7 +283,7 @@ The last three return true when the row was pressed, and leave the change to you
 |---|---|
 | `Name` | Shown as it is, also with a `##`. |
 | `Text`, `Color` | A smaller text below the name, and its color. |
-| `HasDot` | A dot in that color before both. |
+| `HasDot` | A dot in that color before both, for something that can be on or off. |
 | `IsDisabled` | The row can't be pressed, but a finger can still scroll the list by it. |
 | `Id` | What identifies the row for ImGui, if two can have the same name or the name can change. With `ImGui::PushID` around the row, use `""`. |
 
@@ -293,7 +293,7 @@ For the parts around a list:
 
 - `Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it, for a list with more than `Theme::SearchedRows`. Draw it right before the list, and only the rows for which `search.Matches(name)` is true. If there are none, draw a `Placeholder` in the list. `search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
 - `Theme::EmptyList(name, width, text)` says that there are no rows, in place of the list. The smaller text below the name can be left out. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. Without the last two, it can also say why there's nothing else in the window. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
+- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. The last two are for buttons, and can be left out. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
 - `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
 
@@ -455,6 +455,7 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 | `TextRight(text, width)` | Ends at the right side of the column or window, or that far from here. |
 | `Label(name, width)` | A name. What you draw next is its value, and starts that far from the name's left side. |
 | `Placeholder(text, color)` | In the middle of what is left of the window, if there is nothing else to show. |
+| `Message(name, width, text, color)` | Why there's nothing else in the window, or an error, with a smaller text below it that says what to do. See [Plugins](../plugins/plugins/main.cpp). |
 | `SmallHint(text)` | A smaller, dim explanation. Long ones get more lines. |
 | `AlignFirstText()` | Before a text at the top of a window, or the space above it looks too large. |
 | `GetSizeText(bytes)` | Like `1.5 MB`. |

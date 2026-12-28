@@ -201,11 +201,13 @@ static void DrawMenu()
 }
 
 // returns how often it was drawn, or 0 if it's too large to send
+static bool g_LightTheme;
+
 static int DrawPicture(const InputState& in, const std::function<void()>& draw)
 {
     static std::string picture(LinkMaxMemorySize, 0);
     int count = 0;
-    Ui_Draw(in, { .Width = 1280, .Height = 720 }, [&] { draw(); count++; });
+    Ui_Draw(in, { .LightTheme = g_LightTheme, .Width = 1280, .Height = 720 }, [&] { draw(); count++; });
     g_Host.Ns += 16000000;
     return Picture_Write(picture.data(), picture.size()) != 0 ? count : 0;
 }
@@ -1124,6 +1126,33 @@ static void TestChoiceAlignment()
     Check(closed.x > pos.x && closed.x == open.x && closed.y == open.y, "the entries of a choice are in line with the text of its field");
 }
 
+static void TestThemes()
+{
+    ImU32 hud = 0, text = 0, own = 0, after = 0;
+    const auto draw = [&]
+    {
+        Theme::BeginHud("Hud", 0, 0);
+        hud = Theme::GoodColor;
+        Theme::EndHud();
+        Theme::BeginWindow("Themed");
+        text = ImGui::GetColorU32(ImGuiCol_Text);
+        own = Theme::GoodColor;
+        Theme::Footer([] { Theme::Button("Reset"); });
+        Theme::EndWindow();
+        after = Theme::GoodColor;
+    };
+    const auto has_outline = [](ImU32 color) { return FindWindow("Themed")->DrawList->VtxBuffer.back().col == color; };
+    DrawPicture({}, draw);
+    DrawPicture({}, draw);
+    Check(text == Theme::TextColor.Dark && own == Theme::GoodColor.Dark, "menus are dark");
+    Check(has_outline(Theme::Detail::OutlineColor.Dark), "with an outline on top of the footer");
+    g_LightTheme = true;
+    DrawPicture({}, draw);
+    Check(text == Theme::TextColor.Light && own == Theme::GoodColor.Light && has_outline(Theme::Detail::OutlineColor.Light), "and light when the console is");
+    Check(hud == Theme::GoodColor.Dark && after == Theme::GoodColor.Dark, "but not what is outside of them, like the hud");
+    g_LightTheme = false;
+}
+
 static void TestLongChoices()
 {
     static constexpr int count = 12;
@@ -1643,6 +1672,7 @@ int main()
     TestNestedScrollbars();
     TestDragWindow();
     TestChoiceAlignment();
+    TestThemes();
     TestLongChoices();
     TestSettings();
     TestNarrowSliders();

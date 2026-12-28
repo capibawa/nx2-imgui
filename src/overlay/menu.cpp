@@ -54,7 +54,7 @@ static void DrawMenuHeader()
     list->AddRect(pos + ImVec2(24, 20), pos + ImVec2(37, 38), Theme::AccentColor, 3, 2.3f);
     list->AddRect(pos + ImVec2(32, 27), pos + ImVec2(45, 45), Theme::AccentColor, 3, 2.3f);
     ImGui::PushFont(nullptr, 26);
-    list->AddText(pos + ImVec2(60, 18), IM_COL32_WHITE, "nx2-imgui");
+    list->AddText(pos + ImVec2(60, 18), Theme::TextColor, "nx2-imgui");
     ImGui::PopFont();
     ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
     const char* version = "v" APP_VERSION;
@@ -190,7 +190,7 @@ static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 co
     ImDrawList* list = ImGui::GetWindowDrawList();
     ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
     const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, status.empty() ? 0 : 10);
-    const ImU32 icon_color = highlighted ? IM_COL32_WHITE : Theme::AccentColor;
+    const ImU32 icon_color = highlighted ? Theme::TextColor : Theme::AccentColor;
     if (page == Page_Details)
     {
         list->AddCircle(icon, 9, icon_color, 0, 2);
@@ -204,7 +204,7 @@ static bool DrawFooterButton(Page page, const std::string& status = {}, ImU32 co
         list->AddLine(icon + ImVec2(6, -11), icon + ImVec2(6, -5), icon_color, 2);
         list->AddLine(icon + ImVec2(6, -5), icon + ImVec2(0, -5), icon_color, 2);
     }
-    list->AddText(icon + ImVec2(21, -10), IM_COL32_WHITE, label);
+    list->AddText(icon + ImVec2(21, -10), Theme::TextColor, label);
     ImGui::PopFont();
     if (!status.empty())
     {
@@ -313,7 +313,7 @@ static void DrawDetails()
             if (Theme::Selectable("##plugin", it == chosen, ImGuiSelectableFlags_SelectOnNav, ImVec2(DetailsListWidth, Theme::RowHeight)))
                 chosen = it;
             const char* text = it->IsRefused() ? it->Text : it->Info->PluginVersion;
-            const ImU32 color = it == chosen ? IM_COL32_WHITE : it->IsRefused() ? Theme::BusyColor : Theme::DimColor;
+            const ImU32 color = it == chosen ? Theme::TextColor : it->IsRefused() ? Theme::BusyColor : Theme::DimColor;
             Theme::Detail::DrawRowText(pos, 0, Theme::Gap, DetailsListWidth - Theme::Gap, color, it->Info->GetTitle(), text);
             ImGui::PopID();
         }
@@ -377,7 +377,7 @@ static void DrawStep(const Updater& u)
     {
     case UpdateState_Available:
         if (!u.Summary.empty())
-            DrawText(u.Summary, IM_COL32_WHITE);
+            DrawText(u.Summary, Theme::TextColor);
         if (DrawButton("Download and install (" + Theme::GetSizeText(u.Size) + ")", true))
             Updater_Install();
         Theme::SmallHint("Updates your plugins and keeps your settings.");
@@ -391,7 +391,7 @@ static void DrawStep(const Updater& u)
         break;
     case UpdateState_Installed:
     case UpdateState_Restarting:
-        DrawText("Restart the plugins to use the new version", IM_COL32_WHITE);
+        DrawText("Restart the plugins to use the new version", Theme::TextColor);
         if (DrawButton("Restart now", true, !is_busy))
             Updater_Restart();
         Theme::SmallHint("This closes the menu and stops the FTP server.");

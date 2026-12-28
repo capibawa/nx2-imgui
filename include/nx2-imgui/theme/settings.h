@@ -264,7 +264,7 @@ private:
     void DrawValue(float min, const char* text, float space, bool highlighted) const
     {
         const float right = GetRight() - space, x = ImMax(min, right - ImGui::CalcTextSize(text).x);
-        ImGui::PushStyleColor(ImGuiCol_Text, highlighted ? IM_COL32_WHITE : DimColor);
+        ImGui::PushStyleColor(ImGuiCol_Text, highlighted ? TextColor : DimColor);
         ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(x, GetCenter() - ImGui::GetFontSize() / 2), ImVec2(right, m_Pos.y + m_Height), right, text, text + strlen(text), nullptr);
         ImGui::PopStyleColor();
     }

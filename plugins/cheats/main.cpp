@@ -350,7 +350,7 @@ static void DrawMatch(const Cheats& cheats, int index)
         ImGui::FocusItem();
 
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddText(ImVec2(pos.x, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : IM_COL32_WHITE, value);
+    list->AddText(ImVec2(pos.x, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : Theme::TextColor, value);
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
     list->AddText(ImVec2(pos.x + Width - ImGui::CalcTextSize(address).x, pos.y + (ValueHeight - Theme::SmallTextSize) / 2), Theme::DimColor, address);
     ImGui::PopFont();
@@ -528,7 +528,7 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
     char text[16];
     Cheats_FormatValue(type, value, text, sizeof(text));
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    ImGui::PushStyleColor(ImGuiCol_Text, is_changed ? Theme::AccentColor : edit < 0 || !is_likely ? Theme::DimColor : IM_COL32_WHITE);
+    ImGui::PushStyleColor(ImGuiCol_Text, is_changed ? Theme::AccentColor : edit < 0 || !is_likely ? Theme::DimColor : Theme::TextColor);
     if (ImGui::CalcTextSize(text).x > size.x - 2 * ValuePadding)
         Cheats_FormatValue(type, value, text, sizeof(text), 4);
     // level with the address
@@ -606,7 +606,7 @@ static void DrawCode(const ListedCheat& cheat, size_t index)
     ImGui::PopFont();
     ImDrawList* list = ImGui::GetWindowDrawList();
     const float center = pos.y + CodeHeight / 2, control = pos.x + Width - control_width;
-    ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : Theme::DimColor);
+    ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? Theme::TextColor : Theme::DimColor);
     ImGui::RenderTextEllipsis(list, ImVec2(pos.x, center - ImGui::GetFontSize() / 2), ImVec2(control - Theme::Gap, pos.y + CodeHeight), control - Theme::Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
     ImGui::PopStyleColor();
     if (!cheat.IsValid)
@@ -698,7 +698,7 @@ static bool Tab(const char* label, bool is_open)
     const bool pressed = Theme::FlatButton(label, ImVec2(width, Theme::ControlHeight), ImVec2(2, 0), &highlighted);
     const ImVec2 text = ImGui::CalcTextSize(label);
     ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + (width - text.x) / 2, pos.y + (Theme::ControlHeight - text.y) / 2),
-                                        ImGui::GetColorU32(is_open || highlighted ? IM_COL32_WHITE : Theme::DimColor), label);
+                                        ImGui::GetColorU32(is_open || highlighted ? Theme::TextColor : Theme::DimColor), label);
     const ImVec2 line(pos.x, pos.y + Theme::ControlHeight + 4);
     Theme::DrawLine(line, width);
     if (is_open)

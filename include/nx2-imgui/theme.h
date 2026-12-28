@@ -13,7 +13,7 @@ using Theme::MainColor;
 using Theme::MainHoveredColor;
 using Theme::MainActiveColor;
 using Theme::ButtonColor;
-static constexpr ImU32 ButtonHoveredColor = Theme::HighlightColor;
+static constexpr Theme::Color ButtonHoveredColor = Theme::HighlightColor;
 using Theme::ErrorColor;
 using Theme::GoodColor;
 using Theme::BusyColor;

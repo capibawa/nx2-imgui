@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "mouse_control.h"
+#include "nx2-imgui/theme.h"
 #include "raster.h"
 #include <algorithm>
 #include <stdlib.h>
@@ -321,6 +322,7 @@ void Ui_NewFrame(InputState in, const OverlayStatus& status)
     // for sharp text
     const float scale = status.Height / 720.0f;
     ImGui::GetIO().DisplayFramebufferScale = ImVec2(scale, scale);
+    Theme::SetLight(status.LightTheme);
     const u64 tick = armGetSystemTick();
     ImGui::GetIO().DeltaTime = ImMax(armTicksToNs(tick - g_LastTick) / 1e9f, 0.0001f);
     g_LastTick = tick;

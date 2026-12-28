@@ -7,7 +7,7 @@ namespace Detail
 {
 inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)
 {
-    list->AddRectFilled(box.Min, box.Max, held ? MainActiveColor : HighlightColor, ControlRadius);
+    list->AddRectFilled(box.Min, box.Max, held ? HeldColor : HighlightColor, ControlRadius);
     list->AddRect(box.Min, box.Max, AccentColor, ControlRadius, 2.6f);
 }
 
@@ -157,12 +157,12 @@ inline bool Button(const char* label, ImVec2 size, ImWchar icon = 0, ImU32 icon_
 
 inline bool MainButton(const char* label, ImVec2 size, ImWchar icon = 0)
 {
-    static constexpr ImU32 icon_color = IM_COL32(225, 235, 250, 255); // the usual one is hard to see on blue
     ImGui::PushStyleColor(ImGuiCol_Button, MainColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
-    const bool pressed = Button(label, size, icon, icon_color);
-    ImGui::PopStyleColor(3);
+    ImGui::PushStyleColor(ImGuiCol_Text, MainTextColor);
+    const bool pressed = Button(label, size, icon, MainIconColor); // the usual one is hard to see on blue
+    ImGui::PopStyleColor(4);
     return pressed;
 }
 }
@@ -180,10 +180,10 @@ inline bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
 {
     static constexpr Detail::StyleColor colors[] =
     {
-        { ImGuiCol_Button, IM_COL32(92, 40, 40, 255) },
-        { ImGuiCol_ButtonHovered, IM_COL32(150, 52, 48, 255) },
-        { ImGuiCol_ButtonActive, IM_COL32(120, 40, 38, 255) },
-        { ImGuiCol_Text, IM_COL32(255, 200, 190, 255) },
+        { ImGuiCol_Button, { IM_COL32(92, 40, 40, 255), IM_COL32(250, 220, 215, 255) } },
+        { ImGuiCol_ButtonHovered, { IM_COL32(150, 52, 48, 255), IM_COL32(244, 190, 182, 255) } },
+        { ImGuiCol_ButtonActive, { IM_COL32(120, 40, 38, 255), IM_COL32(236, 168, 158, 255) } },
+        { ImGuiCol_Text, { IM_COL32(255, 200, 190, 255), IM_COL32(140, 24, 16, 255) } },
     };
     for (const auto& entry : colors)
         ImGui::PushStyleColor(entry.Id, entry.Color);

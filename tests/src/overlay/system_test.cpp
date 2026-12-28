@@ -9,6 +9,8 @@ static std::vector<PdmPlayEvent> g_Events;
 static s32 g_First; // older ones are gone
 static Result g_ApmResult;
 static u32 g_PerformanceMode;
+static Result g_ThemeResult;
+static ColorSetId g_Theme;
 
 u64 armGetSystemTick() { return 0; }
 u64 armTicksToNs(u64 tick) { return tick; }
@@ -24,6 +26,14 @@ Result fsInitialize() { return 1; }
 void fsExit() {}
 Result fsdevMountSdmc() { return 1; }
 Result fsdevUnmountAll() { return 0; }
+Result setsysInitialize() { return 0; }
+void setsysExit() {}
+Result setsysGetColorSetId(ColorSetId* out)
+{
+    if (g_ThemeResult == 0)
+        *out = g_Theme;
+    return g_ThemeResult;
+}
 Result pmdmntInitialize() { return 1; }
 void pmdmntExit() {}
 Result pmdmntGetApplicationProcessId(u64*) { return 1; }
@@ -61,9 +71,20 @@ static void TestHandheld()
     Check(System_IsHandheld(&handheld) != 0 && !handheld, "it stays docked when that can't be read");
 }
 
+static void TestTheme()
+{
+    bool light = false;
+    Check(System_IsLight(&light) == 0 && light, "the console's theme is light");
+    g_Theme = ColorSetId_Dark;
+    Check(System_IsLight(&light) == 0 && !light, "or dark");
+    g_ThemeResult = 1;
+    Check(System_IsLight(&light) != 0 && !light, "it stays dark when that can't be read");
+}
+
 int main()
 {
     TestHandheld();
+    TestTheme();
     // from before a restart
     HomeMenu(PdmAppletEventType_InFocus);
     Game(PdmAppletEventType_InFocus);

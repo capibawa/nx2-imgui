@@ -35,6 +35,7 @@ struct OverlayInfo
 struct OverlayStatus
 {
     bool  Handheld;
+    bool  LightTheme;                // of the console, when the menu was opened. windows with the theme follow it. never in mods
     int   Width, Height;             // of the layer. imgui always has 1280x720
     u64   GamePid;                   // 0 when no game is running, and in mods
     float Redraws;                   // in the last second. nothing is drawn while nothing changes

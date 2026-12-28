@@ -71,7 +71,7 @@ static struct
 {
     u64        Ns;
     InputState In;
-    bool       Handheld, GameInFront, Locked;
+    bool       Handheld, LightTheme, GameInFront, Locked;
     u64        GamePid;
     bool       Blocked;
     Result     InitResult, PresentResult;
@@ -141,6 +141,7 @@ void Log_SetName(const char*) {}
 void Log_Exit() {}
 RunningPrograms System_FindPrograms() { return { g_Console.GamePid, HomePid }; }
 Result System_IsHandheld(bool* out) { *out = g_Console.Handheld; return 0; }
+Result System_IsLight(bool* out) { *out = g_Console.LightTheme; return 0; }
 SystemFocus System_FindFocus() { return { g_Console.GameInFront && !g_Console.Locked, !g_Console.Locked }; }
 Result Input_Init() { return 0; }
 void Input_Exit() {}
@@ -750,6 +751,23 @@ static FakePlugin Second() { return { "second", DrawBoxMenu<200>, DrawBoxHud<200
 static FakePlugin HudOnly() { return { "hud only", nullptr, DrawBoxHud<50> }; }
 
 static u64 Press(u64 ms, u64 at, u64 buttons) { return ms >= at && ms < at + 100 ? buttons : 0; }
+
+static void TestTheme()
+{
+    bool dark = false, light = false;
+    Run({ First() }, [&](u64 ms)
+    {
+        // opens it, closes it, and opens it again after the theme was changed
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2000, OpenCombo) | Press(ms, 3000, OpenCombo);
+        g_Console.LightTheme = ms > 2500;
+        if (ms > 1500 && ms < 2000)
+            dark = IsMenuShown(100) && !Plugin0().Last.Status.LightTheme;
+        light = IsMenuShown(100) && Plugin0().Last.Status.LightTheme;
+        return ms < 3800;
+    });
+    Check(dark && light, "a plugin gets the console's theme each time the menu opens");
+    g_Console.LightTheme = false;
+}
 
 static void TestSeveralPlugins()
 {
@@ -1459,6 +1477,7 @@ int main()
 {
     TestOpenAndClose();
     TestSystem();
+    TestTheme();
     TestHud();
     TestChatButton();
     TestIdle();

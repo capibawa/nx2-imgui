@@ -323,7 +323,7 @@ static bool DrawValue(int index, u64 address, u64 value, ImVec2 size)
         }
         return false;
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, is_likely ? IM_COL32_WHITE : Theme::DimColor);
+    ImGui::PushStyleColor(ImGuiCol_Text, is_likely ? Theme::TextColor : Theme::DimColor);
     ImGui::RenderTextClipped(pos, ImVec2(end.x - (type.Size == 1 ? 0 : CellPadding), end.y), text, nullptr, nullptr, ImVec2(type.Size == 1 ? 0.5f : 1, 0.5f));
     ImGui::PopStyleColor();
     return is_pressed && is_pointer && is_likely;

@@ -383,6 +383,8 @@ static void UpdateView(Host& h, View view, u64 now)
     {
         h.MenuPlugin = FindOnlyMenu();
         h.MenuAt = now;
+        if (const Result rc = System_IsLight(&h.Status.LightTheme); R_FAILED(rc))
+            Overlay_Log("can't read the console's theme: 0x%x", rc);
         if (ImGui::GetCurrentContext() != nullptr)
             Ui_Reopen();
         Menu_Open();

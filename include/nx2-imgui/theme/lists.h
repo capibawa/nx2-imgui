@@ -301,7 +301,7 @@ inline bool Selectable(const char* label, bool selected = false, ImGuiSelectable
     if (select_on_focus)
         ImGui::PushStyleColor(ImGuiCol_Header, HighlightColor);
     else if (selected)
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, MainHoveredColor);
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, Detail::ChosenHoveredColor);
     if (is_dragging)
         for (const ImGuiCol color : { ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive })
             ImGui::PushStyleColor(color, selected ? ImGui::GetStyleColorVec4(ImGuiCol_Header) : ImVec4(0, 0, 0, 0));

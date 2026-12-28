@@ -15,8 +15,8 @@ static void DrawMagnifier(ImVec2 center)
 static void DrawCross(ImVec2 center)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddLine(ImVec2(center.x - 5, center.y - 5), ImVec2(center.x + 5, center.y + 5), IM_COL32_WHITE, 2);
-    list->AddLine(ImVec2(center.x - 5, center.y + 5), ImVec2(center.x + 5, center.y - 5), IM_COL32_WHITE, 2);
+    list->AddLine(ImVec2(center.x - 5, center.y - 5), ImVec2(center.x + 5, center.y + 5), Theme::TextColor, 2);
+    list->AddLine(ImVec2(center.x - 5, center.y + 5), ImVec2(center.x + 5, center.y - 5), Theme::TextColor, 2);
 }
 
 bool ListSearch_Draw(ListSearch& search, const char* hint, float width)

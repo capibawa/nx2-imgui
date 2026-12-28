@@ -14,17 +14,35 @@ inline constexpr float RowPadding = 10; // from what is in a row to the sides of
 inline constexpr float ControlRadius = 6;
 inline constexpr float SmallTextSize = 16;
 
-inline constexpr ImU32 AccentColor = IM_COL32(103, 186, 255, 255);
-inline constexpr ImU32 HighlightColor = IM_COL32(32, 59, 86, 255);
-inline constexpr ImU32 MainColor = IM_COL32(40, 100, 180, 255);
-inline constexpr ImU32 MainHoveredColor = IM_COL32(55, 120, 205, 255);
-inline constexpr ImU32 MainActiveColor = IM_COL32(30, 85, 155, 255);
-inline constexpr ImU32 ButtonColor = IM_COL32(62, 66, 76, 255);
-inline constexpr ImU32 ErrorColor = IM_COL32(255, 130, 110, 255);
-inline constexpr ImU32 GoodColor = IM_COL32(110, 210, 130, 255);
-inline constexpr ImU32 BusyColor = IM_COL32(240, 190, 90, 255);
-inline constexpr ImU32 DimColor = IM_COL32(174, 183, 198, 255);
-inline constexpr ImU32 LineColor = IM_COL32(255, 255, 255, 25);
+namespace Detail
+{
+inline bool g_WantsLight;
+inline int g_PushCount; // what is outside of a window with the theme stays dark, like huds
+}
+
+// one for each theme of the console. it's an ImU32 where one is needed, so read it while drawing and don't keep that
+struct Color
+{
+    ImU32 Dark, Light;
+    operator ImU32() const { return Detail::g_WantsLight && Detail::g_PushCount > 0 ? Light : Dark; }
+};
+
+// plugins do that by themselves, only apps need it. not between Push() and Pop()
+inline void SetLight(bool light) { Detail::g_WantsLight = light; }
+
+inline constexpr Color TextColor = { IM_COL32_WHITE, IM_COL32(28, 31, 36, 255) };
+inline constexpr Color AccentColor = { IM_COL32(103, 186, 255, 255), IM_COL32(0, 100, 200, 255) };
+inline constexpr Color HighlightColor = { IM_COL32(32, 59, 86, 255), IM_COL32(214, 233, 252, 255) };
+// text on these three is white in both
+inline constexpr Color MainColor = { IM_COL32(40, 100, 180, 255), IM_COL32(24, 106, 201, 255) };
+inline constexpr Color MainHoveredColor = { IM_COL32(55, 120, 205, 255), IM_COL32(14, 90, 180, 255) };
+inline constexpr Color MainActiveColor = { IM_COL32(30, 85, 155, 255), IM_COL32(10, 74, 150, 255) };
+inline constexpr Color ButtonColor = { IM_COL32(62, 66, 76, 255), IM_COL32(222, 226, 233, 255) };
+inline constexpr Color ErrorColor = { IM_COL32(255, 130, 110, 255), IM_COL32(190, 40, 28, 255) };
+inline constexpr Color GoodColor = { IM_COL32(110, 210, 130, 255), IM_COL32(20, 118, 52, 255) };
+inline constexpr Color BusyColor = { IM_COL32(240, 190, 90, 255), IM_COL32(146, 88, 0, 255) };
+inline constexpr Color DimColor = { IM_COL32(174, 183, 198, 255), IM_COL32(88, 96, 110, 255) };
+inline constexpr Color LineColor = { IM_COL32(255, 255, 255, 25), IM_COL32(0, 0, 0, 30) };
 
 inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.y; }
 
@@ -33,12 +51,17 @@ namespace Detail
 {
 inline constexpr float MenuTextSize = 18, TitleTextSize = 24, WindowRadius = 10;
 inline constexpr float HandleSize = 20; // of a slider, and the shortest one of a scrollbar
-inline constexpr ImU32 MenuColor = IM_COL32(16, 18, 22, 255);
-inline constexpr ImU32 PanelColor = IM_COL32(27, 30, 36, 255);
-inline constexpr ImU32 FieldColor = IM_COL32(8, 10, 13, 255);
-inline constexpr ImU32 OutlineColor = IM_COL32(120, 124, 132, 255); // clear on the dark gray of the home menu too
+inline constexpr Color MenuColor = { IM_COL32(16, 18, 22, 255), IM_COL32(252, 252, 253, 255) };
+inline constexpr Color PanelColor = { IM_COL32(27, 30, 36, 255), IM_COL32(236, 239, 243, 255) };
+inline constexpr Color FieldColor = { IM_COL32(8, 10, 13, 255), IM_COL32(240, 242, 245, 255) };
+inline constexpr Color HeldColor = { IM_COL32(30, 85, 155, 255), IM_COL32(178, 211, 245, 255) }; // of what isn't a blue button
+inline constexpr Color HandleColor = { IM_COL32_WHITE, IM_COL32(0, 100, 200, 255) }; // of a slider
+inline constexpr Color ChosenColor = { IM_COL32(40, 100, 180, 255), IM_COL32(178, 211, 245, 255) }; // a line in a list
+inline constexpr Color ChosenHoveredColor = { IM_COL32(55, 120, 205, 255), IM_COL32(155, 197, 240, 255) };
+inline constexpr ImU32 MainTextColor = IM_COL32_WHITE, MainIconColor = IM_COL32(225, 235, 250, 255); // on blue
+inline constexpr Color OutlineColor = { IM_COL32(120, 124, 132, 255), IM_COL32(128, 132, 140, 255) }; // clear on the gray of the home menu too
 
-struct StyleColor { ImGuiCol Id; ImU32 Color; };
+struct StyleColor { ImGuiCol Id; Theme::Color Color; };
 inline constexpr StyleColor Colors[] =
 {
     { ImGuiCol_WindowBg, MenuColor },
@@ -47,35 +70,36 @@ inline constexpr StyleColor Colors[] =
     { ImGuiCol_TitleBgActive, PanelColor },
     { ImGuiCol_TitleBgCollapsed, PanelColor },
     { ImGuiCol_Border, OutlineColor },
-    { ImGuiCol_Text, IM_COL32_WHITE },
+    { ImGuiCol_Text, TextColor },
     { ImGuiCol_TextDisabled, DimColor },
     { ImGuiCol_Separator, LineColor },
     { ImGuiCol_NavCursor, AccentColor },
     { ImGuiCol_Button, ButtonColor },
     { ImGuiCol_ButtonHovered, HighlightColor },
-    { ImGuiCol_ButtonActive, MainActiveColor },
+    { ImGuiCol_ButtonActive, HeldColor },
     { ImGuiCol_FrameBg, PanelColor },
     { ImGuiCol_FrameBgHovered, HighlightColor },
-    { ImGuiCol_FrameBgActive, MainActiveColor },
-    { ImGuiCol_CheckMark, IM_COL32_WHITE },
+    { ImGuiCol_FrameBgActive, HeldColor },
+    { ImGuiCol_CheckMark, { MainTextColor, MainTextColor } },
     { ImGuiCol_CheckboxSelectedBg, MainColor },
     { ImGuiCol_SliderGrab, AccentColor },
-    { ImGuiCol_SliderGrabActive, IM_COL32_WHITE },
-    { ImGuiCol_ScrollbarBg, 0 },
+    { ImGuiCol_SliderGrabActive, TextColor },
+    { ImGuiCol_ScrollbarBg, {} },
     { ImGuiCol_ScrollbarGrab, DimColor },
-    { ImGuiCol_ScrollbarGrabHovered, IM_COL32_WHITE },
+    { ImGuiCol_ScrollbarGrabHovered, TextColor },
     { ImGuiCol_ScrollbarGrabActive, AccentColor },
-    { ImGuiCol_Header, MainColor },
+    { ImGuiCol_Header, ChosenColor },
     { ImGuiCol_HeaderHovered, HighlightColor },
-    { ImGuiCol_HeaderActive, MainActiveColor },
+    { ImGuiCol_HeaderActive, HeldColor },
     { ImGuiCol_PlotHistogram, MainColor },
-    { ImGuiCol_TableHeaderBg, 0 }, // a gray bar looks like a control
+    { ImGuiCol_TableHeaderBg, {} }, // a gray bar looks like a control
 };
 }
 
 // colors and sizes for imgui's own controls. BeginWindow() does it already, so it's only needed for what is outside of that
 inline void Push()
 {
+    Detail::g_PushCount++;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2 * GetPixelSize());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(WindowPadding, WindowPadding));
@@ -97,6 +121,7 @@ inline void Pop()
 {
     ImGui::PopStyleColor(IM_COUNTOF(Detail::Colors));
     ImGui::PopStyleVar(13);
+    Detail::g_PushCount--;
 }
 
 // letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom

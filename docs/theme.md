@@ -316,9 +316,9 @@ static void DrawFiles(const std::vector<std::string>& files, std::string* opened
 `Theme::Page` draws a title and a Back button around your contents. It returns true when that button or B was pressed.
 
 ```cpp
-static ImU32 g_Color = Theme::AccentColor;
+static Theme::Color g_Color = Theme::AccentColor;
 
-static bool DrawColor(const char* name, ImU32 color)
+static bool DrawColor(const char* name, Theme::Color color)
 {
     static constexpr float size = Theme::ControlHeight;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -329,7 +329,7 @@ static bool DrawColor(const char* name, ImU32 color)
 
 static void DrawColors()
 {
-    static constexpr struct { const char* Name; ImU32 Color; } colors[] =
+    static constexpr struct { const char* Name; Theme::Color Color; } colors[] =
     {
         { "Blue", Theme::AccentColor }, { "Green", Theme::GoodColor }, { "Yellow", Theme::BusyColor },
     };
@@ -371,12 +371,20 @@ static void DrawPages()
 
 | Color | Use it for |
 |---|---|
+| `TextColor` | Text that you draw yourself. |
 | `GoodColor` | What is on or works. |
 | `BusyColor` | What is still changing, or a warning. |
 | `ErrorColor` | What failed. |
 | `DimColor` | What is off, and less important text. |
 | `AccentColor` | What is highlighted or chosen. |
 | `HighlightColor`, `MainColor`, `ButtonColor`, `LineColor` | The background of the highlight, of blue and gray buttons, and lines. |
+
+A window with the theme is light when the console's theme is, so each color has two variants. Use the ones above while drawing, and they fit:
+
+- Instead of `IM_COL32_WHITE` for text, use `TextColor`. White can't be read in a light window.
+- An `ImU32` that you keep stays the same in both. Keep a `Theme::Color` instead, or make one: `static constexpr Theme::Color CarColor = { dark, light };`
+- What is outside of these windows is always dark, like the HUD.
+- `Overlay_GetStatus().LightTheme` says which one it is. Game mods are always dark, and an app can call `Theme::SetLight(true)` itself.
 
 | Size | |
 |---|---|

@@ -23,7 +23,7 @@ static constexpr float MaxNameWidth = 300, NameSpace = 20;
 static constexpr u64 RepeatDelayNs = 400000000, RepeatNs = 60000000;
 static constexpr int MaxNameFrames = 4;
 
-static constexpr ImU32 DisabledColor = IM_COL32(255, 255, 255, 60);
+static constexpr Theme::Color DisabledColor = { IM_COL32(255, 255, 255, 60), IM_COL32(0, 0, 0, 80) };
 
 enum Action
 {
@@ -605,8 +605,8 @@ static void DrawArrow(ImDrawList* list, ImVec2 center, float dir)
 {
     const float half = Theme::GetPixelSize();
     const ImVec2 tip = center + ImVec2(10 * dir, 0), head[] = { tip + ImVec2(-7 * dir, -7), tip, tip + ImVec2(-7 * dir, 7) };
-    list->AddPolyline(head, IM_COUNTOF(head), IM_COL32_WHITE, 2);
-    list->AddRectFilled(center - ImVec2(10, half), center + ImVec2(10, half), IM_COL32_WHITE);
+    list->AddPolyline(head, IM_COUNTOF(head), Theme::TextColor, 2);
+    list->AddRectFilled(center - ImVec2(10, half), center + ImVec2(10, half), Theme::TextColor);
 }
 
 static void DrawKey(const Key& key)
@@ -618,11 +618,12 @@ static void DrawKey(const Key& key)
     const bool is_main = is_accent || key.Does == Action_Done || (key.Does == Action_Shift && k.Shifted != Shift_Off);
     const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
+    const bool is_blue = is_main && !has_highlight && !is_touched;
     const ImU32 color = is_accent ? Theme::MainActiveColor : is_main ? Theme::MainColor : key.Label != nullptr ? Theme::Detail::PanelColor : Theme::ButtonColor;
     if (has_highlight)
         Theme::Detail::DrawFocus(list, rect, is_touched);
     else
-        list->AddRectFilled(rect.Min, rect.Max, is_touched ? Theme::MainActiveColor : color, Theme::ControlRadius);
+        list->AddRectFilled(rect.Min, rect.Max, is_touched ? Theme::Detail::HeldColor : color, Theme::ControlRadius);
 
     char letter[5];
     ImTextCharToUtf8(letter, key.Letter);
@@ -636,11 +637,11 @@ static void DrawKey(const Key& key)
     if (key.Does == Action_Left || key.Does == Action_Right)
         DrawArrow(list, rect.GetCenter(), key.Does == Action_Left ? -1 : 1);
     else
-        list->AddText(ImFloor(pos), IsEnabled(key) ? IM_COL32_WHITE : DisabledColor, label);
+        list->AddText(ImFloor(pos), !IsEnabled(key) ? DisabledColor : is_blue ? Theme::Detail::MainTextColor : Theme::TextColor, label);
     ImGui::PopFont();
     if (key.Button == 0)
         return;
-    const ImU32 button_color = IsEnabled(key) ? Theme::DimColor : DisabledColor;
+    const ImU32 button_color = !IsEnabled(key) ? DisabledColor : is_blue ? Theme::Detail::MainIconColor : Theme::DimColor;
     const bool has_icon = Theme::Detail::HasButtonIcon(key.ButtonIcon);
     ImGui::PushFont(nullptr, has_icon ? Theme::SmallTextSize : ButtonSize);
     if (has_icon)
@@ -686,7 +687,7 @@ static void DrawText(ImVec2 pos)
     list->PushClipRect(ImVec2(left - Theme::Gap / 2, pos.y), ImVec2(end.x - Theme::Gap / 2, end.y), true);
     if (k.Selected)
         list->AddRectFilled(ImVec2(x - 2, y - 2), ImVec2(x + before + 2, y + LetterSize + 2), Theme::MainColor, 4);
-    list->AddText(ImVec2(x, y), IM_COL32_WHITE, text.c_str());
+    list->AddText(ImVec2(x, y), k.Selected ? Theme::Detail::MainTextColor : Theme::TextColor, text.c_str());
     // in the space between two letters, on whole pixels
     const float pixel = Theme::GetPixelSize(), cursor_x = (ImFloor((x + before) / pixel) - 1) * pixel;
     if (!k.Selected)
@@ -712,6 +713,7 @@ void Keyboard_Draw()
         return;
     FindName();
 
+    Theme::Push();
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const Layout layout = GetLayout();
     const ImVec2 start(layout.GetLeft(), layout.GetTop()), text_pos = start - ImVec2(0, KeySpace + TextHeight), pos = text_pos - ImVec2(Padding, Padding);
@@ -726,4 +728,5 @@ void Keyboard_Draw()
             FindKey(x, y, &key);
             DrawKey(key);
         }
+    Theme::Pop();
 }

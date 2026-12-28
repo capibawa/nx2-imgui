@@ -4,6 +4,8 @@
 
 // leaves out alone if it fails
 Result System_IsHandheld(bool* out);
+// the console's theme. leaves out alone if it fails
+Result System_IsLight(bool* out);
 
 struct RunningPrograms
 {

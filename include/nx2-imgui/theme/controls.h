@@ -31,7 +31,7 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : Detail::FieldColor), radius);
     if (!is_on)
         list->AddRect(pos, end, ImGui::GetColorU32(Detail::OutlineColor), radius, 2 * GetPixelSize());
-    list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? IM_COL32_WHITE : DimColor));
+    list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? Detail::MainTextColor : DimColor));
 }
 
 namespace Detail
@@ -102,7 +102,7 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(left + width - padding, y + 3), ImGui::GetColorU32(highlighted ? MenuColor : ButtonColor), 3);
     list->AddRectFilled(ImVec2(left + padding, y - 3), ImVec2(x, y + 3), ImGui::GetColorU32(AccentColor), 3);
-    list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(IM_COL32_WHITE));
+    list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(HandleColor));
     return changed;
 }
 
@@ -197,7 +197,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
             ImGui::SetItemDefaultFocus();
             ImGui::RenderCheckMark(list, ImVec2(pos.x + width - text_x - CheckSize, y - CheckSize / 2), AccentColor, CheckSize);
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, i == *value ? AccentColor : IM_COL32_WHITE);
+        ImGui::PushStyleColor(ImGuiCol_Text, i == *value ? AccentColor : TextColor);
         ImGui::RenderTextEllipsis(list, ImVec2(pos.x + text_x, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text.c_str(), text.c_str() + text.size(), nullptr);
         ImGui::PopStyleColor();
         ImGui::PopID();

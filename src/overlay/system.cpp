@@ -16,6 +16,19 @@ Result System_IsHandheld(bool* out)
     return rc;
 }
 
+Result System_IsLight(bool* out)
+{
+    Result rc = setsysInitialize();
+    if (R_FAILED(rc))
+        return rc;
+    ColorSetId theme;
+    rc = setsysGetColorSetId(&theme);
+    setsysExit();
+    if (R_SUCCEEDED(rc))
+        *out = theme == ColorSetId_Light;
+    return rc;
+}
+
 RunningPrograms System_FindPrograms()
 {
     RunningPrograms found = {};

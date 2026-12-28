@@ -488,6 +488,9 @@ int main()
     Frames(5);
     const ImGuiWindow* codes = GetList("/codes_");
     Check(codes->ContentSize.y == 2001 * CodeHeight && ImGui::GetDrawData()->TotalVtxCount < 10000, "a long list only draws what is shown");
+    const ImGuiWindow* window = ImGui::FindWindowByName("Cheats");
+    const float width = window->Size.x;
+    Check(codes->Size.x > Width && codes->Pos.x + codes->Size.x + Theme::WindowPadding == window->Pos.x + width, "its rows are as wide as the buttons above, and the scrollbar is next to them");
     for (int i = 0; i < 40 && !HasFocus("/codes_", "##code", 1); i++)
         PressButton(HidNpadButton_Down);
     PressButton(HidNpadButton_A);
@@ -506,6 +509,7 @@ int main()
     search_for(o, n, e);
     PressButton(HidNpadButton_Down);
     const bool was_found = codes->ContentSize.y == CodeHeight && HasFocus("/codes_", "##code", 1);
+    Check(window->Size.x == width, "a search doesn't change the width of the window");
     PressButton(HidNpadButton_A);
     Check(was_found && !CodeList_Get().Cheats[1].IsOn, "one that was searched for can be turned off");
     PressCode(1);

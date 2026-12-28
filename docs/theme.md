@@ -288,7 +288,7 @@ static void DrawNotes(const std::string& notes)
 }
 ```
 
-It's like `ImGui::BeginChild`, but its scrollbar is next to it, in the padding of the window. If its rows have a highlight that is wider than they are, make them narrower by `Theme::GetScrollbarSpace(rows, shown_rows)`. See the results in [Cheats](../plugins/cheats/main.cpp).
+It's like `ImGui::BeginChild`, but its scrollbar is next to it, in the padding of the window. If its rows have a highlight that is wider than they are, add `Theme::GetScrollbarSpace(rows, shown_rows)` to the width of the area. See the results in [Cheats](../plugins/cheats/main.cpp).
 
 ImGui's own windows and lists only have the scrollbar. In those, call `Theme::DragList` after each item, and `Theme::DragWindow` last, for what is between the items:
 

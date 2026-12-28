@@ -329,7 +329,7 @@ static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
     return Theme::FlatButton(label, size, ImVec2(-Theme::RowPadding, 0));
 }
 
-static void DrawMatch(const Cheats& cheats, int index, float width)
+static void DrawMatch(const Cheats& cheats, int index)
 {
     const CheatCommand& command = cheats.Command;
     const CheatMatch& match = cheats.Status.Shown[index];
@@ -344,7 +344,7 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     // not disabled, or the list can't be dragged by it
-    if (ListRow(label, ImVec2(width, ValueHeight), is_changed) && edit >= 0)
+    if (ListRow(label, ImVec2(Width, ValueHeight), is_changed) && edit >= 0)
         OpenEditPad(edit, match.Address, command.Type, current, is_changed && command.Edits[edit].Frozen);
     if (match.Address == g_Menu.LastViewed)
         ImGui::FocusItem();
@@ -352,23 +352,22 @@ static void DrawMatch(const Cheats& cheats, int index, float width)
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddText(ImVec2(pos.x, pos.y + (ValueHeight - ImGui::GetFontSize()) / 2), edit < 0 ? Theme::DimColor : is_changed ? Theme::AccentColor : IM_COL32_WHITE, value);
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    list->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(address).x, pos.y + (ValueHeight - Theme::SmallTextSize) / 2), Theme::DimColor, address);
+    list->AddText(ImVec2(pos.x + Width - ImGui::CalcTextSize(address).x, pos.y + (ValueHeight - Theme::SmallTextSize) / 2), Theme::DimColor, address);
     ImGui::PopFont();
 }
 
 static void DrawMatches(const Cheats& cheats)
 {
     const int count = cheats.Status.KeptCount;
-    const float width = Width - Theme::GetScrollbarSpace(count, ShownMatches);
     const float start = ImGui::GetCursorPosX();
     ImGui::Text(count == 1 ? "1 result" : "%d results", count);
-    ImGui::SameLine(start + width - ImGui::CalcTextSize("Address").x);
+    ImGui::SameLine(start + Width - ImGui::CalcTextSize("Address").x);
     Theme::TextColored(Theme::DimColor, "Address");
-    Theme::BeginScrollArea("matches", ImVec2(Width, std::min((float)count, ShownMatches) * ValueHeight));
-    Theme::DrawListTop(width);
+    Theme::BeginScrollArea("matches", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownMatches), std::min((float)count, ShownMatches) * ValueHeight));
+    Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < count; i++)
-        DrawMatch(cheats, i, width);
+        DrawMatch(cheats, i);
     ImGui::PopStyleVar();
     Theme::EndScrollArea();
 }
@@ -470,12 +469,12 @@ static void DrawEdits(Cheats& cheats, float shown)
     const int count = (int)std::count_if(edits, edits + CheatEditCount, [](const CheatEdit& edit) { return edit.Address != 0; });
     if (count == 0)
         return;
-    const float width = Width - Theme::GetScrollbarSpace(count, shown), start = ImGui::GetCursorPosX();
+    const float start = ImGui::GetCursorPosX();
     ImGui::Spacing();
     ImGui::Text("Edited values");
-    ImGui::SameLine(start + width - (FreezeWidth + ImGui::CalcTextSize("Freeze").x) / 2);
+    ImGui::SameLine(start + Width - (FreezeWidth + ImGui::CalcTextSize("Freeze").x) / 2);
     Theme::TextColored(Theme::DimColor, "Freeze");
-    Theme::BeginList("cheats", width, count, shown);
+    Theme::BeginList("cheats", Width, count, shown);
     for (int i = 0, last = -1; i < CheatEditCount; i++)
     {
         if (edits[i].Address == 0)
@@ -589,12 +588,12 @@ static void DrawMemory(Cheats& cheats)
     Cheats_Send();
 }
 
-static void DrawCode(const ListedCheat& cheat, size_t index, float width)
+static void DrawCode(const ListedCheat& cheat, size_t index)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushID((int)index);
     // not disabled, or the list can't be dragged by it
-    if (ListRow("##code", ImVec2(width, CodeHeight)) && cheat.IsValid)
+    if (ListRow("##code", ImVec2(Width, CodeHeight)) && cheat.IsValid)
         g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
     ImGui::PopID();
     // some files have so many that the picture would get too large
@@ -606,7 +605,7 @@ static void DrawCode(const ListedCheat& cheat, size_t index, float width)
     const float control_width = cheat.IsValid ? Theme::SwitchSize.x : ImGui::CalcTextSize(mistake).x;
     ImGui::PopFont();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const float center = pos.y + CodeHeight / 2, control = pos.x + width - control_width;
+    const float center = pos.y + CodeHeight / 2, control = pos.x + Width - control_width;
     ImGui::PushStyleColor(ImGuiCol_Text, cheat.IsValid ? IM_COL32_WHITE : Theme::DimColor);
     ImGui::RenderTextEllipsis(list, ImVec2(pos.x, center - ImGui::GetFontSize() / 2), ImVec2(control - Theme::Gap, pos.y + CodeHeight), control - Theme::Gap, cheat.Name.c_str(), cheat.Name.c_str() + cheat.Name.size(), nullptr);
     ImGui::PopStyleColor();
@@ -668,14 +667,14 @@ static void DrawCodes(const Cheats& cheats)
         std::erase_if(shown, [&](size_t i) { return !ListSearch_Matches(g_Menu.CodeSearch, codes.Cheats[i].Name); });
     }
     DrawSaveAndLoad(codes, has_search ? SaveAndLoadWidth : Width);
-    Theme::BeginScrollArea("codes", ImVec2(Width, std::min((float)count, ShownCodes) * CodeHeight));
+    // the same while searching, or the window would get narrower
+    Theme::BeginScrollArea("codes", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownCodes), std::min((float)count, ShownCodes) * CodeHeight));
     if (shown.empty())
         ListSearch_DrawNothing();
-    const float width = Width - Theme::GetScrollbarSpace(count, ShownCodes); // the same while searching, or the switches would move
-    Theme::DrawListTop(width);
+    Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (const size_t i : shown)
-        DrawCode(codes.Cheats[i], i, width);
+        DrawCode(codes.Cheats[i], i);
     ImGui::PopStyleVar();
     Theme::EndScrollArea();
     if (shows_list)
@@ -787,8 +786,7 @@ static void DrawMenu()
 
     Cheats& cheats = Cheats_Update(pid);
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Once);
-    ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, MaxHeight));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, MaxHeight));
     if (Theme::BeginWindow("Cheats"))
     {
         Theme::AlignFirstText();

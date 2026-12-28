@@ -154,7 +154,8 @@ namespace Detail
 {
 inline void BeginList(const char* name, float width, float row_width, int rows, float shown_rows, int hidden_rows, float item_width)
 {
-    ImGui::SetNextWindowContentSize(ImVec2(0, GetListHeight(rows)));
+    // without rows, all of it is left for a Placeholder()
+    ImGui::SetNextWindowContentSize(ImVec2(0, rows > 0 ? GetListHeight(rows) : 0));
     BeginScrollArea(name, ImVec2(width, std::min(GetListHeight(rows + hidden_rows), shown_rows * RowHeight)));
     // imgui scrolls up to the buttons of the first row, but not to its top
     if (ImGui::GetCurrentContext()->NavJustMovedToId != 0 && ImGui::GetScrollY() < (RowHeight - ControlHeight) / 2)
@@ -185,6 +186,15 @@ inline void EndList()
     ImGui::PopStyleVar();
     ImGui::PopClipRect();
     EndScrollArea();
+}
+
+// instead of a list without rows. it's as high as one, so that the window doesn't get smaller with the last row
+inline void EmptyList(const char* name, float width, const char* text = "")
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
+    Detail::DrawRowText(ImGui::GetCursorScreenPos(), width, 0, width, DimColor, name, text);
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(width, Detail::GetListHeight(1)));
 }
 
 // ---- rows between BeginList() and EndList(). anywhere else, their width is that of ImGui::SetNextItemWidth().

@@ -193,6 +193,39 @@ static void CheckProgress()
     Check(longest_step < 20, "and back, without a jump");
 }
 
+static void CheckEmptyList()
+{
+    static float height;
+    const auto measure = [](std::function<void()> draw)
+    {
+        Show([=]
+        {
+            const float top = ImGui::GetCursorPosY();
+            draw();
+            height = ImGui::GetCursorPosY() - top;
+        });
+        return height;
+    };
+    const float one_row = measure([]
+    {
+        Theme::BeginList("list", 400, 1, 3.5f);
+        Theme::RowLink({ "a" });
+        Theme::EndList();
+    });
+    Check(measure([] { Theme::EmptyList("No rows", 400); }) == one_row, "without rows, a list is as high as with one");
+    static ImRect text;
+    static ImGuiWindow* list;
+    Show([]
+    {
+        Theme::BeginList("list", 400, 0, 6.5f, 12);
+        Theme::Placeholder("Nothing found");
+        text = GetItem();
+        list = ImGui::GetCurrentWindow();
+        Theme::EndList();
+    });
+    Check(fabsf(text.GetCenter().y - list->InnerRect.GetCenter().y) <= 1 && list->ScrollMax.y == 0, "if a search hides all of its rows, a text can be in the middle of it");
+}
+
 int main()
 {
     Ui_Init();
@@ -201,5 +234,6 @@ int main()
     CheckMatches();
     CheckText();
     CheckProgress();
+    CheckEmptyList();
     return CheckResult();
 }

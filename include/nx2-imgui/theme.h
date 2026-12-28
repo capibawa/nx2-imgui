@@ -9,16 +9,17 @@ using Theme::RowHeight;
 using Theme::ControlHeight;
 using Theme::Gap;
 static constexpr float SmallText = Theme::SmallTextSize, RowSpace = Theme::RowPadding;
-using Theme::MainColor;
-using Theme::MainHoveredColor;
-using Theme::MainActiveColor;
-using Theme::ButtonColor;
-static constexpr Theme::Color ButtonHoveredColor = Theme::HighlightColor;
-using Theme::ErrorColor;
-using Theme::GoodColor;
-using Theme::BusyColor;
-using Theme::DimColor;
-using Theme::LineColor;
+// Older plugins use these in constant expressions and draw on dark backgrounds.
+static constexpr ImU32 MainColor = Theme::MainColor.Dark;
+static constexpr ImU32 MainHoveredColor = Theme::MainHoveredColor.Dark;
+static constexpr ImU32 MainActiveColor = Theme::MainActiveColor.Dark;
+static constexpr ImU32 ButtonColor = Theme::ButtonColor.Dark;
+static constexpr ImU32 ButtonHoveredColor = Theme::HighlightColor.Dark;
+static constexpr ImU32 ErrorColor = Theme::ErrorColor.Dark;
+static constexpr ImU32 GoodColor = Theme::GoodColor.Dark;
+static constexpr ImU32 BusyColor = Theme::BusyColor.Dark;
+static constexpr ImU32 DimColor = Theme::DimColor.Dark;
+static constexpr ImU32 LineColor = Theme::LineColor.Dark;
 using Theme::GetPixelSize;
 using Theme::BeginHud;
 using Theme::AlignFirstText;
@@ -40,8 +41,8 @@ using Theme::Detail::RowButton;
 using Theme::Detail::EndRow;
 using Theme::GetSizeText;
 
-static inline void PushTheme() { Theme::Push(); }
-static inline void PopTheme() { Theme::Pop(); }
+static inline void PushTheme() { Theme::Detail::PushStyle(); }
+static inline void PopTheme() { Theme::Detail::PopStyle(); }
 static inline bool BeginWindow(const char* title, ImGuiWindowFlags flags = 0)
 {
     const bool is_shown = Theme::Detail::BeginWindow(title, nullptr, flags | ImGuiWindowFlags_AlwaysAutoResize);

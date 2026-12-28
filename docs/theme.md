@@ -382,9 +382,11 @@ static void DrawPages()
 A window with the theme is light when the console's theme is, so each color has two variants. Use the ones above while drawing, and they fit:
 
 - Instead of `IM_COL32_WHITE` for text, use `TextColor`. White can't be read in a light window.
-- An `ImU32` that you keep stays the same in both. Keep a `Theme::Color` instead, or make one: `static constexpr Theme::Color CarColor = { dark, light };`
+- Keep a `Theme::Color` if the color should follow the theme. You can define your own with `static constexpr Theme::Color CarColor = { dark, light };`.
+- Converting to `ImU32` captures the current color. Do this while drawing. For a variadic call like `ImGui::Text("%08X", ImU32(CarColor))`, convert explicitly.
 - What is outside of these windows is always dark, like the HUD.
-- `Overlay_GetStatus().LightTheme` says which one it is. Game mods are always dark, and an app can call `Theme::SetLight(true)` itself.
+- `Overlay_GetStatus().LightTheme` reports the console theme when the menu opens. If a read fails, the overlay logs the error and keeps the last successful reading, or dark before the first success.
+- Game mods stay dark. Apps can call `Theme::SetLight(true)` before opening their windows.
 
 | Size | |
 |---|---|
@@ -418,7 +420,9 @@ Set it as `OnDrawHud`. The two numbers are the place on the screen: 0 is left or
 
 ## Names from v0.10.0
 
-The global names from v0.10.0 still work, but new controls are only in `Theme`. These have another name or other parameters there:
+The global color constants from v0.10.0 remain `constexpr ImU32`. Windows drawn with `PushTheme()` keep the dark palette so plugins that draw white text stay readable. To follow the console theme, migrate the window and its colors together to `Theme::`.
+
+These names or parameters have changed in `Theme`.
 
 | v0.10.0 | Now |
 |---|---|

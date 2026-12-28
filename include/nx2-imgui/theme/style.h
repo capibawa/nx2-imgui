@@ -66,12 +66,14 @@ inline constexpr StyleColor Colors[] =
 {
     { ImGuiCol_WindowBg, MenuColor },
     { ImGuiCol_PopupBg, MenuColor },
+    { ImGuiCol_MenuBarBg, PanelColor },
     { ImGuiCol_TitleBg, PanelColor },
     { ImGuiCol_TitleBgActive, PanelColor },
     { ImGuiCol_TitleBgCollapsed, PanelColor },
     { ImGuiCol_Border, OutlineColor },
     { ImGuiCol_Text, TextColor },
     { ImGuiCol_TextDisabled, DimColor },
+    { ImGuiCol_TextLink, AccentColor },
     { ImGuiCol_Separator, LineColor },
     { ImGuiCol_NavCursor, AccentColor },
     { ImGuiCol_Button, ButtonColor },
@@ -91,15 +93,23 @@ inline constexpr StyleColor Colors[] =
     { ImGuiCol_Header, ChosenColor },
     { ImGuiCol_HeaderHovered, HighlightColor },
     { ImGuiCol_HeaderActive, HeldColor },
+    { ImGuiCol_Tab, ButtonColor },
+    { ImGuiCol_TabHovered, HeldColor },
+    { ImGuiCol_TabSelected, HighlightColor },
+    { ImGuiCol_TabSelectedOverline, AccentColor },
+    { ImGuiCol_TabDimmed, PanelColor },
+    { ImGuiCol_TabDimmedSelected, HighlightColor },
+    { ImGuiCol_TabDimmedSelectedOverline, DimColor },
     { ImGuiCol_PlotHistogram, MainColor },
     { ImGuiCol_TableHeaderBg, {} }, // a gray bar looks like a control
+    { ImGuiCol_TableBorderStrong, OutlineColor },
+    { ImGuiCol_TableBorderLight, LineColor },
+    { ImGuiCol_TableRowBg, {} },
+    { ImGuiCol_TableRowBgAlt, PanelColor },
 };
-}
 
-// colors and sizes for imgui's own controls. BeginWindow() does it already, so it's only needed for what is outside of that
-inline void Push()
+inline void PushStyle()
 {
-    Detail::g_PushCount++;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2 * GetPixelSize());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(WindowPadding, WindowPadding));
@@ -113,14 +123,27 @@ inline void Push()
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarPadding, (WindowPadding - 4) / 2); // what can be touched is wider than what is visible
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, Detail::HandleSize);
     ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f);
-    for (const auto& entry : Detail::Colors)
+    for (const auto& entry : Colors)
         ImGui::PushStyleColor(entry.Id, entry.Color);
+}
+
+inline void PopStyle()
+{
+    ImGui::PopStyleColor(IM_COUNTOF(Colors));
+    ImGui::PopStyleVar(13);
+}
+}
+
+// BeginWindow() already applies the theme. Use Push() for controls outside it.
+inline void Push()
+{
+    Detail::g_PushCount++;
+    Detail::PushStyle();
 }
 
 inline void Pop()
 {
-    ImGui::PopStyleColor(IM_COUNTOF(Detail::Colors));
-    ImGui::PopStyleVar(13);
+    Detail::PopStyle();
     Detail::g_PushCount--;
 }
 

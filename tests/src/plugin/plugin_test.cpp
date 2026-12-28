@@ -1128,28 +1128,42 @@ static void TestChoiceAlignment()
 
 static void TestThemes()
 {
-    ImU32 hud = 0, text = 0, own = 0, after = 0;
+    static constexpr ImU32 legacy_error = ErrorColor;
+    ImU32 hud = 0, text = 0, own = 0, after = 0, legacy = 0;
+    ImU32 bar = 0, selected = 0, stripe = 0, outside = 0;
     const auto draw = [&]
     {
         Theme::BeginHud("Hud", 0, 0);
         hud = Theme::GoodColor;
         Theme::EndHud();
+        PushTheme();
+        legacy = ImGui::GetColorU32(ImGuiCol_Text);
+        PopTheme();
         Theme::BeginWindow("Themed");
+        bar = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
+        selected = ImGui::GetColorU32(ImGuiCol_TabSelected);
+        stripe = ImGui::GetColorU32(ImGuiCol_TableRowBgAlt);
         text = ImGui::GetColorU32(ImGuiCol_Text);
         own = Theme::GoodColor;
         Theme::Footer([] { Theme::Button("Reset"); });
         Theme::EndWindow();
         after = Theme::GoodColor;
+        outside = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
     };
     const auto has_outline = [](ImU32 color) { return FindWindow("Themed")->DrawList->VtxBuffer.back().col == color; };
     DrawPicture({}, draw);
     DrawPicture({}, draw);
     Check(text == Theme::TextColor.Dark && own == Theme::GoodColor.Dark, "menus are dark");
     Check(has_outline(Theme::Detail::OutlineColor.Dark), "with an outline on top of the footer");
+    const ImU32 original = outside;
     g_LightTheme = true;
     DrawPicture({}, draw);
     Check(text == Theme::TextColor.Light && own == Theme::GoodColor.Light && has_outline(Theme::Detail::OutlineColor.Light), "and light when the console is");
     Check(hud == Theme::GoodColor.Dark && after == Theme::GoodColor.Dark, "but not what is outside of them, like the hud");
+    Check(legacy == Theme::TextColor.Dark && legacy_error == Theme::ErrorColor.Dark, "a plugin using the old dark palette keeps its dark theme");
+    Check(bar == Theme::Detail::PanelColor.Light && selected == Theme::HighlightColor.Light && stripe == Theme::Detail::PanelColor.Light,
+          "the menu bar, selected tab and striped rows use light backgrounds");
+    Check(outside == original, "the original menu bar color is restored after the window");
     g_LightTheme = false;
 }
 

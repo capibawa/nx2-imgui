@@ -1632,11 +1632,15 @@ static void TestNoMemory()
 }
 
 static int g_Described;
-static const char* Describe() { return ++g_Described == 1 ? "On" : g_Described == 3 ? nullptr : "a text that is longer than what fits"; }
+static const char* Describe()
+{
+    static const char* const descriptions[] = { "On", "a text that is longer than what fits", nullptr, "12345678901234567890123456789é", "123456789012345678901234567890é" };
+    return descriptions[g_Described++];
+}
 
 static void TestDescribe()
 {
-    std::string texts[4];
+    std::string texts[6];
     bool early = true;
     g_Host.Requests = g_Menus = 0;
     g_Overlay.StopRequested = false;
@@ -1646,8 +1650,8 @@ static void TestDescribe()
             early = g_Described != 0;
         else
             texts[count - 1] = g_Host.Done.Summary;
-        out->Describe = count != 1;
-        if (count == 4)
+        out->Describe = count != 1 && count < 6;
+        if (count == 6)
             Overlay_Stop();
         return 0u;
     };
@@ -1656,6 +1660,7 @@ static void TestDescribe()
     Check(strcmp(g_Host.Info.PluginVersion, "1.2.3") == 0 && strcmp(g_Host.Info.Author, "somebody") == 0 && strcmp(g_Host.Info.Repository, "github.com/somebody/describe") == 0, "and the version, author and repository");
     Check(!early && g_Menus == 0 && texts[0] == "On" && texts[1].empty() && texts[2] == "a text that is longer than what", "and what's next to it when it asks, without the menu, cut off if it's too long");
     Check(texts[3].empty(), "that can be nothing");
+    Check(texts[4] == "12345678901234567890123456789é" && texts[5] == "123456789012345678901234567890", "only whole utf-8 characters reach the plugin list");
 }
 
 static std::string g_Calls;

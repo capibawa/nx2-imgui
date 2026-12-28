@@ -9,6 +9,8 @@
 #include <switch.h>
 #endif
 
+// start with OverlayInfo info = {}. the runtime borrows the strings.
+// keep them alive until Overlay_Run returns, or for the lifetime of the mod
 struct OverlayInfo
 {
     const char* Name;          // of the settings and the log, /logs/<name>.log
@@ -22,8 +24,8 @@ struct OverlayInfo
     // not after a crash or a forced stop. can be null, not for mods
     void      (*OnStop)();
     const char* Title;         // in the list of plugins, up to 31 bytes. can be null, then it's the name. not for mods
-    // returns what is next to the title, like On, or null for nothing. up to 31 bytes, and only a few words fit. called while the list is
-    // open, once a second or with each OnDrawHud, and before the first OnDrawMenu too. can be null, not for mods
+    // up to 31 bytes beside the title, or null. the runtime copies the text just after the callback returns.
+    // called while the list is open, once a second or with each hud draw. can be null, not for mods
     const char* (*OnDescribe)();
     // for the details in the menu, like 1.0.0, a name, and github.com/you/my-plugin. up to 15, 31 and 63 bytes. can be null,
     // not for mods, those have a mod.ini
@@ -60,6 +62,7 @@ bool   Overlay_IsHudShown();
 // closes the menu, as its buttons do. does nothing while it isn't open. from other threads too
 void   Overlay_CloseMenu();
 
+// borrowed on the drawing thread. copy any fields needed beyond the current callback
 const OverlayStatus& Overlay_GetStatus();
 
 // these use the sd card, so in plugins not before one of the On... functions was called. the console is still starting.

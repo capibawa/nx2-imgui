@@ -91,11 +91,16 @@ static Result ShareMore(size_t picture_size)
     return rc;
 }
 
-// text can be null
+// the byte limit can fall inside a utf-8 character
 template<size_t Size> static void CopyText(char (&out)[Size], const char* text)
 {
-    if (text != nullptr)
-        strncpy(out, text, Size - 1);
+    if (!text)
+        return;
+    size_t end = strnlen(text, Size - 1);
+    while (end && (text[end] & 0xC0) == 0x80)
+        --end;
+    memcpy(out, text, end);
+    out[end] = 0;
 }
 
 static Result Connect()

@@ -425,6 +425,8 @@ void Ui_Reopen()
     g_Wheel = 0;
     g_Ignored = g_Direction = 0;
     g_LastTick = armGetSystemTick();
+    // or a single press confirms what was asked before the menu closed
+    Theme::Detail::g_Question = {};
     // or what a finger was on when the menu closed hides the highlight again
     ImGui::ClearActiveID();
     // or a does nothing before the d-pad was used

@@ -156,7 +156,7 @@ static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
 | `Button(label, size)` | Most actions. |
 | `MainButton(label, size)` | The most likely one. At most one in a window. |
 | `DangerButton(label, size)` | What can lose something. |
-| `ConfirmButton(label, size)` | The same without a dialog. The first press only asks "Sure?", and it returns true at the second one. |
+| `ConfirmButton(label, size)` | The same without a dialog. The first press only asks "Are you sure?", or "Sure?" if the button is too small for that. It returns true at the second one. |
 | `ShortcutButton(label, key, size, flags)` | An action that a button of the controller does too, from anywhere in the window. |
 | `MainShortcutButton(label, key, size, flags)` | The blue version of that. |
 | `BackButton(label, size)` | Going back, with B too. |

@@ -214,17 +214,31 @@ inline bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
     return pressed;
 }
 
+namespace Detail
+{
+// of the button that was pressed once. there's only one, the others don't have the focus. Ui_Reopen() takes it back too
+struct Question { ImGuiID Button; int DrawnAt; };
+inline Question g_Question;
+}
+
 // the same without a dialog. the first press only asks, and it's true at the second one. going away from it takes the question back
 inline bool ConfirmButton(const char* label, ImVec2 size = ImVec2(0, 0))
 {
-    if (size.x == 0)
-        size.x = Detail::GetButtonWidth(label, 0); // or it would get smaller with the question
-    bool* asks = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID(label));
-    const std::string id = std::string("###") + label;
-    const bool pressed = *asks ? DangerButton(("Sure?" + id).c_str(), size) : Button((label + id).c_str(), size);
-    const bool confirmed = pressed && *asks;
-    *asks = pressed ? !confirmed : *asks && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
-    return confirmed;
+    static constexpr const char* question = "Are you sure?";
+    static constexpr const char* short_question = "Sure?";
+    // the size of the label, or it would change with the question
+    size.x = ImGui::CalcItemSize(size, ImMax(Detail::GetButtonWidth(label, 0), Detail::GetButtonWidth(short_question, 0)), 0).x;
+    const ImGuiID id = ImGui::GetID(label);
+    const int frame = ImGui::GetFrameCount();
+    const bool asks = Detail::g_Question.Button == id && Detail::g_Question.DrawnAt >= frame - 1; // its page can have been closed since
+    const char* text = !asks ? label : Detail::GetButtonWidth(question, 0) <= size.x ? question : short_question;
+    const std::string text_and_id = std::string(text) + "###" + label;
+    const bool pressed = asks ? DangerButton(text_and_id.c_str(), size) : Button(text_and_id.c_str(), size);
+    if (pressed ? !asks : asks && (ImGui::IsItemHovered() || ImGui::IsItemFocused()))
+        Detail::g_Question = { id, frame };
+    else if (asks)
+        Detail::g_Question = {};
+    return pressed && asks;
 }
 
 // the key presses it too, and it shows the icon of that key. flags like ImGuiInputFlags_Repeat

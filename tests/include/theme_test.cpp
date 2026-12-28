@@ -196,20 +196,29 @@ static void CheckProgress()
 static void CheckConfirmButton()
 {
     static int confirmed;
+    static bool is_shown = true;
     static ImRect button;
+    static ImVec2 size;
+    static std::string text;
     Show([]
     {
-        confirmed += Theme::ConfirmButton("Delete all of them");
+        if (!is_shown)
+            return;
+        ImGui::LogToBuffer();
+        confirmed += Theme::ConfirmButton("Delete all of them", size);
+        text = ImGui::GetCurrentContext()->LogBuffer.c_str();
+        ImGui::LogFinish();
         button = GetItem();
         Theme::Button("other");
     });
+    const auto says = [](const char* part) { return text.find(part) != std::string::npos; };
     const float width = button.GetWidth();
     Press(HidNpadButton_Down);
     Press(HidNpadButton_Up);
     Press(HidNpadButton_A);
-    Check(confirmed == 0 && button.GetWidth() == width, "the first press only asks, in a button of the same size");
+    Check(confirmed == 0 && says("Are you sure?") && button.GetWidth() == width, "the first press only asks, in a button of the same size");
     Press(HidNpadButton_A);
-    Check(confirmed == 1, "the second one confirms it");
+    Check(confirmed == 1 && says("Delete all of them"), "the second one confirms it");
     Press(HidNpadButton_A);
     Press(HidNpadButton_Down);
     Press(HidNpadButton_Up);
@@ -220,6 +229,22 @@ static void CheckConfirmButton()
     const bool only_asked = confirmed == 1;
     Tap(button.GetCenter());
     Check(only_asked && confirmed == 2, "a finger can do the same");
+
+    Press(HidNpadButton_Up); // only brings the highlight back
+    Press(HidNpadButton_A);
+    const bool asks = says("Are you sure?");
+    Ui_Reopen();
+    Frames({}, 1);
+    Check(asks && says("Delete all of them"), "the question is gone when the menu is opened again");
+    Press(HidNpadButton_A);
+    is_shown = false;
+    Frames({}, 1);
+    is_shown = true;
+    Frames({}, 1);
+    Check(says("Delete all of them") && confirmed == 2, "or when its page is");
+    size.x = 90;
+    Press(HidNpadButton_A);
+    Check(says("Sure?") && !says("Are you") && button.GetWidth() == 90, "a small button asks with less text");
 }
 
 static void CheckEmptyList()

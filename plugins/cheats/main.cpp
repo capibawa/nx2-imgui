@@ -14,7 +14,7 @@
 
 static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height, AddressWidth = 100, ValueHeight = 44, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 3.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
-static constexpr float SaveAndLoadWidth = 280, ShownCodes = 8.5f;
+static constexpr float ShownCodes = 8.5f;
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
 
@@ -208,9 +208,20 @@ static bool DrawPad(Cheats& cheats, u32* out)
 
 static constexpr const char* FailedText = "Failed, see /logs/nx2-imgui-cheats.log";
 
+// next to the buttons of a footer, up to two lines
+static void DrawFooterText(ImU32 color, float width, const char* text)
+{
+    const ImVec2 pos = ImGui::GetCursorPos();
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
+    ImGui::SetCursorPosY(pos.y + ImFloor((Theme::ControlHeight - ImGui::CalcTextSize(text, nullptr, false, width).y) / 2));
+    Theme::TextWrapped(color, width, "%s", text);
+    ImGui::PopFont();
+    ImGui::SetCursorPos(ImVec2(pos.x + width + Theme::Gap, pos.y));
+}
+
 static void DrawRemoval()
 {
-    static constexpr float button_width = 168, text_width = Width - button_width - Theme::Gap;
+    static constexpr float button_width = 168;
     char text[96] = "Remove the helper from all games if one won't start, or before deleting Cheats.";
     ImU32 color = Theme::DimColor;
     if (g_Menu.HasError)
@@ -225,12 +236,7 @@ static void DrawRemoval()
         snprintf(text, sizeof(text), g_Menu.RemovedCount == 1 ? "Removed from 1 game" : "Removed from %d games", g_Menu.RemovedCount);
         color = Theme::GoodColor;
     }
-    const ImVec2 pos = ImGui::GetCursorPos();
-    ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    ImGui::SetCursorPosY(pos.y + ImFloor((Theme::ControlHeight - ImGui::CalcTextSize(text, nullptr, false, text_width).y) / 2));
-    Theme::TextWrapped(color, text_width, "%s", text);
-    ImGui::PopFont();
-    ImGui::SetCursorPos(ImVec2(pos.x + Width - button_width, pos.y));
+    DrawFooterText(color, Width - button_width - Theme::Gap, text);
     // it has the highlight when the menu opens
     if (Theme::ConfirmButton("Remove helper", ImVec2(button_width, 0)))
     {
@@ -242,7 +248,7 @@ static void DrawRemoval()
 
 static void DrawNoGame()
 {
-    Theme::Header({ .Name = "No game is running", .Text = "Start a Switch 2 game to use cheats", .HasDot = true }, Width);
+    Theme::Header({ .Name = "No game is running", .Text = "Start a Switch 2 game to use cheats" }, Width);
     Theme::Footer(DrawRemoval);
 }
 
@@ -368,9 +374,9 @@ static bool ValueButton(const char* label, ImVec2 size, ImVec2 inset, bool is_ch
 }
 
 // like in the other menus, the highlight is a bit wider than what is in the row
-static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
+static bool ListRow(const char* label, ImVec2 size, bool is_changed = false, bool has_line = true)
 {
-    if (ImGui::IsRectVisible(size))
+    if (has_line && ImGui::IsRectVisible(size))
         Theme::DrawLine(ImGui::GetCursorScreenPos(), size.x);
     return ValueButton(label, size, ImVec2(-Theme::RowPadding, 4), is_changed);
 }
@@ -628,12 +634,12 @@ static void DrawMemory(Cheats& cheats)
     Cheats_Send();
 }
 
-static void DrawCode(const ListedCheat& cheat, size_t index)
+static void DrawCode(const ListedCheat& cheat, size_t index, bool has_line)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushID((int)index);
     // not disabled, or the list can't be dragged by it
-    if (ListRow("##code", ImVec2(Width, CodeHeight)) && cheat.IsValid)
+    if (ListRow("##code", ImVec2(Width, CodeHeight), false, has_line) && cheat.IsValid)
         g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
     ImGui::PopID();
     // some files have so many that the picture would get too large
@@ -651,35 +657,35 @@ static void DrawCode(const ListedCheat& cheat, size_t index)
     Theme::DrawSwitch(ImVec2(control + Theme::SwitchSize.x / 2, center), cheat.IsOn);
 }
 
-static void DrawSaveAndLoad(const CodeList& codes, float width)
+static void DrawSaveAndLoad(const CodeList& codes)
 {
-    const ImVec2 size((width - Theme::Gap) / 2, Theme::ControlHeight);
+    static constexpr ImVec2 size(104, 0);
+    char text[96] = "Cheats turn off with the game.\nSave them to load them later.";
+    if (g_Menu.HasSaveFailed)
+        snprintf(text, sizeof(text), "Can't save that, see\n/logs/nx2-imgui-cheats.log");
+    else if (codes.Saved.size() == 1 && !codes.IsSaved)
+        snprintf(text, sizeof(text), "\"Load\" turns on the one you saved\nand all others off.");
+    else if (!codes.Saved.empty())
+        snprintf(text, sizeof(text), codes.IsSaved ? "Saved. Load them again after the\nnext start of the game." : "\"Load\" turns on the %d you saved\nand all others off.", (int)codes.Saved.size());
+    DrawFooterText(g_Menu.HasSaveFailed ? Theme::ErrorColor : Theme::DimColor, Width - 2 * (size.x + Theme::Gap), text);
+    // with their keys, or a controller would have to go through a long list to get here
     const bool are_any_on = std::any_of(codes.Cheats.begin(), codes.Cheats.end(), [](const ListedCheat& cheat) { return cheat.IsOn; });
     ImGui::BeginDisabled(!are_any_on || codes.IsSaved);
-    if (Theme::Button("Save", size))
+    if (Theme::ShortcutButton("Save", ImGuiKey_GamepadFaceLeft, size))
         g_Menu.HasSaveFailed = !CodeList_Save();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    char label[32] = "Load###load";
-    if (!codes.Saved.empty())
-        snprintf(label, sizeof(label), "Load (%d)###load", (int)codes.Saved.size());
     ImGui::BeginDisabled(codes.Saved.empty() || codes.IsSaved);
-    if (Theme::Button(label, size))
+    if (Theme::ShortcutButton("Load", ImGuiKey_GamepadFaceUp, size))
         g_Menu.HasTooManyCodes = !CodeList_Load();
     ImGui::EndDisabled();
-}
-
-static void DrawNoCodes(const char* text, const std::string& hint, ImU32 color = Theme::TextColor)
-{
-    Theme::TextColored(color, "%s", text);
-    Theme::SmallHint(hint.c_str());
 }
 
 static void DrawCodes(const Cheats& cheats)
 {
     const CodeList& codes = CodeList_Get();
     if (codes.HasError)
-        return DrawNoCodes("Can't read the cheat file", "See /logs/nx2-imgui-cheats.log", Theme::ErrorColor);
+        return Theme::Message("Can't read the cheat file", Width, "See /logs/nx2-imgui-cheats.log", Theme::ErrorColor);
     // the others need a master code, there's nothing to choose
     std::vector<size_t> shown;
     for (size_t i = 0; i < codes.Cheats.size(); i++)
@@ -688,46 +694,47 @@ static void DrawCodes(const Cheats& cheats)
     if (shown.empty())
     {
         if (codes.Path.empty())
-            return DrawNoCodes("Can't find the cheat file", "The build ID of this game can't be read.", Theme::ErrorColor);
+            return Theme::Message("Can't find the cheat file", Width, "The build ID of this game can't be read", Theme::ErrorColor);
         // the path is longer than a line
         const size_t name = codes.Path.rfind('/') + 1;
-        const std::string path = codes.Path.substr(0, name) + "\n" + codes.Path.substr(name);
-        return codes.HasFile ? DrawNoCodes("No cheats in the file", path) : DrawNoCodes("No cheats for this version of the game", "Copy a cheat file to\n" + path);
+        const std::string text = (codes.HasFile ? "" : "Copy a cheat file to\n") + codes.Path.substr(0, name) + "\n" + codes.Path.substr(name);
+        return Theme::Message(codes.HasFile ? "No cheats in the file" : "No cheats for this version of the game", Width, text.c_str());
     }
-    Theme::SmallHint("Cheats turn off with the game. Save them to load them later.");
     const size_t count = shown.size();
     const bool has_search = count > Theme::SearchedRows;
     bool shows_list = false;
     if (has_search)
     {
-        shows_list = Theme::SearchField("Search", &g_Menu.CodeSearch, Width - Theme::Gap - SaveAndLoadWidth);
+        shows_list = Theme::SearchField("Search", &g_Menu.CodeSearch, Width);
         // also if a controller came to it. that one can only go on to a list that is in view
         shows_list |= ImGui::IsItemDeactivated() || ImGui::GetCurrentContext()->NavJustMovedToId == ImGui::GetItemID();
-        ImGui::SameLine();
         std::erase_if(shown, [&](size_t i) { return !g_Menu.CodeSearch.Matches(codes.Cheats[i].Name.c_str()); });
     }
-    DrawSaveAndLoad(codes, has_search ? SaveAndLoadWidth : Width);
     // the same while searching, or the window would get narrower
     Theme::BeginScrollArea("codes", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownCodes), std::min((float)count, ShownCodes) * CodeHeight));
     if (shown.empty())
         Theme::Placeholder("Nothing found");
     Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    // the tabs have a line too
     for (const size_t i : shown)
-        DrawCode(codes.Cheats[i], i);
+        DrawCode(codes.Cheats[i], i, has_search || i != shown[0]);
     ImGui::PopStyleVar();
     Theme::EndScrollArea();
     if (shows_list)
         ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+    // small, so that the name of a cheat fits
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
     if (g_Menu.HasTooManyCodes)
         Theme::TextColored(Theme::ErrorColor, "Not enough space, turn off another cheat first");
-    if (g_Menu.HasSaveFailed)
-        Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui-cheats.log");
     const auto stopped = std::find_if(codes.Cheats.begin(), codes.Cheats.end(), [&](const ListedCheat& cheat) { return cheat.Id == cheats.Status.StoppedId; });
     if (stopped != codes.Cheats.end())
         Theme::TextColored(Theme::ErrorColor, "\"%s\" has an infinite loop and was stopped", stopped->Name.c_str());
     if (R_FAILED(cheats.Status.CodesError))
         Theme::TextColored(Theme::ErrorColor, "Can't patch the game's code: 0x%x", cheats.Status.CodesError);
+    ImGui::PopFont();
+    ImGui::Spacing();
+    Theme::Footer([&] { DrawSaveAndLoad(codes); });
 }
 
 static bool Tab(const char* label, bool is_open)
@@ -839,7 +846,8 @@ static void DrawMenu()
         {
         case CheatsState_NoGame:    DrawNoGame(); break;
         case CheatsState_NoAccess:
-            DrawState({ .Name = "Can't attach to this game", .Text = "Only Switch 2 games are supported", .HasDot = true }, "kaiHEN's attach module also has to be enabled.");
+            Theme::AlignFirstText();
+            Theme::Message("Can't attach to this game", Width, "Only Switch 2 games are supported, and kaiHEN's attach module has to be enabled.", Theme::ErrorColor);
             break;
         case CheatsState_NoHelper:
         case CheatsState_OldHelper: DrawInstall(cheats); break;

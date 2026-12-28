@@ -491,7 +491,7 @@ int main()
     Check(codes->ContentSize.y == 2001 * CodeHeight && ImGui::GetDrawData()->TotalVtxCount < 10000, "a long list only draws what is shown");
     const ImGuiWindow* window = ImGui::FindWindowByName("Cheats");
     const float width = window->Size.x;
-    Check(codes->Size.x > Width && codes->Pos.x + codes->Size.x + Theme::WindowPadding == window->Pos.x + width, "its rows are as wide as the buttons above, and the scrollbar is next to them");
+    Check(codes->Size.x > Width && codes->Pos.x + codes->Size.x + Theme::WindowPadding == window->Pos.x + width, "its rows are as wide as the search above, and the scrollbar is next to them");
     for (int i = 0; i < 40 && !HasFocus("/codes_", "##code", 1); i++)
         PressButton(HidNpadButton_Down);
     PressButton(HidNpadButton_A);
@@ -547,26 +547,20 @@ int main()
     Check(!CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 0, "in the next game, they are off");
     Check(g_Menu.ShowsCodes && HasFocus("/codes_", "##code", 1), "a game with cheat codes starts with them, and the first one gets the focus");
     Press(InMenu("Save"));
-    Press(InMenu("###load"));
+    Press(InMenu("Load"));
     Check(!CodeList_Get().Cheats[1].IsOn && CodeList_Get().Saved.empty(), "without any on or saved, there is nothing to save or load");
     PressCode(1);
     g_CanSave = false;
     Press(InMenu("Save"));
     const bool has_failed = g_Menu.HasSaveFailed && CodeList_Get().Saved.empty();
     g_CanSave = true;
-    for (int i = 0; i < 40 && ImGui::GetCurrentContext()->NavId != InMenu("Save"); i++)
-        PressButton(HidNpadButton_Up);
-    PressButton(HidNpadButton_A);
+    PressButton(HidNpadButton_Y);
     Check(has_failed && !g_Menu.HasSaveFailed && CodeList_Get().IsSaved, "it says if saving failed, and a controller can save again");
     PressCode(1);
-    PressButton(HidNpadButton_Up);
-    for (int i = 0; i < 2 && ImGui::GetCurrentContext()->NavId != InMenu("###load"); i++)
-        PressButton(HidNpadButton_Right);
-    PressButton(HidNpadButton_A);
-    PressButton(HidNpadButton_A);
+    PressButton(HidNpadButton_X);
+    PressButton(HidNpadButton_X);
     Check(CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 2, "and load them, also if the button is pressed twice");
-    PressButton(HidNpadButton_Down);
-    Check(HasFocus("/codes_", "##code", 1), "from there, down goes to the list");
+    Check(HasFocus("/codes_", "##code", 1), "the highlight stays in the list");
     PressCode(1);
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
     search_for(n, n);

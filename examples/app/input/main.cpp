@@ -57,7 +57,7 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Once);
     Theme::BeginWindow("Input");
     Theme::Settings(420).Switch("ImGui uses the controller", is_imguis);
-    Theme::KeyHint({ ImGuiKey_GamepadBack }, "Switch");
+    Theme::KeyHint({ ImGuiKey_GamepadBack }, "Turn on or off");
     ImGui::SameLine(0, 2 * Theme::Gap);
     Theme::KeyHint({ ImGuiKey_GamepadStart }, "Close");
     Theme::Separator();
@@ -74,7 +74,7 @@ static void DrawValues(const App& app, const HidSixAxisSensorState& motion, bool
     const bool is_used = ImGui::IsMousePosValid();
     Theme::Label(!is_used ? "Touch, mouse" : io.MouseSource == ImGuiMouseSource_TouchScreen ? "Touch" : "Mouse", name_width);
     if (is_used)
-        ImGui::Text("%5.0f %5.0f%s", io.MousePos.x, io.MousePos.y, io.WantCaptureMouse ? ", for ImGui" : "");
+        ImGui::Text("%5.0f %5.0f%s", io.MousePos.x, io.MousePos.y, io.WantCaptureMouse ? ", on a window" : "");
     else
         ImGui::Text(" None");
     Theme::EndWindow();

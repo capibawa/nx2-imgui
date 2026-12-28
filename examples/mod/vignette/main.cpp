@@ -346,8 +346,10 @@ static void DrawMenu()
     static constexpr float width = 440;
     Theme::Settings rows(width);
     rows.Switch("Darken the edges", &g_IsShown);
+    ImGui::BeginDisabled(!g_IsShown);
     rows.Slider("Strength", &g_Settings.Strength, 0, 1, "%.2f");
     rows.Slider("Clear area", &g_Settings.Start, 0, 1, "%.2f");
+    ImGui::EndDisabled();
     if (g_State.Error != nullptr)
         Theme::TextWrapped(Theme::ErrorColor, width, "This doesn't work here: %s", g_State.Error);
     Theme::EndWindow();

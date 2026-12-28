@@ -62,7 +62,9 @@ static void DrawMenu()
     Theme::Settings rows(552); // as wide as the graph
     if (rows.Switch("Show the graph", &is_shown))
         Overlay_SetHudShown(is_shown);
+    ImGui::BeginDisabled(!is_shown);
     rows.Slider("Highest time", &g_Highest, 20, 100, "%3.0f ms");
+    ImGui::EndDisabled();
     Theme::EndWindow();
 }
 

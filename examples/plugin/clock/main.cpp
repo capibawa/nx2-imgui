@@ -61,7 +61,7 @@ static void DrawMenu()
         g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(text);
     }
     if (!g_CanSave || g_HasSaveFailed)
-        Theme::TextWrapped(Theme::ErrorColor, width, "Can't save that, see /logs/nx2-imgui-clock.log");
+        Theme::TextWrapped(Theme::ErrorColor, width, g_CanSave ? "Can't save that, see /logs/nx2-imgui-clock.log" : "Can't read the settings, so changes aren't saved");
     Theme::EndWindow();
 }
 

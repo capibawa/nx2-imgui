@@ -71,7 +71,7 @@ For windows from `ImGui::Begin`, call `Theme::Push` before and `Theme::Pop` afte
 | `Slider(name, &value, min, max, format)` | An `int` or a `float`. |
 | `Field(name, width, draw)` | One input of ImGui, such as `InputText`. |
 | `Controls(name, width, draw)` | Several controls in one row. |
-| `Link(name, value)` | Opening a [page](#pages). The value is optional. |
+| `Link(name, value, color)` | Opening a [page](#pages). The value is optional. With a color, it has a dot too, for a page where there is something to do. |
 | `Text(name, value)` | Showing something that can't be changed. |
 
 ```cpp

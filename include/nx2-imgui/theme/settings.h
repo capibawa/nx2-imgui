@@ -34,12 +34,12 @@ public:
         return pressed;
     }
 
-    // opens another page
-    bool Link(const char* name, const char* value = "")
+    // opens another page. if there is something to do on it, the value can have a color, with a dot before it
+    bool Link(const char* name, const char* value = "", ImU32 color = 0)
     {
         const Item item = DrawItem(name);
         DrawChevron(ImVec2(GetRight() - 4, GetCenter()), item.Highlighted);
-        DrawValue(GetNameEnd(name), value, Detail::ArrowWidth, item.Highlighted);
+        DrawValue(GetNameEnd(name), value, Detail::ArrowWidth, item.Highlighted, color);
         EndRow();
         return item.Pressed;
     }
@@ -261,10 +261,13 @@ private:
     float GetNameEnd(const char* name) const { return m_Pos.x + GetNameWidth(name) + 2 * Gap; }
 
     // it's cut off if it would start before min
-    void DrawValue(float min, const char* text, float space, bool highlighted) const
+    void DrawValue(float min, const char* text, float space, bool highlighted, ImU32 color = 0) const
     {
-        const float right = GetRight() - space, x = ImMax(min, right - ImGui::CalcTextSize(text).x);
-        ImGui::PushStyleColor(ImGuiCol_Text, highlighted ? TextColor : DimColor);
+        static constexpr float dot_space = 16;
+        const float right = GetRight() - space, x = ImMax(min + (color != 0 ? dot_space : 0), right - ImGui::CalcTextSize(text).x);
+        if (color != 0)
+            DrawStatusDot(ImVec2(x - dot_space, GetCenter()), color);
+        ImGui::PushStyleColor(ImGuiCol_Text, color != 0 ? color : highlighted ? TextColor : DimColor);
         ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(x, GetCenter() - ImGui::GetFontSize() / 2), ImVec2(right, m_Pos.y + m_Height), right, text, text + strlen(text), nullptr);
         ImGui::PopStyleColor();
     }

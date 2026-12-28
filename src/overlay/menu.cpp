@@ -174,6 +174,9 @@ static Plugin* DrawPlugins(const Updater& u)
     return nullptr;
 }
 
+// the dot on Settings leads to the one on Updates
+static bool HasUpdate(const Updater& u) { return u.State == UpdateState_Available || u.State == UpdateState_Installed; }
+
 static std::string GetUpdateText(const Updater& u)
 {
     switch (u.State)
@@ -183,13 +186,13 @@ static std::string GetUpdateText(const Updater& u)
     case UpdateState_Available:   return u.Version + " is available";
     case UpdateState_Downloading: return "Downloading " + GetPercent(u);
     case UpdateState_Installing:  return "Installing...";
-    case UpdateState_Installed:   return u.Version + " is installed";
+    case UpdateState_Installed:   return "Restart to update";
     case UpdateState_Restarting:  return "Restarting...";
     default:                      return "";
     }
 }
 
-static bool DrawFooterButton(Page page, const char* notice = nullptr)
+static bool DrawFooterButton(Page page, bool has_dot = false)
 {
     const char* label = page == Page_Details ? "Plugin details" : "Settings";
     bool highlighted;
@@ -197,7 +200,7 @@ static bool DrawFooterButton(Page page, const char* notice = nullptr)
     const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
     ImDrawList* list = ImGui::GetWindowDrawList();
     ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
-    const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, notice ? 10 : 0);
+    const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, 0);
     const ImU32 icon_color = highlighted ? Theme::TextColor : Theme::AccentColor;
     if (page == Page_Details)
     {
@@ -216,11 +219,12 @@ static bool DrawFooterButton(Page page, const char* notice = nullptr)
     }
     list->AddText(icon + ImVec2(21, -10), Theme::TextColor, label);
     ImGui::PopFont();
-    if (notice)
+    if (has_dot)
     {
-        ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        list->AddText(center + ImVec2(-ImGui::CalcTextSize(notice).x / 2, 2), Theme::GoodColor, notice);
-        ImGui::PopFont();
+        const ImVec2 dot = icon + ImVec2(10, -9);
+        const ImU32 back = !highlighted ? Theme::Detail::PanelColor : ImGui::IsItemActive() ? Theme::Detail::HeldColor : Theme::HighlightColor;
+        list->AddCircleFilled(dot, 6.5f, back); // or it would touch the icon
+        Theme::DrawStatusDot(dot, Theme::GoodColor);
     }
     return pressed;
 }
@@ -242,8 +246,7 @@ static void DrawFooter(const Updater& u)
     if (last == Page_Details)
         ImGui::FocusItem();
     ImGui::SameLine();
-    const char* notice = u.State == UpdateState_Available ? "Update available" : u.State == UpdateState_Installed ? "Restart to update" : nullptr;
-    if (DrawFooterButton(Page_Settings, notice))
+    if (DrawFooterButton(Page_Settings, HasUpdate(u)))
         OpenPage(Page_Settings);
     if (last == Page_Settings)
         ImGui::FocusItem();
@@ -340,7 +343,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         int theme = settings.Theme;
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
             settings.SetTheme((MenuTheme)theme);
-        if (rows.Link("Updates", GetUpdateText(u).c_str()))
+        if (rows.Link("Updates", GetUpdateText(u).c_str(), HasUpdate(u) ? (ImU32)Theme::GoodColor : 0))
         {
             OpenPage(Page_Updates);
             if (u.State == UpdateState_Unknown)

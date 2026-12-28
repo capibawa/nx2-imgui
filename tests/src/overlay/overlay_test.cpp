@@ -1083,6 +1083,29 @@ static void TestUpdates()
     run(UpdateState_Available, [](u64 ms) { g_Console.In.Buttons |= Press(ms, 3000, HidNpadButton_Down) | Press(ms, 3300, HidNpadButton_A); return ms < 3800; });
     Check(g_Host.Settings.ChecksDaily, "the daily check can be turned on");
 
+    // on the list and in Settings
+    const auto count_marks = [&](UpdateState state)
+    {
+        const auto is_marked = []
+        {
+            const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui");
+            const ImVector<ImDrawVert>& vertices = window->DrawList->VtxBuffer;
+            return std::any_of(vertices.begin(), vertices.end(), [](const ImDrawVert& v) { return v.col == Theme::GoodColor.Dark; });
+        };
+        bool list = false, settings = false;
+        run(state, [&](u64 ms)
+        {
+            if (ms > 1300 && ms < 1400)
+                list = g_Page == Page_List && is_marked();
+            if (ms > 2150 && ms < 2250)
+                settings = g_Page == Page_Settings && is_marked();
+            return ms < 2300;
+        });
+        return list + settings;
+    };
+    Check(count_marks(UpdateState_Available) == 2 && count_marks(UpdateState_Installed) == 2, "a dot on Settings and on Updates shows that there is something to do");
+    Check(count_marks(UpdateState_Newest) == 0 && count_marks(UpdateState_Downloading) == 0, "but not while there isn't");
+
     bool after_drag = false;
     run(UpdateState_Newest, [&](u64 ms)
     {

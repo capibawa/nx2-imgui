@@ -63,6 +63,7 @@ From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosi
 - `Title` is the name in the list of plugins. `OnDescribe` returns a few words to show next to it, like `On`.
 - `Version`, `Author` and `Repository` are shown under **Plugin details** in the menu. Please set them, so that users know what they have and where to find updates.
 - `OnStop` is called before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop.
+- `Overlay_CloseMenu` closes the menu. For a button that B presses too, call it when `Theme::BackButton("Close")` from the [theme](theme.md) returns true.
 - Use the [overlay theme](theme.md) to match the bundled plugins. Its guide starts with a small menu to copy.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnDrawMenu` or `OnDrawHud`. kaiHEN and all plugins share this setting, so don't use less.

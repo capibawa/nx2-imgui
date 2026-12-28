@@ -51,6 +51,8 @@ Result Overlay_Run(const OverlayInfo& info);
 void   Overlay_Stop();
 void   Overlay_SetHudShown(bool shown);
 bool   Overlay_IsHudShown();
+// closes the menu, as its buttons do. does nothing while it isn't open. from other threads too
+void   Overlay_CloseMenu();
 
 const OverlayStatus& Overlay_GetStatus();
 

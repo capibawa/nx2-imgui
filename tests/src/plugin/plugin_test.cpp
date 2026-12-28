@@ -30,7 +30,7 @@ static struct
 {
     u64         Ns;
     int         HostStartsAt; // attempts until then fail
-    int         Attempts, Requests, OpenServices, OpenMemory;
+    int         Attempts, Requests, OpenServices, OpenMemory, Closes;
     void*       Memory;
     size_t      MemorySize; // that the overlay mapped
     void*       Shared[3]; // by handle
@@ -168,6 +168,11 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
         g_Host.Memory = g_Host.Shared[params.in_handles[0]];
         g_Host.MemorySize = memory.Size;
         return is_other && g_Host.Memory != nullptr ? 0 : 1;
+    }
+    if (id == LinkCommand_CloseMenu)
+    {
+        g_Host.Closes++;
+        return 0;
     }
     memcpy(&g_Host.Done, in, sizeof(g_Host.Done));
     if (g_Host.Done.PictureSize != 0)
@@ -1652,6 +1657,38 @@ static void TestDescribe()
     Check(!early && g_Menus == 0 && texts[0] == "On" && texts[1].empty() && texts[2] == "a text that is longer than what", "and what's next to it when it asks, without the menu, cut off if it's too long");
 }
 
+static bool g_CloseNow;
+
+static void DrawClosingMenu()
+{
+    if (g_CloseNow)
+        Overlay_CloseMenu();
+}
+
+static void TestCloseMenu()
+{
+    int closes[6] = {};
+    g_Host.Requests = g_Host.Closes = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        closes[count] = g_Host.Closes;
+        out->Status.Height = 1080;
+        out->Menu = count != 3;
+        out->Opened = count == 0;
+        g_CloseNow = count == 1;
+        // like another thread, before the menu is open and while it isn't
+        if (count == 0 || count == 3)
+            Overlay_CloseMenu();
+        if (count == 5)
+            Overlay_Stop();
+        return 0u;
+    };
+    const Result rc = Overlay_Run({ .Name = "close", .OnDrawMenu = DrawClosingMenu });
+    Check(closes[1] == 0 && closes[5] == 1, "closing the menu does nothing while it isn't open, also not to the next one");
+    Check(R_SUCCEEDED(rc) && closes[2] == 1 && closes[3] == 1, "the overlay is told once to close an open one, and the plugin stays connected");
+}
+
 static int  g_Stops;
 static bool g_WasConnected; // when it stopped
 
@@ -1791,6 +1828,7 @@ int main()
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
     TestTitleBar();
     TestDescribe();
+    TestCloseMenu();
     TestScrolling();
     TestMouse();
     TestFullTexture();

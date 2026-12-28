@@ -1146,7 +1146,7 @@ static bool IsUntouched(const FakeTexture& picture)
 
 // ---- the mod. its window is at 320, 180 in imgui's 1280x720, and 400x200
 
-static bool g_HasSecondWindow, g_HasText, g_OpenText, g_HasLongBox;
+static bool g_HasSecondWindow, g_HasText, g_OpenText, g_HasLongBox, g_ClosesWithB;
 static char g_Text[8];
 static ImTextureRef g_Image, g_HudImage;
 static ImU32 g_BoxColor;
@@ -1161,6 +1161,8 @@ static void DrawMenu()
     ImGui::Begin("menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize);
     if (ImGui::Button("button"))
         g_Clicks++;
+    if (g_ClosesWithB && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false))
+        Overlay_CloseMenu();
     for (int i = 0; i < g_Boxes; i++)
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(330, 190), ImVec2(340, 200), IM_COL32_WHITE);
     if (g_BoxColor != 0)
@@ -1718,6 +1720,32 @@ static void TestMenuButtons()
     g_Overlay.Info.MenuButtons = 0;
 }
 
+static void TestCloseMenu()
+{
+    g_ClosesWithB = true;
+    Overlay_CloseMenu();
+    PressSticks();
+    Check(!IsUntouched(PlayFrame()), "closing the menu before it's open does nothing");
+    g_Pad.buttons = HidNpadButton_B;
+    PlayFrame();
+    const bool is_gone = IsUntouched(PlayFrame());
+    Check(is_gone && ReadPad().buttons == 0, "the mod can close it with b, and the game doesn't get that");
+    g_Pad.buttons = 0;
+    PlayFrame();
+    g_Pad.buttons = HidNpadButton_B;
+    PlayFrame();
+    Check(ReadPad().buttons == HidNpadButton_B, "but the next one");
+    g_Pad.buttons = 0;
+    PlayFrame();
+    g_ClosesWithB = false;
+
+    PressSticks();
+    PlayFrames(3);
+    const bool is_paused = PauseGame(1000) == 0;
+    Overlay_CloseMenu();
+    Check(is_paused && PauseGame(1000) == 2 && IsUntouched(g_Game.Pictures[(g_Game.Next - 1) % 3]), "it also goes away while the game is paused");
+}
+
 int main()
 {
     BuildModule();
@@ -1902,6 +1930,7 @@ int main()
     TestTouch();
     TestMouse();
     TestMenuButtons();
+    TestCloseMenu();
     TestBrokenImages();
     TestBlending();
     TestImages();

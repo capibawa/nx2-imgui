@@ -19,6 +19,7 @@ enum : u32
     LinkCommand_Connect,     // LinkConnect and the memory
     LinkCommand_NextRequest, // LinkDone, returns DrawRequest
     LinkCommand_SetMemory,   // LinkMemory and the memory, instead of the last one
+    LinkCommand_CloseMenu,   // the overlay of 0.10.0 doesn't know it and disconnects the plugin, which closes the menu too
 };
 
 // an overlay that is too old for a plugin still reads who it is, so add new fields only at the end

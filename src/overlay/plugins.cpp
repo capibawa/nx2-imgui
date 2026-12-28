@@ -225,6 +225,12 @@ static void HandlePlugin(Plugin& plugin, Message& message)
         rc = Connect(plugin, message);
     else if (message.Command == LinkCommand_SetMemory)
         rc = SetMemory(plugin, message);
+    else if (message.Command == LinkCommand_CloseMenu)
+    {
+        // not if the menu was closed or opened again since the plugin was asked
+        plugin.ClosesMenu = plugin.Wanted.Menu && !plugin.Opened;
+        rc = 0;
+    }
     if (R_FAILED(Session_Reply(plugin.Session, rc, nullptr, 0, INVALID_HANDLE)) || R_FAILED(rc))
         Remove(plugin);
 }

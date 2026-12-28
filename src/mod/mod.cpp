@@ -244,6 +244,11 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         Stack_Call(DrawWindows, g_Stack + sizeof(g_Stack));
         g.Input = {};
         g.HudAt = now + Overlay_GetHudIntervalMs();
+        if (o.CloseRequested.exchange(false) && menu)
+        {
+            g.Menu.Close();
+            g.PicturesLeft = std::max(g.PicturesLeft, 1); // or it stays on screen in a paused game
+        }
     }
     const u64 draw_done = NowNs();
     if ((g.DeviceError = ImGui_ImplNvn_Show(queue)) != nullptr)
@@ -272,7 +277,7 @@ bool Mod_NeedsPicture()
         if (HasChanged(in, direction) || (GetButtons(in, direction) != 0 && passed >= HeldButtonMs))
             return true;
     }
-    return g.PicturesLeft > 0;
+    return g.PicturesLeft > 0 || (g.Menu.Open && g_Overlay.CloseRequested);
 }
 
 static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)

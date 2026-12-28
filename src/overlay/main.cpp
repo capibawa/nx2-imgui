@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <kaihen/plugin.h>
 #include <string.h>
+#include <utility>
 
 extern "C"
 {
@@ -309,8 +310,8 @@ static View FindView(Host& h, const InputState& in, u64 now)
     if (!in.Chat)
         h.ChatHeldAt = now + ChatHoldMs;
     h.Menu.Update({ (in.Buttons & MenuCombo) == MenuCombo || now >= h.ChatHeldAt, in.Buttons != 0 || in.Touching, in.Home || in.Power });
-    // the plugin was stopped
-    if (h.MenuPlugin != nullptr && !h.MenuPlugin->IsConnected())
+    // the plugin asked for that, or was stopped
+    if (h.MenuPlugin != nullptr && (std::exchange(h.MenuPlugin->ClosesMenu, false) || !h.MenuPlugin->IsConnected()))
     {
         h.MenuPlugin = nullptr;
         h.Menu.Close();

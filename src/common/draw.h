@@ -17,7 +17,7 @@ struct OverlayState
 {
     OverlayInfo       Info;
     OverlayStatus     Status;
-    std::atomic<bool> StopRequested, HudOff;
+    std::atomic<bool> StopRequested, HudOff, CloseRequested;
 };
 extern OverlayState g_Overlay;
 

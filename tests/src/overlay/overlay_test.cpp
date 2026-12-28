@@ -33,7 +33,7 @@ struct FakePlugin
     void                (*DrawHud)() = nullptr;
     u32                   Version = LinkVersion;
     bool                  HudShown = true, HudOutsideGames = false;
-    bool                  Hangs = false, Stops = false;
+    bool                  Hangs = false, Stops = false, ClosesWithB = false;
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
     std::string           Title, Summary, PluginVersion, Author, Repository;
@@ -196,7 +196,7 @@ static void Send(FakePlugin& plugin, u32 command, const T& data, Handle attached
     memcpy(message.Content.Data, &data, sizeof(data));
     message.Content.Size = size;
     message.Content.Attached = attached;
-    message.ArrivesAt = g_Console.Ns + (command == LinkCommand_NextRequest ? plugin.DrawMs * 1000000 : 0);
+    message.ArrivesAt = g_Console.Ns + (command == LinkCommand_NextRequest || command == LinkCommand_CloseMenu ? plugin.DrawMs * 1000000 : 0);
     g_Console.Messages.push_back(message);
 }
 
@@ -252,6 +252,7 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
         plugin.DrawHud();
     if (request.Menu)
         plugin.DrawMenu();
+    const bool closes = request.Menu && plugin.ClosesWithB && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
     Ui_Render();
     size_t size = plugin.MemorySize;
     while (size < Picture_GetSize() && plugin.Version == LinkVersion)
@@ -267,6 +268,11 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
         plugin.Pending = done;
         const Handle handle = Share(plugin, size);
         Send(plugin, LinkCommand_SetMemory, LinkMemory{ (u32)size }, handle);
+    }
+    else if (closes)
+    {
+        plugin.Pending = done;
+        Send(plugin, LinkCommand_CloseMenu, 0, INVALID_HANDLE, 0);
     }
     else
         SendDone(plugin, done);
@@ -912,6 +918,55 @@ static void TestSeveralPlugins()
         return ms < 5500;
     });
     Check(empty, "without any menu, the list says so");
+}
+
+static void TestClosingPlugin()
+{
+    FakePlugin first = First();
+    first.ClosesWithB = true;
+    bool open = false, closed = true, stays = true, held = true, released = false, again = false;
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | (ms >= 6000 && ms < 6500 ? (u64)HidNpadButton_B : 0) | Press(ms, 7000, OpenCombo);
+        if (ms > 5500 && ms < 6000)
+            open = IsMenuShown(100) && g_Console.Blocked;
+        if (ms > 6100 && ms < 7000)
+            closed &= !IsMenuShown(100) && !IsOwnMenuShown();
+        if (ms > 5500)
+            stays &= IsHudShown(100);
+        if (ms > 6100 && ms < 6500)
+            held &= g_Console.Blocked;
+        if (ms > 6600 && ms < 7000)
+            released = !g_Console.Blocked;
+        again = IsMenuShown(100) && g_Console.Blocked;
+        return ms < 7500;
+    });
+    Check(open && closed && stays, "a plugin can close its menu, and its hud stays");
+    Check(held && released, "the game doesn't get the button that did it");
+    Check(again, "the menu can be opened again");
+
+    Run({ first, Second() }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_A) | Press(ms, 7000, HidNpadButton_B);
+        if (ms > 6500 && ms < 7000)
+            open = IsMenuShown(100);
+        if (ms > 7300)
+            closed = !IsMenuShown(100) && !IsOwnMenuShown() && !g_Console.Blocked;
+        return ms < 7500;
+    });
+    Check(open && closed, "that closes the list too, if it was opened from there");
+
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_B) | Press(ms, 6300, OpenCombo) | Press(ms, 6500, OpenCombo);
+        // it answers after the menu was closed and opened again
+        Plugin0().DrawMs = ms >= 6000 && ms < 6100 ? 800 : 0;
+        if (ms > 6400 && ms < 6500)
+            closed = !IsMenuShown(100);
+        again = IsMenuShown(100) && g_Console.Blocked;
+        return ms < 7500;
+    });
+    Check(closed && again, "if it's too late, it doesn't close the menu that was opened since");
 }
 
 static void TestList()
@@ -1599,6 +1654,7 @@ int main()
     TestChatButton();
     TestIdle();
     TestSeveralPlugins();
+    TestClosingPlugin();
     TestList();
     TestUpdates();
     TestRefusedPlugins();

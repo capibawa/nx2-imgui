@@ -151,6 +151,7 @@ Result fakeServiceDispatchOut(Service* s, u32 id, u32* out);
 Result fakeServiceDispatchOut(Service* s, u32 id, void* out);
 Result fakeServiceDispatchOut(Service* s, u32 id, void* out, ServiceDispatchParams params);
 Result serviceDispatchImpl(Service* s, u32 id, const void* in, size_t in_size, void* out, size_t out_size, ServiceDispatchParams params);
+#define serviceDispatch(s, id, ...)               serviceDispatchImpl(s, id, nullptr, 0, nullptr, 0, ServiceDispatchParams{ __VA_ARGS__ })
 #define serviceDispatchIn(s, id, in, ...)         serviceDispatchImpl(s, id, &(in), sizeof(in), nullptr, 0, ServiceDispatchParams{ __VA_ARGS__ })
 #define serviceDispatchInOut(s, id, in, out, ...) serviceDispatchImpl(s, id, &(in), sizeof(in), &(out), sizeof(out), ServiceDispatchParams{ __VA_ARGS__ })
 struct TransferMemory { Handle handle; size_t size; u32 perm; void* src_addr; void* map_addr; };

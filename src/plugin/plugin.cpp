@@ -189,10 +189,12 @@ static Result RunConnected()
     while (!IsStopping()) // the overlay answers within a second, or the time between two huds
     {
         DrawRequest request;
-        const Result rc = serviceDispatchInOut(&g_Link, LinkCommand_NextRequest, done, request);
+        Result rc = serviceDispatchInOut(&g_Link, LinkCommand_NextRequest, done, request);
         if (R_FAILED(rc))
             return rc;
         done = Draw(request);
+        if (g_Overlay.CloseRequested.exchange(false) && request.Menu && R_FAILED(rc = serviceDispatch(&g_Link, LinkCommand_CloseMenu)))
+            return rc;
         if (request.Describe && g_Overlay.Info.OnDescribe != nullptr)
             strncpy(done.Summary, g_Overlay.Info.OnDescribe(), sizeof(done.Summary) - 1);
     }

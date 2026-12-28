@@ -131,6 +131,8 @@ static void DrawMenu()
     }
     else
         Theme::TextColored(Theme::ErrorColor, "Can't read controllers: 0x%x", g_Error);
+    if (Theme::IsBackPressed())
+        Overlay_GoBack();
     Theme::EndWindow();
 }
 

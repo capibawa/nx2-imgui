@@ -21,7 +21,7 @@ void Overlay_Draw(const DrawRequest& request)
     if (request.Opened)
     {
         // it was for the last time that the menu was open
-        g_Overlay.CloseRequested = false;
+        g_Overlay.Leave = MenuLeave_None;
         Ui_Reopen();
         if (request.Menu && info.OnOpenMenu != nullptr)
             info.OnOpenMenu();
@@ -38,5 +38,6 @@ void Overlay_Draw(const DrawRequest& request)
 void Overlay_Stop() { g_Overlay.StopRequested = true; }
 void Overlay_SetHudShown(bool shown) { g_Overlay.HudOff = !shown; }
 bool Overlay_IsHudShown() { return !g_Overlay.HudOff; }
-void Overlay_CloseMenu() { g_Overlay.CloseRequested = true; }
+void Overlay_CloseMenu() { g_Overlay.Leave = MenuLeave_Close; }
+void Overlay_GoBack() { g_Overlay.Leave = MenuLeave_Back; }
 const OverlayStatus& Overlay_GetStatus() { return g_Overlay.Status; }

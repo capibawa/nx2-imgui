@@ -212,7 +212,10 @@ static Result RunConnected()
             return rc;
         CallOnStart(request.Menu || request.Hud || request.Describe);
         done = Draw(request);
-        if (g_Overlay.CloseRequested.exchange(false) && request.Menu && R_FAILED(rc = serviceDispatch(&g_Link, LinkCommand_CloseMenu)))
+        const MenuLeave leave = g_Overlay.Leave.exchange(MenuLeave_None);
+        if (leave != MenuLeave_None && request.Menu)
+            rc = serviceDispatch(&g_Link, leave == MenuLeave_Back ? LinkCommand_GoBack : LinkCommand_CloseMenu);
+        if (R_FAILED(rc))
             return rc;
         if (request.Describe && g_Overlay.Info.OnDescribe != nullptr)
         {

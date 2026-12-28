@@ -1746,6 +1746,12 @@ static void TestCloseMenu()
 
     PressSticks();
     PlayFrames(3);
+    Overlay_GoBack();
+    PlayFrame();
+    Check(IsUntouched(PlayFrame()), "going back closes it too, there is no list");
+
+    PressSticks();
+    PlayFrames(3);
     const bool is_paused = PauseGame(1000) == 0;
     Overlay_CloseMenu();
     Check(is_paused && PauseGame(1000) == 2 && IsUntouched(g_Game.Pictures[(g_Game.Next - 1) % 3]), "it also goes away while the game is paused");

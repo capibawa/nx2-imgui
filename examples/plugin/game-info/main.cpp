@@ -122,6 +122,8 @@ static void DrawMenu()
             DrawValue();
         }
     }
+    if (Theme::IsBackPressed())
+        Overlay_GoBack();
     Theme::EndWindow();
 }
 

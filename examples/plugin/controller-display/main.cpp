@@ -158,6 +158,8 @@ static void DrawMenu()
     }
     if (!g_CanSave || g_HasSaveFailed)
         Theme::TextWrapped(Theme::ErrorColor, width, g_CanSave ? "Can't save that, see /logs/nx2-imgui-controller-display.log" : "Can't read the settings, so changes aren't saved");
+    if (Theme::IsBackPressed())
+        Overlay_GoBack();
     Theme::EndWindow();
 }
 

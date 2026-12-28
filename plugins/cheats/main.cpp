@@ -837,6 +837,7 @@ static void DrawMenu()
     known_pid = pid;
 
     Cheats& cheats = Cheats_Update(pid);
+    const bool is_first_page = cheats.State != CheatsState_Ready || R_FAILED(cheats.Status.Error) || g_Menu.Viewed == 0;
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Once);
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, MaxHeight));
     if (Theme::BeginWindow("Cheats"))
@@ -860,7 +861,7 @@ static void DrawMenu()
         ImGui::PopID();
         ImGui::PopTextWrapPos();
     }
-    Theme::EndWindow();
+    Bundled::EndWindow(is_first_page);
 }
 
 static int g_OnCount; // when the list of plugins asked the last time

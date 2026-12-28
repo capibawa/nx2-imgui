@@ -132,7 +132,7 @@ inline void EndWindow()
 }
 
 // a window in the middle of the screen that blocks everything behind it. open it with ImGui::OpenPopup(title), and close it
-// with ImGui::CloseCurrentPopup(). b only works with a BackButton() in it. only call EndDialog() if this returned true
+// with ImGui::CloseCurrentPopup(). b only works with BackButton() or IsBackPressed() in it. only call EndDialog() if this returned true
 inline bool BeginDialog(const char* title, ImGuiWindowFlags flags = 0)
 {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));

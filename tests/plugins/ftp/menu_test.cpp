@@ -63,6 +63,8 @@ bool Overlay_OpenSdCard() { return true; }
 bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_File.c_str()); return true; }
 bool Overlay_SaveSettings(const char* text) { if (g_CanWrite) g_File = text; return g_CanWrite; }
 Result Overlay_Run(const OverlayInfo& info) { g_Info = info; return 0; }
+static int g_Backs;
+void Overlay_GoBack() { g_Backs++; }
 Result Server_Start() { return 0; }
 void Server_Set(const ServerSettings& settings, bool is_on)
 {
@@ -282,8 +284,11 @@ static void CheckFolders()
     Check(g_Browser.Path == "/", "a controller starts at the first row");
     Press(HidNpadButton_A);
     Check(g_Browser.Path == "/B", "and goes on at the folder it came from");
+    const int backs = g_Backs;
     Press(HidNpadButton_B);
-    Check(g_Page == Page_Main, "and b goes back");
+    Check(g_Page == Page_Main && g_Backs == backs, "and b goes back");
+    Press(HidNpadButton_B);
+    Check(g_Page == Page_Main && g_Backs == backs + 1, "from the first page, it leaves the menu");
     rename("sdmc:/B", "sdmc:/C");
     TapRow(Row_Folder, 100);
     Check(g_Browser.Path == "/" && g_Browser.CanRead && g_Browser.MissingFolder, "if it's gone, it starts at the top with a warning");

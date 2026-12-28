@@ -6,6 +6,7 @@ The menus have a new look with a light and a dark theme, holding C can open a pl
 
 - **New look:** all menus have the same design, and follow the light or dark theme of the console. You can also choose one in the settings.
 - **Hold C to open:** choose a plugin in the settings to skip the list. ZL + ZR + - still opens the list.
+- **B goes back:** from the first page of our plugins to the list, and from there out of the menu.
 - **Updates:** they're in the settings now, and no longer at the bottom of the menu.
 - **Cheats:** "Save" remembers the codes that are on, and "Load" turns them on again after you restart the game.
 - **Logs:** if a plugin doesn't work, open "Plugin details" and press "View log".
@@ -21,7 +22,7 @@ Extract the zip, copy `kaihen` and `switch` to the SD card and restart kaiHEN. T
 ## For developers
 
 - **Theme:** your menus can look like ours, see [Theme and controls](https://github.com/capibawa/nx2-imgui/blob/v0.11.0/docs/theme.md). [The names from 0.10.0](https://github.com/capibawa/nx2-imgui/blob/v0.11.0/docs/theme.md#names-from-v0100) still work, but are always dark.
-- **`Overlay_CloseMenu`:** closes the menu from your code.
+- **`Overlay_CloseMenu` and `Overlay_GoBack`:** close the menu from your code, or go back to the list if it was opened from there. `Theme::IsBackPressed` tells you when B was pressed for that.
 - **`OnStart` and `OnCloseMenu`:** load settings and start threads in `OnStart`, and save in `OnCloseMenu`. Game mods only have `OnCloseMenu`.
 - **`OnGetDot`:** shows a green, yellow or red dot next to the text from `OnDescribe`.
 - **`Version`, `Author` and `Repository`:** set them in `OverlayInfo` to show them under "Plugin details" in the menu.

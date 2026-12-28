@@ -19,7 +19,7 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 3. Copy `kaihen` and `switch` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) to the SD card. You can leave out plugins you don't want.
 4. Restart kaiHEN.
 
-Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. The menus also work with touch and the Joy-Con 2 as a mouse.
+Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. **B** goes back, and closes the menu at the end. The menus also work with touch and the Joy-Con 2 as a mouse.
 
 ![The list of plugins, with Plugin details and Settings below it](docs/menu.png)
 

@@ -180,7 +180,7 @@ static void DrawMenu()
             Theme::SmallHint("Can't save startup settings. See /logs/nx2-imgui-plugins.log", Width, Theme::ErrorColor);
         }
     }
-    Theme::EndWindow();
+    Bundled::EndWindow();
 }
 
 int main()

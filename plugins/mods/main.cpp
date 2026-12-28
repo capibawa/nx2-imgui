@@ -543,6 +543,8 @@ static void OpenMenu()
 static void DrawMenu()
 {
     const Manager& m = Manager_Lock();
+    // the list of games would have to wait until the game was read
+    const bool is_first_page = m.Shown == 0 || !m.IsRead;
     if (Bundled::BeginListWindow("Mods", Width))
     {
         const auto is_shown = [&](const Mod& mod) { return mod.Name == m.DetailsOf; };
@@ -570,7 +572,7 @@ static void DrawMenu()
             DrawProblem(m);
         }
     }
-    Theme::EndWindow();
+    Bundled::EndWindow(is_first_page);
     Manager_Unlock();
 }
 

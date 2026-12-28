@@ -639,7 +639,7 @@ static void DrawWaiting(const Plugin& plugin)
         ImGui::TextWrapped("Waiting for %s", plugin.GetTitle());
 }
 
-Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
+Plugin* Menu_Draw(Plugin* open, MenuSettings& settings, bool* out_goes_back)
 {
     const Updater& u = Updater_Update();
     Theme::Push();
@@ -679,6 +679,9 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings)
         open = DrawPlugins(u);
         DrawFooter(u);
     }
+    // this can run twice for one press. the other pages have their own
+    if (page == Page_List)
+        *out_goes_back |= Theme::IsBackPressed();
     Theme::Detail::EndWindow();
     if (is_list)
         ImGui::PopStyleVar(2);

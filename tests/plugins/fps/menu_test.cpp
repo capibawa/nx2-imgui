@@ -43,6 +43,8 @@ bool Overlay_SaveSettings(const char* text)
 }
 void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
+static int g_Backs;
+void Overlay_GoBack() { g_Backs++; }
 Result Overlay_Run(const OverlayInfo& info)
 {
     g_IsRunning = true;
@@ -181,6 +183,12 @@ int main()
         chosen &= ChooseNext(c.Row) && g_Settings.*c.Value == old + 1;
     }
     Check(chosen, "the next one can be chosen in each list");
+    TapControl(Row_Layout);
+    const bool was_open = IsPopupOpen();
+    Press(HidNpadButton_B);
+    const bool only_closed = !IsPopupOpen() && g_Backs == 0;
+    Press(HidNpadButton_B);
+    Check(was_open && only_closed && g_Backs == 1, "b closes the list first, and then leaves the menu");
 
     Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 16 - Theme::Settings::NumberWidth - 20, GetRowY(Row_Background));
     Check(g_Settings.Background > 80, "the background can be changed");

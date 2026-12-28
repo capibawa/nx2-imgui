@@ -385,7 +385,7 @@ static void DrawMenu()
 {
     const ServerStatus status = Server_GetStatus();
     const Settings before = g_Settings;
-    const bool was_on = g_IsOn;
+    const bool was_on = g_IsOn, is_first_page = g_Page == Page_Main;
     // in the middle, but on whole pixels even if a list makes it wider
     ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - Theme::WindowPadding, 40));
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX));
@@ -406,7 +406,7 @@ static void DrawMenu()
         else if (g_Save.Failed)
             Theme::SmallHint("Can't save settings. See /logs/nx2-imgui-ftp.log", Width, Theme::ErrorColor);
     }
-    Theme::EndWindow();
+    Bundled::EndWindow(is_first_page);
     if (was_on != g_IsOn || before.Server != g_Settings.Server)
         Server_Set(g_Settings.Server, g_IsOn);
 }

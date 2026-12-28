@@ -94,6 +94,7 @@ struct Host
     u64           ChatHeldAt; // if it stays down
     bool          OpenedWithChat;
     Plugin*       MenuPlugin; // the one whose menu is open, null for the list
+    bool          IsFromList; // it was chosen there
     u64           MenuAt;     // when it was chosen
     RasterScene   Own;        // the list, or that it waits for the plugin
     bool          IsOwnShown;
@@ -306,6 +307,30 @@ static const char* CheckSystem(Host& h, u64 now)
     return "docked or undocked";
 }
 
+static void OpenList(Host& h)
+{
+    h.MenuPlugin = nullptr;
+    h.IsFromList = false;
+    if (ImGui::GetCurrentContext() != nullptr)
+        Ui_Reopen();
+    Menu_Open();
+    // it shows what they do now, and not a second ago
+    for (Plugin& plugin : g_Plugins)
+        plugin.DrawAt = 0;
+}
+
+static void LeaveMenu(Host& h, MenuLeave leave)
+{
+    if (leave == MenuLeave_Back && h.IsFromList)
+    {
+        OpenList(h);
+        h.Menu.HoldInput();
+        return;
+    }
+    h.MenuPlugin = nullptr;
+    h.Menu.Close();
+}
+
 static View FindView(Host& h, const InputState& in, u64 now)
 {
     if (!in.Chat)
@@ -314,11 +339,12 @@ static View FindView(Host& h, const InputState& in, u64 now)
     h.Menu.Update({ combo || now >= h.ChatHeldAt, in.Buttons != 0 || in.Touching, in.Home || in.Power });
     if (h.Menu.Open && !was_open)
         h.OpenedWithChat = !combo;
-    // the plugin asked for that, or was stopped
-    if (h.MenuPlugin != nullptr && (std::exchange(h.MenuPlugin->ClosesMenu, false) || !h.MenuPlugin->IsConnected()))
+    if (h.MenuPlugin != nullptr)
     {
-        h.MenuPlugin = nullptr;
-        h.Menu.Close();
+        // it was stopped, or asked for that
+        const MenuLeave leave = h.MenuPlugin->IsConnected() ? std::exchange(h.MenuPlugin->Leave, MenuLeave_None) : MenuLeave_Close;
+        if (leave != MenuLeave_None)
+            LeaveMenu(h, leave);
     }
     if (std::any_of(g_Plugins, g_Plugins + MaxPlugins, IsHudOn) || h.Menu.Open || h.Shown != View_None)
     {
@@ -414,16 +440,11 @@ static void UpdateView(Host& h, View view, u64 now)
     if (view == View_Menu && h.Shown != View_Menu)
     {
         h.Settings.Load();
+        ApplyTheme(h);
+        OpenList(h);
         h.MenuPlugin = FindFirstMenu(h);
         h.MenuAt = now;
-        ApplyTheme(h);
-        if (ImGui::GetCurrentContext() != nullptr)
-            Ui_Reopen();
-        Menu_Open();
         Updater_Open(h.Settings.ChecksDaily);
-        // the list shows what they do now, and not a second ago
-        for (Plugin& plugin : g_Plugins)
-            plugin.DrawAt = 0;
     }
     h.NeedsDraw |= view != h.Shown;
     h.Shown = view;
@@ -434,20 +455,24 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
     SystemFonts_Add();
+    bool goes_back = false;
     Ui_Draw(in, h.Status, [&]
     {
         const MenuTheme theme = h.Settings.Theme;
-        Plugin* const chosen = Menu_Draw(h.MenuPlugin, h.Settings);
+        Plugin* const chosen = Menu_Draw(h.MenuPlugin, h.Settings, &goes_back);
         if (theme != h.Settings.Theme)
             ApplyTheme(h);
         if (chosen == h.MenuPlugin)
             return;
         h.MenuPlugin = chosen;
         h.MenuAt = now;
+        h.IsFromList = true;
         h.Menu.HoldInput();
     });
     h.Own = Raster_GetScene(ImGui::GetDrawData());
     h.NeedsDraw = true;
+    if (goes_back)
+        LeaveMenu(h, MenuLeave_Back);
 }
 
 // a plugin can take longer for a picture than a button is pressed, so it gets all changes one after another
@@ -476,10 +501,12 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
     h.IsOwnShown = h.Shown == View_Menu && (h.MenuPlugin == nullptr || (!h.MenuPlugin->IsShown() && now - h.MenuAt >= MenuWaitMs));
     h.NeedsDraw |= h.IsOwnShown != was_own_shown;
     // or buttons would press something in a menu that nobody sees
-    if (h.MenuPlugin != nullptr && h.MenuPlugin->Problem != LinkProblem_None)
+    const bool has_problem = h.MenuPlugin != nullptr && h.MenuPlugin->Problem != LinkProblem_None;
+    if (has_problem)
         h.Menu.HoldInput();
+    // the message about that still needs b
     if (h.IsOwnShown)
-        DrawOwnMenu(h, h.Menu.PassInput ? in : InputState{}, now);
+        DrawOwnMenu(h, h.Menu.PassInput || has_problem ? in : InputState{}, now);
     SetWanted(h);
     for (Plugin& plugin : g_Plugins)
     {

@@ -35,7 +35,7 @@ struct FakePlugin
     void                (*DrawHud)() = nullptr;
     u32                   Version = LinkVersion;
     bool                  HudShown = true, HudOutsideGames = false;
-    bool                  Hangs = false, Stops = false, ClosesWithB = false;
+    bool                  Hangs = false, Stops = false, ClosesWithB = false, GoesBackWithB = false;
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
     std::string           Title, Summary, PluginVersion, Author, Repository;
@@ -202,7 +202,7 @@ static void Send(FakePlugin& plugin, u32 command, const T& data, Handle attached
     memcpy(message.Content.Data, &data, sizeof(data));
     message.Content.Size = size;
     message.Content.Attached = attached;
-    message.ArrivesAt = g_Console.Ns + (command == LinkCommand_NextRequest || command == LinkCommand_CloseMenu ? plugin.DrawMs * 1000000 : 0);
+    message.ArrivesAt = g_Console.Ns + (command == LinkCommand_NextRequest || command == LinkCommand_CloseMenu || command == LinkCommand_GoBack ? plugin.DrawMs * 1000000 : 0);
     g_Console.Messages.push_back(message);
 }
 
@@ -259,7 +259,7 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
         plugin.DrawHud();
     if (request.Menu)
         plugin.DrawMenu();
-    const bool closes = request.Menu && plugin.ClosesWithB && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+    const bool leaves = request.Menu && (plugin.ClosesWithB || plugin.GoesBackWithB) && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
     Ui_Render();
     size_t size = plugin.MemorySize;
     while (size < Picture_GetSize() && plugin.Version == LinkVersion)
@@ -276,10 +276,10 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
         const Handle handle = Share(plugin, size);
         Send(plugin, LinkCommand_SetMemory, LinkMemory{ (u32)size }, handle);
     }
-    else if (closes)
+    else if (leaves)
     {
         plugin.Pending = done;
-        Send(plugin, LinkCommand_CloseMenu, 0, INVALID_HANDLE, 0);
+        Send(plugin, plugin.GoesBackWithB ? LinkCommand_GoBack : LinkCommand_CloseMenu, 0, INVALID_HANDLE, 0);
     }
     else
         SendDone(plugin, done);
@@ -1031,6 +1031,69 @@ static void TestClosingPlugin()
     Check(closed && again, "if it's too late, it doesn't close the menu that was opened since");
 }
 
+static void TestGoingBack()
+{
+    FakePlugin first = First(), second = Second();
+    first.GoesBackWithB = second.GoesBackWithB = true;
+    second.Summary = "On";
+    bool open = false, list = true, fresh = false, again = false, closed = true, held = true, released = false;
+    Run({ first, second }, [&](u64 ms)
+    {
+        // b is held for longer the first time, and the last time
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_Down) | Press(ms, 6000, HidNpadButton_A) | (ms >= 7000 && ms < 7500 ? (u64)HidNpadButton_B : 0) |
+                               Press(ms, 8000, HidNpadButton_A) | Press(ms, 9000, HidNpadButton_B) | (ms >= 9500 && ms < 10000 ? (u64)HidNpadButton_B : 0);
+        FakePlugin& plugin = *g_Console.Plugins[1];
+        if (ms > 6500 && ms < 7000)
+        {
+            open = IsMenuShown(200) && !IsOwnMenuShown();
+            plugin.Summary = "Off";
+        }
+        if (ms > 7200 && ms < 8000)
+            list &= IsOwnMenuShown() && !IsMenuShown(200) && g_Console.Blocked;
+        if (ms > 7200 && ms < 7300)
+            fresh = strcmp(g_Plugins[1].Summary, "Off") == 0;
+        if (ms > 8500 && ms < 9000)
+            again = IsMenuShown(200);
+        if (ms > 9700)
+            closed &= !IsOwnMenuShown() && !IsMenuShown(100) && !IsMenuShown(200);
+        if (ms > 9700 && ms < 10000)
+            held &= g_Console.Blocked;
+        released = !g_Console.Blocked;
+        return ms < 10500;
+    });
+    Check(open && list, "a plugin can go back to the list that it was opened from, which stays open while b is held");
+    Check(fresh, "it shows what the plugins do now");
+    Check(again, "the plugin still has the highlight there");
+    Check(closed && held && released, "b in the list closes it, and the game doesn't get that");
+
+    open = closed = false;
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_B);
+        if (ms > 5500 && ms < 6000)
+            open = IsMenuShown(100);
+        if (ms > 6300)
+            closed = !IsMenuShown(100) && !IsOwnMenuShown() && !g_Console.Blocked;
+        return ms < 6500;
+    });
+    Check(open && closed, "without a list before it, going back closes the menu");
+
+    // chosen from the list once, and then opened with c
+    open = closed = false;
+    Run({ first, second }, [&](u64 ms)
+    {
+        g_Console.Settings = "hold_c = second\n";
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A) | Press(ms, 6000, OpenCombo) | Press(ms, 8000, HidNpadButton_B);
+        g_Console.In.Chat = ms > 6500 && ms < 7200;
+        if (ms > 7500 && ms < 8000)
+            open = IsMenuShown(200);
+        if (ms > 8300)
+            closed = !IsMenuShown(200) && !IsOwnMenuShown() && !g_Console.Blocked;
+        return ms < 8500;
+    });
+    Check(open && closed, "also if holding c opened it");
+}
+
 static void TestList()
 {
     FakePlugin first = First(), second = Second(), older = First();
@@ -1653,6 +1716,35 @@ static void TestBrokenPlugins()
     Check(after && opened, "a menu without enough memory shows a message until there is enough");
     Check(!pressed, "and gets no buttons while nobody sees it");
 
+    // what b does in both messages
+    const auto leaves = [&](std::vector<FakePlugin> plugins, bool hangs)
+    {
+        const bool is_direct = plugins.size() == 1;
+        bool list = true, closed = false;
+        waiting = pressed = false;
+        Run(std::move(plugins), [&](u64 ms)
+        {
+            // without a list, a does nothing
+            g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A) | (ms >= 7000 && ms < 7500 ? (u64)HidNpadButton_B : 0) | Press(ms, 8000, HidNpadButton_B);
+            if (ms > 4900)
+            {
+                Plugin0().Hangs = hangs;
+                if (!hangs)
+                    Plugin0().Damage = [](u8*, LinkDone* done) { *done = { 0, true, LinkProblem_NoMemory }; };
+            }
+            if (ms > 6500 && ms < 7000)
+                waiting = IsOwnMenuShown() && g_Host.MenuPlugin != nullptr;
+            pressed |= ms > 7000 && Plugin0().Last.Input.Buttons != 0;
+            if (ms > 7200 && ms < 8000)
+                list &= is_direct ? !(g_Console.Route && IsOwnMenuShown()) : IsOwnMenuShown() && g_Host.MenuPlugin == nullptr && g_Console.Blocked;
+            closed = ms > 8300 && !(g_Console.Route && IsOwnMenuShown()) && !g_Console.Blocked;
+            return ms < 8500;
+        });
+        return waiting && list && closed && !pressed;
+    };
+    Check(leaves({ First(), Second() }, true) && leaves({ First(), Second() }, false), "b in these messages goes back to the list, and the plugin doesn't get it");
+    Check(leaves({ First() }, true) && leaves({ First() }, false), "or closes the menu if it was opened without the list");
+
     FakePlugin old = First();
     old.Version = LinkVersion + 1;
     Run({ old, Second() }, [&](u64 ms) { after = !IsHudShown(100) && IsHudShown(200); return ms < 5000; });
@@ -1818,6 +1910,7 @@ int main()
     TestHoldSetting();
     TestSeveralPlugins();
     TestClosingPlugin();
+    TestGoingBack();
     TestList();
     TestUpdates();
     TestRefusedPlugins();

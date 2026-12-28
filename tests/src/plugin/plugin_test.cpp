@@ -30,7 +30,7 @@ static struct
 {
     u64         Ns;
     int         HostStartsAt; // attempts until then fail
-    int         Attempts, Requests, OpenServices, OpenMemory, Closes;
+    int         Attempts, Requests, OpenServices, OpenMemory, Closes, Backs;
     void*       Memory;
     size_t      MemorySize; // that the overlay mapped
     void*       Shared[3]; // by handle
@@ -172,6 +172,11 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
     if (id == LinkCommand_CloseMenu)
     {
         g_Host.Closes++;
+        return 0;
+    }
+    if (id == LinkCommand_GoBack)
+    {
+        g_Host.Backs++;
         return 0;
     }
     memcpy(&g_Host.Done, in, sizeof(g_Host.Done));
@@ -1797,6 +1802,22 @@ static void TestCloseMenu()
     const Result rc = Overlay_Run({ .Name = "close", .OnDrawMenu = DrawClosingMenu });
     Check(closes[1] == 0 && closes[5] == 1, "closing the menu does nothing while it isn't open, also not to the next one");
     Check(R_SUCCEEDED(rc) && closes[2] == 1 && closes[3] == 1, "the overlay is told once to close an open one, and the plugin stays connected");
+
+    g_Host.Requests = g_Host.Closes = 0;
+    g_Overlay.StopRequested = g_CloseNow = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Menu = true;
+        out->Opened = count == 0;
+        if (count == 1)
+            Overlay_GoBack();
+        if (count == 3)
+            Overlay_Stop();
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "back", .OnDrawMenu = DrawClosingMenu });
+    Check(g_Host.Backs == 1 && g_Host.Closes == 0, "or once to go back");
 }
 
 static void TestLostConnection()

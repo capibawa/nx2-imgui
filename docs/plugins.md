@@ -17,8 +17,8 @@ static void DrawMenu()
     if (Theme::BeginWindow("My plugin"))
     {
         ImGui::Text("Hello");
-        if (Theme::BackButton("Close"))
-            Overlay_CloseMenu();
+        if (Theme::BackButton())
+            Overlay_GoBack();
     }
     Theme::EndWindow();
 }
@@ -70,7 +70,7 @@ You only need to set the functions in `OverlayInfo` that you use:
 - Load settings and start threads in `OnStart`, not in `main`, because the console may still be starting then. `OnStop` can be called without `OnStart` before it.
 - `OnDrawMenu` and `OnDrawHud` can run twice for one frame, for example when a window changes its size. Do things that should only happen once in the other functions.
 - `OnDrawHud` draws windows that stay on screen in games, like the clock. Set `HudOutsideGames` to show them everywhere. Use [`Theme::BeginHud`](theme.md#on-screen-during-a-game) or `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
-- `Overlay_CloseMenu` closes the menu, and `Overlay_Stop` ends the plugin. If the menu is open when kaiHEN stops the plugin, `OnCloseMenu` is only called if you also have an `OnStop`.
+- `Overlay_CloseMenu` closes the menu. `Overlay_GoBack` shows the list of plugins again if the menu was opened from there, and closes it otherwise. Call it on the first page of your menu when [B is pressed](theme.md#buttons), like our own plugins do. `Overlay_Stop` ends the plugin. If the menu is open when kaiHEN stops the plugin, `OnCloseMenu` is only called if you also have an `OnStop`.
 - `Overlay_GetStatus` says if the console is in handheld mode, which game is running, and if the menu is light. Only use it in these functions. For another thread, copy what it needs.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnStart`. kaiHEN and all plugins share this setting, so don't use less.

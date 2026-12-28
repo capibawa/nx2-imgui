@@ -34,6 +34,8 @@ void Install_MakeMod(u64, const HelperFile&) { g_MadeMods++; }
 void Overlay_Log(const char*, ...) {}
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 Result Overlay_Run(const OverlayInfo&) { return 0; }
+static int g_Backs;
+void Overlay_GoBack() { g_Backs++; }
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
 Result svcGetInfo(u64* out, u32, Handle, u64) { *out = 0x0400000000001000; return 0; }
@@ -291,6 +293,9 @@ int main()
     Check(IsPadOpen(), "after that, a controller can still choose one");
     Frames(1, { .Buttons = HidNpadButton_B });
     Frames(5);
+    const int backs = g_Backs;
+    PressButton(HidNpadButton_B);
+    Check(backs == 0 && g_Backs == 1 && !IsPadOpen(), "b closes the pad first, and then leaves the menu");
     Frames(2, { .Touching = true, .TouchX = x, .TouchY = y });
     Frames(5);
     Check(IsPadOpen(), "and so can a tap");
@@ -341,6 +346,7 @@ int main()
     Frames(5);
     Check(At<float>(0x10D8) == 2.5f, "one that was changed already can get another type");
     PressButton(HidNpadButton_B);
+    Check(g_Backs == 1, "b in the memory only leaves that");
     Check(g_Menu.Viewed == 0 && g_Link.Command.ViewAddress == 0 && GetList("/matches_") != nullptr, "then b goes back");
     At<u32>(0x1200) = 1500;
     Find(0, "1500");
@@ -601,6 +607,9 @@ int main()
     Check(g_MadeMods == made_mods + 1, "one that is only found later is made a mod too");
     g_Status.GamePid = 0;
     Frames(10);
+    const int last_backs = g_Backs;
+    PressButton(HidNpadButton_B);
+    Check(g_Backs == last_backs + 1, "b leaves the menu without a game too");
     PressButton(HidNpadButton_A);
     const bool only_asks = g_Removals == 0;
     PressButton(HidNpadButton_A);

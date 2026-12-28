@@ -13,12 +13,21 @@ struct DrawRequest
     bool          Describe;   // the list of plugins is open
 };
 
+// how a menu asked to be closed
+enum MenuLeave : u8
+{
+    MenuLeave_None,
+    MenuLeave_Back, // to the list, if it was opened from there
+    MenuLeave_Close,
+};
+
 struct OverlayState
 {
-    OverlayInfo       Info;
-    OverlayStatus     Status;
-    std::atomic<bool> StopRequested, HudOff, CloseRequested;
-    bool              IsMenuOpen; // until OnCloseMenu was called
+    OverlayInfo            Info;
+    OverlayStatus          Status;
+    std::atomic<bool>      StopRequested, HudOff;
+    std::atomic<MenuLeave> Leave;
+    bool                   IsMenuOpen; // until OnCloseMenu was called
 };
 extern OverlayState g_Overlay;
 

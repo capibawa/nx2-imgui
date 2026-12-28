@@ -95,6 +95,28 @@ static void CheckDialog()
     Check(goes_back, "the next one goes back");
 }
 
+static void CheckBack()
+{
+    static bool is_open;
+    static int backs;
+    static ImRect choice;
+    Show([]
+    {
+        static int value;
+        static constexpr const char* names[] = { "One", "Two" };
+        Theme::Settings(400).Choice("Number", &value, 2, [](int i) { return names[i]; });
+        choice = GetItem();
+        is_open = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+        backs += Theme::IsBackPressed();
+    });
+    Tap(ImVec2(choice.Max.x - 20, choice.GetCenter().y));
+    const bool was_open = is_open;
+    Press(HidNpadButton_B);
+    Check(was_open && !is_open && backs == 0, "without a button for it, b that closes a list doesn't go back either");
+    Press(HidNpadButton_B);
+    Check(backs == 1, "the next one does, once");
+}
+
 static void CheckSearchField()
 {
     static Theme::Search search;
@@ -455,6 +477,7 @@ int main()
 {
     Ui_Init();
     CheckDialog();
+    CheckBack();
     CheckSearchField();
     CheckMatches();
     CheckText();

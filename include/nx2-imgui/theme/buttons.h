@@ -264,8 +264,7 @@ inline bool MainShortcutButton(const char* label, ImGuiKey key, ImVec2 size = Im
 // only shows the icon, for a key that you check yourself
 inline bool IconButton(const char* label, ImGuiKey key, ImVec2 size = ImVec2(0, 0)) { return Detail::Button(label, size, Detail::GetKeyInfo(key).Icon); }
 
-namespace Detail
-{
+// b without a button for it, between BeginWindow() and EndWindow(). all calls in the same frame return true.
 // imgui also uses b to close a list or let go of a slider. that shouldn't go back too, and neither should a page behind a dialog
 inline bool IsBackPressed()
 {
@@ -281,12 +280,11 @@ inline bool IsBackPressed()
     }
     return true;
 }
-}
 
 // b presses it too
 inline bool BackButton(const char* label = "Back", ImVec2 size = ImVec2(0, 0))
 {
     const bool pressed = IconButton(label, ImGuiKey_GamepadFaceDown, size);
-    return pressed || Detail::IsBackPressed();
+    return pressed || IsBackPressed();
 }
 }

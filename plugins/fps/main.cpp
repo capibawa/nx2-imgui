@@ -104,7 +104,7 @@ static void DrawMenu()
         Overlay_SetHudShown(g_Settings.Shown);
         g_Save.Update(g_Settings, before);
     }
-    Theme::EndWindow();
+    Bundled::EndWindow();
 }
 
 static const char* Describe() { return g_Settings.Shown ? "On" : "Off"; }

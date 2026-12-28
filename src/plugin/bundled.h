@@ -19,4 +19,12 @@ inline bool BeginListWindow(const char* title, float width)
     ImGui::SetNextWindowSizeConstraints(ImVec2(width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), make_even);
     return Theme::BeginWindow(title, nullptr, ImGuiWindowFlags_NoMove);
 }
+
+// is_first_page is from before it was drawn, or b on another page would leave both
+inline void EndWindow(bool is_first_page = true)
+{
+    if (is_first_page && Theme::IsBackPressed())
+        Overlay_GoBack();
+    Theme::EndWindow();
+}
 }

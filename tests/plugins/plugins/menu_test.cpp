@@ -39,6 +39,8 @@ Result fsdevGetLastResult() { return 0; }
 Result fsdevCommitDevice(const char*) { return g_Hen.CommitError; }
 Result fsdevUnmountAll() { return 0; }
 Result Overlay_Run(const OverlayInfo&) { return 0; }
+static int g_Backs;
+void Overlay_GoBack() { g_Backs++; }
 Result svcGetInfo(u64* out, u32 id, Handle, u64) { *out = id == InfoType_TotalMemorySize ? 100 << 20 : 10 << 20; return 0; }
 void serviceClose(Service*) { g_Hen.OpenSessions--; }
 Result svcGetProcessId(u64* out, Handle) { *out = OwnId; return 0; }
@@ -319,7 +321,7 @@ int main()
     Frames(30);
     Check(HasFocus("A", "###run"), "if it doesn't start again, the focus goes to its start button");
     PressButton(HidNpadButton_B);
-    Check(HasFocus("A", "###run"), "b doesn't take the focus away");
+    Check(HasFocus("A", "###run") && g_Backs == 1, "b leaves the menu, and doesn't take the focus away");
     Frame({ .Touching = true, .TouchX = 20, .TouchY = 20 });
     Frames(3);
     PressButton(HidNpadButton_Down);

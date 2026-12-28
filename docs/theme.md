@@ -199,6 +199,7 @@ static void DrawShortcuts(int* count)
 - The size works like that of `ImGui::Button`: 0 fits the text, and a negative one goes up to that distance from the right side.
 - `ShortcutButton` sets the shortcut and shows the icon of the key. With `ImGuiInputFlags_Repeat` it repeats while the key is held.
 - ImGui names the buttons by their place. `ImGuiKey_GamepadFaceRight` is A, `FaceDown` is B, `FaceUp` is X and `FaceLeft` is Y. A and B already press and go back.
+- `Theme::IsBackPressed()` checks for B like `BackButton`, but without a button. It's false if B only closed a list or let go of a slider. Call it between `BeginWindow` and `EndWindow`, and only for the page that was open before this frame, as B doesn't count as used after the first call.
 - `Theme::KeyHint({ key, ... }, text)` shows keys in a line of text, and what they do. Several keys have a + between them. The [stopwatch](../examples/plugin/stopwatch/main.cpp) has one.
 - If the label of a button changes, end each of them with the same `###`, like `"Start###run"` and `"Stop###run"`. Otherwise the button loses the highlight.
 - A finger can scroll the window or list from a button without pressing it.
@@ -461,7 +462,7 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 ```
 
 - Call `ImGui::OpenPopup` and `Theme::BeginDialog` with the same title in the same window. Call `EndDialog` only if `BeginDialog` returned true.
-- B only closes it with a `BackButton` in it. A page behind the dialog stays open.
+- B only closes it with a `BackButton` or `IsBackPressed` in it. A page behind the dialog stays open.
 
 ## Text, colors and sizes
 

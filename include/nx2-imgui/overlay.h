@@ -72,6 +72,8 @@ void   Overlay_SetHudShown(bool shown);
 bool   Overlay_IsHudShown();
 // does nothing if the menu isn't open. from other threads too
 void   Overlay_CloseMenu();
+// for b on the first page. shows the list of plugins again if the menu was opened from there, otherwise it's like Overlay_CloseMenu
+void   Overlay_GoBack();
 
 // only for the thread that draws. copy what you need later
 const OverlayStatus& Overlay_GetStatus();

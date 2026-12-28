@@ -52,6 +52,8 @@ Result Link_OpenHen(Service*) { return 0; }
 Result henGetLayeredFsStatus(Service*, HenLayeredFsStatus* out) { out->phase = g_Phase; return 0; }
 Result henGetApplicationLaunchStatus(Service*, HenApplicationLaunchStatus* out) { *out = g_Launch; return 0; }
 Result Overlay_Run(const OverlayInfo&) { return 0; }
+static int g_Backs;
+void Overlay_GoBack() { g_Backs++; }
 static PatchUse g_PatchUse;
 std::vector<PatchUse> Patches_Check(u64, const std::vector<std::vector<std::string>>& mods)
 {
@@ -192,6 +194,9 @@ static void TestPages(const Manager& m)
     Check(m.IsRead && m.Shown == 0, "the list of games stays until the game was read");
     Frames(4);
     Check(!m.IsRead && m.Shown == Id, "not if that takes long");
+    const int backs = g_Backs;
+    PressButton(HidNpadButton_B);
+    Check(!m.IsRead && g_Backs == backs + 1, "b can leave the menu meanwhile");
     g_IsThreadStuck = false;
     Frames(1);
     Check(m.IsRead && m.Shown == Id && m.GameName == "First", "then the game is shown");
@@ -233,8 +238,12 @@ static void TestFocus(const Manager& m)
     Reopen();
     PressButton(HidNpadButton_Down);
     const ImGuiID game = ImGui::GetFocusID();
+    const int backs = g_Backs;
     PressButton(HidNpadButton_B);
-    Check(game != 0 && ImGui::GetFocusID() == game, "b in the list of games keeps the focus");
+    Check(game != 0 && ImGui::GetFocusID() == game && g_Backs == backs + 1, "b in the list of games leaves the menu, and keeps the focus");
+    OpenGame(id);
+    PressButton(HidNpadButton_B);
+    Check(m.Shown == 0 && g_Backs == backs + 1, "from a game, it only goes to that list");
     OpenGame(id);
     PressButton(HidNpadButton_Down);
     touch(10, 10);

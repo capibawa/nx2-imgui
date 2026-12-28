@@ -11,13 +11,8 @@ static int  g_Place = Place_TopRight;
 static bool g_CanSave; // the settings could be read
 static bool g_HasSaveFailed;
 
-// not in main, the console can still be starting
 static void Start()
 {
-    static bool was_started;
-    if (was_started)
-        return;
-    was_started = true;
     if (const Result rc = timeInitialize(); R_FAILED(rc))
         Overlay_Log("can't open the clock: 0x%x", rc);
     char text[64];
@@ -37,7 +32,6 @@ static bool ReadTime(TimeCalendarTime* out)
 
 static void DrawHud()
 {
-    Start();
     TimeCalendarTime time;
     if (g_Place == Place_Off || !ReadTime(&time))
         return;
@@ -49,7 +43,6 @@ static void DrawHud()
 
 static void DrawMenu()
 {
-    Start();
     Theme::BeginWindow("Clock");
     static constexpr float width = 320;
     static constexpr const char* places[] = { "Off", "Top left", "Top right", "Bottom left", "Bottom right" };
@@ -73,5 +66,6 @@ int main()
     info.OnDrawMenu = DrawMenu;
     info.OnDrawHud = DrawHud;
     info.HudIntervalMs = 1000;
+    info.OnStart = Start;
     return Overlay_Run(info);
 }

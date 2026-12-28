@@ -30,6 +30,9 @@ struct OverlayInfo
     const char* Version;
     const char* Author;
     const char* Repository;
+    // once, before all others except OnStop. for settings, services and what goes on without the menu. if nothing is shown
+    // by then, it's called 30 seconds after the plugin started, as the console is still starting before. can be null, not for mods
+    void      (*OnStart)();
 };
 
 struct OverlayStatus

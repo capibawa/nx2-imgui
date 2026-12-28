@@ -17,10 +17,6 @@ static Result   g_SamplerError;
 
 static void LoadSettings()
 {
-    static bool loaded;
-    if (loaded)
-        return;
-    loaded = true;
     char text[1024];
     g_CanSave = Overlay_LoadSettings(text, sizeof(text));
     g_Settings = g_Saved = Settings_Parse(text);
@@ -78,7 +74,6 @@ static void UpdateData()
 
 static void DrawHud()
 {
-    LoadSettings();
     SaveSettings();
     if (!g_Settings.Shown)
         return;
@@ -127,7 +122,6 @@ static void DrawFooter()
 
 static void DrawMenu()
 {
-    LoadSettings();
     // in the middle, but on whole pixels even if a hint makes it higher
     ImGui::SetNextWindowPos(ImVec2(640 - MenuWidth / 2 - Theme::WindowPadding, 40));
     ImGui::SetNextWindowContentSize(ImVec2(MenuWidth, 0));
@@ -142,11 +136,7 @@ static void DrawMenu()
     Theme::EndWindow();
 }
 
-static const char* Describe()
-{
-    LoadSettings();
-    return g_Settings.Shown ? "On" : "Off";
-}
+static const char* Describe() { return g_Settings.Shown ? "On" : "Off"; }
 
 int main()
 {
@@ -160,6 +150,7 @@ int main()
     info.OnDrawHud = DrawHud;
     info.OnDescribe = Describe;
     info.HudIntervalMs = IntervalMs;
+    info.OnStart = LoadSettings;
     g_SamplerError = Sampler_Start(); // the log can't be used yet
     System_Start();
     return Overlay_Run(info);

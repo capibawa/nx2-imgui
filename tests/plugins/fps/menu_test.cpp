@@ -35,7 +35,12 @@ bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_
 bool Overlay_SaveSettings(const char* text) { if (g_CanWrite) g_File = text; return g_CanWrite; }
 void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
-Result Overlay_Run(const OverlayInfo&) { g_IsRunning = true; return 0; }
+Result Overlay_Run(const OverlayInfo& info)
+{
+    g_IsRunning = true;
+    info.OnStart();
+    return 0;
+}
 Result Sampler_Start() { return 0x123; }
 void Sampler_Get(u64, Sample* out) { *out = g_Sample; }
 void System_Start() {}

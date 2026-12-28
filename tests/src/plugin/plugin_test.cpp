@@ -1658,6 +1658,73 @@ static void TestDescribe()
     Check(texts[3].empty(), "that can be nothing");
 }
 
+static std::string g_Calls;
+
+static void TestStart()
+{
+    OverlayInfo info = {};
+    info.Name = "start";
+    info.OnStart = [] { g_Calls += "start "; };
+    info.OnOpenMenu = [] { g_Calls += "open "; };
+    info.OnDrawMenu = [] { g_Calls += "menu "; };
+    info.OnDrawHud = [] { g_Calls += "hud "; };
+    info.OnDescribe = [] { g_Calls += "describe "; return "On"; };
+    // one request with something, after some without
+    const auto run = [&](const DrawRequest& request)
+    {
+        g_Calls.clear();
+        g_Host.Requests = 0;
+        g_Overlay.StopRequested = false;
+        g_Host.Next = [&](int count, DrawRequest* out)
+        {
+            if (count == 3)
+                *out = request;
+            out->Status.Height = 1080;
+            if (count == 5)
+                Overlay_Stop();
+            return 0u;
+        };
+        (void)Overlay_Run(info);
+        return g_Calls;
+    };
+    Check(run({ .Menu = true, .Opened = true }) == "start open menu ", "a plugin is told that it starts, before its menu opens");
+    Check(run({ .Hud = true, .Opened = true }) == "start hud ", "or its hud");
+    Check(run({ .Describe = true }) == "start describe ", "or before it's asked what it does");
+    Check(run({}).empty(), "but not while the console may still be starting");
+
+    u64 started_at = 0;
+    const u64 begin = g_Host.Ns;
+    const auto check_time = [&]
+    {
+        if (started_at == 0 && !g_Calls.empty())
+            started_at = g_Host.Ns;
+        if (g_Host.Ns > begin + 60000000000)
+            Overlay_Stop();
+    };
+    const auto is_in_time = [&] { return g_Calls == "start " && started_at - begin >= 30000000000 && started_at - begin < 32000000000; };
+    g_Calls.clear();
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int, DrawRequest*)
+    {
+        check_time();
+        g_Host.Ns += 1000000000;
+        return 0u;
+    };
+    (void)Overlay_Run(info);
+    Check(is_in_time(), "then it's told without them, once");
+
+    g_Calls.clear();
+    g_Overlay.StopRequested = false;
+    started_at = 0;
+    g_Host.Ns = begin;
+    g_Host.HostStartsAt = g_Host.Attempts + 1000;
+    g_OnSleep = check_time;
+    (void)Overlay_Run(info);
+    g_OnSleep = nullptr;
+    g_Host.HostStartsAt = 0;
+    Check(is_in_time(), "also without the overlay");
+}
+
 static bool g_CloseNow;
 
 static void DrawClosingMenu()
@@ -1830,6 +1897,7 @@ int main()
     TestTitleBar();
     TestDescribe();
     TestCloseMenu();
+    TestStart();
     TestScrolling();
     TestMouse();
     TestFullTexture();

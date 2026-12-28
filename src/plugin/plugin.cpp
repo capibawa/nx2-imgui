@@ -37,6 +37,8 @@ struct PictureMemory
 
 static PictureMemory g_Shared;
 static Service      g_Link;
+static u64          g_SafeAt; // the console has started by then
+static bool         g_WasStarted;
 
 static Result OpenLink(Service* out)
 {
@@ -177,6 +179,16 @@ static LinkDone Draw(DrawRequest request)
     return { (u32)size, !g_Overlay.HudOff };
 }
 
+// is_needed if one of the plugin's other functions comes next
+static void CallOnStart(bool is_needed)
+{
+    if (g_WasStarted || (!is_needed && NowNs() < g_SafeAt))
+        return;
+    g_WasStarted = true;
+    if (g_Overlay.Info.OnStart != nullptr)
+        g_Overlay.Info.OnStart();
+}
+
 static bool IsStopping() { return g_Overlay.StopRequested || Control_IsExitRequested(); }
 
 // until the connection breaks
@@ -192,6 +204,7 @@ static Result RunConnected()
         Result rc = serviceDispatchInOut(&g_Link, LinkCommand_NextRequest, done, request);
         if (R_FAILED(rc))
             return rc;
+        CallOnStart(request.Menu || request.Hud || request.Describe);
         done = Draw(request);
         if (g_Overlay.CloseRequested.exchange(false) && request.Menu && R_FAILED(rc = serviceDispatch(&g_Link, LinkCommand_CloseMenu)))
             return rc;
@@ -226,7 +239,8 @@ Result Overlay_Run(const OverlayInfo& info)
     // the console waits for this
     svcSignalEvent(ready);
 
-    const u64 log_after = NowNs() + LogSafeNs;
+    g_SafeAt = NowNs() + LogSafeNs;
+    g_WasStarted = false;
     Result last_error = 0;
     while (!IsStopping())
     {
@@ -242,13 +256,16 @@ Result Overlay_Run(const OverlayInfo& info)
         }
         if (R_SUCCEEDED(rc))
             break;
-        if (rc != last_error && NowNs() >= log_after)
+        if (rc != last_error && NowNs() >= g_SafeAt)
         {
             Overlay_Log("%s 0x%x", failed, rc);
             last_error = rc;
         }
         for (const u64 end = NowNs() + ConnectIntervalNs; !IsStopping() && NowNs() < end;)
+        {
+            CallOnStart(false);
             svcSleepThread(StopCheckNs);
+        }
     }
     if (has_control)
     {

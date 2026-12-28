@@ -82,13 +82,8 @@ static Result StartThread()
     return R_SUCCEEDED(rc) ? threadStart(&thread) : rc;
 }
 
-// not in main, the console can still be starting. DrawHud is called in the first game, also if the menu was never open
 static void Start()
 {
-    static bool was_started;
-    if (was_started)
-        return;
-    was_started = true;
     g_Error = StartThread();
     if (R_FAILED(g_Error))
         Overlay_Log("can't read controllers: 0x%x", g_Error);
@@ -107,7 +102,6 @@ static void DrawTime(const Stopwatch& stopwatch)
 
 static void DrawHud()
 {
-    Start();
     const Stopwatch stopwatch = GetStopwatch();
     // the hud stays on without a window. after Overlay_SetHudShown it could take seconds until the time is on screen
     if (stopwatch.StartedAt == 0)
@@ -119,7 +113,6 @@ static void DrawHud()
 
 static void DrawMenu()
 {
-    Start();
     const Stopwatch stopwatch = GetStopwatch();
     Theme::BeginWindow("Stopwatch");
     Theme::AlignFirstText();
@@ -149,5 +142,6 @@ int main()
     info.OnDrawMenu = DrawMenu;
     info.OnDrawHud = DrawHud;
     info.HudIntervalMs = 33; // the overlay doesn't ask more often, and only draws when the time looks different
+    info.OnStart = Start;
     return Overlay_Run(info);
 }

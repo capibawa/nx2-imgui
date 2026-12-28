@@ -17,25 +17,21 @@ static bool           g_IsServerOn;
 static int            g_SetCount;
 static ServerStatus   g_Status;
 static u32            g_Disconnected;
-static ThreadFunc     g_BootThread;
-static s64            g_SleptNs;
+static OverlayInfo    g_Info;
 
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
-void svcSleepThread(s64 ns) { g_SleptNs += ns; }
 void randomGet(void* out, size_t size)
 {
     static u8 next = 245;
     for (size_t i = 0; i < size; i++)
         ((u8*)out)[i] = next++;
 }
-Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int) { g_BootThread = entry; return 0; }
-Result threadStart(Thread*) { return 0; }
 void Overlay_Log(const char*, ...) {}
 bool Overlay_OpenSdCard() { return true; }
 bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_File.c_str()); return true; }
 bool Overlay_SaveSettings(const char* text) { if (g_CanWrite) g_File = text; return g_CanWrite; }
-Result Overlay_Run(const OverlayInfo&) { return 0; }
+Result Overlay_Run(const OverlayInfo& info) { g_Info = info; return 0; }
 Result Server_Start() { return 0; }
 void Server_Set(const ServerSettings& settings, bool is_on)
 {
@@ -307,8 +303,8 @@ int main()
     g_File = "at_boot = 1\n";
     RunPlugin();
     Check(g_SetCount == 0, "nothing uses the sd card while the console starts");
-    g_BootThread(nullptr);
-    Check(g_SleptNs == LogSafeNs && g_IsServerOn, "then it's turned on without the menu");
+    g_Info.OnStart();
+    Check(g_IsServerOn, "then it's turned on without the menu");
     Ui_Init();
     Frames(5);
     CheckSettings();

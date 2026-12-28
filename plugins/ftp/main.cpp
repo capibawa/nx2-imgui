@@ -1,7 +1,6 @@
 // an ftp server for the sd card, and its menu
 
 #include "clock.h"
-#include "log.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include "settings.h"
@@ -66,21 +65,13 @@ static std::string MakePassword()
 // also turns the server on if it should start with the console
 static void LoadSettings()
 {
-    static Mutex lock;
-    static bool loaded;
-    mutexLock(&lock);
-    if (!loaded)
-    {
-        loaded = true;
-        char text[2048];
-        g_CanSave = Overlay_LoadSettings(text, sizeof(text));
-        g_Settings = g_Saved = Settings_Parse(text);
-        if (g_Settings.Server.Password.empty())
-            g_Settings.Server.Password = MakePassword();
-        g_IsOn = g_Settings.StartsAtBoot;
-        Server_Set(g_Settings.Server, g_IsOn);
-    }
-    mutexUnlock(&lock);
+    char text[2048];
+    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
+    g_Settings = g_Saved = Settings_Parse(text);
+    if (g_Settings.Server.Password.empty())
+        g_Settings.Server.Password = MakePassword();
+    g_IsOn = g_Settings.StartsAtBoot;
+    Server_Set(g_Settings.Server, g_IsOn);
 }
 
 static void SaveSettings()
@@ -97,12 +88,6 @@ static void SaveSettings()
     // the sd card can be full now, but not at the next change
     g_HasSaveFailed = !Overlay_SaveSettings(Settings_Format(g_Settings).c_str());
     g_Saved = g_Settings;
-}
-
-static void StartAtBoot(void*)
-{
-    svcSleepThread(LogSafeNs);
-    LoadSettings();
 }
 
 // ---- texts
@@ -359,7 +344,6 @@ static void ResetFocus()
 
 static void DrawMenu()
 {
-    LoadSettings();
     const ServerStatus status = Server_GetStatus();
     const std::pair old(g_Settings.Server, g_IsOn);
     // in the middle, but on whole pixels even if a list makes it wider
@@ -389,7 +373,6 @@ static void DrawMenu()
 
 static const char* Describe()
 {
-    LoadSettings();
     static std::string text;
     text = GetStateText(Server_GetStatus()).Name;
     // there isn't much space
@@ -400,13 +383,7 @@ static const char* Describe()
 
 int main()
 {
-    Result rc = Server_Start();
-    static Thread boot_thread;
-    if (R_SUCCEEDED(rc))
-        rc = threadCreate(&boot_thread, StartAtBoot, nullptr, nullptr, 0x8000, 0x2C, -2);
-    if (R_SUCCEEDED(rc))
-        rc = threadStart(&boot_thread);
-    if (R_FAILED(rc))
+    if (const Result rc = Server_Start(); R_FAILED(rc))
         return rc;
     OverlayInfo info = {};
     info.Name = OwnName;
@@ -418,5 +395,6 @@ int main()
     info.OnOpenMenu = [] { g_HasBadPort = false; };
     info.OnDescribe = Describe;
     info.OnStop = Server_Stop;
+    info.OnStart = LoadSettings;
     return Overlay_Run(info);
 }

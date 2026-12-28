@@ -34,13 +34,8 @@ static PadState g_Pad;
 static bool     g_CanSave; // the settings could be read
 static bool     g_HasSaveFailed;
 
-// not in main, the console can still be starting
 static void LoadSettings()
 {
-    static bool was_loaded;
-    if (was_loaded)
-        return;
-    was_loaded = true;
     char text[64];
     int is_shown;
     g_CanSave = Overlay_LoadSettings(text, sizeof(text));
@@ -48,7 +43,8 @@ static void LoadSettings()
         Overlay_SetHudShown(is_shown != 0);
 }
 
-static bool Start()
+// only if it's shown
+static bool StartReading()
 {
     static bool was_started;
     static Result rc;
@@ -129,8 +125,7 @@ static void DrawController()
 
 static void DrawHud()
 {
-    LoadSettings();
-    if (!Overlay_IsHudShown() || !Start())
+    if (!Overlay_IsHudShown() || !StartReading())
         return;
     padUpdate(&g_Pad);
     ImGui::SetNextWindowPos(ImVec2(16, ImGui::GetIO().DisplaySize.y - 16), 0, ImVec2(0, 1));
@@ -142,7 +137,6 @@ static void DrawHud()
 
 static void DrawMenu()
 {
-    LoadSettings();
     Theme::BeginWindow("Controller Display");
     static constexpr float width = 440; // the path of the log fits into one line
     bool is_shown = Overlay_IsHudShown();
@@ -164,5 +158,6 @@ int main()
     info.OnDrawMenu = DrawMenu;
     info.OnDrawHud = DrawHud;
     info.HudIntervalMs = 33; // the overlay doesn't ask more often
+    info.OnStart = LoadSettings;
     return Overlay_Run(info);
 }

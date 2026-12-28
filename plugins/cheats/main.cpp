@@ -14,7 +14,7 @@
 
 static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350, ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height, AddressWidth = 100, ValueHeight = 44, ValuePadding = 8, ValueSpace = 2;
 static constexpr float ShownMatches = 3.5f, ShownEdits = 2.5f, ShownEditsInMemory = 1.5f; // half of one shows that there are more
-static constexpr float SaveAndLoadWidth = 280, ShownCodes = 9.5f;
+static constexpr float SaveAndLoadWidth = 280, ShownCodes = 8.5f;
 static constexpr int ViewRows = 8;
 static constexpr u64 ViewMargin = (CheatViewSize - ViewRows * 16) / 2; // or the page is empty for a moment after going up or down
 
@@ -211,7 +211,7 @@ static constexpr const char* FailedText = "Failed, see /logs/nx2-imgui-cheats.lo
 static void DrawRemoval()
 {
     static constexpr float button_width = 168, text_width = Width - button_width - Theme::Gap;
-    char text[96] = "Remove the helper from all games if one won't start, or before deleting Cheats";
+    char text[96] = "Remove the helper from all games if one won't start, or before deleting Cheats.";
     ImU32 color = Theme::DimColor;
     if (g_Menu.HasError)
     {
@@ -242,7 +242,7 @@ static void DrawRemoval()
 
 static void DrawNoGame()
 {
-    Theme::Header({ .Name = "No game is running", .Text = "Start a Switch 2 game to use cheats", .HasDot = true }, Width, 0, [] {});
+    Theme::Header({ .Name = "No game is running", .Text = "Start a Switch 2 game to use cheats", .HasDot = true }, Width);
     Theme::Footer(DrawRemoval);
 }
 
@@ -669,14 +669,17 @@ static void DrawSaveAndLoad(const CodeList& codes, float width)
     ImGui::EndDisabled();
 }
 
+static void DrawNoCodes(const char* text, const std::string& hint, ImU32 color = Theme::TextColor)
+{
+    Theme::TextColored(color, "%s", text);
+    Theme::SmallHint(hint.c_str());
+}
+
 static void DrawCodes(const Cheats& cheats)
 {
     const CodeList& codes = CodeList_Get();
     if (codes.HasError)
-    {
-        Theme::TextColored(Theme::ErrorColor, "Can't read the cheat file, see /logs/nx2-imgui-cheats.log");
-        return;
-    }
+        return DrawNoCodes("Can't read the cheat file", "See /logs/nx2-imgui-cheats.log", Theme::ErrorColor);
     // the others need a master code, there's nothing to choose
     std::vector<size_t> shown;
     for (size_t i = 0; i < codes.Cheats.size(); i++)
@@ -685,13 +688,13 @@ static void DrawCodes(const Cheats& cheats)
     if (shown.empty())
     {
         if (codes.Path.empty())
-            return Theme::SmallHint("Can't read the build ID of this game, so its cheat file can't be found.");
+            return DrawNoCodes("Can't find the cheat file", "The build ID of this game can't be read.", Theme::ErrorColor);
         // the path is longer than a line
         const size_t name = codes.Path.rfind('/') + 1;
-        const std::string text = codes.HasFile ? "No cheat codes in\n" : "No cheat file for this build ID. Expected at\n";
-        Theme::SmallHint((text + codes.Path.substr(0, name) + "\n" + codes.Path.substr(name)).c_str());
-        return;
+        const std::string path = codes.Path.substr(0, name) + "\n" + codes.Path.substr(name);
+        return codes.HasFile ? DrawNoCodes("No cheats in the file", path) : DrawNoCodes("No cheats for this version of the game", "Copy a cheat file to\n" + path);
     }
+    Theme::SmallHint("Cheats turn off with the game. Save them to load them later.");
     const size_t count = shown.size();
     const bool has_search = count > Theme::SearchedRows;
     bool shows_list = false;

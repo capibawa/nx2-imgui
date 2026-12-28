@@ -269,33 +269,43 @@ namespace Detail
 inline void ProgressBar(float start, float end, float width, const char* text, ProgressText place, const char* longest_text)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text);
-    const float text_width = place == ProgressText_Right ? ImMax(size.x, ImGui::CalcTextSize(longest_text).x) : 0;
-    const float bar_width = (width > 0 ? width : ImGui::GetContentRegionAvail().x) - (text_width > 0 ? text_width + Gap : 0);
+    if (width <= 0)
+        width = ImGui::GetContentRegionAvail().x;
+    // a long label can use up to half the space beside the bar
+    const float available = ImMax(0.0f, ImFloor((width - Gap) / 2));
+    const float text_width = place == ProgressText_Right ? ImMin(available, ImMax(size.x, ImGui::CalcTextSize(longest_text).x)) : 0;
+    const float bar_width = width - (text_width > 0 ? text_width + Gap : 0);
     const ImRect bar(pos, ImVec2(pos.x + bar_width, pos.y + ControlHeight));
     ImGui::ItemSize(bar.GetSize(), ImGui::GetStyle().FramePadding.y);
     if (ImGui::ItemAdd(bar, 0))
     {
         ImDrawList* list = ImGui::GetWindowDrawList();
         const float left = pos.x + start * bar_width, right = pos.x + end * bar_width;
-        const ImVec2 text_pos(pos.x + ImFloor((bar_width - size.x) / 2), pos.y + ImFloor((ControlHeight - size.y) / 2));
-        const bool has_text = place == ProgressText_Inside && *text != 0;
+        const float inset = ImMax(Gap / 2, ImFloor((bar_width - size.x) / 2));
+        const ImVec2 text_pos(pos.x + inset, pos.y + ImFloor((ControlHeight - size.y) / 2));
+        const bool has_text = text_width == 0 && *text != 0;
         list->AddRectFilled(bar.Min, bar.Max, ImGui::GetColorU32(FieldColor), ControlRadius);
         if (has_text)
-            list->AddText(text_pos, ImGui::GetColorU32(TextColor), text);
+            Theme::DrawText(text_pos, bar_width - 2 * inset, text);
         if (left < right)
         {
             ImGui::RenderRectFilledInRangeH(list, bar, ImGui::GetColorU32(MainColor), left, right, ControlRadius);
             // the same letters again, dark ones can't be read on blue
-            ImGui::PushClipRect(ImVec2(left, bar.Min.y), ImVec2(right, bar.Max.y), true);
             if (has_text)
-                list->AddText(text_pos, ImGui::GetColorU32(MainTextColor), text);
-            ImGui::PopClipRect();
+            {
+                ImGui::PushClipRect(ImVec2(left, bar.Min.y), ImVec2(right, bar.Max.y), true);
+                Theme::DrawText(text_pos, bar_width - 2 * inset, text, MainTextColor);
+                ImGui::PopClipRect();
+            }
         }
     }
     if (text_width == 0)
         return;
     ImGui::SameLine(0, Gap);
-    TextRight(text, text_width);
+    if (size.x <= text_width)
+        return TextRight(text, text_width);
+    Theme::DrawText(ImVec2(bar.Max.x + Gap, pos.y + (ControlHeight - size.y) / 2), text_width, text);
+    ImGui::Dummy(ImVec2(text_width, ControlHeight));
 }
 }
 

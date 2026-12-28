@@ -109,6 +109,7 @@ inline constexpr StyleColor Colors[] =
 
 inline void PushStyle()
 {
+    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.70f); // values already use a dimmer color
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 2 * GetPixelSize());
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(WindowPadding, WindowPadding));
@@ -129,7 +130,7 @@ inline void PushStyle()
 inline void PopStyle()
 {
     ImGui::PopStyleColor(IM_COUNTOF(Colors));
-    ImGui::PopStyleVar(13);
+    ImGui::PopStyleVar(14);
 }
 }
 

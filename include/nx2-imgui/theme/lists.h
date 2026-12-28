@@ -125,9 +125,11 @@ template<typename M, typename F> inline bool PressRow(const RowInfo& row, bool i
         ImGui::BeginDisabled(row.IsDisabled);
         draw_mark(ImVec2(pos.x + end, pos.y + RowHeight / 2));
         ImGui::EndDisabled();
-        ImGui::PushStyleColor(ImGuiCol_Text, row.IsDisabled ? DimColor : is_chosen ? AccentColor : ImGui::GetColorU32(ImGuiCol_Text));
+        if (row.IsDisabled || is_chosen)
+            ImGui::PushStyleColor(ImGuiCol_Text, row.IsDisabled ? DimColor : AccentColor);
         DrawRowInfo(row, pos, width, end - mark_width);
-        ImGui::PopStyleColor();
+        if (row.IsDisabled || is_chosen)
+            ImGui::PopStyleColor();
     }
     if (controls_width > 0)
         DrawControls(start, width - controls_width, controls_width, draw);

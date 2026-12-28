@@ -98,7 +98,7 @@ inline void ButtonIcon(ImWchar icon, const char* name)
     const float size = ImGui::GetFontSize();
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const ImVec2 pos(window->DC.CursorPos.x, window->DC.CursorPos.y + window->DC.CurrLineTextBaseOffset); // next to a button, text is lower
-    DrawButtonIcon(window->DrawList, ImVec2(pos.x + size / 2, pos.y + size / 2 + LetterOffset), icon, DimColor);
+    DrawButtonIcon(window->DrawList, ImVec2(pos.x + size / 2, pos.y + size / 2 + LetterOffset), icon, ImGui::GetColorU32(DimColor));
     ImGui::ItemSize(ImVec2(size, size), 0);
     ImGui::ItemAdd(ImRect(pos, ImVec2(pos.x + size, pos.y + size)), 0);
 }

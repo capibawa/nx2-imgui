@@ -237,6 +237,17 @@ static void CheckProgress()
     Show([] { Theme::Progress(0.5f, 400, text); });
     Check(fabsf(GetFilled().Max.x - (left + 200)) <= 1, "a text inside the bar takes no space from it");
 
+    for (const auto place : { Theme::ProgressText_Inside, Theme::ProgressText_Right })
+    {
+        Show([place]
+        {
+            Theme::Progress(0.5f, 160, "Copying a very long file name", place);
+            item = GetItem();
+        });
+        Check(GetFilled().GetWidth() > 0 && item.Max.x == left + 160 && ImGui::FindWindowByName("test")->ContentSize.x == 160,
+              "a long label leaves room for progress and keeps the requested width");
+    }
+
     g_Draw = [] { Theme::IndeterminateProgress(400, "Searching"); };
     float min = FLT_MAX, max = 0, longest_step = 0, last = 0;
     for (int i = 0; i < 200; i++)
@@ -347,6 +358,19 @@ static void CheckClippedRows()
     count = 100;
     Show(draw);
     Check(visible > 0 && vertices == visible, "offscreen switches don't add vertices to the picture");
+
+    static ImU32 expected;
+    Show([]
+    {
+        ImGui::BeginDisabled();
+        expected = ImGui::GetColorU32(ImGuiCol_Text);
+        ImGui::SetNextItemWidth(400);
+        Theme::RowLink({ "Unavailable" });
+        ImGui::EndDisabled();
+    });
+    const auto& drawn = ImGui::FindWindowByName("test")->DrawList->VtxBuffer;
+    Check(std::any_of(drawn.begin(), drawn.end(), [](const ImDrawVert& v) { return v.col == expected; }),
+          "a disabled row dims its label just once");
 }
 
 static void CheckEmptyList()

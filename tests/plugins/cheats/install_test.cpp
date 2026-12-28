@@ -66,9 +66,14 @@ int main()
     const auto get_state = [&] { return Install_GetState(program_id, helper); };
 
     Check(get_state() == Install_None, "it's not there at first");
+    Check(Install_RemoveAll(helper) == 0, "there is nothing to remove without a contents folder");
     Check(add() && get_state() == Install_Added && Exists(FOLDER "/exefs/subsdk8") && !Exists(FOLDER "/helper.tmp"), "it goes where kaihen looks");
     Check(ReadFile(Ini).find("version=1.2.3\n") != std::string::npos && ReadFile(List) == "exefs/subsdk8\n" && Exists(Flag),
         "it's a mod that is on, with a version");
+    Check(rename(FOLDER "/mods", FOLDER "/backup") == 0 && WriteFile(FOLDER "/mods", "file") && !add() &&
+        Exists(FOLDER "/exefs/subsdk8") && ReadFile(FOLDER "/mods") == "file", "a failed scan leaves the installed file in place");
+    if (remove(FOLDER "/mods") != 0 || rename(FOLDER "/backup", FOLDER "/mods") != 0)
+        return 1;
     data[0xA0] = 1;
     Check(get_state() == Install_None && add() && get_state() == Install_Added && !Exists(FOLDER "/exefs/subsdk9"), "a new version replaces the old one");
     Check(Install_RemoveAll(helper) == 1 && Install_RemoveAll(helper) == 0 && get_state() == Install_None && !Exists(FOLDER "/exefs/subsdk8") && !Exists(MOD), "it can be removed");
@@ -85,6 +90,9 @@ int main()
     Check(add() && remove(Flag) == 0 && get_state() == Install_Off, "it can be turned off while the game runs");
     mkdir(MOD "/exefs", 0700);
     Check(rename(FOLDER "/exefs/subsdk8", MOD "/exefs/subsdk8") == 0 && get_state() == Install_Off, "and stays off");
+    Check(add() && Exists(FOLDER "/exefs/subsdk8"), "it can reuse its own slot after a scan");
+    if (remove(Flag) != 0 || mkdir(MOD "/exefs", 0700) != 0 || rename(FOLDER "/exefs/subsdk8", MOD "/exefs/subsdk8") != 0)
+        return 1;
     Check(WriteFile(Flag, "") && get_state() == Install_Added, "if it's turned on there, it's ready for the next start");
     Check(WriteFile(FOLDER "/exefs/subsdk8", "another mod") && get_state() == Install_Blocked, "but not with another mod in its place");
     Check(add() && get_state() == Install_Added && Exists(FOLDER "/exefs/subsdk9") && !Exists(MOD "/exefs"), "turning it on here finds another place");

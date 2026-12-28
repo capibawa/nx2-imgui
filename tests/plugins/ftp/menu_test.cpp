@@ -4,7 +4,7 @@
 #include <dirent.h>
 #include <errno.h>
 
-static int g_FoldersLeft = -1;
+static int g_FoldersLeft = -1, g_EndError;
 static dirent* ReadEntry(DIR* dir)
 {
     if (g_FoldersLeft == 0)
@@ -13,6 +13,8 @@ static dirent* ReadEntry(DIR* dir)
         return nullptr;
     }
     dirent* entry = readdir(dir);
+    if (!entry)
+        errno = g_EndError;
     if (g_FoldersLeft > 0 && entry && entry->d_type == DT_DIR && entry->d_name[0] != '.')
         --g_FoldersLeft;
     return entry;
@@ -241,8 +243,10 @@ static void CheckFolders()
     Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - ControlHeight / 2);
     Check(g_Page == Page_Folders, "an unreadable folder can't be shared");
     Press(HidNpadButton_B);
+    g_EndError = ENOENT;
     TapRow(Row_Folder, 100);
-    Check(g_Page == Page_Folders && g_Browser.Names == std::vector<std::string>{ "a", "B" }, "it lists the folders, but not the files");
+    g_EndError = 0;
+    Check(g_Page == Page_Folders && g_Browser.CanRead && g_Browser.Names == std::vector<std::string>{ "a", "B" }, "the console's end marker keeps the complete folder list");
     TapListRow(1);
     TapListRow(1);
     Check(g_Browser.Path == "/B/inside" && g_Browser.Names.empty(), "a folder can be opened");

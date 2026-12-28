@@ -2,9 +2,9 @@
 
 #include "autosave.h"
 #include "bundled.h"
+#include "directory.h"
 #include "settings.h"
 #include <algorithm>
-#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -166,33 +166,24 @@ static void Browse(const std::string& path, bool opening = false)
     g_Browser = { path, g_Browser.Path };
     if (!Overlay_OpenSdCard())
         return;
-    DIR* folder = opendir(("sdmc:" + path).c_str());
-    if (folder == nullptr)
+    const int error = ListDirectory(("sdmc:" + path).c_str(), [](const dirent& entry)
     {
-        if (opening && path != "/" && (errno == ENOENT || errno == ENOTDIR))
+        if (entry.d_type == DT_DIR && strcmp(entry.d_name, ".") != 0 && strcmp(entry.d_name, "..") != 0)
+            g_Browser.Names.push_back(entry.d_name);
+    });
+    if (error)
+    {
+        g_Browser.Names.clear();
+        if (opening && path != "/" && (error == ENOENT || error == ENOTDIR))
         {
             Browse("/");
             g_Browser.MissingFolder = true;
         }
         else
-            Overlay_Log("can't open folder %s: errno %d", path.c_str(), errno);
+            Overlay_Log("can't list %s: errno %d", path.c_str(), error);
         return;
     }
-    errno = 0;
-    while (const dirent* entry = readdir(folder))
-    {
-        if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
-            g_Browser.Names.push_back(entry->d_name);
-        errno = 0;
-    }
-    const int error = errno;
-    g_Browser.CanRead = closedir(folder) == 0 && error == 0;
-    if (!g_Browser.CanRead)
-    {
-        Overlay_Log("can't list %s: errno %d", path.c_str(), error ? error : errno);
-        g_Browser.Names.clear();
-        return;
-    }
+    g_Browser.CanRead = true;
     std::sort(g_Browser.Names.begin(), g_Browser.Names.end(), [](const std::string& a, const std::string& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
 }
 

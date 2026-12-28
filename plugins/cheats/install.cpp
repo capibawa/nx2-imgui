@@ -1,11 +1,12 @@
 #include "install.h"
+#include "directory.h"
 #include "nx2-imgui/overlay.h"
-#include <dirent.h>
 #include <errno.h>
 #include <initializer_list>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -141,9 +142,8 @@ static void RemoveModFolder(const Paths& paths)
 }
 
 // how many were removed, or -1
-static int Remove(u64 program_id, const HelperFile& helper)
+static int Remove(const Paths& paths, const HelperFile& helper)
 {
-    const Paths paths(program_id);
     char list[128];
     snprintf(list, sizeof(list), "%s/moved.txt", paths.ModFolder);
     // first, or a power cut can leave a list with a file that's gone
@@ -163,22 +163,39 @@ static int Remove(u64 program_id, const HelperFile& helper)
 }
 
 // a bit for each one that a mod has in its folder. the mod plugin can put it in place when the game is closed
-static u32 GetSlotsOfMods(const Paths& paths)
+static int GetSlotsOfMods(const Paths& paths, const HelperFile& helper)
 {
-    char path[336];
-    struct stat info;
-    u32 slots = 0;
-    snprintf(path, sizeof(path), "%.45s/mods", paths.Folder);
-    DIR* folder = opendir(path);
-    if (folder == nullptr)
-        return 0;
-    while (const dirent* entry = readdir(folder))
-        for (int slot = 0; slot < 10; slot++)
+    char folder[64];
+    snprintf(folder, sizeof(folder), "%.45s/mods", paths.Folder);
+    int slots = 0;
+    const int error = ListDirectory(folder, [&](const dirent& entry)
+    {
+        if (slots < 0 || strcmp(entry.d_name, ".") == 0 || strcmp(entry.d_name, "..") == 0)
+            return;
+        char code[320], path[336];
+        snprintf(code, sizeof(code), "%.50s/%.255s/exefs", folder, entry.d_name);
+        const bool own = strcasecmp(code, paths.ModCodeFolder) == 0;
+        for (unsigned slot = 0; slot < 10; slot++)
         {
-            snprintf(path, sizeof(path), "%.45s/mods/%.255s/exefs/subsdk%d", paths.Folder, entry->d_name, slot);
-            slots |= (u32)(stat(path, &info) == 0) << slot;
+            snprintf(path, sizeof(path), "%s/subsdk%u", code, slot);
+            if (access(path, F_OK) != 0)
+            {
+                if (errno == ENOENT || errno == ENOTDIR)
+                    continue;
+                Overlay_Log("can't check %s: errno %d", path, errno);
+                slots = -1;
+                return;
+            }
+            // the old helper will be removed, but another file in its folder stays
+            if (!own || ReadSlot(path, helper) == Slot_Other)
+                slots |= 1 << slot;
         }
-    closedir(folder);
+    });
+    if (error && error != ENOENT)
+    {
+        Overlay_Log("can't list %s: errno %d", folder, error);
+        return -1;
+    }
     return slots;
 }
 
@@ -256,42 +273,38 @@ int Install_RemoveAll(const HelperFile& helper)
 {
     if (!Overlay_OpenSdCard())
         return -1;
-    DIR* folder = opendir("sdmc:/kaihen/contents");
-    if (folder == nullptr && errno == ENOENT)
-        return 0;
     int games = 0;
-    bool ok = folder != nullptr;
-    while (folder != nullptr)
+    bool ok = true;
+    const int error = ListDirectory("sdmc:/kaihen/contents", [&](const dirent& entry)
     {
-        errno = 0;
-        const dirent* entry = readdir(folder);
-        if (entry == nullptr)
-        {
-            // the console also uses ENOENT for the end
-            ok = ok && (errno == 0 || errno == ENOENT);
-            closedir(folder);
-            break;
-        }
-        const int count = Remove(strtoull(entry->d_name, nullptr, 16), helper);
+        if (strlen(entry.d_name) != 16 || strspn(entry.d_name, "0123456789abcdefABCDEF") != 16)
+            return;
+        const int count = Remove(Paths(strtoull(entry.d_name, nullptr, 16)), helper);
         ok = ok && count >= 0;
         games += count > 0;
-    }
-    if (!ok)
+    });
+    if (!ok || (error && error != ENOENT))
+    {
         Overlay_Log("the helper may still be in some games");
-    return ok ? games : -1;
+        return -1;
+    }
+    return games;
 }
 
 bool Install_Add(u64 program_id, const HelperFile& helper)
 {
-    if (!Overlay_OpenSdCard() || Remove(program_id, helper) < 0)
+    if (!Overlay_OpenSdCard())
         return false;
     const Paths paths(program_id);
+    const int skipped = GetSlotsOfMods(paths, helper);
+    if (skipped < 0 || Remove(paths, helper) < 0)
+        return false;
     // if one of these fails, opening the file does too
     mkdir("sdmc:/kaihen/contents", 0777);
     mkdir(paths.Folder, 0777);
     mkdir(paths.CodeFolder, 0777);
     char path[128];
-    int slot = FindSlot(paths.CodeFolder, helper, Slot_Empty, path, GetSlotsOfMods(paths));
+    int slot = FindSlot(paths.CodeFolder, helper, Slot_Empty, path, skipped);
     if (slot < 0)
         slot = FindSlot(paths.CodeFolder, helper, Slot_Empty, path);
     if (slot < 0)

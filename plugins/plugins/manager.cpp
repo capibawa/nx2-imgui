@@ -1,10 +1,10 @@
 #include "manager.h"
 #include "clock.h"
+#include "directory.h"
 #include "link.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <atomic>
-#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -115,21 +115,26 @@ static void ReadFolder()
     old = m;
     m.Count = 0;
     m.HasMore = false;
-    DIR* folder = Overlay_OpenSdCard() ? opendir(FOLDER) : nullptr;
-    m.CanRead = folder != nullptr;
-    if (folder == nullptr)
+    m.CanRead = Overlay_OpenSdCard();
+    if (!m.CanRead)
         return;
-    while (const dirent* entry = readdir(folder))
+    const int error = ListDirectory(FOLDER, [](const dirent& entry)
     {
-        const char* name = entry->d_name;
+        const char* name = entry.d_name;
         const size_t length = strlen(name);
-        if (entry->d_type == DT_DIR)
+        if (entry.d_type == DT_DIR)
             AddPlugin(name, length);
         // hen moves it into a folder when it starts it
         else if (length > 4 && strcasecmp(name + length - 4, ".nso") == 0)
             AddPlugin(name, length - 4);
+    });
+    if (error)
+    {
+        Overlay_Log("can't list " FOLDER ": errno %d", error);
+        m.CanRead = false;
+        m.Count = 0;
+        return;
     }
-    closedir(folder);
     std::sort(m.Plugins, m.Plugins + m.Count, [](const ListedPlugin& a, const ListedPlugin& b) { return strcasecmp(a.Name.name, b.Name.name) < 0; });
     ReadBootErrors();
     for (int i = 0; i < m.Count; i++)

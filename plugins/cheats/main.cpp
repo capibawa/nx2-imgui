@@ -380,7 +380,7 @@ static void DrawResults(Cheats& cheats)
     {
         char text[32];
         snprintf(text, sizeof(text), "Searching, %u MB", status.SearchedMb);
-        Theme::Progress(-1, Width, text, "Searching, 9999 MB");
+        Theme::IndeterminateProgress(Width, text);
         Theme::SmallHint("The search pauses while the game is suspended.");
         if (Theme::ShortcutButton("New search", ImGuiKey_GamepadFaceLeft, ImVec2(Width, 0)))
             g_Menu.HasMatches = false;

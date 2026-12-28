@@ -201,7 +201,7 @@ static void DrawScan(const Scan& scan)
     {
         const Folder total = scan.GetTotal();
         const u64 used = scan.Used;
-        Theme::Progress(used == 0 ? 0 : (float)total.Size / used, 0, GetCountText(total.Files).c_str(), "100000 files");
+        Theme::Progress(used == 0 ? 0 : (float)total.Size / used, 0, GetCountText(total.Files).c_str(), Theme::ProgressText_Right, "100000 files");
     }
     else
     {

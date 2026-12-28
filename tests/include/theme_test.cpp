@@ -146,17 +146,51 @@ static void CheckText()
     Check(values[0] == values[1] && ends[0] == ends[1] && ends[0] == values[0] + 200, "values start below each other, and numbers end there");
 }
 
+// what is blue in the window
+static ImRect GetFilled()
+{
+    ImRect filled(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    for (const ImDrawVert& vertex : ImGui::FindWindowByName("test")->DrawList->VtxBuffer)
+        if (vertex.col == Theme::MainColor)
+            filled.Add(vertex.pos);
+    return filled;
+}
+
 static void CheckProgress()
 {
+    static constexpr float left = 100 + Theme::WindowPadding, right = left + 400;
     static const char* text;
     static ImRect item;
-    const auto draw = [] { Theme::Progress(0.5f, 400, text, "1000 files"); item = GetItem(); };
+    float width = 0;
     for (const char* t : { "1 file", "1000 files" })
     {
         text = t;
-        Show(draw);
-        Check(item.Max.x == 100 + Theme::WindowPadding + 400, "the text of a progress ends at its right side");
+        Show([]
+        {
+            Theme::Progress(0.5f, 400, text, Theme::ProgressText_Right, "1000 files");
+            item = GetItem();
+        });
+        Check(item.Max.x == right, "the text next to a progress ends at its right side");
+        Check(width == 0 || GetFilled().GetWidth() == width, "and the bar stays as long as it was");
+        width = GetFilled().GetWidth();
     }
+    Show([] { Theme::Progress(0.5f, 400, text); });
+    Check(fabsf(GetFilled().Max.x - (left + 200)) <= 1, "a text inside the bar takes no space from it");
+
+    g_Draw = [] { Theme::IndeterminateProgress(400, "Searching"); };
+    float min = FLT_MAX, max = 0, longest_step = 0, last = 0;
+    for (int i = 0; i < 200; i++)
+    {
+        Frames({}, 1);
+        const ImRect filled = GetFilled();
+        if (i > 0)
+            longest_step = ImMax(longest_step, fabsf(filled.Min.x - last));
+        last = filled.Min.x;
+        min = ImMin(min, filled.Min.x);
+        max = ImMax(max, filled.Max.x);
+    }
+    Check(min >= left - 1 && min < left + 3 && max <= right + 1 && max > right - 3, "without an amount, it moves from one side to the other");
+    Check(longest_step < 20, "and back, without a jump");
 }
 
 int main()

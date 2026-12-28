@@ -255,16 +255,61 @@ template<size_t N> inline bool Choice(const char* name, int* value, const char* 
     return Choice(name, value, N, [&](int i) { return names[i]; });
 }
 
-// a bar, and a text at its right side. a negative part moves back and forth, for when it isn't known. a width of 0 is up to the
-// side of the window. longest_text keeps the bar as long as it is while the text changes
-inline void Progress(float part, float width, const char* text = "", const char* longest_text = "")
+// where a progress has its text
+enum ProgressText
 {
-    const float text_width = ImMax(ImGui::CalcTextSize(text).x, ImGui::CalcTextSize(longest_text).x);
+    ProgressText_Inside, // in the middle of the bar
+    ProgressText_Right,  // next to it
+};
+
+namespace Detail
+{
+// the bar is filled from start to end, both are from 0 to 1
+inline void ProgressBar(float start, float end, float width, const char* text, ProgressText place, const char* longest_text)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text);
+    const float text_width = place == ProgressText_Right ? ImMax(size.x, ImGui::CalcTextSize(longest_text).x) : 0;
     const float bar_width = (width > 0 ? width : ImGui::GetContentRegionAvail().x) - (text_width > 0 ? text_width + Gap : 0);
-    ImGui::ProgressBar(part < 0 ? -(float)ImGui::GetTime() : part, ImVec2(bar_width, ControlHeight), "");
+    const ImRect bar(pos, ImVec2(pos.x + bar_width, pos.y + ControlHeight));
+    ImGui::ItemSize(bar.GetSize(), ImGui::GetStyle().FramePadding.y);
+    if (ImGui::ItemAdd(bar, 0))
+    {
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        const float left = pos.x + start * bar_width, right = pos.x + end * bar_width;
+        const ImVec2 text_pos(pos.x + ImFloor((bar_width - size.x) / 2), pos.y + ImFloor((ControlHeight - size.y) / 2));
+        const bool has_text = place == ProgressText_Inside && *text != 0;
+        list->AddRectFilled(bar.Min, bar.Max, ImGui::GetColorU32(FieldColor), ControlRadius);
+        if (has_text)
+            list->AddText(text_pos, ImGui::GetColorU32(TextColor), text);
+        if (left < right)
+        {
+            ImGui::RenderRectFilledInRangeH(list, bar, ImGui::GetColorU32(MainColor), left, right, ControlRadius);
+            // the same letters again, dark ones can't be read on blue
+            ImGui::PushClipRect(ImVec2(left, bar.Min.y), ImVec2(right, bar.Max.y), true);
+            if (has_text)
+                list->AddText(text_pos, ImGui::GetColorU32(MainTextColor), text);
+            ImGui::PopClipRect();
+        }
+    }
     if (text_width == 0)
         return;
     ImGui::SameLine(0, Gap);
     TextRight(text, text_width);
+}
+}
+
+// how much is done, from 0 to 1. a width of 0 is up to the side of the window.
+// next to a text at its right side, the bar gets shorter when that gets longer. longest_text keeps it as it is
+inline void Progress(float part, float width, const char* text = "", ProgressText place = ProgressText_Inside, const char* longest_text = "")
+{
+    Detail::ProgressBar(0, ImSaturate(part), width, text, place, longest_text);
+}
+
+// for when that isn't known. a part of the bar moves back and forth
+inline void IndeterminateProgress(float width, const char* text = "", ProgressText place = ProgressText_Inside, const char* longest_text = "")
+{
+    static constexpr float block = 0.2f, seconds = 1.2f; // from one side to the other. it's slower near them
+    const float start = (1 - block) * (1 - ImCos((float)fmod(ImGui::GetTime() / seconds, 2) * IM_PI)) / 2;
+    Detail::ProgressBar(start, start + block, width, text, place, longest_text);
 }
 }

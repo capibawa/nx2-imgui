@@ -216,14 +216,22 @@ static void DrawToolbar(bool* is_on, int* mode, float* speed)
 
 See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp).
 
-`Theme::Progress(part, width, text, longest_text)` is a bar from 0 to 1 with a text at its right side. A negative part moves back and forth, for when it isn't known. The longest text keeps the bar as long as it is while the text changes:
+### Progress
+
+![A bar with its text next to it, and one with its text inside](theme/progress.png)
+
+`Theme::Progress` shows how much is done, from 0 to 1. While that isn't known, use `Theme::IndeterminateProgress`, where a part of the bar moves back and forth. For both, the text can be inside the bar or next to it:
 
 ```cpp
-static void DrawCopied(int count, int all)
+static void DrawProgress(int count, int all)
 {
-    Theme::Progress((float)count / all, 480, (std::to_string(count) + " files").c_str(), "1000 files");
+    const std::string text = std::to_string(count) + " files";
+    Theme::Progress((float)count / all, 480, text.c_str(), Theme::ProgressText_Right, "1000 files");
+    Theme::IndeterminateProgress(480, "Searching");
 }
 ```
+
+The last text is the longest one that can be there. It keeps the bar as long as it is while the text next to it changes. Inside the bar, it isn't needed.
 
 ## Lists
 

@@ -67,8 +67,7 @@ static std::string MakePassword()
 static void LoadSettings()
 {
     g_Save.Load<2048>(g_Settings);
-    // a bad folder setting mustn't start the server at the root
-    if (!g_Save.CanSave)
+    if (!g_Save.CanSave())
         g_Settings.StartsAtBoot = false;
     if (g_Settings.Server.Password.empty())
         g_Settings.Server.Password = MakePassword();
@@ -102,8 +101,8 @@ static StateText GetErrorText(const ServerStatus& status)
 
 static StateText GetStateText(const ServerStatus& status)
 {
-    if (status.State == ServerState_Off && !g_Save.CanSave)
-        return { Theme::ErrorColor, "Check settings", "Review login and folder before sharing." };
+    if (status.State == ServerState_Off && !g_Save.CanSave())
+        return { Theme::ErrorColor, "Check settings", g_Settings.Server.Folder.empty() ? "Choose a folder before sharing." : "Review login and folder before sharing." };
     if (status.State == ServerState_Off)
         return { Theme::DimColor, "Off", "Turn on to share the selected folder." };
     if (status.Error != ServerError_None)
@@ -209,13 +208,13 @@ static std::string ShortenPath(const std::string& path, float width)
 
 static void DrawFolder(Theme::Settings& rows, const std::string& folder)
 {
-    const bool is_pressed = rows.Link("Folder", ShortenPath(folder, FieldWidth).c_str());
+    const bool is_pressed = rows.Link("Folder", folder.empty() ? "Choose a folder" : ShortenPath(folder, FieldWidth).c_str());
     if (g_IsNewPage && g_LastPage == Page_Folders)
         ImGui::FocusItem();
     if (is_pressed)
     {
         g_Page = Page_Folders;
-        Browse(folder, true);
+        Browse(folder.empty() ? "/" : folder, true);
     }
 }
 
@@ -224,8 +223,10 @@ static void DrawState(const StateText& state)
     Theme::Header({ .Name = state.Name.c_str(), .Text = state.Text.c_str(), .Color = state.Color, .HasDot = true }, Width, ButtonWidth, []
     {
         const ImVec2 size(ButtonWidth, 0);
+        ImGui::BeginDisabled(g_Settings.Server.Folder.empty());
         if (g_IsOn ? Theme::Button("Turn off###on", size) : Theme::MainButton("Turn on###on", size))
             g_IsOn = !g_IsOn;
+        ImGui::EndDisabled();
     });
     Theme::HeaderLine(Width);
 }
@@ -235,7 +236,7 @@ static void DrawMain(const ServerStatus& status)
     ServerSettings& s = g_Settings.Server;
     DrawState(GetStateText(status));
     Theme::Settings rows(Width);
-    ImGui::BeginDisabled(!g_Save.CanSave);
+    ImGui::BeginDisabled(!g_Save.CanSave());
     rows.Switch("Turn on with the console", &g_Settings.StartsAtBoot);
     ImGui::EndDisabled();
     DrawPort(rows, &s.Port);
@@ -376,7 +377,9 @@ static void DrawMenu()
         g_Save.Update(g_Settings, before);
         if (g_HasBadPort)
             Theme::TextColored(Theme::ErrorColor, "Enter a port from 1 to %d.", MaxPort);
-        if (!g_Save.CanSave || g_Save.Failed)
+        if (g_Page == Page_Main && !g_Save.CanSave())
+            Theme::SmallHint(g_Save.LoadError.c_str(), Width, Theme::ErrorColor);
+        else if (g_Save.Failed)
             Theme::TextColored(Theme::ErrorColor, "Can't save settings. See /logs/%s.log", OwnName);
     }
     Theme::EndWindow();

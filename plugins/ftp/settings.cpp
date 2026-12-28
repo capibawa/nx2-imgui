@@ -35,9 +35,9 @@ std::string_view Settings_Parse(const char* text, Settings& settings)
             return Config::ParseNumber(value, 0, MaxIdleMinutes, &server.IdleMinutes);
         if (name == "folder")
         {
-            if (!value.starts_with('/'))
-                return false;
-            server.Folder = value;
+            // a broken path mustn't fall back to sharing the whole card
+            server.Folder = value.starts_with('/') ? value : "";
+            return !server.Folder.empty();
         }
         return true;
     });

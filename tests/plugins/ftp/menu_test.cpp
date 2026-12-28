@@ -106,6 +106,7 @@ static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (RowHeight - Co
 static float GetRowY(int row) { return GetTop() + RowHeight + 8 + (row + 0.5f) * Theme::Settings::Height; }
 static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + 16 + Width - from_right, GetRowY(row)); }
 static void TapTopButton() { Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + RowHeight / 2); }
+static void UseFolder() { Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - ControlHeight / 2); }
 static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + RowHeight + (row + 0.5f) * RowHeight); }
 
 // on the keyboard
@@ -251,7 +252,7 @@ static void CheckFolders()
     TapRow(Row_Folder, 100);
     g_FoldersLeft = -1;
     Check(!g_Browser.CanRead && g_Browser.Names.empty(), "a failed directory read discards the partial list");
-    Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - ControlHeight / 2);
+    UseFolder();
     Check(g_Page == Page_Folders, "an unreadable folder can't be shared");
     Press(HidNpadButton_B);
     g_EndError = ENOENT;
@@ -272,7 +273,7 @@ static void CheckFolders()
     Press(HidNpadButton_B);
     TapRow(Row_Folder, 100);
     TapListRow(1);
-    Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - ControlHeight / 2);
+    UseFolder();
     Check(g_Page == Page_Main && g_Set.Folder == "/B", "the one that is open can be used");
     TapRow(Row_Folder, 100);
     Check(g_Browser.Path == "/B", "the next time, it starts there");
@@ -371,11 +372,19 @@ int main()
     g_Info.OnStart();
     Frames(5);
     g_Info.OnCloseMenu();
-    Check(!g_IsServerOn && !g_Save.CanSave && g_File == broken && strcmp(Describe(), "Check settings") == 0,
+    Check(!g_IsServerOn && g_Save.LoadError.find("folder") != std::string::npos && g_File == broken && strcmp(Describe(), "Check settings") == 0,
         "a bad folder never starts sharing the whole card or overwrites the file");
+    TapTopButton();
+    Check(!g_IsServerOn, "turn on waits for a folder");
+    TapRow(Row_Folder, 100);
+    TapListRow(0);
+    UseFolder();
+    TapTopButton();
+    Check(g_IsServerOn && g_Set.Folder == "/a" && g_File == broken, "a chosen folder can be shared without replacing the broken settings");
     g_File = "password = secret" + std::string(MaxLoginLength, 'a');
     g_Info.OnStart();
-    Check(g_Log.find("invalid password") != std::string::npos && g_Log.find("secret") == std::string::npos, "only the key goes into the log");
+    Check(g_Log.find("Invalid 'password'") != std::string::npos && g_Log.find("secret") == std::string::npos && g_Save.LoadError.find("secret") == std::string::npos,
+        "only the key goes into the log and the warning");
     ImGui::DestroyContext();
     if (chdir("/") == 0 && system((std::string("rm -r ") + folder).c_str()) != 0)
         return 1;

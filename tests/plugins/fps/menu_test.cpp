@@ -282,8 +282,10 @@ int main()
     g_Info.OnStart();
     TapName(Row_Graph);
     g_Info.OnCloseMenu();
-    Check(g_Settings.Corner == 2 && g_Log.find("invalid background") != std::string::npos && g_File == "background = 300\ncorner = 2\n",
+    Check(g_Settings.Corner == 2 && g_Log.find("Invalid 'background'") != std::string::npos && g_File == "background = 300\ncorner = 2\n",
         "an invalid setting is logged and the file is preserved");
+    Check(g_Save.LoadError.find("background") != std::string::npos && HasColor(Theme::ErrorColor) && GetMenu()->ScrollMax.y == 0,
+        "the footer identifies the setting without extra scrolling");
     ImGui::DestroyContext();
     return CheckResult();
 }

@@ -79,7 +79,9 @@ static void DrawFooter()
 {
     static constexpr float button_width = 88;
     static constexpr float width = MenuWidth - button_width - Theme::Gap;
-    if (!g_Save.CanSave || g_Save.Failed)
+    if (!g_Save.CanSave())
+        Theme::FooterHint(g_Save.LoadError.c_str(), width, Theme::ErrorColor);
+    else if (g_Save.Failed)
         Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-fps.log", width, Theme::ErrorColor);
     else
         Theme::FooterHint(g_Settings.Shown && !Overlay_GetStatus().GamePid ? "Start a game to see the HUD." : "", width);

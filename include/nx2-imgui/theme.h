@@ -40,7 +40,7 @@ using Theme::DrawListTop;
 using Theme::EndList;
 using Theme::Detail::DrawHighlight;
 using Theme::Detail::RowButton;
-using Theme::Detail::EndRow;
+static inline void EndRow(ImVec2 start) { Theme::Detail::EndRow(start); }
 using Theme::GetSizeText;
 
 static inline void PushTheme() { Theme::Detail::PushStyle(); }

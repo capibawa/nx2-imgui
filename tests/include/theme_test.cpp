@@ -9,7 +9,12 @@
 #include "ui.h"
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <utility>
+
+// v0.10.0 callers can also pass these as callbacks
+static_assert(std::is_same_v<decltype(&EndRow), void (*)(ImVec2)>);
+static_assert(std::is_same_v<decltype(&SmallHint), void (*)(const char*)>);
 
 static u64 g_Ns = 1000000000;
 u64 armGetSystemTick() { return g_Ns; }
@@ -149,6 +154,20 @@ static void CheckText()
 
 static void CheckSettings()
 {
+    static const std::string prefix(160, 'x');
+    static ImGuiID ids[2];
+    static int values[2];
+    Show([]
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            ImGui::SetNextItemWidth(160);
+            Theme::Slider(("Volume##" + prefix + std::to_string(i)).c_str(), &values[i], 0, 100);
+            ids[i] = ImGui::GetItemID();
+        }
+    });
+    Check(ids[0] && ids[0] != ids[1], "sliders with long hidden ids stay independent");
+
     static constexpr float width = 300;
     static const std::string name(60, 'W');
     static bool on;

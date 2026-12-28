@@ -121,9 +121,8 @@ inline void FieldLabel(const char* text)
 
 template<typename T> inline bool StandaloneSlider(const char* name, T* value, T min, T max, const char* format)
 {
-    char label[128];
-    snprintf(label, sizeof(label), "###%s", name);
-    const bool changed = SliderTrack(label, value, min, max, [](bool highlighted, bool held)
+    ImGui::PushID(name);
+    const bool changed = SliderTrack("##slider", value, min, max, [](bool highlighted, bool held)
     {
         if (highlighted)
         {
@@ -132,10 +131,11 @@ template<typename T> inline bool StandaloneSlider(const char* name, T* value, T 
             DrawFocus(ImGui::GetWindowDrawList(), box, held);
         }
     });
+    ImGui::PopID();
     char number[32];
     snprintf(number, sizeof(number), format, *value);
-    snprintf(label, sizeof(label), "%s  %s", number, name);
-    FieldLabel(label);
+    FieldLabel(number);
+    FieldLabel(name);
     return changed;
 }
 

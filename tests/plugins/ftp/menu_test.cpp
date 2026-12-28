@@ -26,6 +26,7 @@ static dirent* ReadEntry(DIR* dir)
 #undef main
 #undef readdir
 #include "ui.h"
+#include <stdarg.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -48,7 +49,16 @@ void randomGet(void* out, size_t size)
     for (size_t i = 0; i < size; i++)
         ((u8*)out)[i] = next++;
 }
-void Overlay_Log(const char*, ...) {}
+static std::string g_Log;
+void Overlay_Log(const char* fmt, ...)
+{
+    char line[256];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    g_Log += line;
+}
 bool Overlay_OpenSdCard() { return true; }
 bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_File.c_str()); return true; }
 bool Overlay_SaveSettings(const char* text) { if (g_CanWrite) g_File = text; return g_CanWrite; }
@@ -124,17 +134,19 @@ static void TypePort(const char* text)
 }
 static void PressPortOk() { TapPortKey(4, 3); }
 
+static bool IsSaved() { return g_File == Settings_Format(g_Settings); }
+
 static void CheckSettings()
 {
     const std::string password = g_Set.Password;
     Check(password.size() == PasswordLength && password.find_first_not_of("0123456789") == std::string::npos, "at first it makes up a password");
-    Check(Settings_Parse(g_File.c_str()).Server.Password == password, "that is kept");
+    Check(g_Settings.Server.Password == password && IsSaved(), "that is kept");
     TapTopButton();
     const bool was_off = !g_IsServerOn;
     TapTopButton();
     Check(was_off && g_IsServerOn, "it can be turned off and on");
     TapRow(Row_Boot, 20);
-    Check(!Settings_Parse(g_File.c_str()).StartsAtBoot && g_IsServerOn, "the switch for the console's start only counts then");
+    Check(!g_Settings.StartsAtBoot && IsSaved() && g_IsServerOn, "the switch for the console's start only counts then");
     TapRow(Row_ReadOnly, 20);
     Check(g_Set.IsReadOnly, "it can be read-only");
 
@@ -198,7 +210,7 @@ static void CheckSettings()
     TypeDigits("4711");
     const bool waits = g_SetCount == count;
     PressOk();
-    Check(waits && g_Set.Password == "4711" && Settings_Parse(g_File.c_str()).Server.Password == "4711", "a new one can be typed");
+    Check(waits && g_Set.Password == "4711" && IsSaved(), "a new one can be typed");
     TapRow(Row_User, 200);
     Delete(6);
     TypeDigits("7");
@@ -225,12 +237,11 @@ static void CheckSettings()
     Press(HidNpadButton_Right);
     const int minutes = g_Set.IdleMinutes;
     Frames(15);
-    Check(minutes > 0 && Settings_Parse(g_File.c_str()).Server.IdleMinutes == minutes, "with a controller, that is saved although the slider stays active");
+    Check(minutes > 0 && IsSaved(), "with a controller, that is saved although the slider stays active");
     Press(HidNpadButton_Right);
-    const auto is_saved = [] { return Settings_Parse(g_File.c_str()).Server.IdleMinutes == g_Set.IdleMinutes; };
-    const bool is_waiting = g_Set.IdleMinutes > minutes && !is_saved();
+    const bool is_waiting = g_Set.IdleMinutes > minutes && !IsSaved();
     g_Info.OnCloseMenu();
-    Check(is_waiting && is_saved(), "or as soon as the menu closes");
+    Check(is_waiting && IsSaved(), "or as soon as the menu closes");
     Press(HidNpadButton_A);
 }
 
@@ -354,7 +365,17 @@ int main()
     Check(g_Save.Failed && !g_Set.IsReadOnly, "if it can't be saved, it still works");
     g_CanWrite = true;
     TapRow(Row_ReadOnly, 20);
-    Check(!g_Save.Failed && Settings_Parse(g_File.c_str()).Server.IsReadOnly, "and the next change is saved again");
+    Check(!g_Save.Failed && g_Set.IsReadOnly && IsSaved(), "and the next change is saved again");
+    const std::string broken = "at_boot = 1\nlogin = 0\nfolder = files\n";
+    g_File = broken;
+    g_Info.OnStart();
+    Frames(5);
+    g_Info.OnCloseMenu();
+    Check(!g_IsServerOn && !g_Save.CanSave && g_File == broken && strcmp(Describe(), "Check settings") == 0,
+        "a bad folder never starts sharing the whole card or overwrites the file");
+    g_File = "password = secret" + std::string(MaxLoginLength, 'a');
+    g_Info.OnStart();
+    Check(g_Log.find("invalid password") != std::string::npos && g_Log.find("secret") == std::string::npos, "only the key goes into the log");
     ImGui::DestroyContext();
     if (chdir("/") == 0 && system((std::string("rm -r ") + folder).c_str()) != 0)
         return 1;

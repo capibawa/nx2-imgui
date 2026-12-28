@@ -3,38 +3,44 @@
 
 bool Settings_ParsePort(std::string_view text, int* out) { return Config::ParseNumber(text, 1, MaxPort, out); }
 
-static void ParseLogin(std::string_view text, std::string* out)
+static bool ParseLogin(std::string_view text, std::string* out)
 {
     // only the first space belongs to the separator
     if (text.starts_with(' '))
         text.remove_prefix(1);
-    if (!text.empty() && text.size() <= MaxLoginLength)
-        *out = text;
+    if (text.empty() || text.size() > MaxLoginLength)
+        return false;
+    *out = text;
+    return true;
 }
 
-Settings Settings_Parse(const char* text)
+std::string_view Settings_Parse(const char* text, Settings& settings)
 {
-    Settings settings;
+    settings = {};
     ServerSettings& server = settings.Server;
-    Config::Read(text, [&](std::string_view name, std::string_view raw)
+    return Config::Read(text, [&](std::string_view name, std::string_view raw)
     {
         const std::string_view value = Config::Trim(raw);
         if (name == "at_boot")
-            Config::ParseNumber(value, 0, 1, &settings.StartsAtBoot);
-        else if (name == "port")
-            Settings_ParsePort(value, &server.Port);
-        else if (name == "login")
-            Config::ParseNumber(value, 0, 1, &server.NeedsLogin);
-        else if (name == "user" || name == "password")
-            ParseLogin(raw, name == "user" ? &server.User : &server.Password);
-        else if (name == "read_only")
-            Config::ParseNumber(value, 0, 1, &server.IsReadOnly);
-        else if (name == "folder" && value.starts_with('/'))
+            return Config::ParseNumber(value, 0, 1, &settings.StartsAtBoot);
+        if (name == "port")
+            return Settings_ParsePort(value, &server.Port);
+        if (name == "login")
+            return Config::ParseNumber(value, 0, 1, &server.NeedsLogin);
+        if (name == "user" || name == "password")
+            return ParseLogin(raw, name == "user" ? &server.User : &server.Password);
+        if (name == "read_only")
+            return Config::ParseNumber(value, 0, 1, &server.IsReadOnly);
+        if (name == "idle_minutes")
+            return Config::ParseNumber(value, 0, MaxIdleMinutes, &server.IdleMinutes);
+        if (name == "folder")
+        {
+            if (!value.starts_with('/'))
+                return false;
             server.Folder = value;
-        else if (name == "idle_minutes")
-            Config::ParseNumber(value, 0, MaxIdleMinutes, &server.IdleMinutes);
+        }
+        return true;
     });
-    return settings;
 }
 
 std::string Settings_Format(const Settings& settings)

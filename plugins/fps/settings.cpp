@@ -21,16 +21,16 @@ static constexpr struct
     { "background",  &Settings::Background,  100 },
 };
 
-Settings Settings_Parse(const char* text)
+std::string_view Settings_Parse(const char* text, Settings& settings)
 {
-    Settings settings;
-    Config::Read(text, [&](std::string_view name, std::string_view value)
+    settings = {};
+    return Config::Read(text, [&](std::string_view name, std::string_view value)
     {
         for (const auto& field : Fields)
             if (name == field.Name)
-                Config::ParseNumber(Config::Trim(value), 0, field.Max, &(settings.*field.Value));
+                return Config::ParseNumber(Config::Trim(value), 0, field.Max, &(settings.*field.Value));
+        return true;
     });
-    return settings;
 }
 
 std::string Settings_Format(const Settings& settings)

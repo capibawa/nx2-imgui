@@ -129,6 +129,8 @@ static std::string GetPicture()
     return picture;
 }
 
+static bool IsSaved() { return g_File == Settings_Format(g_Settings); }
+
 int main()
 {
     RunPlugin();
@@ -164,7 +166,7 @@ int main()
     Check(was_on && HasColor(Theme::Detail::SwitchOffColor), "a switch is off in the same picture as the rows below it");
     Frames(4);
     TapName(Row_Graph);
-    Check(g_Settings.Graph == 1 && !g_HudShown && Settings_Parse(g_File.c_str()).Shown == 0, "without the hud, the rest is off too, and that is saved");
+    Check(g_Settings.Graph == 1 && !g_HudShown && IsSaved(), "without the hud, the rest is off too, and that is saved");
     TapName(Row_Show);
 
     static constexpr struct { int Row; int Settings::*Value; } choices[] =
@@ -183,7 +185,7 @@ int main()
     Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 16 - Theme::Settings::NumberWidth - 20, GetRowY(Row_Background));
     Check(g_Settings.Background > 80, "the background can be changed");
     TapReset();
-    Check(g_Settings == Settings() && Settings_Parse(g_File.c_str()) == Settings(), "reset brings back the defaults");
+    Check(g_Settings == Settings() && IsSaved(), "reset brings back the defaults");
 
     // from reset at the bottom. the first one only shows the highlight again
     Press(HidNpadButton_Up);
@@ -265,17 +267,23 @@ int main()
     Check(g_Writes == writes + 1, "a failed save doesn't repeat every frame");
     g_CanWrite = true;
     g_Info.OnCloseMenu();
-    Check(g_Writes == writes + 2 && Settings_Parse(g_File.c_str()) == g_Settings, "closing retries an unsaved edit");
+    Check(g_Writes == writes + 2 && IsSaved(), "closing retries an unsaved edit");
     g_Info.OnCloseMenu();
     Check(g_Writes == writes + 2, "closing with no changes doesn't write again");
     TapName(Row_Battery);
-    Check(!g_Save.Failed && Settings_Parse(g_File.c_str()) == g_Settings, "the next change is saved normally");
+    Check(!g_Save.Failed && IsSaved(), "the next change is saved normally");
     g_Settings.Graph ^= 1;
     g_Info.OnCloseMenu();
-    Check(Settings_Parse(g_File.c_str()) == g_Settings, "what isn't saved yet is when the menu closes");
+    Check(IsSaved(), "what isn't saved yet is when the menu closes");
     const bool is_on = strcmp(Describe(), "On") == 0;
     g_Settings.Shown = false;
     Check(is_on && strcmp(Describe(), "Off") == 0, "the list of plugins shows if it's on");
+    g_File = "background = 300\ncorner = 2\n";
+    g_Info.OnStart();
+    TapName(Row_Graph);
+    g_Info.OnCloseMenu();
+    Check(g_Settings.Corner == 2 && g_Log.find("invalid background") != std::string::npos && g_File == "background = 300\ncorner = 2\n",
+        "an invalid setting is logged and the file is preserved");
     ImGui::DestroyContext();
     return CheckResult();
 }

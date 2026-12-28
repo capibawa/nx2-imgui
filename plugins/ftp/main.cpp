@@ -66,10 +66,10 @@ static std::string MakePassword()
 // also turns the server on if it should start with the console
 static void LoadSettings()
 {
-    char text[2048];
-    const bool loaded = Overlay_LoadSettings(text, sizeof(text));
-    g_Settings = Settings_Parse(text);
-    g_Save.Start(g_Settings, loaded);
+    g_Save.Load<2048>(g_Settings);
+    // a bad folder setting mustn't start the server at the root
+    if (!g_Save.CanSave)
+        g_Settings.StartsAtBoot = false;
     if (g_Settings.Server.Password.empty())
         g_Settings.Server.Password = MakePassword();
     g_IsOn = g_Settings.StartsAtBoot;
@@ -102,6 +102,8 @@ static StateText GetErrorText(const ServerStatus& status)
 
 static StateText GetStateText(const ServerStatus& status)
 {
+    if (status.State == ServerState_Off && !g_Save.CanSave)
+        return { Theme::ErrorColor, "Check settings", "Review login and folder before sharing." };
     if (status.State == ServerState_Off)
         return { Theme::DimColor, "Off", "Turn on to share the selected folder." };
     if (status.Error != ServerError_None)
@@ -233,7 +235,9 @@ static void DrawMain(const ServerStatus& status)
     ServerSettings& s = g_Settings.Server;
     DrawState(GetStateText(status));
     Theme::Settings rows(Width);
+    ImGui::BeginDisabled(!g_Save.CanSave);
     rows.Switch("Turn on with the console", &g_Settings.StartsAtBoot);
+    ImGui::EndDisabled();
     DrawPort(rows, &s.Port);
     rows.Switch("Ask for a login", &s.NeedsLogin);
     ImGui::BeginDisabled(!s.NeedsLogin);
@@ -372,9 +376,7 @@ static void DrawMenu()
         g_Save.Update(g_Settings, before);
         if (g_HasBadPort)
             Theme::TextColored(Theme::ErrorColor, "Enter a port from 1 to %d.", MaxPort);
-        if (!g_Save.CanSave)
-            Theme::TextColored(Theme::ErrorColor, "Can't read settings. Changes won't be saved.");
-        else if (g_Save.Failed)
+        if (!g_Save.CanSave || g_Save.Failed)
             Theme::TextColored(Theme::ErrorColor, "Can't save settings. See /logs/%s.log", OwnName);
     }
     Theme::EndWindow();

@@ -14,10 +14,7 @@ static Result   g_SamplerError;
 
 static void LoadSettings()
 {
-    char text[1024];
-    const bool loaded = Overlay_LoadSettings(text, sizeof(text));
-    g_Settings = Settings_Parse(text);
-    g_Save.Start(g_Settings, loaded);
+    g_Save.Load<1024>(g_Settings);
     Overlay_SetHudShown(g_Settings.Shown);
 }
 
@@ -82,9 +79,7 @@ static void DrawFooter()
 {
     static constexpr float button_width = 88;
     static constexpr float width = MenuWidth - button_width - Theme::Gap;
-    if (!g_Save.CanSave)
-        Theme::FooterHint("Can't read settings.\nChanges won't be saved.", width, Theme::ErrorColor);
-    else if (g_Save.Failed)
+    if (!g_Save.CanSave || g_Save.Failed)
         Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-fps.log", width, Theme::ErrorColor);
     else
         Theme::FooterHint(g_Settings.Shown && !Overlay_GetStatus().GamePid ? "Start a game to see the HUD." : "", width);

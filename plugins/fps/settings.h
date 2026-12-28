@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <string_view>
 
 enum { Layout_Panel, Layout_Bar, Layout_Compact };
 enum { Lows_Off, Lows_OnePercent, Lows_MinMax };
@@ -23,6 +24,6 @@ struct Settings
     bool operator==(const Settings&) const = default;
 };
 
-// what's missing or wrong gets the default
-Settings    Settings_Parse(const char* text);
+// returns the first invalid key in text, or an empty view
+std::string_view Settings_Parse(const char* text, Settings& settings);
 std::string Settings_Format(const Settings& settings);

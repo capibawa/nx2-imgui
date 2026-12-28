@@ -13,8 +13,8 @@ struct Settings
     bool operator==(const Settings&) const = default;
 };
 
-// what's missing or wrong gets the default. there is none for the password, it's empty then
-Settings    Settings_Parse(const char* text);
+// returns the first invalid key in text, or an empty view
+std::string_view Settings_Parse(const char* text, Settings& settings);
 std::string Settings_Format(const Settings& settings);
 // false if any part of the text is wrong, then out stays what it was
 bool        Settings_ParsePort(std::string_view text, int* out);

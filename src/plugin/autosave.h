@@ -9,9 +9,15 @@ template<typename T> class AutoSave
 public:
     bool CanSave = false, Failed = false;
 
-    void Start(const T& settings, bool loaded)
+    template<size_t N> void Load(T& settings)
     {
-        CanSave = loaded;
+        char text[N];
+        const bool loaded = Overlay_LoadSettings(text, sizeof(text));
+        const auto invalid = Settings_Parse(loaded ? text : "", settings);
+        if (!invalid.empty())
+            Overlay_Log("invalid %.*s in config.ini, changes won't be saved", (int)invalid.size(), invalid.data());
+        CanSave = loaded && invalid.empty();
+        Failed = false;
         m_Attempted = settings;
     }
 

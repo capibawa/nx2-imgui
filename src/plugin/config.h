@@ -12,17 +12,23 @@ inline std::string_view Trim(std::string_view text)
     return start == text.npos ? "" : text.substr(start, text.find_last_not_of(" \t") - start + 1);
 }
 
-// a login can contain spaces and more than one '='
-template<typename F> void Read(const char* text, F&& field)
+// keep the valid fields and report the first bad key, never its value
+template<typename F> std::string_view Read(const char* text, F&& field)
 {
+    std::string_view invalid;
     while (*text)
     {
         const std::string_view line(text, strcspn(text, "\r\n"));
-        if (const size_t end = line.find('='); end != line.npos)
-            field(Trim(line.substr(0, end)), line.substr(end + 1));
+        const size_t end = line.find('=');
+        const std::string_view name = Trim(line.substr(0, end));
+        // a login can contain spaces and more than one '='
+        const std::string_view value = end == line.npos ? "" : line.substr(end + 1);
+        if (!field(name, value) && invalid.empty())
+            invalid = name;
         text += line.size();
         text += strspn(text, "\r\n");
     }
+    return invalid;
 }
 
 template<typename T> bool ParseNumber(std::string_view text, unsigned min, unsigned max, T* out)

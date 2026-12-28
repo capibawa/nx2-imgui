@@ -187,7 +187,12 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
     static constexpr PictureHeader nothing = {};
     if (done.PictureSize > plugin.Shared.size)
         return "its picture is too large";
-    const char* error = done.PictureSize != 0 ? plugin.Picture.Read(plugin.Shared.map_addr, done.PictureSize) : plugin.Picture.Read(&nothing, sizeof(nothing));
+    const void* picture = done.PictureSize != 0 ? plugin.Shared.map_addr : &nothing;
+    const size_t size = done.PictureSize != 0 ? done.PictureSize : sizeof(nothing);
+    // menus mostly stay the same, and finding that out from the triangles takes much longer
+    if (plugin.HasPicture && plugin.Problem == LinkProblem_None && plugin.Picture.IsSame(picture, size))
+        return nullptr;
+    const char* error = plugin.Picture.Read(picture, size);
     // it can be too late for what it was asked. its textures still count, they are only sent once
     plugin.HasPicture = error == nullptr && plugin.Asked == plugin.Wanted && plugin.Problem == LinkProblem_None;
     g_Changed = true;

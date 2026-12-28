@@ -29,6 +29,7 @@ const char* PluginPicture::Read(const void* picture, size_t size)
         Capacity = size;
     }
     memcpy(Data, picture, size);
+    Size = size;
 
     PictureHeader header;
     memcpy(&header, Data, sizeof(header));

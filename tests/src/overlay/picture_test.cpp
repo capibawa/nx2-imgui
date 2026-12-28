@@ -53,6 +53,7 @@ static void TestTextures()
     const std::vector<char> first = DrawFrame(false), second = DrawFrame(false);
     Check(picture.Read(first.data(), first.size()) == nullptr && picture.Read(second.data(), second.size()) == nullptr && picture.GetScene().Count > 0, "a picture arrives");
     Check(second.size() < first.size() - 0x4000, "textures are only sent when they change");
+    Check(picture.IsSame(second.data(), second.size()) && !picture.IsSame(first.data(), first.size()) && !picture.IsSame(second.data(), second.size() - 1), "the same picture is recognized");
 
     PluginPicture other = {};
     Check(other.Read(second.data(), second.size()) == nullptr && other.GetScene().Count == 0, "without its texture, nothing is drawn");

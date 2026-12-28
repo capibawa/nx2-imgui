@@ -83,7 +83,13 @@ static std::string GetClientText(const ServerClient& client)
     if (client.File.empty())
         return "Connected";
     const std::string done = client.Size != 0 ? std::to_string(client.Moved * 100 / client.Size) + '%' : Theme::GetSizeText(client.Moved);
-    return (client.IsUpload ? "Receiving " : "Sending ") + done + ", " + Theme::GetSizeText(client.Speed) + "/s: " + client.File.substr(client.File.rfind('/') + 1);
+    const std::string speed = Theme::GetSizeText(client.Speed);
+    const size_t name = client.File.rfind('/') + 1;
+    std::string text;
+    text.reserve(16 + done.size() + speed.size() + client.File.size() - name);
+    text.append(client.IsUpload ? "Receiving " : "Sending ").append(done).append(", ").append(speed).append("/s: ");
+    text.append(client.File, name);
+    return text;
 }
 
 static StateText GetErrorText(const ServerStatus& status)
@@ -111,7 +117,7 @@ static StateText GetStateText(const ServerStatus& status)
         return { Theme::BusyColor, "Starting...", "" };
     if (status.Address.empty())
         return { Theme::BusyColor, "No network", "Connect the console to your network" };
-    const std::string address = AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port);
+    StateText state = { Theme::GoodColor, AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port), "On" };
     const ServerClient* transfer = nullptr;
     int count = 0;
     u64 speed = 0;
@@ -124,12 +130,15 @@ static StateText GetStateText(const ServerStatus& status)
         speed += client.Speed;
     }
     if (count == 0 && !g_Settings.Server.NeedsLogin)
-        return { Theme::BusyColor, address, g_Settings.Server.IsReadOnly ? "On, anyone on the network can read files" : "On, anyone on the network can change files" };
-    if (count == 0)
-        return { Theme::GoodColor, address, "On" };
-    if (count == 1)
-        return { Theme::GoodColor, address, GetClientText(*transfer) };
-    return { Theme::GoodColor, address, Theme::GetSizeText(speed) + "/s, " + std::to_string(count) + " files" };
+    {
+        state.Color = Theme::BusyColor;
+        state.Text = g_Settings.Server.IsReadOnly ? "On, anyone on the network can read files" : "On, anyone on the network can change files";
+    }
+    else if (count == 1)
+        state.Text = GetClientText(*transfer);
+    else if (count > 1)
+        state.Text = Theme::GetSizeText(speed) + "/s, " + std::to_string(count) + " files";
+    return state;
 }
 
 // ---- the main page
@@ -346,13 +355,13 @@ static void DrawFolders()
 // or it would stay at a button that is gone. what was pressed to leave a page gets it back
 static void ResetFocus()
 {
-    static std::pair<Page, std::string> last;
-    const std::pair now(g_Page, g_Browser.Path);
-    g_LastPage = last.first;
-    g_IsNewPage = last != now;
+    static Page page;
+    static std::string path;
+    g_LastPage = std::exchange(page, g_Page);
+    g_IsNewPage = g_LastPage != page || path != g_Browser.Path;
     if (!g_IsNewPage)
         return;
-    last = now;
+    path = g_Browser.Path;
     ImGui::FocusWindow(ImGui::GetCurrentWindow());
     ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
 }

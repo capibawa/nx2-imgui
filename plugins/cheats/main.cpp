@@ -673,7 +673,9 @@ static void DrawCodes(const Cheats& cheats)
     if (codes.HasError)
         return Theme::Message("Can't read the cheat file", Width, "See /logs/nx2-imgui-cheats.log", Theme::ErrorColor);
     // the others need a master code, there's nothing to choose
-    std::vector<size_t> shown;
+    static std::vector<size_t> shown;
+    shown.clear();
+    shown.reserve(codes.Cheats.size());
     for (size_t i = 0; i < codes.Cheats.size(); i++)
         if (!codes.Cheats[i].IsMaster || !codes.Cheats[i].IsValid)
             shown.push_back(i);
@@ -702,9 +704,21 @@ static void DrawCodes(const Cheats& cheats)
         Theme::Placeholder("Nothing found");
     Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    // the tabs have a line too
-    for (const size_t i : shown)
-        DrawCode(codes.Cheats[i], i, has_search || i != shown[0]);
+    // keep the row a finger is dragging even after it scrolls out of view
+    static int held = -1;
+    ImGuiListClipper clipper;
+    clipper.Begin(shown.size(), CodeHeight);
+    if (held >= 0 && held < (int)shown.size())
+        clipper.IncludeItemByIndex(held);
+    held = -1;
+    while (clipper.Step())
+        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
+        {
+            const size_t i = shown[row];
+            DrawCode(codes.Cheats[i], i, has_search || row != 0);
+            if (ImGui::IsItemActive())
+                held = row;
+        }
     ImGui::PopStyleVar();
     Theme::EndScrollArea();
     if (shows_list)

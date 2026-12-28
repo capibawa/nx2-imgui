@@ -79,9 +79,10 @@ struct ListItem
     bool IsRefused() const { return Connected == nullptr; }
 };
 
-static std::vector<ListItem> GetItems(bool only_menus)
+static const std::vector<ListItem>& GetItems(bool only_menus)
 {
-    std::vector<ListItem> items;
+    static std::vector<ListItem> items;
+    items.clear();
     items.reserve(MaxPlugins);
     for (Plugin& plugin : g_Plugins)
         if (only_menus ? plugin.HasMenu() : plugin.IsConnected())
@@ -126,7 +127,7 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
 
 static Plugin* DrawPlugins(const Updater& u)
 {
-    const std::vector<ListItem> items = GetItems(true);
+    const auto& items = GetItems(true);
     if (items.empty())
     {
         ImGui::SetCursorPosX(30);
@@ -300,7 +301,7 @@ static void DrawDetailsOf(const ListItem& item, float height)
 
 static void DrawDetails()
 {
-    const std::vector<ListItem> items = GetItems(false);
+    const auto& items = GetItems(false);
     const bool goes_back = Theme::Page({ "Plugin details" }, DetailsWidth, [&]
     {
         DrawLineAbove();
@@ -324,7 +325,8 @@ static void DrawDetails()
                 chosen = it;
             const char* text = it->IsRefused() ? it->Text : it->Info->PluginVersion;
             const ImU32 color = it == chosen ? Theme::TextColor : it->IsRefused() ? Theme::BusyColor : Theme::DimColor;
-            Theme::Detail::DrawRowText(pos, 0, Theme::Gap, DetailsListWidth - Theme::Gap, color, it->Info->GetTitle(), text);
+            if (ImGui::IsItemVisible())
+                Theme::Detail::DrawRowText(pos, 0, Theme::Gap, DetailsListWidth - Theme::Gap, color, it->Info->GetTitle(), text);
             ImGui::PopID();
         }
         ImGui::PopStyleVar();

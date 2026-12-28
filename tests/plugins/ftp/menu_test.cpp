@@ -1,9 +1,28 @@
 // taps through the menu of the ftp plugin, with a fake server and a folder on the pc
 
 #include "../../check.h"
+#include <dirent.h>
+#include <errno.h>
+
+static int g_FoldersLeft = -1;
+static dirent* ReadEntry(DIR* dir)
+{
+    if (g_FoldersLeft == 0)
+    {
+        errno = EIO;
+        return nullptr;
+    }
+    dirent* entry = readdir(dir);
+    if (g_FoldersLeft > 0 && entry && entry->d_type == DT_DIR && entry->d_name[0] != '.')
+        --g_FoldersLeft;
+    return entry;
+}
+
+#define readdir ReadEntry
 #define main RunPlugin
 #include "../../../plugins/ftp/main.cpp"
 #undef main
+#undef readdir
 #include "ui.h"
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -215,6 +234,13 @@ static void CheckSettings()
 
 static void CheckFolders()
 {
+    g_FoldersLeft = 1;
+    TapRow(Row_Folder, 100);
+    g_FoldersLeft = -1;
+    Check(!g_Browser.CanRead && g_Browser.Names.empty(), "a failed directory read discards the partial list");
+    Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - ControlHeight / 2);
+    Check(g_Page == Page_Folders, "an unreadable folder can't be shared");
+    Press(HidNpadButton_B);
     TapRow(Row_Folder, 100);
     Check(g_Page == Page_Folders && g_Browser.Names == std::vector<std::string>{ "a", "B" }, "it lists the folders, but not the files");
     TapListRow(1);
@@ -244,8 +270,9 @@ static void CheckFolders()
     Check(g_Page == Page_Main, "and b goes back");
     rename("sdmc:/B", "sdmc:/C");
     TapRow(Row_Folder, 100);
-    Check(g_Browser.Path == "/" && g_Browser.CanRead, "if it's gone, it starts at the top");
+    Check(g_Browser.Path == "/" && g_Browser.CanRead && g_Browser.MissingFolder, "if it's gone, it starts at the top with a warning");
     Press(HidNpadButton_B);
+    Check(g_Set.Folder == "/B", "back doesn't expose the rest of the card");
 }
 
 static void CheckState()
@@ -263,6 +290,9 @@ static void CheckState()
     Check(g_Page == Page_Main, "without connections, there is no list of them");
     g_Status.Clients = { { 3, "192.168.1.30", "", false, 0, 0, 0 }, { 5, "192.168.1.31", "/files/a.bin", false, 50000000, 100000000, 12300000 } };
     Check(get().Text == "Sending 50%, 12.3 MB/s: a.bin", "it shows what moves");
+    g_Status.Clients.push_back({ 6, "192.168.1.32", "/files/b.bin", true, 32, 0, 100000 });
+    Check(get().Text == "12.4 MB/s, 2 files", "only active transfers contribute to the count and speed");
+    g_Status.Clients.pop_back();
     TapRow(Row_Clients, 100);
     Check(g_Page == Page_Clients, "with some, there is");
     Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + RowHeight * 2.5f);
@@ -317,10 +347,10 @@ int main()
     CheckFolders();
     g_CanWrite = false;
     TapRow(Row_ReadOnly, 20);
-    Check(g_HasSaveFailed && !g_Set.IsReadOnly, "if it can't be saved, it still works");
+    Check(g_Save.Failed && !g_Set.IsReadOnly, "if it can't be saved, it still works");
     g_CanWrite = true;
     TapRow(Row_ReadOnly, 20);
-    Check(!g_HasSaveFailed && Settings_Parse(g_File.c_str()).Server.IsReadOnly, "and the next change is saved again");
+    Check(!g_Save.Failed && Settings_Parse(g_File.c_str()).Server.IsReadOnly, "and the next change is saved again");
     ImGui::DestroyContext();
     if (chdir("/") == 0 && system((std::string("rm -r ") + folder).c_str()) != 0)
         return 1;

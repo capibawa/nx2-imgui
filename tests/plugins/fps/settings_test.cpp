@@ -1,6 +1,5 @@
 #include "settings.h"
 #include "../../check.h"
-#include <string.h>
 
 int main()
 {
@@ -11,10 +10,9 @@ int main()
     changed.Background = 100;
     changed.Layout = changed.Lows = changed.CpuLoad = changed.Temperature = 2;
     changed.Graph = changed.GpuLoad = changed.Battery = 0;
-    char text[1024];
-    Settings_Format(changed, text, sizeof(text));
-    Check(Settings_Parse(text) == changed, "all settings survive saving and loading");
+    Check(Settings_Parse(Settings_Format(changed).c_str()) == changed, "all settings survive saving and loading");
     Check(Settings_Parse("") == Settings(), "no file means the defaults");
+    Check(Settings_Parse("shown = 0x1\nlayout = 2.5\ngraph = 4294967296\nbattery =\n0\n") == Settings(), "an invalid number can't turn off a setting or consume the next line");
 
     Settings corner;
     corner.Corner = 2;

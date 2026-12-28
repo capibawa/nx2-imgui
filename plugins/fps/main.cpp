@@ -1,50 +1,24 @@
 // shows the frame rate of the game, and how busy and warm the console is
 
-#include "clock.h"
+#include "autosave.h"
+#include "bundled.h"
 #include "hud.h"
-#include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
-#include <stdio.h>
-#include <string>
 
-static constexpr u32   IntervalMs = 500, SaveDelayMs = 500;
-static constexpr float MenuWidth = 480;
+static constexpr u32   IntervalMs = 500;
+static constexpr float MenuWidth = 520;
 
-static Settings g_Settings, g_Saved;
-static bool     g_CanSave, g_HasSaveFailed;
+static Settings g_Settings;
+static AutoSave<Settings> g_Save;
 static HudData  g_Data;
 static Result   g_SamplerError;
 
 static void LoadSettings()
 {
     char text[1024];
-    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
-    g_Settings = g_Saved = Settings_Parse(text);
+    const bool loaded = Overlay_LoadSettings(text, sizeof(text));
+    g_Settings = Settings_Parse(text);
+    g_Save.Start(g_Settings, loaded);
     Overlay_SetHudShown(g_Settings.Shown);
-}
-
-static void SaveSettings()
-{
-    if (g_Settings == g_Saved)
-        return;
-    char text[1024];
-    Settings_Format(g_Settings, text, sizeof(text));
-    // the sd card can be full now, but not at the next change
-    g_HasSaveFailed = !Overlay_SaveSettings(text);
-    g_Saved = g_Settings;
-}
-
-static void SaveWhileOpen()
-{
-    static Settings last;
-    static u64 changed_at;
-    const u64 now = NowMs();
-    if (!(g_Settings == last))
-        changed_at = now;
-    last = g_Settings;
-    // not while a slider moves. with a controller it can stay active until the menu closes
-    if (!ImGui::IsAnyItemActive() || now >= changed_at + SaveDelayMs)
-        SaveSettings();
 }
 
 static void LogError(const char* what, Result error, Result* last)
@@ -89,38 +63,31 @@ static void DrawHud()
 static void DrawSettings(Settings& s)
 {
     Theme::Settings rows(MenuWidth);
-    rows.Switch("Show", &s.Shown);
+    rows.Switch("Show HUD", &s.Shown);
     ImGui::BeginDisabled(!s.Shown);
     rows.Choice("Layout", &s.Layout, { "Panel", "Bar", "Compact" });
-    rows.Choice("Lows", &s.Lows, { "Off", "1% low", "Min and max" });
-    rows.Switch("Graph", &s.Graph);
+    rows.Choice("Frame rate stats", &s.Lows, { "Off", "1% low", "Min and max" });
+    rows.Switch("Frame time graph", &s.Graph);
     rows.Choice("CPU load", &s.CpuLoad, { "Off", "Each core", "Overall" });
     rows.Switch("GPU load", &s.GpuLoad);
     rows.Choice("Temperature", &s.Temperature, { "Off", "Chip", "All" });
     rows.Switch("Battery", &s.Battery);
     rows.Choice("Corner", &s.Corner, { "Top left", "Top right", "Bottom left", "Bottom right" });
     rows.Choice("Size", &s.TextSize, { "Small", "Medium", "Large" });
-    rows.Slider("Background", &s.Background, 0, 100, "%d%%");
+    rows.Slider("Background opacity", &s.Background, 0, 100, "%d%%");
     ImGui::EndDisabled();
 }
 
 static void DrawFooter()
 {
     static constexpr float button_width = 88;
-    const ImVec2 pos = ImGui::GetCursorPos();
-    if (!g_CanSave || g_HasSaveFailed)
-    {
-        ImGui::SetCursorPosY(pos.y + Theme::ControlHeight / 2 - Theme::SmallTextSize);
-        ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        Theme::TextColored(Theme::ErrorColor, "%s", g_CanSave ? "Can't save that, see\n/logs/nx2-imgui-fps.log" : "Can't read the settings,\nso changes aren't saved");
-        ImGui::PopFont();
-    }
-    else if (g_Settings.Shown && Overlay_GetStatus().GamePid == 0)
-    {
-        ImGui::SetCursorPosY(pos.y + (Theme::ControlHeight - Theme::SmallTextSize) / 2);
-        Theme::SmallHint("Shows up when a game is running.");
-    }
-    ImGui::SetCursorPos(ImVec2(pos.x + MenuWidth - button_width, pos.y));
+    static constexpr float width = MenuWidth - button_width - Theme::Gap;
+    if (!g_Save.CanSave)
+        Theme::FooterHint("Can't read settings.\nChanges won't be saved.", width, Theme::ErrorColor);
+    else if (g_Save.Failed)
+        Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-fps.log", width, Theme::ErrorColor);
+    else
+        Theme::FooterHint(g_Settings.Shown && !Overlay_GetStatus().GamePid ? "Start a game to see the HUD." : "", width);
     if (Theme::Button("Reset", ImVec2(button_width, 0)))
         g_Settings = Settings();
 }
@@ -133,10 +100,11 @@ static void DrawMenu()
     if (Theme::BeginWindow("FPS", nullptr, ImGuiWindowFlags_NoMove))
     {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Theme::Gap / 2);
+        const Settings before = g_Settings;
         DrawSettings(g_Settings);
         Theme::Footer(DrawFooter);
         Overlay_SetHudShown(g_Settings.Shown);
-        SaveWhileOpen();
+        g_Save.Update(g_Settings, before);
     }
     Theme::EndWindow();
 }
@@ -145,18 +113,12 @@ static const char* Describe() { return g_Settings.Shown ? "On" : "Off"; }
 
 int main()
 {
-    OverlayInfo info = {};
-    info.Name = "nx2-imgui-fps";
-    info.Title = "FPS";
-    info.Version = APP_VERSION;
-    info.Author = "capibawa";
-    info.Repository = "github.com/capibawa/nx2-imgui";
-    info.OnDrawMenu = DrawMenu;
+    OverlayInfo info = Bundled::Info("nx2-imgui-fps", "FPS", DrawMenu);
     info.OnDrawHud = DrawHud;
     info.OnDescribe = Describe;
     info.HudIntervalMs = IntervalMs;
     info.OnStart = LoadSettings;
-    info.OnCloseMenu = SaveSettings;
+    info.OnCloseMenu = [] { g_Save.Save(g_Settings); };
     g_SamplerError = Sampler_Start(); // the log can't be used yet
     System_Start();
     return Overlay_Run(info);

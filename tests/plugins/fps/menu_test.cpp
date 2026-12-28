@@ -12,6 +12,7 @@ static u64           g_Ns = 1000000000;
 static OverlayStatus g_Status = { .Width = 1920, .Height = 1080 };
 static std::string   g_File;
 static bool          g_CanWrite = true, g_HudShown;
+static int           g_Writes;
 static Sample        g_Sample;
 static bool          g_AskedGpu, g_AskedSensors;
 
@@ -33,7 +34,13 @@ void Overlay_Log(const char* fmt, ...)
     g_Log += '\n';
 }
 bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_File.c_str()); return true; }
-bool Overlay_SaveSettings(const char* text) { if (g_CanWrite) g_File = text; return g_CanWrite; }
+bool Overlay_SaveSettings(const char* text)
+{
+    g_Writes++;
+    if (g_CanWrite)
+        g_File = text;
+    return g_CanWrite;
+}
 void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 Result Overlay_Run(const OverlayInfo& info)
@@ -247,15 +254,22 @@ int main()
     Frames(12);
     Check(!g_AskedGpu && !g_AskedSensors, "and it's not asked for what is off");
     g_Settings = Settings();
+    Frames(1);
 
     g_CanWrite = false;
+    const int writes = g_Writes;
     TapName(Row_Graph);
     g_Status.GamePid = 0;
     Frames(20);
-    Check(g_HasSaveFailed && GetMenu()->ScrollMax.y == 0 && GetMenu()->Size.y < 720, "it says when it can't save, and that fits");
+    Check(g_Save.Failed && GetMenu()->ScrollMax.y == 0 && GetMenu()->Size.y < 720, "it says when it can't save, and that fits");
+    Check(g_Writes == writes + 1, "a failed save doesn't repeat every frame");
     g_CanWrite = true;
+    g_Info.OnCloseMenu();
+    Check(g_Writes == writes + 2 && Settings_Parse(g_File.c_str()) == g_Settings, "closing retries an unsaved edit");
+    g_Info.OnCloseMenu();
+    Check(g_Writes == writes + 2, "closing with no changes doesn't write again");
     TapName(Row_Battery);
-    Check(!g_HasSaveFailed && Settings_Parse(g_File.c_str()) == g_Settings, "it tries again at the next change");
+    Check(!g_Save.Failed && Settings_Parse(g_File.c_str()) == g_Settings, "the next change is saved normally");
     g_Settings.Graph ^= 1;
     g_Info.OnCloseMenu();
     Check(Settings_Parse(g_File.c_str()) == g_Settings, "what isn't saved yet is when the menu closes");

@@ -1,12 +1,13 @@
 // an ftp server for the sd card, and its menu
 
-#include "clock.h"
-#include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
+#include "autosave.h"
+#include "bundled.h"
 #include "settings.h"
 #include <algorithm>
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
+#include <string.h>
 #include <strings.h>
 #include <utility>
 
@@ -18,7 +19,6 @@ static const std::string AddressStart = "ftp://";
 static constexpr float Width = 560, FieldWidth = 280, ButtonWidth = 128, NewWidth = 64;
 static constexpr float ShownRows = 7.5f; // half of one shows that there are more
 static constexpr int   PasswordLength = 8;
-static constexpr u64   SaveDelayMs = 500;
 
 struct StateText
 {
@@ -33,8 +33,9 @@ enum Page
     Page_Folders,
 };
 
-static Settings g_Settings, g_Saved;
-static bool     g_IsOn, g_CanSave, g_HasSaveFailed;
+static Settings g_Settings;
+static AutoSave<Settings> g_Save;
+static bool     g_IsOn;
 static bool     g_HasBadPort; // was typed, until something else is pressed
 static Page     g_Page, g_LastPage;
 static bool     g_IsNewPage; // or another folder
@@ -43,7 +44,7 @@ static struct
 {
     std::string              Path, LastPath;
     std::vector<std::string> Names; // of the folders in it
-    bool                     CanRead;
+    bool                     CanRead, MissingFolder;
 } g_Browser;
 
 // ---- settings
@@ -66,34 +67,13 @@ static std::string MakePassword()
 static void LoadSettings()
 {
     char text[2048];
-    g_CanSave = Overlay_LoadSettings(text, sizeof(text));
-    g_Settings = g_Saved = Settings_Parse(text);
+    const bool loaded = Overlay_LoadSettings(text, sizeof(text));
+    g_Settings = Settings_Parse(text);
+    g_Save.Start(g_Settings, loaded);
     if (g_Settings.Server.Password.empty())
         g_Settings.Server.Password = MakePassword();
     g_IsOn = g_Settings.StartsAtBoot;
     Server_Set(g_Settings.Server, g_IsOn);
-}
-
-static void SaveSettings()
-{
-    if (g_Settings == g_Saved)
-        return;
-    // the sd card can be full now, but not at the next change
-    g_HasSaveFailed = !Overlay_SaveSettings(Settings_Format(g_Settings).c_str());
-    g_Saved = g_Settings;
-}
-
-static void SaveWhileOpen()
-{
-    static Settings last;
-    static u64 changed_at;
-    const u64 now = NowMs();
-    if (!(g_Settings == last))
-        changed_at = now;
-    last = g_Settings;
-    // not while a slider moves. with a controller it can stay active until the menu closes
-    if (!ImGui::IsAnyItemActive() || now >= changed_at + SaveDelayMs)
-        SaveSettings();
 }
 
 // ---- texts
@@ -110,12 +90,12 @@ static std::string GetClientText(const ServerClient& client)
 static StateText GetErrorText(const ServerStatus& status)
 {
     char text[96];
-    snprintf(text, sizeof(text), "Error 0x%x, see /logs/%s.log", status.Code, OwnName);
+    snprintf(text, sizeof(text), "Error 0x%x. See /logs/%s.log", status.Code, OwnName);
     switch (status.Error)
     {
     case ServerError_SdCard:   return { Theme::ErrorColor, "Can't open the SD card", text };
-    case ServerError_Port:     return { Theme::ErrorColor, "Can't use port " + std::to_string(g_Settings.Server.Port), "Choose another one" };
-    case ServerError_NoFolder: return { Theme::ErrorColor, "Can't open the folder", "It's gone, choose another one" };
+    case ServerError_Port:     return { Theme::ErrorColor, "Can't use port " + std::to_string(g_Settings.Server.Port), "Choose a different port." };
+    case ServerError_NoFolder: return { Theme::ErrorColor, "Can't open the shared folder", "Choose another folder on the SD card." };
     default:                   return { Theme::ErrorColor, "Can't use the network", text };
     }
 }
@@ -123,7 +103,7 @@ static StateText GetErrorText(const ServerStatus& status)
 static StateText GetStateText(const ServerStatus& status)
 {
     if (status.State == ServerState_Off)
-        return { Theme::DimColor, "Off", "Turn it on to open the SD card on a PC" };
+        return { Theme::DimColor, "Off", "Turn on to share the selected folder." };
     if (status.Error != ServerError_None)
         return GetErrorText(status);
     if (status.State == ServerState_Starting)
@@ -131,17 +111,23 @@ static StateText GetStateText(const ServerStatus& status)
     if (status.Address.empty())
         return { Theme::BusyColor, "No network", "Connect the console to your network" };
     const std::string address = AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port);
-    const auto is_moving = [](const ServerClient& client) { return !client.File.empty(); };
-    const int count = std::count_if(status.Clients.begin(), status.Clients.end(), is_moving);
+    const ServerClient* transfer = nullptr;
+    int count = 0;
+    u64 speed = 0;
+    for (const ServerClient& client : status.Clients)
+    {
+        if (client.File.empty())
+            continue;
+        transfer = &client;
+        count++;
+        speed += client.Speed;
+    }
     if (count == 0 && !g_Settings.Server.NeedsLogin)
         return { Theme::BusyColor, address, g_Settings.Server.IsReadOnly ? "On, anyone on the network can read files" : "On, anyone on the network can change files" };
     if (count == 0)
         return { Theme::GoodColor, address, "On" };
     if (count == 1)
-        return { Theme::GoodColor, address, GetClientText(*std::find_if(status.Clients.begin(), status.Clients.end(), is_moving)) };
-    u64 speed = 0;
-    for (const ServerClient& client : status.Clients)
-        speed += is_moving(client) ? client.Speed : 0;
+        return { Theme::GoodColor, address, GetClientText(*transfer) };
     return { Theme::GoodColor, address, Theme::GetSizeText(speed) + "/s, " + std::to_string(count) + " files" };
 }
 
@@ -175,32 +161,57 @@ static void DrawPort(Theme::Settings& rows, int* value)
     });
 }
 
-static void Browse(const std::string& path)
+static void Browse(const std::string& path, bool opening = false)
 {
-    g_Browser = { path, g_Browser.Path, {}, false };
-    DIR* folder = Overlay_OpenSdCard() ? opendir(("sdmc:" + path).c_str()) : nullptr;
-    if (folder == nullptr)
+    g_Browser = { path, g_Browser.Path };
+    if (!Overlay_OpenSdCard())
         return;
-    g_Browser.CanRead = true;
+    DIR* folder = opendir(("sdmc:" + path).c_str());
+    if (folder == nullptr)
+    {
+        if (opening && path != "/" && (errno == ENOENT || errno == ENOTDIR))
+        {
+            Browse("/");
+            g_Browser.MissingFolder = true;
+        }
+        else
+            Overlay_Log("can't open folder %s: errno %d", path.c_str(), errno);
+        return;
+    }
+    errno = 0;
     while (const dirent* entry = readdir(folder))
+    {
         if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
             g_Browser.Names.push_back(entry->d_name);
-    closedir(folder);
+        errno = 0;
+    }
+    const int error = errno;
+    g_Browser.CanRead = closedir(folder) == 0 && error == 0;
+    if (!g_Browser.CanRead)
+    {
+        Overlay_Log("can't list %s: errno %d", path.c_str(), error ? error : errno);
+        g_Browser.Names.clear();
+        return;
+    }
     std::sort(g_Browser.Names.begin(), g_Browser.Names.end(), [](const std::string& a, const std::string& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
 }
 
 // the end of a path says the most
 static std::string ShortenPath(const std::string& path, float width)
 {
-    std::string text = path;
-    for (size_t start = 1; ImGui::CalcTextSize(text.c_str(), text.c_str() + text.size()).x > width; start++)
+    const char* first = path.c_str(), *end = first + path.size();
+    if (ImGui::CalcTextSize(first, end).x <= width)
+        return path;
+    width -= ImGui::CalcTextSize("...").x;
+    while (end > first)
     {
-        // not in the middle of a letter
-        while ((path[start] & 0xC0) == 0x80)
-            start++;
-        text = "..." + path.substr(start);
+        const char* prev = ImTextFindPreviousUtf8Codepoint(first, end);
+        width -= ImGui::CalcTextSize(prev, end).x;
+        if (width < 0)
+            break;
+        end = prev;
     }
-    return text;
+    return std::string("...") + end;
 }
 
 static void DrawFolder(Theme::Settings& rows, const std::string& folder)
@@ -211,9 +222,7 @@ static void DrawFolder(Theme::Settings& rows, const std::string& folder)
     if (is_pressed)
     {
         g_Page = Page_Folders;
-        Browse(folder);
-        if (!g_Browser.CanRead)
-            Browse("/");
+        Browse(folder, true);
     }
 }
 
@@ -308,11 +317,14 @@ static void DrawFolders()
             DrawList("folders", count, [&](int i)
             {
                 const bool is_parent = has_parent && i == 0;
-                const std::string name = is_parent ? ".." : b.Names[i - has_parent];
+                const char* name = is_parent ? ".." : b.Names[i - has_parent].c_str();
+                const bool pressed = Theme::RowLink({ name });
+                if (!pressed && !(g_IsNewPage && g_LastPage == Page_Folders))
+                    return;
                 const std::string path = is_parent ? b.Path.substr(0, std::max<size_t>(b.Path.rfind('/'), 1)) : (has_parent ? b.Path : "") + '/' + name;
-                if (Theme::RowLink({ name.c_str() }))
+                if (pressed)
                     next = path;
-                if (g_IsNewPage && g_LastPage == Page_Folders && path == b.LastPath)
+                else if (path == b.LastPath)
                     ImGui::FocusItem();
             });
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
@@ -325,8 +337,9 @@ static void DrawFolders()
         ImGui::EndDisabled();
     };
     static constexpr float path_width = 448; // next to the button
-    const char* text = b.CanRead ? "FTP programs can only open what's in this folder" : "Can't open this folder";
-    if (Theme::Page({ ShortenPath(b.Path, path_width).c_str(), text, b.CanRead ? Theme::DimColor : Theme::ErrorColor }, Width, draw))
+    const char* text = !b.CanRead ? "Can't read this folder" : b.MissingFolder ? "Saved folder missing. Choose another." : "Only this folder and its contents are shared.";
+    const ImU32 color = !b.CanRead ? Theme::ErrorColor : b.MissingFolder ? Theme::BusyColor : Theme::DimColor;
+    if (Theme::Page({ ShortenPath(b.Path, path_width).c_str(), text, color }, Width, draw))
         g_Page = Page_Main;
     if (!next.empty())
         Browse(next);
@@ -351,7 +364,8 @@ static void ResetFocus()
 static void DrawMenu()
 {
     const ServerStatus status = Server_GetStatus();
-    const std::pair old(g_Settings.Server, g_IsOn);
+    const Settings before = g_Settings;
+    const bool was_on = g_IsOn;
     // in the middle, but on whole pixels even if a list makes it wider
     ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - Theme::WindowPadding, 40));
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX));
@@ -364,16 +378,16 @@ static void DrawMenu()
         case Page_Clients: DrawClients(status); break;
         case Page_Folders: DrawFolders(); break;
         }
-        SaveWhileOpen();
+        g_Save.Update(g_Settings, before);
         if (g_HasBadPort)
-            Theme::TextColored(Theme::ErrorColor, "The port has to be from 1 to %d", MaxPort);
-        if (!g_CanSave)
-            Theme::TextColored(Theme::ErrorColor, "Can't read the settings, so changes aren't saved");
-        else if (g_HasSaveFailed)
-            Theme::TextColored(Theme::ErrorColor, "Can't save that, see /logs/%s.log", OwnName);
+            Theme::TextColored(Theme::ErrorColor, "Enter a port from 1 to %d.", MaxPort);
+        if (!g_Save.CanSave)
+            Theme::TextColored(Theme::ErrorColor, "Can't read settings. Changes won't be saved.");
+        else if (g_Save.Failed)
+            Theme::TextColored(Theme::ErrorColor, "Can't save settings. See /logs/%s.log", OwnName);
     }
     Theme::EndWindow();
-    if (old != std::pair(g_Settings.Server, g_IsOn))
+    if (was_on != g_IsOn || before.Server != g_Settings.Server)
         Server_Set(g_Settings.Server, g_IsOn);
 }
 
@@ -391,17 +405,11 @@ int main()
 {
     if (const Result rc = Server_Start(); R_FAILED(rc))
         return rc;
-    OverlayInfo info = {};
-    info.Name = OwnName;
-    info.Title = "FTP server";
-    info.Version = APP_VERSION;
-    info.Author = "capibawa";
-    info.Repository = "github.com/capibawa/nx2-imgui";
-    info.OnDrawMenu = DrawMenu;
+    OverlayInfo info = Bundled::Info(OwnName, "FTP server", DrawMenu);
     info.OnOpenMenu = [] { g_HasBadPort = false; };
     info.OnDescribe = Describe;
     info.OnStop = Server_Stop;
     info.OnStart = LoadSettings;
-    info.OnCloseMenu = SaveSettings;
+    info.OnCloseMenu = [] { g_Save.Save(g_Settings); };
     return Overlay_Run(info);
 }

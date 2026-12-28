@@ -1,6 +1,5 @@
 #include "settings.h"
-#include <stdio.h>
-#include <string.h>
+#include "config.h"
 
 static constexpr struct
 {
@@ -25,24 +24,19 @@ static constexpr struct
 Settings Settings_Parse(const char* text)
 {
     Settings settings;
-    while (text != nullptr)
+    Config::Read(text, [&](std::string_view name, std::string_view value)
     {
-        char name[16];
-        int value;
-        if (sscanf(text, "%15[a-z_] = %d", name, &value) == 2)
-            for (const auto& field : Fields)
-                if (strcmp(name, field.Name) == 0 && value >= 0 && value <= field.Max)
-                    settings.*field.Value = value;
-        text = strchr(text, '\n');
-        text += text != nullptr;
-    }
+        for (const auto& field : Fields)
+            if (name == field.Name)
+                Config::ParseNumber(Config::Trim(value), 0, field.Max, &(settings.*field.Value));
+    });
     return settings;
 }
 
-void Settings_Format(const Settings& settings, char* out, size_t size)
+std::string Settings_Format(const Settings& settings)
 {
-    size_t length = 0;
+    std::string text;
     for (const auto& field : Fields)
-        if (length < size)
-            length += snprintf(out + length, size - length, "%s = %d\n", field.Name, settings.*field.Value);
+        Config::Add(text, field.Name, settings.*field.Value);
+    return text;
 }

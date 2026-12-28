@@ -1,5 +1,5 @@
 #pragma once
-#include <stddef.h>
+#include <string>
 
 enum { Layout_Panel, Layout_Bar, Layout_Compact };
 enum { Lows_Off, Lows_OnePercent, Lows_MinMax };
@@ -24,5 +24,5 @@ struct Settings
 };
 
 // what's missing or wrong gets the default
-Settings Settings_Parse(const char* text);
-void     Settings_Format(const Settings& settings, char* out, size_t size);
+Settings    Settings_Parse(const char* text);
+std::string Settings_Format(const Settings& settings);

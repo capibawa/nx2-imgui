@@ -2,6 +2,7 @@
 #pragma once
 #include "mods.h"
 #include "patches.h"
+#include <optional>
 
 static constexpr u64 UnknownGame = ~0ul; // something runs
 
@@ -12,6 +13,11 @@ struct LastStart
     Result Error;  // then the game started without its romfs mods
     u32    Files;  // in romfs, for exefs it doesn't say
     bool   IsUsed; // these, or a romfs.bin
+};
+
+struct Rival
+{
+    size_t Index, Common, Winner, Used;
 };
 
 struct Manager
@@ -32,6 +38,10 @@ struct Manager
     std::string              DetailsOf; // a mod, or empty
     bool                     HasDetails;
     ModDetails               Details;
+
+    // only for this read of the sd card. an empty search result is worth keeping too
+    mutable std::optional<std::vector<size_t>> Rows;
+    mutable std::optional<std::vector<Rival>>  Rivals;
 };
 
 // what is shown now stays until the next was read, or it would flash. not if that takes longer than this

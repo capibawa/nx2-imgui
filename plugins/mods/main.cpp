@@ -3,7 +3,6 @@
 #include "bundled.h"
 #include "manager.h"
 #include <algorithm>
-#include <numeric>
 #include <stdio.h>
 #include <utility>
 
@@ -200,16 +199,28 @@ template<typename F> static void DrawList(const char* id, size_t count, float sh
     Theme::EndList();
 }
 
-// with a search if it's long
-template<typename N, typename F> static void DrawSearchedList(const char* id, std::vector<size_t> rows, Theme::Search& search, const char* hint, float search_width, N&& get_name, F&& draw_row)
+// the games are already sorted. mods stay in alphabetical order even when their priority changes
+template<typename F> static void DrawSearchedList(const Manager& m, const char* id, Theme::Search& search, const char* hint, float search_width, F&& draw_row)
 {
-    const size_t count = rows.size();
-    if (count <= Theme::SearchedRows)
-        return DrawList(id, count, ShownRows, [&](size_t i) { draw_row(rows[i]); });
-    Theme::SearchField(hint, &search, search_width);
-    std::erase_if(rows, [&](size_t row) { return !search.Matches(get_name(row).c_str()); });
+    const bool games = m.Shown == 0;
+    const auto& mods = m.Game.Mods;
+    const size_t count = games ? m.Games.size() : mods.size();
+    const bool has_search = count > Theme::SearchedRows;
+    if (has_search && Theme::SearchField(hint, &search, search_width))
+        m.Rows.reset();
+    if (!m.Rows)
+    {
+        auto& rows = m.Rows.emplace();
+        rows.reserve(count);
+        for (size_t i = 0; i < count; i++)
+            if (!has_search || search.Matches((games ? m.GameNames[i] : mods[i].Name).c_str()))
+                rows.push_back(i);
+        if (!games)
+            std::sort(rows.begin(), rows.end(), [&](size_t a, size_t b) { return ComesBefore(mods[a].Name, mods[b].Name); });
+    }
+    const auto& rows = *m.Rows;
     // one row less, or the window gets too high
-    static constexpr float shown_rows = ShownRows - 1;
+    const float shown_rows = has_search ? ShownRows - 1 : ShownRows;
     if (rows.empty())
     {
         Theme::BeginList(id, Width, 0, shown_rows, count);
@@ -221,18 +232,6 @@ template<typename N, typename F> static void DrawSearchedList(const char* id, st
 
 // the next list. it would start where the last game's was
 static void ScrollToTop() { ImGui::SetNextWindowScroll(ImVec2(0, 0)); }
-
-// by name, so that a mod stays where it is when another one wins
-static std::vector<size_t> GetSorted(const std::vector<Mod>& mods, size_t rival_of = SIZE_MAX)
-{
-    std::vector<size_t> sorted;
-    sorted.reserve(mods.size());
-    for (size_t i = 0; i < mods.size(); i++)
-        if (rival_of == SIZE_MAX || (i != rival_of && HasCommon(mods[rival_of].Files, mods[i].Files)))
-            sorted.push_back(i);
-    std::sort(sorted.begin(), sorted.end(), [&](size_t a, size_t b) { return ComesBefore(mods[a].Name, mods[b].Name); });
-    return sorted;
-}
 
 static void DrawProblem(const Manager& m)
 {
@@ -289,7 +288,7 @@ static void DrawMods(const Manager& m)
     }
     if (g_IsNewPage && g_LastPage == Page_Mods)
         ScrollToTop();
-    DrawSearchedList("mods", GetSorted(mods), g_ModSearch, "Search mods", Width, [&](size_t i) -> const std::string& { return mods[i].Name; }, [&](size_t i) { DrawMod(m, i, true); });
+    DrawSearchedList(m, "mods", g_ModSearch, "Search mods", Width, [&](size_t i) { DrawMod(m, i, true); });
     DrawFooter(m, [&] { DrawModsFooter(m); });
 }
 
@@ -308,10 +307,12 @@ static std::string GetFactsText(const Manager& m, const Mod& mod)
 }
 
 // whose files the game gets, of those that both have
-static StateText GetRivalText(const Manager& m, size_t index, size_t other)
+static Rival GetRival(const Manager& m, size_t index, size_t other)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
     const size_t common = CountCommon(mods[index].Files, mods[other].Files);
+    if (!common)
+        return {};
     // the files in Used already belong to the first mod
     auto [winner, rival] = std::minmax({ index, other });
     size_t used = CountCommon(m.Plans[winner].Used, mods[rival].Files);
@@ -320,6 +321,31 @@ static StateText GetRivalText(const Manager& m, size_t index, size_t other)
         std::swap(winner, rival);
         used = CountCommon(m.Plans[winner].Used, mods[rival].Files);
     }
+    return { other, common, winner, used };
+}
+
+// the lists of files can be much larger than the list of mods
+static const std::vector<Rival>& GetRivals(const Manager& m, size_t index)
+{
+    if (m.Rivals)
+        return *m.Rivals;
+    auto& rivals = m.Rivals.emplace();
+    const auto& mods = m.Game.Mods;
+    for (size_t i = 0; i < mods.size(); i++)
+    {
+        if (i == index)
+            continue;
+        if (const Rival rival = GetRival(m, index, i); rival.Common)
+            rivals.push_back(rival);
+    }
+    std::sort(rivals.begin(), rivals.end(), [&](const Rival& a, const Rival& b) { return ComesBefore(mods[a.Index].Name, mods[b.Index].Name); });
+    return rivals;
+}
+
+static StateText GetRivalText(const Manager& m, size_t index, const Rival& rival)
+{
+    const auto [other, common, winner, used] = rival;
+    const auto& mods = m.Game.Mods;
     std::string text;
     if (used == 0)
         text = common == 1 ? "neither mod's file is used" : "neither mod's files are used";
@@ -332,12 +358,12 @@ static StateText GetRivalText(const Manager& m, size_t index, size_t other)
 }
 
 // a mod that has some of the same files. true if they should be swapped
-static bool DrawRival(const Manager& m, size_t index, size_t other)
+static bool DrawRival(const Manager& m, size_t index, const Rival& rival)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
-    const StateText state = GetRivalText(m, index, other);
+    const StateText state = GetRivalText(m, index, rival);
     bool swaps = false;
-    Theme::Row({ mods[other].Name.c_str(), state.Text.c_str(), state.Color }, ButtonWidth, [&] { swaps = Theme::Button("Swap", ImVec2(ButtonWidth, 0)); });
+    Theme::Row({ mods[rival.Index].Name.c_str(), state.Text.c_str(), state.Color }, ButtonWidth, [&] { swaps = Theme::Button("Swap", ImVec2(ButtonWidth, 0)); });
     return swaps;
 }
 
@@ -358,7 +384,6 @@ static std::string ShortenToLines(const std::string& text, int max_lines)
 static void DrawDetails(const Manager& m, size_t index)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
-    const std::vector<size_t> rivals = GetSorted(mods, index);
     const std::string description = m.HasDetails ? ShortenToLines(m.Details.Description, 7) : "";
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -378,6 +403,7 @@ static void DrawDetails(const Manager& m, size_t index)
     Theme::SmallHint(((mods[index].IsByHand ? "Add mods as folders in " : "In ") + GetFolder(m.Shown)).c_str());
     if (m.Started.Id == m.Shown && !m.IsOff && R_SUCCEEDED(m.Started.Error))
         Theme::SmallHint(GetLoadedText(m.Started).c_str());
+    const auto& rivals = GetRivals(m, index);
     if (rivals.empty())
         return;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
@@ -389,7 +415,7 @@ static void DrawDetails(const Manager& m, size_t index)
     DrawList("rivals", rivals.size(), 3.5f, [&](size_t i)
     {
         if (DrawRival(m, index, rivals[i]))
-            swapped = rivals[i];
+            swapped = rivals[i].Index;
     });
     if (swapped != index)
         Manager_Swap(index, swapped);
@@ -472,18 +498,16 @@ static void DrawGames(const Manager& m)
         Theme::AlignFirstText();
         return Theme::Message("No mods yet", Width, "Start a game to see the folder for its mods");
     }
-    std::vector<size_t> rows(m.Games.size());
-    std::iota(rows.begin(), rows.end(), 0);
     static constexpr float search_width = 320;
     const float start = ImGui::GetCursorPosX();
-    const bool has_search = rows.size() > Theme::SearchedRows;
+    const bool has_search = m.Games.size() > Theme::SearchedRows;
     has_search ? ImGui::AlignTextToFramePadding() : Theme::AlignFirstText();
     ImGui::TextDisabled("Games with mods");
     if (has_search)
         ImGui::SameLine(start + Width - search_width);
     if (g_IsNewPage && std::none_of(m.Games.begin(), m.Games.end(), [](const GameEntry& game) { return game.Id == g_LastGame; }))
         ScrollToTop();
-    DrawSearchedList("games", std::move(rows), g_GameSearch, "Search", search_width, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str(), m.IsOff); });
+    DrawSearchedList(m, "games", g_GameSearch, "Search", search_width, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str(), m.IsOff); });
 }
 
 // or it would stay at a button that is gone

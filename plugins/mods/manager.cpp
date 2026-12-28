@@ -5,7 +5,6 @@
 #include "names.h"
 #include <algorithm>
 #include <kaihen.h>
-#include <optional>
 #include <utility>
 
 static constexpr u64    OpenPollMs = 50, ClosedPollMs = 500;
@@ -443,6 +442,7 @@ void Manager_ShowDetails(const std::string& mod)
 {
     g_Manager.DetailsOf = mod;
     g_Manager.HasDetails = false;
+    g_Manager.Rivals.reset();
     g_DetailsAt = NowMs();
 }
 
@@ -453,6 +453,9 @@ static void Add(Change change)
     change.Id = g_Manager.Shown;
     Apply(g_Manager.Game, change);
     g_Manager.Plans = Mods_GetPlans(g_Manager.Game);
+    g_Manager.Rivals.reset();
+    if (change.Type == Change_Order)
+        g_Manager.Rows.reset();
     // what failed is tried again
     g_Manager.Errors.assign(g_Manager.Game.Mods.size(), ModError_None);
     g_Changes.push_back(std::move(change));

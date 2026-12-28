@@ -355,7 +355,8 @@ static void TestRivals(const Manager& m)
     const auto get = [&](const char* name, const char* other)
     {
         const auto find = [&](const char* wanted) { return std::find_if(m.Game.Mods.begin(), m.Game.Mods.end(), [&](const Mod& mod) { return mod.Name == wanted; }) - m.Game.Mods.begin(); };
-        return GetRivalText(m, find(name), find(other)).Text;
+        const size_t index = find(name);
+        return GetRivalText(m, index, GetRival(m, index, find(other))).Text;
     };
     Check(get("B", "C") == "If both are on, 2 files come from B" && get("C", "B") == "If both are on, 2 files come from B", "it says whose files are used if both are on");
     Switch("A");
@@ -831,6 +832,8 @@ int main()
     PressRow("Alternative", "Swap");
     Check(code_index() != old_index && GetText("Code") == "Patch is for a different game version" && GetText("Alternative").empty(),
         "the patch result stays with the mod when priorities change before the next read");
+    PressRow("Alternative", "Swap");
+    Check(code_index() == old_index, "the same rival can be swapped back without waiting for the sd card");
     g_IsThreadStuck = false;
     g_PatchUse = PatchUse_Used;
     Reopen();

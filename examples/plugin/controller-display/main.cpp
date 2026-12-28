@@ -31,7 +31,7 @@ static constexpr struct { u64 Button; ImVec2 Pos; } Arms[] =
 static constexpr struct { u64 Button; ImVec2 Pos; } Sticks[] = { { HidNpadButton_StickL, { -74, -14 } }, { HidNpadButton_StickR, { 38, 24 } } };
 
 static PadState g_Pad;
-static bool     g_CanSave; // or it would replace a file that couldn't be read
+static bool     g_CanSave; // the settings could be read
 static bool     g_HasSaveFailed;
 
 // not in main, the console can still be starting
@@ -149,7 +149,7 @@ static void DrawMenu()
     if (Theme::Settings(width).Switch("Show the controller", &is_shown))
     {
         Overlay_SetHudShown(is_shown);
-        g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(is_shown ? "shown = 1\n" : "shown = 0\n");
+        g_HasSaveFailed = !Overlay_SaveSettings(is_shown ? "shown = 1\n" : "shown = 0\n");
     }
     if (!g_CanSave || g_HasSaveFailed)
         Theme::TextWrapped(Theme::ErrorColor, width, g_CanSave ? "Can't save that, see /logs/nx2-imgui-controller-display.log" : "Can't read the settings, so changes aren't saved");

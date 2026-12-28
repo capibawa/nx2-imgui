@@ -13,7 +13,9 @@ static bool Open()
 
 static Path GetPath(const char* end) { return Path({ "/config/", g_Overlay.Info.Name, end }); }
 
-bool Overlay_LoadSettings(char* out, size_t size)
+static bool g_CanSave = true; // not after they couldn't be loaded
+
+static bool Load(char* out, size_t size)
 {
     out[0] = 0;
     if (!Open())
@@ -32,7 +34,9 @@ bool Overlay_LoadSettings(char* out, size_t size)
     return Files_Check(rc, "read", path);
 }
 
+bool Overlay_LoadSettings(char* out, size_t size) { return g_CanSave = Load(out, size); }
+
 bool Overlay_SaveSettings(const char* text)
 {
-    return Open() && Overlay_ReplaceFile(GetPath("/config.ini").Text, GetPath("/config.ini.tmp").Text, text, strlen(text));
+    return g_CanSave && Open() && Overlay_ReplaceFile(GetPath("/config.ini").Text, GetPath("/config.ini.tmp").Text, text, strlen(text));
 }

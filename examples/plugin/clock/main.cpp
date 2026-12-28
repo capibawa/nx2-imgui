@@ -8,7 +8,7 @@
 enum Place { Place_Off, Place_TopLeft, Place_TopRight, Place_BottomLeft, Place_BottomRight, Place_COUNT };
 
 static int  g_Place = Place_TopRight;
-static bool g_CanSave; // or it would replace a file that couldn't be read
+static bool g_CanSave; // the settings could be read
 static bool g_HasSaveFailed;
 
 // not in main, the console can still be starting
@@ -58,7 +58,7 @@ static void DrawMenu()
         Overlay_SetHudShown(g_Place != Place_Off);
         char text[64];
         snprintf(text, sizeof(text), "place = %d\n", g_Place);
-        g_HasSaveFailed = g_CanSave && !Overlay_SaveSettings(text);
+        g_HasSaveFailed = !Overlay_SaveSettings(text);
     }
     if (!g_CanSave || g_HasSaveFailed)
         Theme::TextWrapped(Theme::ErrorColor, width, g_CanSave ? "Can't save that, see /logs/nx2-imgui-clock.log" : "Can't read the settings, so changes aren't saved");

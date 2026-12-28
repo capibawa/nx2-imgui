@@ -92,7 +92,7 @@ static void SaveSettings()
         changed_at = now;
     last = g_Settings;
     // not while a slider moves. with a controller it can stay active until the menu closes
-    if (!g_CanSave || g_Settings == g_Saved || (ImGui::IsAnyItemActive() && now < changed_at + SaveDelayMs))
+    if (g_Settings == g_Saved || (ImGui::IsAnyItemActive() && now < changed_at + SaveDelayMs))
         return;
     // the sd card can be full now, but not at the next change
     g_HasSaveFailed = !Overlay_SaveSettings(Settings_Format(g_Settings).c_str());

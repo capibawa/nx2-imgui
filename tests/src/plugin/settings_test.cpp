@@ -95,6 +95,9 @@ int main()
 
     Check(mkdir(temporary, 0700) == 0 && !Overlay_SaveSettings("third") && rmdir(temporary) == 0, "a file that can't be written is an error");
     Check(Overlay_SaveSettings("too long") && !Overlay_LoadSettings(text, sizeof(text)) && text[0] == 0, "settings that don't fit are an error, not cut off");
+    char longer[16];
+    Check(!Overlay_SaveSettings("new") && Overlay_LoadSettings(longer, sizeof(longer)) && strcmp(longer, "too long") == 0, "and saving doesn't replace them");
+    Check(Overlay_SaveSettings("new") && Loads("new"), "until they were loaded");
     Check(remove(path) == 0 && mkdir(path, 0700) == 0 && !Overlay_LoadSettings(text, sizeof(text)), "a file that can't be read is an error");
 
     char line[128] = {};

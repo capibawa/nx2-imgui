@@ -10,7 +10,9 @@ static bool GetPaths(char (&path)[128], char (&temporary)[128])
     return Log_GetPath(path, sizeof(path), "sdmc:/config/%s/config.ini") && Log_GetPath(temporary, sizeof(temporary), "sdmc:/config/%s/config.ini.tmp");
 }
 
-bool Overlay_LoadSettings(char* out, size_t size)
+static bool g_CanSave = true; // not after they couldn't be loaded
+
+static bool Load(char* out, size_t size)
 {
     char path[128], temporary[128];
     out[0] = 0;
@@ -37,10 +39,12 @@ bool Overlay_LoadSettings(char* out, size_t size)
     return ok;
 }
 
+bool Overlay_LoadSettings(char* out, size_t size) { return g_CanSave = Load(out, size); }
+
 bool Overlay_SaveSettings(const char* text)
 {
     char folder[128], path[128], temporary[128];
-    if (!GetPaths(path, temporary) || !Log_GetPath(folder, sizeof(folder), "sdmc:/config/%s"))
+    if (!g_CanSave || !GetPaths(path, temporary) || !Log_GetPath(folder, sizeof(folder), "sdmc:/config/%s"))
         return false;
     // if this fails, opening the file does too
     mkdir("sdmc:/config", 0777);

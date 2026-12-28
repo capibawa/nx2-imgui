@@ -59,7 +59,7 @@ From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosi
 ## In your code
 
 - `OnDrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and at least 33, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
-- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from one of the `On...` functions, not before `Overlay_Run`, and save when something changes.
+- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Call them from one of the `On...` functions, not before `Overlay_Run`, and save when something changes. If loading fails, saving does too, so that nothing in the file is lost.
 - `Title` is the name in the list of plugins. `OnDescribe` returns a few words to show next to it, like `On`.
 - `Version`, `Author` and `Repository` are shown under **Plugin details** in the menu. Please set them, so that users know what they have and where to find updates.
 - `OnStop` is called before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop.

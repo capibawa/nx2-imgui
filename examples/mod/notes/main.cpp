@@ -11,7 +11,7 @@ struct Note { char Text[64]; };
 static constexpr int MaxNotes = 32;
 static ImVector<Note> g_Notes;
 static char g_Path[64], g_Temporary[72];
-static bool g_IsShown = true, g_HasSaveFailed, g_CanSaveSettings, g_CanSaveNotes; // or it would replace a file that couldn't be read
+static bool g_IsShown = true, g_HasSaveFailed, g_CanSaveNotes; // or it would replace a file that couldn't be read
 
 static bool LoadNotes()
 {
@@ -58,11 +58,11 @@ static void Start()
     was_started = true;
     char text[64];
     int is_shown;
-    g_CanSaveSettings = Overlay_LoadSettings(text, sizeof(text));
-    if (g_CanSaveSettings && sscanf(text, "shown = %d", &is_shown) == 1)
+    const bool has_loaded = Overlay_LoadSettings(text, sizeof(text));
+    if (has_loaded && sscanf(text, "shown = %d", &is_shown) == 1)
         g_IsShown = is_shown != 0;
     Overlay_SetHudShown(g_IsShown);
-    g_CanSaveNotes = g_CanSaveSettings && LoadNotes();
+    g_CanSaveNotes = has_loaded && LoadNotes();
 }
 
 static void DrawHud()
@@ -123,8 +123,7 @@ static void DrawMenu()
         if (!Theme::Settings(width).Switch("Show during the game", &g_IsShown))
             return;
         Overlay_SetHudShown(g_IsShown);
-        if (g_CanSaveSettings)
-            g_HasSaveFailed = !Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
+        g_HasSaveFailed = !Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     });
     Theme::EndWindow();
 }

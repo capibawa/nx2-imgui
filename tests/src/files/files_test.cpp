@@ -269,6 +269,8 @@ static void TestSettings()
 
     Check(Overlay_SaveSettings("1234567") && Overlay_LoadSettings(text, sizeof(text)) && strcmp(text, "1234567") == 0, "settings can fill the text");
     Check(Overlay_SaveSettings("too long") && !Overlay_LoadSettings(text, sizeof(text)) && text[0] == 0, "those that don't fit are an error, not cut off");
+    Check(!Overlay_SaveSettings("new") && files[path] == "too long", "and saving doesn't replace them");
+    Check(Loads("too long") && Overlay_SaveSettings("new") && Loads("new"), "until they were loaded");
 }
 
 static void TestFiles()

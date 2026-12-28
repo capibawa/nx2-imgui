@@ -209,7 +209,7 @@ static void* OnBootstrapLoader(const char* name)
 
 // ----
 
-static bool g_CanSave; // or it would replace a file that couldn't be read
+static bool g_CanSave; // the settings could be read
 static bool g_HasSaveFailed;
 
 static void LoadSettings()
@@ -233,7 +233,7 @@ static void SaveSettings()
 {
     char text[64];
     snprintf(text, sizeof(text), "shown = %d\nchange_frames = %d\n", Overlay_IsHudShown(), g_ChangeFrames);
-    g_HasSaveFailed = !g_CanSave || !Overlay_SaveSettings(text);
+    g_HasSaveFailed = !Overlay_SaveSettings(text);
 }
 
 static void DrawHud()

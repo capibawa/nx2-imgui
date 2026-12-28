@@ -73,7 +73,7 @@ static std::string GetText(std::string_view json, const char* key)
     return text;
 }
 
-// keep the size, url and digest in the same object even if github reorders the fields
+// returns all of the file's object, because its fields can be in any order
 static std::string_view FindAsset(std::string_view json, const std::string& name)
 {
     size_t at = FindValue(json, "assets");
@@ -127,7 +127,7 @@ static std::string GetFirstParagraph(const std::string& notes)
             text += c == '\n' ? ' ' : c;
         if (text.size() <= MaxSummarySize)
             continue;
-        // a paragraph without spaces can end inside a utf-8 character
+        // without a space, at least don't cut a letter in half
         size_t end = text.rfind(' ');
         if (end == std::string::npos)
         {

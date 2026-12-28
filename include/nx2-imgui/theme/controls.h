@@ -4,7 +4,7 @@
 
 namespace Theme
 {
-// imgui's own looks as if it was off while it has the highlight
+// imgui's own looks like it's off while it's highlighted
 inline bool Checkbox(const char* label, bool* value)
 {
     const int colors = *value ? 2 : 0;
@@ -44,7 +44,7 @@ inline float GetSwitchWidth(const char* label)
 
 inline bool PressSwitch(const char* label, float width)
 {
-    // in a column, the highlight is as wide as that is
+    // in a column, the highlight is as wide as the column
     return FlatButton(label, ImVec2(width > 0 ? width : GetSwitchWidth(label), ControlHeight), ImVec2(width > 0 ? 0 : -8, -2));
 }
 
@@ -57,7 +57,7 @@ inline void DrawPressedSwitch(const char* label, bool is_on)
 }
 }
 
-// for a toolbar or a column of a list. with a width it's in the middle of that, and all of it can be touched
+// for toolbars and tables. with a width, the switch is in the middle and all of that width can be touched
 template<typename T> inline bool Switch(const char* label, T* value, float width = 0)
 {
     const bool pressed = Detail::PressSwitch(label, width);
@@ -67,7 +67,7 @@ template<typename T> inline bool Switch(const char* label, T* value, float width
     return pressed;
 }
 
-// doesn't change it itself, for what can fail or is a flag. true if it was pressed
+// only returns true if it was pressed, for changes that can fail
 inline bool Switch(const char* label, bool is_on, float width = 0)
 {
     const bool pressed = Detail::PressSwitch(label, width);
@@ -77,7 +77,7 @@ inline bool Switch(const char* label, bool is_on, float width = 0)
 
 namespace Detail
 {
-// imgui handles touch, keyboard and gamepad input. the row highlight goes behind the track
+// an invisible slider from imgui handles the input. background() draws the highlight behind the track
 template<typename T, typename F> inline bool SliderTrack(const char* id, T* value, T min, T max, F&& background)
 {
     static constexpr float handle = HandleSize, padding = 2;
@@ -106,7 +106,7 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     return changed;
 }
 
-// the field stays the last item, for functions like ImGui::IsItemDeactivatedAfterEdit()
+// isn't an item, so that ImGui::IsItemDeactivatedAfterEdit() still works for the field
 inline void FieldLabel(const char* text)
 {
     const char* end = ImGui::FindRenderedTextEnd(text);
@@ -127,7 +127,7 @@ template<typename T> inline bool StandaloneSlider(const char* name, T* value, T 
         if (highlighted)
         {
             ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-            box.Expand(ImVec2(4, 0)); // leave room for the handle at either end
+            box.Expand(ImVec2(4, 0)); // for the handle at both ends
             DrawFocus(ImGui::GetWindowDrawList(), box, held);
         }
     });
@@ -141,9 +141,9 @@ template<typename T> inline bool StandaloneSlider(const char* name, T* value, T 
 
 inline constexpr float ArrowWidth = 24;
 inline constexpr float PopupPadding = 6, ChoicePadding = 8;
-inline constexpr float FieldPadding = PopupPadding + ChoicePadding; // align the field with its entries
+inline constexpr float FieldPadding = PopupPadding + ChoicePadding; // aligns the field's text with the list
 
-// callbacks can return a string or a literal
+// get_name can return either
 inline const char* AsText(const std::string& text) { return text.c_str(); }
 inline const char* AsText(const char* text) { return text; }
 
@@ -162,12 +162,12 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
         ImGui::GetCurrentContext()->NextWindowData.ClearFlags(); // like BeginComboPopup()
         return false;
     }
-    // that of a row shows all of them
+    // a list in a settings row never scrolls
     const float sides = 2 * PopupPadding + (row_width || count <= ShownChoices ? 0 : ImGui::GetStyle().ScrollbarSize);
     float width = (row_width ? MinPopupWidth : ImMax(MinPopupWidth, anchor.GetWidth())) - sides;
     for (int i = 0; i < count; i++)
         width = ImMax(width, ChoicePadding + ImGui::CalcTextSize(AsText(get_name(i))).x + CheckWidth);
-    // open at the right of a row, or in line with the left edge of a field
+    // at the right side of a row, or below the left side of a field
     if (row_width)
     {
         width = ImMin(width, row_width);
@@ -179,15 +179,15 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
         anchor.Max.x = anchor.Min.x + width + sides;
         ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, ShownChoices * ControlHeight + 2 * PopupPadding));
     }
-    anchor.Expand(ImVec2(0, 4)); // keep the popup clear of the field above or below it
+    anchor.Expand(ImVec2(0, 4)); // some space between the field and the list
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(PopupPadding, PopupPadding));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(PopupPadding, PopupPadding)); // a combo takes the space at its sides from this one
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(PopupPadding, PopupPadding)); // BeginComboPopup() uses this one for the sides
     const bool is_open = ImGui::BeginComboPopup(popup, anchor, ImGuiComboFlags_HeightLargest);
     ImGui::PopStyleVar(2);
     if (!is_open)
         return false;
     const int previous = *value;
-    width = ImMin(width, ImGui::GetContentRegionAvail().x); // in its first picture, it doesn't have the scrollbar yet
+    width = ImMin(width, ImGui::GetContentRegionAvail().x); // the scrollbar is missing in the first frame
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
     ImDrawList* list = ImGui::GetWindowDrawList();
     for (int i = 0; i < count; i++)
@@ -215,7 +215,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
 }
 }
 
-// ---- without a row. their width is that of ImGui::SetNextItemWidth(), and the name is at their right side
+// ---- without a row. ImGui::SetNextItemWidth() sets their width, and the name is on the right
 
 inline bool Slider(const char* name, int* value, int min, int max, const char* format = "%d")
 {
@@ -227,7 +227,7 @@ inline bool Slider(const char* name, float* value, float min, float max, const c
     return Detail::StandaloneSlider(name, value, min, max, format);
 }
 
-// one of several. get_name returns that of an index, as a const char* or std::string
+// get_name returns the name of an index, as a const char* or std::string
 template<typename F> inline bool Choice(const char* name, int* value, int count, F&& get_name)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -256,22 +256,22 @@ template<size_t N> inline bool Choice(const char* name, int* value, const char* 
     return Choice(name, value, N, [&](int i) { return names[i]; });
 }
 
-// where a progress has its text
+// where a progress bar has its text
 enum ProgressText
 {
-    ProgressText_Inside, // in the middle of the bar
-    ProgressText_Right,  // next to it
+    ProgressText_Inside,
+    ProgressText_Right,  // next to the bar
 };
 
 namespace Detail
 {
-// the bar is filled from start to end, both are from 0 to 1
+// fills the bar from start to end, where 1 is all of it
 inline void ProgressBar(float start, float end, float width, const char* text, ProgressText place, const char* longest_text)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text);
     if (width <= 0)
         width = ImGui::GetContentRegionAvail().x;
-    // a long label can use up to half the space beside the bar
+    // the text gets at most half of the width
     const float available = ImMax(0.0f, ImFloor((width - Gap) / 2));
     const float text_width = place == ProgressText_Right ? ImMin(available, ImMax(size.x, ImGui::CalcTextSize(longest_text).x)) : 0;
     const float bar_width = width - (text_width > 0 ? text_width + Gap : 0);
@@ -290,7 +290,7 @@ inline void ProgressBar(float start, float end, float width, const char* text, P
         if (left < right)
         {
             ImGui::RenderRectFilledInRangeH(list, bar, ImGui::GetColorU32(MainColor), left, right, ControlRadius);
-            // the same letters again, dark ones can't be read on blue
+            // again in white, because dark letters are hard to read on blue
             if (has_text)
             {
                 ImGui::PushClipRect(ImVec2(left, bar.Min.y), ImVec2(right, bar.Max.y), true);
@@ -309,17 +309,17 @@ inline void ProgressBar(float start, float end, float width, const char* text, P
 }
 }
 
-// how much is done, from 0 to 1. a width of 0 is up to the side of the window.
-// next to a text at its right side, the bar gets shorter when that gets longer. longest_text keeps it as it is
+// part is from 0 to 1. a width of 0 goes up to the side of the window.
+// a longer text on the right makes the bar shorter. pass longest_text to keep its length
 inline void Progress(float part, float width, const char* text = "", ProgressText place = ProgressText_Inside, const char* longest_text = "")
 {
     Detail::ProgressBar(0, ImSaturate(part), width, text, place, longest_text);
 }
 
-// for when that isn't known. a part of the bar moves back and forth
+// for work of unknown length. a block moves back and forth
 inline void IndeterminateProgress(float width, const char* text = "", ProgressText place = ProgressText_Inside, const char* longest_text = "")
 {
-    static constexpr float block = 0.2f, seconds = 1.2f; // from one side to the other. it's slower near them
+    static constexpr float block = 0.2f, seconds = 1.2f; // for one way
     const float start = (1 - block) * (1 - ImCos((float)fmod(ImGui::GetTime() / seconds, 2) * IM_PI)) / 2;
     Detail::ProgressBar(start, start + block, width, text, place, longest_text);
 }

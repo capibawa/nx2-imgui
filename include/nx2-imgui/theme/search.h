@@ -4,16 +4,16 @@
 
 namespace Theme
 {
-// a list with more rows gets a search
+// our menus have a search for lists with more rows than this
 inline constexpr size_t SearchedRows = 10;
 
 namespace Detail
 {
 inline unsigned int GetPlainLetter(unsigned int c)
 {
-    if (c == u'\u2019') // the ' that some names have
+    if (c == u'\u2019') // a curly apostrophe
         return '\'';
-    if (c >= 0x250) // latin letters end here, and there are none of the others below
+    if (c >= 0x250) // AccentKeys only has letters below this
         return c;
     for (const auto& key : AccentKeys)
         for (const char16_t* accent = key.Accents; *accent != 0; accent++)
@@ -25,7 +25,7 @@ inline unsigned int GetPlainLetter(unsigned int c)
 inline std::string GetPlainText(const char* text)
 {
     std::string plain;
-    // a letter can be cut off, or in another encoding
+    // the text can end inside a letter or not be utf-8
     const char* const end = text + strlen(text);
     while (text < end)
     {
@@ -33,7 +33,7 @@ inline std::string GetPlainText(const char* text)
         text += ImTextCharFromUtf8(&c, text, end);
         if (c < 0x80)
             plain += (char)c;
-        else if (c != u'\u2122' && c != u'\u00AE') // the signs for trademarks
+        else if (c != u'\u2122' && c != u'\u00AE') // ™ and ®
         {
             char letter[5];
             ImTextCharToUtf8(letter, GetPlainLetter(c));
@@ -61,7 +61,7 @@ inline void DrawCross(ImVec2 center)
 
 inline bool SearchField(const char* hint, char* text, size_t size, float width)
 {
-    const ImGuiContext& g = *ImGui::GetCurrentContext(); // imgui's name for the key of a needs it
+    const ImGuiContext& g = *ImGui::GetCurrentContext(); // ImGuiKey_NavGamepadActivate is a macro that uses g
     const ImVec2 start = ImGui::GetCursorPos(), pos = ImGui::GetCursorScreenPos();
     const float text_width = *text != 0 ? width - ControlHeight : width, center = pos.y + ControlHeight / 2 + LetterOffset;
     bool was_cleared = false;
@@ -89,7 +89,7 @@ inline bool SearchField(const char* hint, char* text, size_t size, float width)
     const bool has_changed = ImGui::InputTextWithHint("##Search", hint, text, size) || was_cleared;
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
-    ImGui::GetCurrentWindow()->DC.CursorPosPrevLine.x = pos.x + width; // or ImGui::SameLine() continues before the cross
+    ImGui::GetCurrentWindow()->DC.CursorPosPrevLine.x = pos.x + width; // so that ImGui::SameLine() continues after the cross
     if (has_changed)
         ImGui::SetNextWindowScroll(ImVec2(0, 0));
     // the cross is gone now. a long press of a on the field would open the keyboard, so not with this one
@@ -104,22 +104,22 @@ inline bool SearchField(const char* hint, char* text, size_t size, float width)
 }
 }
 
-// what is typed into a SearchField()
+// for SearchField()
 struct Search
 {
     char Text[64] = "";
 
-    // what the keyboard can't type, or only slowly, doesn't matter: large letters, accents, and the signs for trademarks
+    // ignores case, accents, ™ and ®, which are hard or impossible to type on the keyboard
     bool Matches(const char* name) const
     {
         return Text[0] == 0 || Detail::GetPlainText(name).find(Detail::GetPlainText(Text)) != std::string::npos;
     }
 };
 
-// with a cross to clear it. true if the text changed. call it right before the list, which goes to its top then
+// has a cross to clear the text, and returns true if it changed. call it right before the list, so that the list goes back to its top
 inline bool SearchField(const char* hint, Search* search, float width) { return Detail::SearchField(hint, search->Text, sizeof(search->Text), width); }
 
-// for imgui's filter, which also takes "a,b" and "-c"
+// imgui's filter also understands "a,b" and "-c"
 inline bool SearchField(const char* hint, ImGuiTextFilter* filter, float width)
 {
     const bool has_changed = Detail::SearchField(hint, filter->InputBuf, sizeof(filter->InputBuf), width);

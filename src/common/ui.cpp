@@ -20,16 +20,16 @@ static constexpr float StickDeadZone = 0.25f;
 static constexpr int   MaxOldSizes = 4;
 static constexpr float WheelSpeed = 20; // as fast as imgui scrolls with a stick
 
-static u64  g_LastTick;
-static bool g_WasTouching, g_WasPointing, g_WasPressed;
-static int  g_PressedPopups; // how many were open when a finger or the mouse was pressed
-static float g_Wheel;       // that imgui didn't get yet
-static bool g_WasScrolled;
-static int  g_LostFocus;    // for how many pictures what had the focus is gone
-static u64  g_Ignored;      // buttons that only brought the highlight back, until they are released
-static u64  g_Direction;    // of the left stick
+static u64     g_LastTick;
+static bool    g_WasTouching, g_WasPointing, g_WasPressed;
+static int     g_PressedPopups; // how many were open when a finger or the mouse was pressed
+static float   g_Wheel;         // that imgui didn't get yet
+static bool    g_WasScrolled;
+static int     g_LostFocus; // for how many pictures what had the focus is gone
+static u64     g_Ignored;   // buttons that only brought the highlight back, until they are released
+static u64     g_Direction; // of the left stick
 static ImGuiID g_MovedFrom; // what had the highlight before it moved into view
-static bool g_WasFull;      // the font texture, although all letters were dropped before
+static bool    g_WasFull;   // the font texture, although all letters were dropped before
 
 void Ui_Init()
 {

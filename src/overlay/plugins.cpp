@@ -189,7 +189,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
         return "its picture is too large";
     const void* picture = done.PictureSize != 0 ? plugin.Shared.map_addr : &nothing;
     const size_t size = done.PictureSize != 0 ? done.PictureSize : sizeof(nothing);
-    // menus mostly stay the same, and finding that out from the triangles takes much longer
+    // mostly nothing changed, and comparing the triangles takes much longer
     if (plugin.HasPicture && plugin.Problem == LinkProblem_None && plugin.Picture.IsSame(picture, size))
         return nullptr;
     const char* error = plugin.Picture.Read(picture, size);

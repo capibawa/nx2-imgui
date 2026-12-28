@@ -91,7 +91,7 @@ static Result ShareMore(size_t picture_size)
     return rc;
 }
 
-// the byte limit can fall inside a utf-8 character
+// doesn't cut a letter in half
 template<size_t Size> static void CopyText(char (&out)[Size], const char* text)
 {
     if (!text)
@@ -185,7 +185,7 @@ static LinkDone Draw(DrawRequest request)
     return { (u32)size, !g_Overlay.HudOff };
 }
 
-// is_needed if one of the plugin's other functions comes next
+// is_needed if one of the other functions is called next
 static void CallOnStart(bool is_needed)
 {
     if (g_WasStarted || (!is_needed && NowNs() < g_SafeAt))

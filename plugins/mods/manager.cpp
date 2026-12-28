@@ -202,7 +202,7 @@ static void Save(u64 id, const std::vector<Change>& changes)
     GameMods game;
     if (!Mods_Read(id, &game))
         return;
-    // the lists of files can be large, and don't change here
+    // without the lists of files, they can be large and stay the same
     GameMods before = { .Sets = game.Sets, .AllOff = game.AllOff };
     for (const Mod& mod : game.Mods)
         before.Mods.push_back({ .Name = mod.Name, .IsWanted = mod.IsWanted });
@@ -217,7 +217,7 @@ static void Save(u64 id, const std::vector<Change>& changes)
     AddWaiting(id);
 }
 
-// which mods have files to move. the plans themselves can be large
+// which mods have files to move. only that is kept, because the plans can be large
 static std::vector<bool> FindMoves(const GameMods& game)
 {
     std::vector<bool> moves;
@@ -486,7 +486,7 @@ void Manager_Swap(size_t mod, size_t other)
     names.reserve(g_Manager.Game.Mods.size());
     for (const Mod& listed : g_Manager.Game.Mods)
         names.push_back(listed.Name);
-    // keep each patch result with its mod until the thread reads them again
+    // the results of the patches move with their mods, until the thread reads them again
     const auto reorder = [&](auto first)
     {
         if (mod > other)

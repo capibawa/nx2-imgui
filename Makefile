@@ -44,6 +44,9 @@ EXAMPLE_UI  := $(IMGUI) imgui_demo.cpp
 vpath imgui%.cpp $(IMGUI_DIR)
 objects      = $(patsubst %.cpp,build/$(1)/%.o,$(2))
 
+# or the output of tests that run at the same time is mixed
+MAKEFLAGS   += --output-sync
+
 .PHONY: all apps overlay mods check shaders clean
 .SECONDARY:
 .SECONDEXPANSION:
@@ -144,7 +147,7 @@ build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_li
 build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
 build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
-# menus and the updater share the plugins' memory budget
+# smaller, all plugins share little memory
 build/overlay/plugins/%/main.o build/overlay/plugins/%/settings.o: CXXFLAGS += -Os
 $(patsubst %,build/overlay/src/overlay/%.o,menu menu_settings release updater): CXXFLAGS += -Os
 
@@ -200,18 +203,16 @@ build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin
 build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp $(PICTURE) $(UI))
 
 check: $(TESTS:%=%.run)
-# with -j, the output of each test stays together
-MAKEFLAGS   += --output-sync
 
 .PHONY: $(TESTS:%=%.run)
 $(TESTS:%=%.run): %.run: %
 	@echo "$<"; $<
 
-# avoid intermittent asan startup failures with pie on linux
+# with pie, asan sometimes fails to start on linux
 $(TESTS): %: %.o
 	$(HOSTCXX) $(HOSTFLAGS) -no-pie $^ -o $@
 
-# the updater tests compare against a fixed release, even after APP_VERSION changes
+# the updater's tests expect 0.10.0, so this doesn't change with APP_VERSION
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -DAPP_VERSION='"0.10.0"' -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats
 build/check/src/overlay/updater.o $(patsubst %,build/check/tests/src/overlay/%_test.o,overlay updater): FAKES += -Iexamples/app/download

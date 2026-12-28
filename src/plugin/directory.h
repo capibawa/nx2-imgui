@@ -2,7 +2,7 @@
 #include <dirent.h>
 #include <errno.h>
 
-// the console also uses ENOENT for the end of a directory, but on open it means the path is missing
+// readdir also sets ENOENT at the end of a folder. from opendir, it means that there's no folder
 template<typename F> int ListDirectory(const char* path, F&& visit)
 {
     DIR* dir = opendir(path);

@@ -12,7 +12,7 @@ inline std::string_view Trim(std::string_view text)
     return start == text.npos ? "" : text.substr(start, text.find_last_not_of(" \t") - start + 1);
 }
 
-// keep the valid fields and report the first bad key, never its value
+// calls field for each line. returns the first name it refused, or an empty one. not the value, that can be a password
 template<typename F> std::string_view Read(const char* text, F&& field)
 {
     std::string_view invalid;
@@ -21,7 +21,7 @@ template<typename F> std::string_view Read(const char* text, F&& field)
         const std::string_view line(text, strcspn(text, "\r\n"));
         const size_t end = line.find('=');
         const std::string_view name = Trim(line.substr(0, end));
-        // a login can contain spaces and more than one '='
+        // not trimmed, and it can have a = too, as in a password
         const std::string_view value = end == line.npos ? "" : line.substr(end + 1);
         if (!field(name, value) && invalid.empty())
             invalid = name;

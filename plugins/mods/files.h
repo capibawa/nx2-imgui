@@ -30,7 +30,7 @@ struct Entry
 bool      LogFailure(const char* what, const std::string& path); // false
 bool      Commit();
 EntryType GetType(const std::string& path, u64* size = nullptr);
-// a folder that isn't there is empty. use gets one entry at a time, as a list of thousands takes megabytes
+// a folder that isn't there is empty. use is called for each entry, because a list of thousands takes megabytes
 bool      ReadFolder(const std::string& path, const std::function<void(const FsDirectoryEntry&)>& use);
 bool      ReadFolder(const std::string& path, std::vector<Entry>* out);
 // a mac puts these everywhere, so two mods can both have them

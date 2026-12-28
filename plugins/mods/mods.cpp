@@ -721,7 +721,7 @@ static Owner MoveShared(const PathHashes& files, const std::string& from, const 
         return has_own ? Owner_Mod : Owner_Nobody;
     if (!has_own)
         return Owner_Shared;
-    // most folders with thousands of files belong to one mod, so only this keeps their names
+    // only lists the names here, as most folders with thousands of files belong to one mod and don't get this far
     const auto add_files = [&](const FsDirectoryEntry& entry)
     {
         if (entry.type != FsDirEntryType_Dir && get_owner(path + "/" + entry.name) == Owner_Mod)

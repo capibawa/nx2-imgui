@@ -24,6 +24,6 @@ struct Settings
     bool operator==(const Settings&) const = default;
 };
 
-// returns the first invalid key in text, or an empty view
+// returns the name of the first wrong setting, or an empty one
 std::string_view Settings_Parse(const char* text, Settings& settings);
 std::string Settings_Format(const Settings& settings);

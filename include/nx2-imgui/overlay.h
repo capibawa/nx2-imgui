@@ -9,22 +9,22 @@
 #include <switch.h>
 #endif
 
-// start with OverlayInfo info = {}. the runtime borrows the strings.
-// keep them alive until Overlay_Run returns, or for the lifetime of the mod
+// start with OverlayInfo info = {}, so that what you don't set is 0. the strings aren't copied,
+// so they have to stay valid while the plugin or mod runs
 struct OverlayInfo
 {
-    const char* Name;          // of the settings and the log, /logs/<name>.log
-    void      (*OnDrawMenu)(); // the game gets no input while it's open. can be null
-    void      (*OnDrawHud)();  // stays on screen during the game. can be null
+    const char* Name;            // of the settings and the log, /logs/<name>.log
+    void      (*OnDrawMenu)();   // the game gets no input while it's open. can be null
+    void      (*OnDrawHud)();    // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
-    u32         HudIntervalMs; // how often the hud is drawn. 0 for 500, and at most 1000 in plugins
-    void      (*OnOpenMenu)(); // right before the first OnDrawMenu each time the menu is opened. can be null
-    u64         MenuButtons;   // open and close the menu when all of them are down. 0 for both sticks. only for mods
+    u32         HudIntervalMs;   // how often the hud is drawn. 0 for 500, and at most 1000 in plugins
+    void      (*OnOpenMenu)();   // right before the first OnDrawMenu each time the menu is opened. can be null
+    u64         MenuButtons;     // open and close the menu when all of them are down. 0 for both sticks. only for mods
     // right before the plugin stops or restarts, to undo what it changed. kaihen reports a problem after 5 seconds.
     // not after a crash or a forced stop. can be null, not for mods
     void      (*OnStop)();
-    const char* Title;         // in the list of plugins, up to 31 bytes. can be null, then it's the name. not for mods
-    // up to 31 bytes beside the title, or null. the runtime copies the text just after the callback returns.
+    const char* Title;           // in the list of plugins, up to 31 bytes. can be null, then it's the name. not for mods
+    // a few words next to the title, up to 31 bytes, or null. they are copied right away.
     // called while the list is open, once a second or with each hud draw. can be null, not for mods
     const char* (*OnDescribe)();
     // for the details in the menu, like 1.0.0, a name, and github.com/you/my-plugin. up to 15, 31 and 63 bytes. can be null,
@@ -32,22 +32,22 @@ struct OverlayInfo
     const char* Version;
     const char* Author;
     const char* Repository;
-    // once, before all others except OnStop. for settings, services and what goes on without the menu. if nothing is shown
-    // by then, it's called 30 seconds after the plugin started, as the console is still starting before. can be null, not for mods
+    // once, before the other functions except OnStop. load settings and start threads here and not in main, as the console may
+    // still be starting then. called after 30 seconds if nothing was shown before. can be null, not for mods
     void      (*OnStart)();
-    // each time after the menu was closed, for example to save what changed. if a plugin stops while it's open, only with
-    // an OnStop or after Overlay_Stop. can be null
+    // each time after the menu was closed, for example to save what changed. if the plugin stops while the menu is open, it's
+    // only called if there's an OnStop, or after Overlay_Stop. can be null
     void      (*OnCloseMenu)();
 };
 
 struct OverlayStatus
 {
     bool  Handheld;
-    bool  LightTheme;                // the menu theme after applying the user's preference. never in mods
-    int   Width, Height;             // of the layer. imgui always has 1280x720
-    u64   GamePid;                   // 0 when no game is running, and in mods
-    float Redraws;                   // in the last second. nothing is drawn while nothing changes
-    float UiMs, DrawMs, PresentMs;   // of all plugins together, average of the last second
+    bool  LightTheme;              // of the menu, from its settings or the console. never in mods
+    int   Width, Height;           // of the layer. imgui always has 1280x720
+    u64   GamePid;                 // 0 when no game is running, and in mods
+    float Redraws;                 // in the last second. nothing is drawn while nothing changes
+    float UiMs, DrawMs, PresentMs; // of all plugins together, average of the last second
 };
 
 // call it from main. runs until Overlay_Stop(), and waits if nx2-imgui isn't running.
@@ -59,10 +59,10 @@ Result Overlay_Run(const OverlayInfo& info);
 void   Overlay_Stop();
 void   Overlay_SetHudShown(bool shown);
 bool   Overlay_IsHudShown();
-// closes the menu, as its buttons do. does nothing while it isn't open. from other threads too
+// does nothing if the menu isn't open. from other threads too
 void   Overlay_CloseMenu();
 
-// borrowed on the drawing thread. copy any fields needed beyond the current callback
+// only for the thread that draws. copy what you need later
 const OverlayStatus& Overlay_GetStatus();
 
 // these use the sd card, so in plugins not before one of the On... functions was called. the console is still starting.
@@ -73,7 +73,7 @@ bool   Overlay_OpenSdCard();
 // there is never half a file at the path, unless the first two times are both cut off. if it was cut off, the path can be missing, and the temporary one has everything.
 // that has to be on the sd card too, and only for this path. the next time, it's put back first
 bool   Overlay_ReplaceFile(const char* path, const char* temporary, const void* data, size_t size);
-// text in /config/<name>/config.ini, empty if missing. size includes the terminator.
-// read errors, embedded zeros and short buffers block saving until the next successful load
+// the text of /config/<name>/config.ini, empty if there's no file. size includes the zero at its end.
+// if the file can't be read or doesn't fit, saving fails too until loading works, so that nothing in it is lost
 bool   Overlay_LoadSettings(char* out, size_t size);
 bool   Overlay_SaveSettings(const char* text);

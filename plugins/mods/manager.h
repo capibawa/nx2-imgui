@@ -39,7 +39,7 @@ struct Manager
     bool                     HasDetails;
     ModDetails               Details;
 
-    // only for this read of the sd card. an empty search result is worth keeping too
+    // found once after each read of the sd card. optional, because they can be empty too
     mutable std::optional<std::vector<size_t>> Rows;
     mutable std::optional<std::vector<Rival>>  Rivals;
 };

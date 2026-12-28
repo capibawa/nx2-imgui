@@ -225,7 +225,7 @@ PathHashes GetCommon(const PathHashes& a, const PathHashes& b)
     return out;
 }
 
-// the details page checks every mod each frame, without needing a list of the matches
+// like GetCommon().size(), but fast enough for the details page, which calls it for all mods in each frame
 size_t CountCommon(const PathHashes& a, const PathHashes& b, size_t limit)
 {
     size_t count = 0;

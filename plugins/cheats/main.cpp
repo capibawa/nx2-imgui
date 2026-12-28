@@ -348,7 +348,7 @@ static int FindEdit(const CheatCommand& command, u64 address)
     return empty;
 }
 
-// keep the marks and the highlight clear of the separators without shrinking the touch target
+// inset keeps the background away from the lines between the rows. all of size can still be touched
 static bool ValueButton(const char* label, ImVec2 size, ImVec2 inset, bool is_changed, bool is_viewed = false)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -706,7 +706,7 @@ static void DrawCodes(const Cheats& cheats)
         Theme::Placeholder("Nothing found");
     Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    // keep the row a finger is dragging even after it scrolls out of view
+    // the clipper has to keep the row that a finger drags, or scrolling stops when it's out of view
     static int held = -1;
     ImGuiListClipper clipper;
     clipper.Begin(shown.size(), CodeHeight);

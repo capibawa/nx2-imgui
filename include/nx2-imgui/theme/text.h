@@ -7,10 +7,10 @@
 
 namespace Theme
 {
-// letters start a bit below the top of their line. without this, the space above them looks larger than the one at the bottom
+// call it before text at the top of a window. letters start below the top of their line, so the space above them looks too large
 inline void AlignFirstText() { ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 4); }
 
-// like ImGui::TextColored(), but with a color from here
+// ImGui::TextColored() with an ImU32
 inline void TextColored(ImU32 color, const char* format, ...) IM_FMTARGS(2);
 inline void TextColored(ImU32 color, const char* format, ...)
 {
@@ -20,8 +20,8 @@ inline void TextColored(ImU32 color, const char* format, ...)
     va_end(args);
 }
 
-// the same with more lines, if it's longer than width. 0 is up to the right side of the window. a window that is as large
-// as what is in it needs a width, or a long text makes it wider
+// wraps at width, or at the side of the window if it's 0. windows that fit their contents need a width,
+// or a long text makes them wider
 inline void TextWrapped(ImU32 color, float width, const char* format, ...) IM_FMTARGS(3);
 inline void TextWrapped(ImU32 color, float width, const char* format, ...)
 {
@@ -37,7 +37,7 @@ inline void TextWrapped(ImU32 color, float width, const char* format, ...)
         ImGui::PopTextWrapPos();
 }
 
-// an explanation. long ones get more lines
+// smaller text for explanations, with more lines if it's long
 inline void SmallHint(const char* text, float width = 0, ImU32 color = DimColor)
 {
     ImGui::PushFont(nullptr, SmallTextSize);
@@ -45,21 +45,21 @@ inline void SmallHint(const char* text, float width = 0, ImU32 color = DimColor)
     ImGui::PopFont();
 }
 
-// in place of what the window would show, or an error. the text below it is smaller, and both get more lines if they're longer than width
+// for a window that has nothing else to show, or an error. text is smaller and below name
 inline void Message(const char* name, float width, const char* text = "", ImU32 color = TextColor)
 {
-    // the window is that wide, also with a short text
+    // keeps the window this wide, even if the text is short
     const ImVec2 pos = ImGui::GetCursorPos();
     ImGui::Dummy(ImVec2(width, 0));
     ImGui::SetCursorPos(pos);
     TextWrapped(color, width, "%s", name);
     if (*text == 0)
         return;
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6); // as close as in a row
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6); // as close as in a list row
     SmallHint(text, width);
 }
 
-// ends width from here, for numbers below each other. 0 is the right side of the window or column
+// ends at width, or at the right side of the window or column if it's 0
 inline void TextRight(const char* text, float width = 0)
 {
     const float space = width > 0 ? width : ImGui::GetContentRegionAvail().x;
@@ -67,7 +67,7 @@ inline void TextRight(const char* text, float width = 0)
     ImGui::TextUnformatted(text);
 }
 
-// a name. what comes next is its value, and starts width from here
+// the next item starts width from the start of the name
 inline void Label(const char* name, float width)
 {
     const float x = ImGui::GetCursorPosX();
@@ -76,7 +76,7 @@ inline void Label(const char* name, float width)
     ImGui::SetCursorPosX(x + width);
 }
 
-// in the middle of what is left of the window, if there is nothing else to show there
+// in the middle of the space that is left in the window
 inline void Placeholder(const char* text, ImU32 color = DimColor)
 {
     const ImVec2 pos = ImGui::GetCursorPos(), space = ImGui::GetContentRegionAvail(), size = ImGui::CalcTextSize(text, nullptr, false, ImMax(space.x, 1.0f));
@@ -86,11 +86,11 @@ inline void Placeholder(const char* text, ImU32 color = DimColor)
 
 namespace Detail
 {
-// up to end, in imgui's current color
+// in imgui's current text color
 inline void DrawText(ImVec2 pos, float width, const char* text, const char* end = nullptr)
 {
     if (!end)
-        end = text + strlen(text); // preserve literal ## in values
+        end = text + strlen(text); // a value can have a ##
     if (width <= 0 || text == end)
         return;
     const ImVec2 max(pos.x + width, pos.y + 2 * ImGui::GetFontSize());
@@ -98,7 +98,7 @@ inline void DrawText(ImVec2 pos, float width, const char* text, const char* end 
 }
 }
 
-// one line at a position on the screen. if it's longer than width, it ends with "..."
+// one line at a position on the screen. ends with "..." if it's longer than width
 inline void DrawText(ImVec2 pos, float width, const char* text, ImU32 color = TextColor)
 {
     ImGui::PushStyleColor(ImGuiCol_Text, color);

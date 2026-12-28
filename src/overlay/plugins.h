@@ -37,7 +37,7 @@ struct Plugin
     int            InputCount;
     u64            DrawAt;
     bool           HasPicture;
-    LinkProblem    Problem; // it can't show what it was asked
+    LinkProblem    Problem;    // it can't show what it was asked
     bool           ClosesMenu; // it asked for that
     PluginPicture  Picture;
 

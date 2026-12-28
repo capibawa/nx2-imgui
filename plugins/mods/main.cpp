@@ -200,7 +200,7 @@ template<typename F> static void DrawList(const char* id, size_t count, float sh
     Theme::EndList();
 }
 
-// the games are already sorted. mods stay in alphabetical order even when their priority changes
+// games are sorted already. mods are sorted by name here, or a row would move when its priority changes
 template<typename F> static void DrawSearchedList(const Manager& m, const char* id, Theme::Search& search, const char* hint, float search_width, F&& draw_row)
 {
     const bool games = m.Shown == 0;
@@ -314,7 +314,7 @@ static Rival GetRival(const Manager& m, size_t index, size_t other)
     const size_t common = CountCommon(mods[index].Files, mods[other].Files);
     if (!common)
         return {};
-    // the files in Used already belong to the first mod
+    // Used only has the files that no mod before it has
     auto [winner, rival] = std::minmax({ index, other });
     size_t used = CountCommon(m.Plans[winner].Used, mods[rival].Files);
     if (used == 0)
@@ -325,7 +325,7 @@ static Rival GetRival(const Manager& m, size_t index, size_t other)
     return { other, common, winner, used };
 }
 
-// the lists of files can be much larger than the list of mods
+// only once for each read, comparing the files of all mods is slow
 static const std::vector<Rival>& GetRivals(const Manager& m, size_t index)
 {
     if (m.Rivals)

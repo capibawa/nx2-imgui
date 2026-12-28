@@ -44,8 +44,8 @@ static constexpr u64 DockSettleMs = 2000; // for the system to set up the new sc
 static constexpr u64 RetryMs = 5000;
 static constexpr u64 CaptureMs = 600;     // screenshots don't work while the layer is shown
 static constexpr u64 BufferWaitMs = 100;
-static constexpr u64 MenuWaitMs = 500;     // then it says that it waits for the plugin
-static constexpr u64 IdleCheckMs = 1000;   // for changes in plugins that aren't on screen. others are asked as often, or they'd notice too late that they should stop
+static constexpr u64 MenuWaitMs = 500;   // then it says that it waits for the plugin
+static constexpr u64 IdleCheckMs = 1000; // for changes in plugins that aren't on screen. others are asked as often, or they'd notice too late that they should stop
 static constexpr int MaxFailedPresents = 5;
 
 enum View
@@ -88,7 +88,7 @@ struct Host
 {
     OverlayStatus Status;
     MenuSettings  Settings;
-    bool          SystemLight; // the last successful reading, independent of a menu override
+    bool          SystemLight; // the console's theme, even if the menu has its own
     GameWatch     Game;
     MenuControl   Menu;
     u64           ChatHeldAt; // if it stays down

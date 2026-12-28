@@ -3,8 +3,8 @@
 
 namespace Theme
 {
-// call it after an item, then a finger can scroll its window by it. imgui itself only has the scrollbar.
-// what is in here does that already
+// call it after an item, so that a finger can scroll the window from there. imgui only has the scrollbar.
+// the controls in Theme do it already
 inline void DragList()
 {
     if (!ImGui::IsItemActive() || !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
@@ -12,16 +12,16 @@ inline void DragList()
     ImGuiWindow* list = ImGui::GetCurrentWindow();
     const float wanted = list->Scroll.y - ImGui::GetIO().MouseDelta.y, y = ImClamp(wanted, 0.0f, list->ScrollMax.y);
     ImGui::SetScrollY(list, y);
-    // at its end, the window around it goes on. the parent of a popup is only behind it
+    // at the end, scrolls the window around it. not for popups, as their parent is only behind them
     if (list->Flags & ImGuiWindowFlags_ChildWindow)
         ImGui::SetScrollY(list->ParentWindow, list->ParentWindow->Scroll.y + wanted - y);
 }
 
-// for what isn't an item, like text. call it last, then a finger can scroll the window from anywhere in it
+// call it last in a window, so that a finger can also scroll from text and empty space
 inline void DragWindow()
 {
     ImGuiWindow* window = ImGui::GetCurrentWindow();
-    // without anything to scroll, the finger moves it like imgui's own
+    // if there's nothing to scroll, imgui moves the window as usual
     if (window->SkipItems || (window->ScrollMax.y <= 0 && !window->ScrollbarX))
         return;
     const ImGuiID id = window->GetID("drag window");
@@ -33,7 +33,7 @@ inline void DragWindow()
         ImGui::SetScrollX(window, ImClamp(window->Scroll.x - ImGui::GetIO().MouseDelta.x, 0.0f, window->ScrollMax.x));
 }
 
-// the finger that let go of an item just now dragged the list, and didn't tap
+// true if the finger that let go of an item was scrolling, and didn't tap it
 inline bool WasDragged()
 {
     const ImGuiIO& io = ImGui::GetIO();
@@ -42,15 +42,15 @@ inline bool WasDragged()
 
 namespace Detail
 {
-// next to each other, the one that a controller scrolls is lighter
+// if two are next to each other, the one that the controller scrolls is lighter
 inline void PushScrollbarColor(const ImGuiWindow* window)
 {
     ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, window == ImGui::GetCurrentContext()->NavWindow ? DimColor : OutlineColor);
 }
 }
 
-// like ImGui::BeginChild(), for lists. the scrollbar is next to it, in the padding of the window around it.
-// a finger can scroll it from anywhere in it, and highlights can be wider than it by RowPadding. always ends with EndScrollArea()
+// ImGui::BeginChild() with the scrollbar next to it, in the padding of the window. a finger can scroll from anywhere in it,
+// and highlights can be wider than it by RowPadding. always call EndScrollArea()
 inline void BeginScrollArea(const char* name, ImVec2 size)
 {
     ImGui::BeginChild(name, size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
@@ -66,7 +66,7 @@ inline void EndScrollArea()
     {
         const ImRect inner = area->InnerRect, bar(inner.Max.x, inner.Min.y, inner.Max.x + ImGui::GetStyle().ScrollbarSize, inner.Max.y);
         const float end = ImMin(bar.Max.x, area->ParentWindow->InnerRect.Max.x);
-        // or a finger there would touch the window around it. imgui adds the extra padding itself
+        // or a finger on the scrollbar would touch the window around it. imgui adds the touch padding again
         area->OuterRectClipped.Max.x = end - ImGui::GetStyle().TouchExtraPadding.x;
         ImGui::PushClipRect(ImVec2(bar.Min.x, area->OuterRectClipped.Min.y), ImVec2(end, area->OuterRectClipped.Max.y), false);
         Detail::PushScrollbarColor(area);
@@ -83,7 +83,7 @@ inline void EndScrollArea()
 
 namespace Detail
 {
-// the title starts where the content does
+// aligns the title with the content
 inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
 {
     if (!(ImGui::GetCurrentContext()->NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize))
@@ -99,7 +99,7 @@ inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
     return is_shown;
 }
 
-// imgui's own border would be below what is drawn up to the sides, like a footer
+// a footer goes up to the sides and would cover imgui's own border
 inline void DrawWindowOutline()
 {
     const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -116,8 +116,8 @@ inline void EndWindow()
 }
 }
 
-// like ImGui::Begin(), with the theme. as large as what is in it, or as ImGui::SetNextWindowSize() says.
-// always ends with EndWindow(), also if it returns false
+// ImGui::Begin() with the theme. fits its contents unless you call ImGui::SetNextWindowSize().
+// always call EndWindow(), even if this returns false
 inline bool BeginWindow(const char* title, bool* open = nullptr, ImGuiWindowFlags flags = 0)
 {
     Push();
@@ -131,8 +131,8 @@ inline void EndWindow()
     Pop();
 }
 
-// a window in the middle of the screen, that has to be closed before anything behind it can be used. ImGui::OpenPopup(title)
-// opens it, and ImGui::CloseCurrentPopup() closes it. b doesn't, that needs a BackButton(). ends with EndDialog(), but only if it's true
+// a window in the middle of the screen that blocks everything behind it. open it with ImGui::OpenPopup(title), and close it
+// with ImGui::CloseCurrentPopup(). b only works with a BackButton() in it. only call EndDialog() if this returned true
 inline bool BeginDialog(const char* title, ImGuiWindowFlags flags = 0)
 {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), 0, ImVec2(0.5f, 0.5f));
@@ -142,7 +142,7 @@ inline bool BeginDialog(const char* title, ImGuiWindowFlags flags = 0)
         Pop();
         return false;
     }
-    // imgui's own makes what is behind it lighter. it's only drawn after all windows, so this can't be pushed
+    // imgui's default makes the background lighter. it's drawn after all windows, when a pushed color is already gone
     ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.6f);
     return true;
 }
@@ -155,8 +155,8 @@ inline void EndDialog()
     Pop();
 }
 
-// for what stays on screen during a game. in a corner of the screen, 0 is left or top, and 1 is right or bottom.
-// it's only drawn, and stays behind the menu. ends with EndHud()
+// for what stays on screen during a game. x and y go from 0 at the left or top to 1 at the right or bottom.
+// it takes no input and stays behind the menu. always call EndHud()
 inline void BeginHud(const char* name, float x, float y)
 {
     static constexpr float space = 16;

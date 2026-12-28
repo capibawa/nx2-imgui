@@ -14,7 +14,7 @@ struct CodeList
     std::string              Path; // empty if the version of the game isn't known
     bool                     HasFile, HasError; // the error is that it can't be read
     std::vector<ListedCheat> Cheats;
-    std::vector<size_t>      Saved; // the indexes of those that loading turns on
+    std::vector<size_t>      Saved;   // the indexes of those that loading turns on
     bool                     IsSaved; // they are the ones that are on
 };
 

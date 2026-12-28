@@ -4,7 +4,8 @@
 #include "nx2-imgui/overlay.h"
 #include <string>
 
-// a controller can leave a slider active until the menu closes
+// saves settings after they changed. not while a finger moves a slider, but a controller can keep one active for long,
+// so it doesn't wait for more than half a second without a change
 template<typename T> class AutoSave
 {
 public:
@@ -40,7 +41,7 @@ public:
             Save(settings);
     }
 
-    // retry on the next edit or close, not every frame
+    // if it fails, tries again after the next change or when the menu closes, and not in each frame
     void Save(const T& settings)
     {
         if (!CanSave() || (!Failed && settings == m_Attempted))

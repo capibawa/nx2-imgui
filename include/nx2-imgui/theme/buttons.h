@@ -13,7 +13,7 @@ inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)
     list->AddRect(box.Min, box.Max, AccentColor, ControlRadius, 2.6f);
 }
 
-// a finger that scrolls a list doesn't press what it started on, so that must not look pressed
+// a finger that scrolls a list doesn't press the button it started on, so the button shouldn't look pressed
 inline bool IsDragging() { return ImGui::IsMouseDragging(ImGuiMouseButton_Left) || WasDragged(); }
 
 inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, bool* highlighted)
@@ -32,7 +32,7 @@ inline bool FlatButtonBehavior(ImGuiID id, const ImRect& box, float nav_space, b
 }
 }
 
-// only its highlight is visible, draw the rest on top of it. inset makes that smaller than what can be touched, or larger if it's negative
+// only draws a highlight, the rest is up to you. inset makes the highlight smaller than the area that can be touched, or larger if it's negative
 inline bool FlatButton(const char* label, ImVec2 size, ImVec2 inset = ImVec2(0, 0), bool* highlighted = nullptr)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -52,7 +52,7 @@ inline bool FlatButton(const char* label, ImVec2 size, ImVec2 inset = ImVec2(0, 
 namespace Detail
 {
 struct KeyInfo { ImGuiKey Key; ImWchar Icon; const char* Name; };
-// in the console's fonts
+// the icons are in the console's fonts
 inline constexpr KeyInfo Keys[] =
 {
     { ImGuiKey_GamepadFaceRight, 0xE0E0, "A" },
@@ -84,7 +84,7 @@ inline bool HasButtonIcon(ImWchar icon) { return icon != 0 && ImGui::GetFont()->
 
 inline void DrawButtonIcon(ImDrawList* list, ImVec2 center, ImWchar icon, ImU32 color)
 {
-    // not as text, those fonts have another baseline than imgui's
+    // not drawn as text, because the console's fonts have another baseline than imgui's
     const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(icon);
     const float pixel = GetPixelSize(), width = glyph->X1 - glyph->X0, height = glyph->Y1 - glyph->Y0;
     const ImVec2 pos(ImFloor((center.x - width / 2) / pixel) * pixel, ImFloor((center.y - height / 2) / pixel) * pixel);
@@ -104,7 +104,7 @@ inline void ButtonIcon(ImWchar icon, const char* name)
 }
 }
 
-// the icon of a button of the controller, in a line of dim text. its name if there's only imgui's font
+// shows a controller button in a line of dim text, by its name if there's only imgui's font
 inline void KeyIcon(ImGuiKey key)
 {
     const Detail::KeyInfo info = Detail::GetKeyInfo(key);
@@ -131,7 +131,7 @@ inline void KeyHint(std::initializer_list<ImGuiKey> keys, const char* text = "")
     ImGui::TextDisabled("%s", text);
 }
 
-// next to text that has the same center. nothing if there's only imgui's font
+// draws nothing if there's only imgui's font
 inline void DrawKeyIcon(ImVec2 center, ImGuiKey key, ImU32 color = DimColor)
 {
     if (const ImWchar icon = Detail::GetKeyInfo(key).Icon; Detail::HasButtonIcon(icon))
@@ -155,7 +155,7 @@ inline bool Button(const char* label, ImVec2 size, ImWchar icon = 0, ImU32 icon_
     if (is_dragging)
         for (const ImGuiCol color : { ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive })
             ImGui::PushStyleColor(color, ImGui::GetStyleColorVec4(ImGuiCol_Button));
-    // the text moves to the right, so that both together are in the middle
+    // moves the text to the right, so that the icon and the text are centered together
     float text_width = 0;
     if (has_icon)
     {
@@ -185,21 +185,21 @@ inline bool MainButton(const char* label, ImVec2 size, ImWchar icon = 0)
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, MainHoveredColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, MainActiveColor);
     ImGui::PushStyleColor(ImGuiCol_Text, MainTextColor);
-    const bool pressed = Button(label, size, icon, MainIconColor); // the usual one is hard to see on blue
+    const bool pressed = Button(label, size, icon, MainIconColor); // DimColor is hard to see on blue
     ImGui::PopStyleColor(4);
     return pressed;
 }
 }
 
-// ---- buttons. like with ImGui::Button(), a size of 0 is that of the text, and a negative one goes up to the side of the window.
-// in a list, a finger can scroll by them, and then they aren't pressed
+// ---- buttons. the size works like in ImGui::Button(): 0 fits the text, and a negative one leaves space at the right side.
+// a finger can scroll a list from a button without pressing it
 
 inline bool Button(const char* label, ImVec2 size = ImVec2(0, 0)) { return Detail::Button(label, size); }
 
-// for what one most likely wants to do
+// for the most likely action
 inline bool MainButton(const char* label, ImVec2 size = ImVec2(0, 0)) { return Detail::MainButton(label, size); }
 
-// for what can lose something
+// for actions that can lose something
 inline bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
 {
     static constexpr Detail::StyleColor colors[] =
@@ -218,21 +218,21 @@ inline bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
 
 namespace Detail
 {
-// of the button that was pressed once. there's only one, the others don't have the focus. Ui_Reopen() takes it back too
+// the ConfirmButton() that was pressed once. Ui_Reopen() resets this too
 struct Question { ImGuiID Button; int DrawnAt; };
 inline Question g_Question;
 }
 
-// for what deletes something, without a dialog. the first press only asks, and it's true at the second one. going away from it takes the question back
+// deletes something without a dialog. the first press only asks, the second one returns true. moving away cancels it
 inline bool ConfirmButton(const char* label, ImVec2 size = ImVec2(0, 0))
 {
     static constexpr const char* question = "Are you sure?";
     static constexpr const char* short_question = "Sure?";
-    // the size of the label, or it would change with the question
+    // keeps the button's size while it asks
     size.x = ImGui::CalcItemSize(size, ImMax(Detail::GetButtonWidth(label, 0), Detail::GetButtonWidth(short_question, 0)), 0).x;
     const ImGuiID id = ImGui::GetID(label);
     const int frame = ImGui::GetFrameCount();
-    const bool asks = Detail::g_Question.Button == id && Detail::g_Question.DrawnAt >= frame - 1; // its page can have been closed since
+    const bool asks = Detail::g_Question.Button == id && Detail::g_Question.DrawnAt >= frame - 1; // not if its page was closed in between
     const char* text = !asks ? label : Detail::GetButtonWidth(question, 0) <= size.x ? question : short_question;
     const std::string text_and_id = std::string(text) + "###" + label;
     const bool pressed = asks ? DangerButton(text_and_id.c_str(), size) : Button(text_and_id.c_str(), size);
@@ -243,7 +243,7 @@ inline bool ConfirmButton(const char* label, ImVec2 size = ImVec2(0, 0))
     return pressed && asks;
 }
 
-// the key presses it too, and it shows the icon of that key. flags like ImGuiInputFlags_Repeat
+// shows the icon of the key, which presses the button too. for flags, see ImGuiInputFlags_Repeat
 inline bool ShortcutButton(const char* label, ImGuiKey key, ImVec2 size = ImVec2(0, 0), ImGuiInputFlags flags = 0)
 {
     ImGui::SetNextItemShortcut(key, flags);
@@ -256,12 +256,12 @@ inline bool MainShortcutButton(const char* label, ImGuiKey key, ImVec2 size = Im
     return Detail::MainButton(label, size, Detail::GetKeyInfo(key).Icon);
 }
 
-// only shows the icon, for a key that already does the same
+// only shows the icon, for a key that you check yourself
 inline bool IconButton(const char* label, ImGuiKey key, ImVec2 size = ImVec2(0, 0)) { return Detail::Button(label, size, Detail::GetKeyInfo(key).Icon); }
 
 namespace Detail
 {
-// imgui itself also uses b, to close a list or to let go of a slider. then it doesn't go back too, and neither does what is behind a dialog
+// imgui also uses b to close a list or let go of a slider. that shouldn't go back too, and neither should a page behind a dialog
 inline bool IsBackPressed()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -278,7 +278,7 @@ inline bool IsBackPressed()
 }
 }
 
-// b does the same
+// b presses it too
 inline bool BackButton(const char* label = "Back", ImVec2 size = ImVec2(0, 0))
 {
     const bool pressed = IconButton(label, ImGuiKey_GamepadFaceDown, size);

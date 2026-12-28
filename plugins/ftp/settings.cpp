@@ -5,7 +5,7 @@ bool Settings_ParsePort(std::string_view text, int* out) { return Config::ParseN
 
 static bool ParseLogin(std::string_view text, std::string* out)
 {
-    // only the first space belongs to the separator
+    // only the space after the =, a password can start with one too
     if (text.starts_with(' '))
         text.remove_prefix(1);
     if (text.empty() || text.size() > MaxLoginLength)
@@ -35,7 +35,7 @@ std::string_view Settings_Parse(const char* text, Settings& settings)
             return Config::ParseNumber(value, 0, MaxIdleMinutes, &server.IdleMinutes);
         if (name == "folder")
         {
-            // a broken path mustn't fall back to sharing the whole card
+            // not the default, that would share the whole sd card
             server.Folder = value.starts_with('/') ? value : "";
             return !server.Folder.empty();
         }

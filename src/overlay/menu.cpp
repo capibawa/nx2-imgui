@@ -11,7 +11,6 @@
 static constexpr float Width = 480, ShownButtons = 9.5f; // half of one shows that there are more
 static constexpr float DetailsWidth = 760, DetailsListWidth = 260, ShownDetails = 8.5f;
 
-// the main menu has its own header and a fixed bar below the scrolling list
 static constexpr float MenuWidth = Width + 2 * Theme::WindowPadding, HeaderHeight = 64, PluginHeight = 56, FooterHeight = 68;
 // where a list of 5 starts. in the middle, the buttons would move from page to page, and with each step of an update
 static constexpr float PageTop = (720 - HeaderHeight - 5 * PluginHeight - FooterHeight) / 2;
@@ -25,12 +24,12 @@ enum Page
     Page_Updates,
 };
 
-static Page g_Page;
-static bool g_IsNewPage; // the highlight is still where it was on the other one
-static Page g_LastPage; // what opened it gets the highlight back
-static bool g_WasOpened; // or the page of a refused plugin was closed
-static LinkConnect g_Refused; // the plugin of Page_Refused
-static std::string g_DetailsOf; // the plugin that is chosen on Page_Details
+static Page        g_Page;
+static bool        g_IsNewPage;  // the highlight is still where it was on the other one
+static Page        g_LastPage;   // what opened it gets the highlight back
+static bool        g_WasOpened;  // or the page of a refused plugin was closed
+static LinkConnect g_Refused;    // the plugin of Page_Refused
+static std::string g_DetailsOf;  // the plugin that is chosen on Page_Details
 static std::string g_LastPlugin; // that was chosen. it gets the highlight back the next time
 
 static void OpenPage(Page page)
@@ -111,7 +110,7 @@ static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool h
     float end = right;
     if (*item.Text)
     {
-        // even the longest title leaves room for "Update needed"
+        // a long title gets at most half, so that "Update needed" still fits
         const float min_x = left + std::min(ImGui::CalcTextSize(title).x, width / 2) + 2 * Theme::Gap;
         const bool on = strcmp(item.Text, "On") == 0;
         ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
@@ -191,7 +190,7 @@ struct UpdateStatus
 
 static UpdateStatus GetUpdateStatus(const Updater& u)
 {
-    // after a failure the updater returns to the step that can be retried
+    // after a failure, State is the step before it, so that the same button tries again
     if (!u.Error.empty())
     {
         if (u.State == UpdateState_Installed)
@@ -320,7 +319,7 @@ static void DrawDetails()
         DrawLineAbove();
         if (items.empty())
             return ImGui::TextDisabled("No plugins are running");
-        // leave room for a wrapped title and repository even with just a few plugins
+        // high enough for a title and a repository with two lines, even with few plugins
         const float height = std::clamp((float)items.size(), 6.0f, ShownDetails) * Theme::RowHeight;
         auto chosen = std::find_if(items.begin(), items.end(), [](const ListItem& item) { return g_DetailsOf == item.Info->Name; });
         if (chosen == items.end())

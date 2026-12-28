@@ -159,7 +159,10 @@ inline void BeginList(const char* name, float width, float row_width, int rows, 
     // imgui scrolls up to the buttons of the first row, but not to its top
     if (ImGui::GetCurrentContext()->NavJustMovedToId != 0 && ImGui::GetScrollY() < (RowHeight - ControlHeight) / 2)
         ImGui::SetScrollY(0);
-    DrawListTop(row_width);
+    // near a row boundary its own separator is enough
+    const float scrolled = fmodf(ImGui::GetScrollY(), RowHeight);
+    if (scrolled > 0 && RowHeight - scrolled > (RowHeight - ControlHeight) / 2)
+        DrawListTop(row_width);
     // the highlight of the last row is a bit lower than the list
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     const bool is_at_end = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();

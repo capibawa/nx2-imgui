@@ -1124,6 +1124,26 @@ static void TestChoiceAlignment()
     const auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
     const ImVec2 closed = get_text(window, pos.y, pos.y + 40), open = popups.Size == 1 ? get_text(popups[0].Window, 0, FLT_MAX) : ImVec2();
     Check(closed.x > pos.x && closed.x == open.x && closed.y == open.y, "the entries of a choice are in line with the text of its field");
+    if (popups.Size != 1)
+        return;
+    const ImGuiWindow* list = popups[0].Window;
+    Check(list->Pos.y > pos.y + ControlHeight, "the popup clears the open field");
+    const auto focus = [&](u64 button)
+    {
+        for (int i = 0; i < 6; i++)
+            DrawPicture({ .Buttons = i < 2 ? button : 0 }, field);
+        ImRect ring(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+        for (const ImDrawVert& vertex : list->DrawList->VtxBuffer)
+            if (vertex.col == Theme::HighlightColor)
+                ring.Add(vertex.pos);
+        return ring;
+    };
+    const ImRect first = focus(HidNpadButton_Down);
+    const ImRect last = focus(HidNpadButton_Up);
+    ImRect inside = list->Rect();
+    inside.Expand(-4);
+    Check(first.GetWidth() > 0 && last.Min.y > first.Max.y && last.GetWidth() > 0 && inside.Contains(first) && inside.Contains(last),
+          "the focus ring leaves space inside the popup border at both ends");
 }
 
 static void TestThemes()

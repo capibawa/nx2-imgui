@@ -312,21 +312,25 @@ static int FindEdit(const CheatCommand& command, u64 address)
     return empty;
 }
 
-// a value that was changed isn't as bright as what has the highlight or the main button
-static void DrawChanged(const ImRect& box)
+// keep the marks and the highlight clear of the separators without shrinking the touch target
+static bool ValueButton(const char* label, ImVec2 size, ImVec2 inset, bool is_changed, bool is_viewed = false)
 {
-    ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(Theme::HighlightColor, 0.5f), Theme::ControlRadius);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImRect box(pos.x + inset.x, pos.y + inset.y, pos.x + size.x - inset.x, pos.y + size.y - inset.y);
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    if (is_viewed)
+        list->AddRectFilled(box.Min, box.Max, Theme::ButtonColor, Theme::ControlRadius);
+    if (is_changed)
+        list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(Theme::HighlightColor, 0.5f), Theme::ControlRadius);
+    return Theme::FlatButton(label, size, inset);
 }
 
 // like in the other menus, the highlight is a bit wider than what is in the row
 static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
 {
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
     if (ImGui::IsRectVisible(size))
-        Theme::DrawLine(pos, size.x);
-    if (is_changed)
-        DrawChanged(ImRect(pos.x - Theme::RowPadding, pos.y, pos.x + size.x + Theme::RowPadding, pos.y + size.y));
-    return Theme::FlatButton(label, size, ImVec2(-Theme::RowPadding, 0));
+        Theme::DrawLine(ImGui::GetCursorScreenPos(), size.x);
+    return ValueButton(label, size, ImVec2(-Theme::RowPadding, 4), is_changed);
 }
 
 static void DrawMatch(const Cheats& cheats, int index)
@@ -505,13 +509,9 @@ static void DrawValue(const Cheats& cheats, int index, ImVec2 size)
 
     const ImVec2 pos = ImGui::GetCursorScreenPos(), end(pos.x + size.x, pos.y + size.y);
     const bool is_viewed = g_Menu.Viewed - address < type_size;
-    if (is_viewed)
-        ImGui::GetWindowDrawList()->AddRectFilled(pos, end, Theme::ButtonColor, ImGui::GetStyle().FrameRounding);
-    if (is_changed)
-        DrawChanged(ImRect(pos, end));
     ImGui::PushID(index);
     // not disabled, or a controller can't get past it
-    if (Theme::Selectable("##value", false, 0, size) && is_known && edit >= 0)
+    if (ValueButton("##value", size, ImVec2(0, ValueSpace), is_changed, is_viewed) && is_known && edit >= 0)
         OpenEditPad(edit, address, type, value, is_changed && cheats.Command.Edits[edit].Frozen);
     ImGui::PopID();
     if (is_viewed && g_Menu.GoToViewed)

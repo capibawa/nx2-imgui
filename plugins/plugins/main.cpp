@@ -48,13 +48,13 @@ static StateText GetStateText(const Manager& m, const ListedPlugin& plugin)
     else if (is_last && R_FAILED(m.ActionError))
         return GetErrorText(cant[m.Action], m.ActionError);
     else if (!plugin.IsKnown)
-        state = { Theme::DimColor, "Checking..." };
+        strcpy(state.Text, "Checking...");
     else if (plugin.State == HenState_Running)
         state = { Theme::GoodColor, "Running" };
     else if (plugin.State == HenState_Closing)
         strcpy(state.Text, "Closing...");
     else if (plugin.State == HenState_Unknown)
-        strcpy(state.Text, "Unknown state. Restart the console.");
+        state = { Theme::ErrorColor, "Unknown state. Restart the console." };
     else if (plugin.StartsAtBoot && !plugin.WasRunning && R_FAILED(plugin.BootError))
         return GetErrorText("Failed at boot", plugin.BootError);
     else
@@ -68,8 +68,9 @@ static void DrawButtons(const Manager& m, const ListedPlugin& plugin)
         return Theme::KeepFocus();
     static constexpr ImVec2 size(ButtonWidth, 0);
     ImGui::BeginDisabled(plugin.State == HenState_Unknown);
-    // only looks disabled, or a controller would go to the checkboxes meanwhile
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (m.IsBusy ? ImGui::GetStyle().DisabledAlpha : 1));
+    // only looks disabled, or a controller would move to the switches meanwhile
+    const bool dim = m.IsBusy && plugin.State != HenState_Unknown;
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (dim ? ImGui::GetStyle().DisabledAlpha : 1));
     const bool had_restart = ImGui::GetCurrentContext()->NavId == ImGui::GetID("Restart");
     const auto run = [&](HenActionType action) { if (!m.IsBusy) Manager_Run(plugin.Name, action); };
     // a finger that is still on the button didn't choose what it says now

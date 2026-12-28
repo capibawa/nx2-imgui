@@ -1152,17 +1152,20 @@ static void TestUpdates()
     Check(g_Host.Settings.ChecksDaily, "the daily check can be turned on");
 
     // on the list and in Settings
-    const auto count_marks = [&](UpdateState state)
+    const auto count_marks = [&](UpdateState state, bool failed = false)
     {
-        const auto is_marked = []
+        const ImU32 color = failed ? Theme::ErrorColor.Dark : Theme::GoodColor.Dark;
+        const auto is_marked = [&]
         {
             const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui");
             const ImVector<ImDrawVert>& vertices = window->DrawList->VtxBuffer;
-            return std::any_of(vertices.begin(), vertices.end(), [](const ImDrawVert& v) { return v.col == Theme::GoodColor.Dark; });
+            return std::any_of(vertices.begin(), vertices.end(), [&](const ImDrawVert& v) { return v.col == color; });
         };
         bool list = false, settings = false;
         run(state, [&](u64 ms)
         {
+            if (failed)
+                g_FakeUpdater.Error = "Can't write to the SD card";
             if (ms > 1300 && ms < 1400)
                 list = g_Page == Page_List && is_marked();
             if (ms > 2150 && ms < 2250)
@@ -1173,6 +1176,7 @@ static void TestUpdates()
     };
     Check(count_marks(UpdateState_Available) == 2 && count_marks(UpdateState_Installed) == 2, "a dot on Settings and on Updates shows that there is something to do");
     Check(count_marks(UpdateState_Newest) == 0 && count_marks(UpdateState_Downloading) == 0, "but not while there isn't");
+    Check(count_marks(UpdateState_Available, true) == 2 && count_marks(UpdateState_Installed, true) == 2, "a failed update or restart marks both places in red");
 
     bool after_drag = false;
     run(UpdateState_Newest, [&](u64 ms)

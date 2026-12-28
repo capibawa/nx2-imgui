@@ -175,7 +175,12 @@ static Plugin* DrawPlugins(const Updater& u)
 }
 
 // the dot on Settings leads to the one on Updates
-static bool HasUpdate(const Updater& u) { return u.State == UpdateState_Available || u.State == UpdateState_Installed; }
+static ImU32 GetUpdateMark(const Updater& u)
+{
+    if (!u.Error.empty())
+        return Theme::ErrorColor;
+    return u.State == UpdateState_Available || u.State == UpdateState_Installed ? Theme::GoodColor : 0;
+}
 
 struct UpdateStatus
 {
@@ -185,6 +190,13 @@ struct UpdateStatus
 
 static UpdateStatus GetUpdateStatus(const Updater& u)
 {
+    // after a failure the updater returns to the step that can be retried
+    if (!u.Error.empty())
+    {
+        if (u.State == UpdateState_Installed)
+            return { "Restart failed", Theme::ErrorColor };
+        return { u.State == UpdateState_Available ? "Update failed" : "Check failed", Theme::ErrorColor };
+    }
     switch (u.State)
     {
     case UpdateState_Checking:    return { "Checking for updates...", Theme::BusyColor };
@@ -194,11 +206,11 @@ static UpdateStatus GetUpdateStatus(const Updater& u)
     case UpdateState_Installing:  return { "Installing " + u.Version + "...", Theme::BusyColor };
     case UpdateState_Installed:   return { "Restart to use " + u.Version, Theme::GoodColor };
     case UpdateState_Restarting:  return { "Restarting plugins...", Theme::BusyColor };
-    default:                      return { u.Error.empty() ? "" : "Check failed", Theme::ErrorColor };
+    default:                      return {};
     }
 }
 
-static bool DrawFooterButton(Page page, bool has_dot = false)
+static bool DrawFooterButton(Page page, ImU32 dot_color = 0)
 {
     const char* label = page == Page_Details ? "Plugin details" : "Settings";
     bool highlighted;
@@ -225,12 +237,12 @@ static bool DrawFooterButton(Page page, bool has_dot = false)
     }
     list->AddText(icon + ImVec2(21, -10), Theme::TextColor, label);
     ImGui::PopFont();
-    if (has_dot)
+    if (dot_color)
     {
         const ImVec2 dot = icon + ImVec2(10, -9);
         const ImU32 back = !highlighted ? Theme::Detail::PanelColor : ImGui::IsItemActive() ? Theme::Detail::HeldColor : Theme::HighlightColor;
         list->AddCircleFilled(dot, 6.5f, back); // or it would touch the icon
-        Theme::DrawStatusDot(dot, Theme::GoodColor);
+        Theme::DrawStatusDot(dot, dot_color);
     }
     return pressed;
 }
@@ -252,7 +264,7 @@ static void DrawFooter(const Updater& u)
     if (last == Page_Details)
         ImGui::FocusItem();
     ImGui::SameLine();
-    if (DrawFooterButton(Page_Settings, HasUpdate(u)))
+    if (DrawFooterButton(Page_Settings, GetUpdateMark(u)))
         OpenPage(Page_Settings);
     if (last == Page_Settings)
         ImGui::FocusItem();
@@ -351,7 +363,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
             settings.SetTheme((MenuTheme)theme);
         const UpdateStatus status = GetUpdateStatus(u);
-        if (rows.Link("Updates", status.Text.c_str(), HasUpdate(u) || !u.Error.empty() ? status.Color : 0))
+        if (rows.Link("Updates", status.Text.c_str(), GetUpdateMark(u)))
         {
             OpenPage(Page_Updates);
             if (u.State == UpdateState_Unknown)
@@ -360,7 +372,7 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
         if (opening && g_LastPage == Page_Updates)
             ImGui::FocusItem();
         if (settings.Error)
-            DrawText(settings.Error, Theme::ErrorColor);
+            Theme::SmallHint(settings.Error, Width, Theme::ErrorColor);
     });
     if (goes_back)
         OpenPage(Page_List);
@@ -422,7 +434,7 @@ static void DrawDailySwitch(MenuSettings& settings)
     if (Theme::Settings(Width).Switch("Check automatically", settings.ChecksDaily, "On menu open, at most once a day"))
         settings.SetChecksDaily(!settings.ChecksDaily);
     if (settings.Error)
-        DrawText(settings.Error, Theme::ErrorColor);
+        Theme::SmallHint(settings.Error, Width, Theme::ErrorColor);
 }
 
 static void DrawUpdates(const Updater& u, MenuSettings& settings)

@@ -238,7 +238,7 @@ static void DrawProblem(const Manager& m)
     if (!m.IsOff && !m.HasTooManyPatches)
         return;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-    Theme::TextColored(Theme::ErrorColor, m.IsOff ? "kaiHEN loads no mods now, see /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches, kaiHEN uses none");
+    Theme::SmallHint(m.IsOff ? "Mods disabled. See /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches. Folder skipped.", Width, Theme::ErrorColor);
 }
 
 static std::string GetFolder(u64 id)

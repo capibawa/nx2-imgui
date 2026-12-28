@@ -132,7 +132,7 @@ static StateText GetStateText(const ServerStatus& status)
     if (count == 0 && !g_Settings.Server.NeedsLogin)
     {
         state.Color = Theme::BusyColor;
-        state.Text = g_Settings.Server.IsReadOnly ? "On, anyone on the network can read files" : "On, anyone on the network can change files";
+        state.Text = g_Settings.Server.IsReadOnly ? "Anyone on this network can read files" : "Anyone on this network can change files";
     }
     else if (count == 1)
         state.Text = GetClientText(*transfer);

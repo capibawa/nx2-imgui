@@ -15,7 +15,7 @@ struct OverlayInfo
     void      (*OnDrawMenu)(); // the game gets no input while it's open. can be null
     void      (*OnDrawHud)();  // stays on screen during the game. can be null
     bool        HudOutsideGames; // over the home menu too, or only in games. not for mods
-    u32         HudIntervalMs; // how often the hud is drawn. 0 for 500
+    u32         HudIntervalMs; // how often the hud is drawn. 0 for 500, and at most 1000 in plugins
     void      (*OnOpenMenu)(); // right before the first OnDrawMenu each time the menu is opened. can be null
     u64         MenuButtons;   // open and close the menu when all of them are down. 0 for both sticks. only for mods
     // right before the plugin stops or restarts, to undo what it changed. kaihen reports a problem after 5 seconds.

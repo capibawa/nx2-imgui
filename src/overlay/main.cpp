@@ -45,7 +45,7 @@ static constexpr u64 RetryMs = 5000;
 static constexpr u64 CaptureMs = 600;     // screenshots don't work while the layer is shown
 static constexpr u64 BufferWaitMs = 100;
 static constexpr u64 MenuWaitMs = 500;     // then it says that it waits for the plugin
-static constexpr u64 IdleCheckMs = 1000;   // for changes in plugins that aren't on screen
+static constexpr u64 IdleCheckMs = 1000;   // for changes in plugins that aren't on screen. others are asked as often, or they'd notice too late that they should stop
 static constexpr int MaxFailedPresents = 5;
 
 enum View
@@ -468,7 +468,7 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
             AddInput(plugin, h.Menu.PassInput ? in : InputState{});
         if (plugin.State != PluginState_Waiting || (!plugin.Wanted.Menu && now < plugin.DrawAt))
             continue;
-        plugin.DrawAt = now + (plugin.Wanted.IsEmpty() ? IdleCheckMs : plugin.Info.HudIntervalMs);
+        plugin.DrawAt = now + (plugin.Wanted.IsEmpty() ? IdleCheckMs : std::min<u64>(plugin.Info.HudIntervalMs, IdleCheckMs));
         DrawRequest request = {};
         request.Input = plugin.Wanted.Menu ? TakeInput(plugin) : InputState{};
         request.Status = h.Status;

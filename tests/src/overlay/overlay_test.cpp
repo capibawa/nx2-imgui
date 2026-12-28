@@ -38,6 +38,7 @@ struct FakePlugin
     std::function<void(u8* memory, LinkDone* done)> Damage;
     std::string           Title, Summary, PluginVersion, Author, Repository;
     size_t                InfoSize = 0; // of an older LinkConnect
+    u32                   HudIntervalMs = 500;
 
     ImGuiContext*         Context = nullptr;
     Handle                Session = INVALID_HANDLE;
@@ -318,7 +319,7 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         if (plugin == nullptr)
             return 0;
         plugin->Session = attached - 1;
-        LinkConnect info = { plugin->Version, 500, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, plugin->HudOutsideGames, {} };
+        LinkConnect info = { plugin->Version, plugin->HudIntervalMs, plugin->DrawMenu != nullptr, plugin->DrawHud != nullptr, plugin->HudOutsideGames, {} };
         strncpy(info.Name, plugin->Name.c_str(), sizeof(info.Name) - 1);
         strncpy(info.Title, plugin->Title.c_str(), sizeof(info.Title) - 1);
         strncpy(info.PluginVersion, plugin->PluginVersion.c_str(), sizeof(info.PluginVersion));
@@ -700,6 +701,18 @@ static void TestHud()
     Check(g_Console.Presents > 0 && g_Console.Inits <= 4 && g_Console.Log.find("can't open the overlay") == g_Console.Log.rfind("can't open the overlay"), "it tries again without a screen, slowly, and logs it once");
 
     Check(!HudAt(9000, [](u64) { Plugin0().HudShown = false; }).Shown, "the plugin can turn it off");
+
+    FakePlugin slow = { "slow", nullptr, DrawHud };
+    slow.HudIntervalMs = 60000;
+    int asked = 0;
+    Run({ slow }, [&](u64 ms)
+    {
+        if (ms < 5000)
+            asked = -Plugin0().Requests;
+        return ms < 10000;
+    });
+    asked += Plugin0().Requests;
+    Check(asked >= 4 && asked <= 6, "a plugin with a slow hud is still asked each second, or it would stop too late");
 
     bool menu = false;
     run = HudAt(8000, [&](u64 ms)

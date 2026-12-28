@@ -186,7 +186,7 @@ static Result RunConnected()
         Ui_Init();
     Picture_ResetTextures();
     LinkDone done = { 0, !g_Overlay.HudOff };
-    while (!IsStopping()) // the overlay answers within a second, or the time between two huds
+    while (!IsStopping()) // the overlay answers within a second
     {
         DrawRequest request;
         Result rc = serviceDispatchInOut(&g_Link, LinkCommand_NextRequest, done, request);

@@ -276,7 +276,7 @@ static void DrawMenu()
         SaveSettings();
     }
     if (g_HasSaveFailed)
-        Theme::TextWrapped(Theme::ErrorColor, width, "%s", Mod_GetLog());
+        Theme::Message(g_CanSave ? "Can't save that" : "Can't read the settings or save new ones", width, Mod_GetLog(), Theme::ErrorColor);
     if (g_Tick.Last == 0 && g_Steady.Last == 0)
         Theme::TextWrapped(Theme::ErrorColor, width, "This game reads the time in an unknown way");
     Theme::EndWindow();

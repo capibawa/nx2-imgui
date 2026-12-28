@@ -11,7 +11,7 @@ struct Note { char Text[64]; };
 static constexpr int MaxNotes = 32;
 static ImVector<Note> g_Notes;
 static char g_Path[64], g_Temporary[72];
-static bool g_IsShown = true, g_CanSaveSettings, g_CanSaveNotes; // or it would replace a file that couldn't be read
+static bool g_IsShown = true, g_HasSaveFailed, g_CanSaveSettings, g_CanSaveNotes; // or it would replace a file that couldn't be read
 
 static bool LoadNotes()
 {
@@ -47,7 +47,7 @@ static void SaveNotes()
     ImGuiTextBuffer text;
     for (const Note& note : g_Notes)
         text.appendf("%s\n", note.Text);
-    Overlay_ReplaceFile(g_Path, g_Temporary, text.c_str(), text.size());
+    g_HasSaveFailed = !Overlay_ReplaceFile(g_Path, g_Temporary, text.c_str(), text.size());
 }
 
 static void Start()
@@ -112,8 +112,9 @@ static void DrawMenu()
         g_Notes.erase(g_Notes.Data + removed);
         SaveNotes();
     }
-    if (Mod_GetLog()[0] != 0)
-        Theme::TextWrapped(Theme::ErrorColor, width, "%s", Mod_GetLog());
+    if (!g_CanSaveNotes || g_HasSaveFailed)
+        Theme::Message(g_CanSaveNotes ? "Can't save that" : "Can't read the notes or save new ones", width, Mod_GetLog(), Theme::ErrorColor);
+    ImGui::Spacing();
     // or it looks like another note
     Theme::Footer([&]
     {
@@ -123,7 +124,7 @@ static void DrawMenu()
             return;
         Overlay_SetHudShown(g_IsShown);
         if (g_CanSaveSettings)
-            Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
+            g_HasSaveFailed = !Overlay_SaveSettings(g_IsShown ? "shown = 1\n" : "shown = 0\n");
     });
     Theme::EndWindow();
 }

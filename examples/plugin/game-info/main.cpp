@@ -99,17 +99,17 @@ static void DrawMenu()
     if (const u64 pid = Overlay_GetStatus().GamePid; pid != g_Info.Pid || R_FAILED(g_Info.Error))
         ReadInfo(pid);
     Theme::BeginWindow("Game Info");
+    Theme::AlignFirstText();
     if (g_Info.Pid == 0)
-        Theme::Header({ .Name = "No game is running", .Text = "Start one to see its IDs and modules", .HasDot = true }, Width);
+        Theme::Message("No game is running", Width, "Start one to see its IDs and modules");
     else if (R_FAILED(g_Info.Error))
     {
         char text[32];
         snprintf(text, sizeof(text), "Error 0x%x", g_Info.Error);
-        Theme::Header({ .Name = "Can't read the game", .Text = text, .Color = Theme::ErrorColor, .HasDot = true }, Width);
+        Theme::Message("Can't read the game", Width, text, Theme::ErrorColor);
     }
     else
     {
-        Theme::AlignFirstText();
         Theme::Label("Title ID", ValueX);
         ImGui::Text("%016lX", g_Info.TitleId);
         Theme::Label("Build ID", ValueX);

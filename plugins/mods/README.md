@@ -54,7 +54,7 @@ If you only copy a new version over the old one, files that it no longer has sta
 
 ## If a mod doesn't work
 
-- If the game doesn't start anymore, press "All off". "Turn back on" turns on the same mods again.
+- If the game doesn't start anymore, press "Turn all off". "Turn back on" turns on the same mods again.
 - Code patches are for one build ID, so for one version of the game. The menu says if yours is a different one.
 - Don't use KaiMods for the same game, because it can delete your mods' files.
 

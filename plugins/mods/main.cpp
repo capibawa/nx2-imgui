@@ -94,6 +94,8 @@ static StateText GetGameText(const Manager& m)
     if (mods.empty())
         return { Theme::DimColor, "No mods yet" };
     const std::string count = std::to_string(CountOn(mods)) + " of " + std::to_string(mods.size()) + " on";
+    if (m.IsOff && CountOn(mods) != 0)
+        return { Theme::ErrorColor, count + ", but kaiHEN loads none" };
     if (m.Started.Id != m.Shown || R_SUCCEEDED(m.Started.Error))
         return { CountOn(mods) != 0 ? Theme::GoodColor : Theme::DimColor, count };
     char text[64];
@@ -170,14 +172,15 @@ static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& s
         GoBackToItem();
 }
 
-static void DrawGame(const GameEntry& game, const char* name)
+static void DrawGame(const GameEntry& game, const char* name, bool is_off)
 {
     ImGui::PushID((const void*)game.Id);
-    StateText state = { game.OnCount != 0 ? Theme::GoodColor : Theme::DimColor, "All off" };
+    const ImU32 on_color = is_off ? Theme::DimColor : Theme::GoodColor;
+    StateText state = { game.OnCount != 0 ? on_color : Theme::DimColor, "All off" };
     if (!game.CanRead)
         state = { Theme::ErrorColor, CantReadGame };
     else if (game.HasByHand)
-        state = { Theme::GoodColor, "Other files on" };
+        state = { on_color, "Other files on" };
     else if (game.OnCount != 0)
         state.Text = std::to_string(game.OnCount) + " of " + std::to_string(game.Count) + " on";
     if (Theme::RowLink({ .Name = name, .Text = state.Text.c_str(), .Color = state.Color, .HasDot = true, .Id = "" }))
@@ -281,7 +284,7 @@ static void DrawModsFooter(const Manager& m)
     ImGui::SameLine(0, Theme::Gap);
     const bool are_off = CountOn(m.Game.Mods) == 0;
     ImGui::BeginDisabled(are_off && m.Game.AllOff.empty());
-    if (Theme::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "All off###all", ImVec2(all_width, 0)))
+    if (Theme::Button(are_off && !m.Game.AllOff.empty() ? "Turn back on###all" : "Turn all off###all", ImVec2(all_width, 0)))
         are_off ? Manager_TurnBackOn() : Manager_TurnAllOff();
     ImGui::EndDisabled();
 }
@@ -457,10 +460,7 @@ static void DrawGamePage(const Manager& m)
 static void DrawGames(const Manager& m)
 {
     if (m.Games.empty())
-    {
-        Theme::AlignFirstText();
-        return ImGui::Text("There are no mods in /kaihen/contents");
-    }
+        return Theme::Header({ .Name = "No mods yet", .Text = "Start a game to see the folder for its mods", .HasDot = true }, Width);
     std::vector<size_t> rows(m.Games.size());
     std::iota(rows.begin(), rows.end(), 0);
     static constexpr float search_width = 320;
@@ -472,7 +472,7 @@ static void DrawGames(const Manager& m)
         ImGui::SameLine(start + Width - search_width);
     if (g_IsNewPage && std::none_of(m.Games.begin(), m.Games.end(), [](const GameEntry& game) { return game.Id == g_LastGame; }))
         ScrollToTop();
-    DrawSearchedList("games", rows, g_GameSearch, "Search", search_width, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str()); });
+    DrawSearchedList("games", rows, g_GameSearch, "Search", search_width, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str(), m.IsOff); });
 }
 
 // or it would stay at a button that is gone
@@ -520,16 +520,12 @@ static void DrawMenu()
             g_Page = Page_Mods;
         ResetFocus(m);
         if (!m.IsRead)
-        {
-            Theme::AlignFirstText();
-            ImGui::Text("Reading the SD card...");
-        }
+            Theme::Header({ .Name = "Reading the SD card...", .Color = Theme::BusyColor, .HasDot = true }, Width);
         else if (m.Shown != 0)
             DrawGamePage(m);
         else if (!m.CanRead)
         {
-            Theme::AlignFirstText();
-            Theme::TextColored(Theme::ErrorColor, "Can't read the mods, see /logs/%s.log", OwnName);
+            Theme::Header({ .Name = "Can't read the mods", .Text = "See /logs/nx2-imgui-mods.log", .Color = Theme::ErrorColor, .HasDot = true }, Width);
             DrawProblem(m);
         }
         else

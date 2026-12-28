@@ -94,8 +94,9 @@ static StateText GetGameText(const Manager& m)
     if (mods.empty())
         return { Theme::DimColor, "No mods yet" };
     const std::string count = std::to_string(CountOn(mods)) + " of " + std::to_string(mods.size()) + " on";
-    if (m.IsOff && CountOn(mods) != 0)
-        return { Theme::ErrorColor, count + ", but kaiHEN loads none" };
+    // DrawProblem() says why nothing is loaded
+    if (m.IsOff)
+        return { Theme::DimColor, count };
     if (m.Started.Id != m.Shown || R_SUCCEEDED(m.Started.Error))
         return { CountOn(mods) != 0 ? Theme::GoodColor : Theme::DimColor, count };
     char text[64];
@@ -460,7 +461,10 @@ static void DrawGamePage(const Manager& m)
 static void DrawGames(const Manager& m)
 {
     if (m.Games.empty())
-        return Theme::Header({ .Name = "No mods yet", .Text = "Start a game to see the folder for its mods", .HasDot = true }, Width);
+    {
+        Theme::AlignFirstText();
+        return Theme::Message("No mods yet", Width, "Start a game to see the folder for its mods");
+    }
     std::vector<size_t> rows(m.Games.size());
     std::iota(rows.begin(), rows.end(), 0);
     static constexpr float search_width = 320;
@@ -520,12 +524,16 @@ static void DrawMenu()
             g_Page = Page_Mods;
         ResetFocus(m);
         if (!m.IsRead)
-            Theme::Header({ .Name = "Reading the SD card...", .Color = Theme::BusyColor, .HasDot = true }, Width);
+        {
+            Theme::AlignFirstText();
+            Theme::Message("Reading the SD card...", Width);
+        }
         else if (m.Shown != 0)
             DrawGamePage(m);
         else if (!m.CanRead)
         {
-            Theme::Header({ .Name = "Can't read the mods", .Text = "See /logs/nx2-imgui-mods.log", .Color = Theme::ErrorColor, .HasDot = true }, Width);
+            Theme::AlignFirstText();
+            Theme::Message("Can't read the mods", Width, "See /logs/nx2-imgui-mods.log", Theme::ErrorColor);
             DrawProblem(m);
         }
         else

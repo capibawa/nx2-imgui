@@ -863,7 +863,7 @@ int main()
     OpenGame(Id);
     Manager with_mod = m;
     with_mod.Game.Mods[0].IsWanted = true;
-    Check(m.IsOff && GetGameText(with_mod).Text.ends_with(" on, but kaiHEN loads none") && m.Game.Mods.size() > Theme::SearchedRows && GetWindow("Mods")->ScrollMax.y == 0,
+    Check(m.IsOff && GetGameText(with_mod).Color == Theme::DimColor && m.Game.Mods.size() > Theme::SearchedRows && GetWindow("Mods")->ScrollMax.y == 0,
         "it says when kaihen doesn't load mods, and that fits with a long list");
     g_Phase = HenLayeredFsPhase_Ready;
     TestPages(m);

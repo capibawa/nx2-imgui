@@ -355,10 +355,12 @@ static void MoveToPixels(ImGuiWindow* window, ImVec2 scale)
     const auto get_move = [&](ImVec2 pos) { return ImFloor(pos * scale) / scale - pos; };
     const ImVec2 clip_move = get_move(window->RootWindow->Pos);
     const ImVec2 move = window->Flags & ImGuiWindowFlags_ChildWindow ? get_move(window->Pos - window->Scroll) : clip_move;
-    for (ImDrawVert& vtx : window->DrawList->VtxBuffer)
-        vtx.pos += move;
-    for (ImDrawCmd& cmd : window->DrawList->CmdBuffer)
-        cmd.ClipRect += ImVec4(clip_move.x, clip_move.y, clip_move.x, clip_move.y);
+    if (move.x != 0 || move.y != 0)
+        for (ImDrawVert& vtx : window->DrawList->VtxBuffer)
+            vtx.pos += move;
+    if (clip_move.x != 0 || clip_move.y != 0)
+        for (ImDrawCmd& cmd : window->DrawList->CmdBuffer)
+            cmd.ClipRect += ImVec4(clip_move.x, clip_move.y, clip_move.x, clip_move.y);
 }
 
 // a window gets the size of what was in it in the last picture

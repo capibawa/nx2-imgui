@@ -307,6 +307,29 @@ static void CheckWidth()
     Check(small.x == 400 && large.x == 400 && large.y > small.y, "so is a message, and a long one gets more lines");
 }
 
+static void CheckClippedRows()
+{
+    static int count, vertices;
+    const auto draw = []
+    {
+        Theme::BeginList("switches", 400, count, 3.5f);
+        for (int i = 0; i < count; i++)
+        {
+            ImGui::PushID(i);
+            Theme::RowSwitch({ "Feature", "Description" }, false);
+            ImGui::PopID();
+        }
+        vertices = ImGui::GetWindowDrawList()->VtxBuffer.Size;
+        Theme::EndList();
+    };
+    count = 8;
+    Show(draw);
+    const int visible = vertices;
+    count = 100;
+    Show(draw);
+    Check(visible > 0 && vertices == visible, "offscreen switches don't add vertices to the picture");
+}
+
 static void CheckEmptyList()
 {
     static float height;
@@ -350,6 +373,7 @@ int main()
     CheckProgress();
     CheckConfirmButton();
     CheckWidth();
+    CheckClippedRows();
     CheckEmptyList();
     CheckSettings();
     ImGui::DestroyContext();

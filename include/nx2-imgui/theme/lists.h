@@ -119,12 +119,16 @@ template<typename M, typename F> inline bool PressRow(const RowInfo& row, bool i
     const bool pressed = RowButton(ImVec2(end, RowHeight), !row.IsDisabled);
     ImGui::PopItemFlag();
     const ImGuiLastItemData item = g.LastItemData;
-    ImGui::BeginDisabled(row.IsDisabled);
-    draw_mark(ImVec2(pos.x + end, pos.y + RowHeight / 2));
-    ImGui::EndDisabled();
-    ImGui::PushStyleColor(ImGuiCol_Text, row.IsDisabled ? DimColor : is_chosen ? AccentColor : ImGui::GetColorU32(ImGuiCol_Text));
-    DrawRowInfo(row, pos, width, end - mark_width);
-    ImGui::PopStyleColor();
+    // a controller can move to an offscreen row or one of its buttons
+    if (ImGui::IsItemVisible())
+    {
+        ImGui::BeginDisabled(row.IsDisabled);
+        draw_mark(ImVec2(pos.x + end, pos.y + RowHeight / 2));
+        ImGui::EndDisabled();
+        ImGui::PushStyleColor(ImGuiCol_Text, row.IsDisabled ? DimColor : is_chosen ? AccentColor : ImGui::GetColorU32(ImGuiCol_Text));
+        DrawRowInfo(row, pos, width, end - mark_width);
+        ImGui::PopStyleColor();
+    }
     if (controls_width > 0)
         DrawControls(start, width - controls_width, controls_width, draw);
     ImGui::PopID();
@@ -207,7 +211,8 @@ template<typename F> inline void Row(const RowInfo& row, float controls_width, F
     const float width = ImGui::CalcItemWidth(), end = Detail::GetRowEnd(width, controls_width);
     ImGuiContext& g = *ImGui::GetCurrentContext();
     Detail::PushRowId(row);
-    Detail::DrawRowInfo(row, pos, width, end);
+    if (ImGui::IsRectVisible(ImVec2(width, RowHeight)))
+        Detail::DrawRowInfo(row, pos, width, end);
     Detail::DragArea(end);
     Detail::DrawControls(start, width - controls_width, controls_width, draw);
     ImGui::PopID();

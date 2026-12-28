@@ -751,7 +751,7 @@ static bool Tab(const char* label, bool is_open)
     const ImVec2 line(pos.x, pos.y + Theme::ControlHeight + 4);
     Theme::DrawLine(line, width);
     if (is_open)
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(line.x, line.y - 2), ImVec2(line.x + width, line.y + 2), ImGui::GetColorU32(ImGuiCol_NavCursor));
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(line.x, line.y - 2), ImVec2(line.x + width, line.y + 2), ImGui::GetColorU32(Theme::AccentColor));
     return pressed;
 }
 

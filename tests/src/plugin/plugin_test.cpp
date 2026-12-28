@@ -1197,11 +1197,11 @@ static void TestThemes()
     DrawPicture({}, draw);
     DrawPicture({}, draw);
     Check(text == Theme::TextColor.Dark && own == Theme::GoodColor.Dark, "menus are dark");
-    Check(has_outline(Theme::Detail::OutlineColor.Dark), "with an outline on top of the footer");
+    Check(has_outline(Theme::Detail::EdgeColor.Dark), "with an outline on top of the footer");
     const ImU32 original = outside;
     g_LightTheme = true;
     DrawPicture({}, draw);
-    Check(text == Theme::TextColor.Light && own == Theme::GoodColor.Light && has_outline(Theme::Detail::OutlineColor.Light), "and light when the console is");
+    Check(text == Theme::TextColor.Light && own == Theme::GoodColor.Light && has_outline(Theme::Detail::EdgeColor.Light), "and light when the console is");
     Check(hud == Theme::GoodColor.Dark && after == Theme::GoodColor.Dark, "but not what is outside of them, like the hud");
     Check(legacy == Theme::TextColor.Dark && legacy_error == Theme::ErrorColor.Dark, "a plugin using the old dark palette keeps its dark theme");
     Check(bar == Theme::Detail::PanelColor.Light && selected == Theme::HighlightColor.Light && stripe == Theme::Detail::PanelColor.Light,
@@ -1337,11 +1337,11 @@ static void TestSettings()
         if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
             return false;
         const ImVec2 pos(label.x + 20, label.y + y);
-        // only the ring has this color at the left side. the arrow of an open list is at the right, and the track of the slider is above
+        // only the ring has this color
         const auto has_ring = [&]
         {
             for (const ImDrawVert& v : settings->DrawList->VtxBuffer)
-                if (v.col == Theme::AccentColor && v.pos.x < pos.x && fabsf(v.pos.y - pos.y) < Theme::Settings::Height / 2 + 4)
+                if (v.col == Theme::Detail::FocusColor && v.pos.x < pos.x && fabsf(v.pos.y - pos.y) < Theme::Settings::Height / 2 + 4)
                     return true;
             return false;
         };

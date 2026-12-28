@@ -58,7 +58,9 @@ inline constexpr Color HeldColor = { IM_COL32(19, 47, 76, 255), IM_COL32(196, 22
 inline constexpr Color ChosenColor = { MainColor.Dark, IM_COL32(178, 211, 245, 255) }; // the selected line of a list
 inline constexpr Color ChosenHoveredColor = { MainHoveredColor.Dark, IM_COL32(155, 197, 240, 255) };
 inline constexpr ImU32 MainTextColor = IM_COL32_WHITE, MainIconColor = IM_COL32(225, 235, 250, 255); // on blue
-inline constexpr Color OutlineColor = { IM_COL32(120, 124, 132, 255), IM_COL32(128, 132, 140, 255) }; // also visible on the gray of the home menu
+inline constexpr Color OutlineColor = { IM_COL32(120, 124, 132, 255), IM_COL32(128, 132, 140, 255) }; // of switches, and what is empty of a slider
+inline constexpr Color EdgeColor = { IM_COL32(66, 71, 81, 255), IM_COL32(196, 201, 209, 255) }; // of windows. also visible on the gray of the home menu
+inline constexpr Color FocusColor = { IM_COL32(66, 126, 182, 255), IM_COL32(84, 146, 212, 255) }; // around the highlight, which is hard to see without it
 
 struct StyleColor { ImGuiCol Id; Theme::Color Color; };
 inline constexpr StyleColor Colors[] =
@@ -69,12 +71,12 @@ inline constexpr StyleColor Colors[] =
     { ImGuiCol_TitleBg, PanelColor },
     { ImGuiCol_TitleBgActive, PanelColor },
     { ImGuiCol_TitleBgCollapsed, PanelColor },
-    { ImGuiCol_Border, OutlineColor },
+    { ImGuiCol_Border, EdgeColor },
     { ImGuiCol_Text, TextColor },
     { ImGuiCol_TextDisabled, DimColor },
     { ImGuiCol_TextLink, AccentColor },
     { ImGuiCol_Separator, LineColor },
-    { ImGuiCol_NavCursor, AccentColor },
+    { ImGuiCol_NavCursor, FocusColor },
     { ImGuiCol_Button, ButtonColor },
     { ImGuiCol_ButtonHovered, HighlightColor },
     { ImGuiCol_ButtonActive, HeldColor },

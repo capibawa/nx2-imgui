@@ -105,7 +105,7 @@ inline void DrawWindowOutline()
     const ImGuiWindow* window = ImGui::GetCurrentWindow();
     const ImRect box = window->Rect();
     window->DrawList->PushClipRect(box.Min, box.Max);
-    window->DrawList->AddRect(box.Min, box.Max, OutlineColor, window->WindowRounding, 2 * GetPixelSize());
+    window->DrawList->AddRect(box.Min, box.Max, EdgeColor, window->WindowRounding, 2 * GetPixelSize());
     window->DrawList->PopClipRect();
 }
 

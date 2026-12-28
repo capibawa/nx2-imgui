@@ -10,7 +10,7 @@ namespace Detail
 inline void DrawFocus(ImDrawList* list, const ImRect& box, bool held)
 {
     list->AddRectFilled(box.Min, box.Max, held ? HeldColor : HighlightColor, ControlRadius);
-    list->AddRect(box.Min, box.Max, AccentColor, ControlRadius, 2.6f);
+    list->AddRect(box.Min, box.Max, FocusColor, ControlRadius, 2 * GetPixelSize());
 }
 
 // a finger that scrolls a list doesn't press the button it started on, so the button shouldn't look pressed

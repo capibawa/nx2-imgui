@@ -197,8 +197,9 @@ build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin
 check: $(TESTS)
 	@set -e; for test in $^; do echo "$$test"; $$test; done
 
+# avoid intermittent asan startup failures with pie on linux
 $(TESTS): %: %.o
-	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@
+	$(HOSTCXX) $(HOSTFLAGS) -no-pie $^ -o $@
 
 # the backends and the ftp server have fake consoles of their own, and the session and files tests use the real libounce headers
 FAKES        = -std=gnu++20 $(USER_CONFIG) -DAPP_VERSION='"0.10.0"' -Itests/console -Iinclude -Isrc/common -Isrc/overlay -Isrc/plugin -Iplugins/fps -Iplugins/cheats

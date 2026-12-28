@@ -193,6 +193,12 @@ static void CheckSettings()
     const std::string last = g_Set.Password;
     TapRow(Row_Password, 20);
     Check(!g_Set.NeedsLogin && g_Set.Password == last, "without a login, they can't be changed");
+    const bool was_read_only = std::exchange(g_Settings.Server.IsReadOnly, false);
+    const ServerStatus is_on = { .State = ServerState_On, .Address = "192.168.1.20" };
+    const bool warns = GetStateText(is_on).Text.ends_with("can change files") && GetStateText(is_on).Color == Theme::BusyColor;
+    g_Settings.Server.IsReadOnly = true;
+    Check(warns && GetStateText(is_on).Text.ends_with("can read files"), "and it says what that means");
+    g_Settings.Server.IsReadOnly = was_read_only;
     TapRow(Row_Login, 20);
 
     TapRow(Row_Idle, ImGui::CalcTextSize("60 min").x + Theme::Gap + Theme::Settings::TrackWidth - 8);

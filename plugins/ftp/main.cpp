@@ -142,6 +142,8 @@ static StateText GetStateText(const ServerStatus& status)
     const std::string address = AddressStart + status.Address + ':' + std::to_string(g_Settings.Server.Port);
     const auto is_moving = [](const ServerClient& client) { return !client.File.empty(); };
     const int count = std::count_if(status.Clients.begin(), status.Clients.end(), is_moving);
+    if (count == 0 && !g_Settings.Server.NeedsLogin)
+        return { Theme::BusyColor, address, g_Settings.Server.IsReadOnly ? "On, anyone on the network can read files" : "On, anyone on the network can change files" };
     if (count == 0)
         return { Theme::GoodColor, address, "On" };
     if (count == 1)

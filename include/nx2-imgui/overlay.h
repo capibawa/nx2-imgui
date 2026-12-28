@@ -22,7 +22,7 @@ struct OverlayInfo
     // not after a crash or a forced stop. can be null, not for mods
     void      (*OnStop)();
     const char* Title;         // in the list of plugins, up to 31 bytes. can be null, then it's the name. not for mods
-    // returns what is next to the title, like On. up to 31 bytes, and only a few words fit. called while the list is
+    // returns what is next to the title, like On, or null for nothing. up to 31 bytes, and only a few words fit. called while the list is
     // open, once a second or with each OnDrawHud, and before the first OnDrawMenu too. can be null, not for mods
     const char* (*OnDescribe)();
     // for the details in the menu, like 1.0.0, a name, and github.com/you/my-plugin. up to 15, 31 and 63 bytes. can be null,

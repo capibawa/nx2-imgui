@@ -196,7 +196,7 @@ static Result RunConnected()
         if (g_Overlay.CloseRequested.exchange(false) && request.Menu && R_FAILED(rc = serviceDispatch(&g_Link, LinkCommand_CloseMenu)))
             return rc;
         if (request.Describe && g_Overlay.Info.OnDescribe != nullptr)
-            strncpy(done.Summary, g_Overlay.Info.OnDescribe(), sizeof(done.Summary) - 1);
+            CopyText(done.Summary, g_Overlay.Info.OnDescribe());
     }
     return 0;
 }

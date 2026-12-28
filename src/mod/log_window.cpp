@@ -127,6 +127,7 @@ void Mod_ShowLogWindow(bool* open)
         g_List = ImGui::GetCurrentWindow();
         UpdateAutoScroll();
         DrawLines();
+        Theme::DragWindow(); // after the lines, or auto-scroll wins
         ImGui::EndChild();
         ImGui::SetItemDefaultFocus();
         DrawCount();

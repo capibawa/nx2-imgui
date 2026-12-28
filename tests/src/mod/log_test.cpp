@@ -166,7 +166,7 @@ static bool IsAtEnd() { return GetList().ScrollMax.y > 0 && GetList().Scroll.y =
 static void TestWindow()
 {
     Ui_Init();
-    AddLines(0);
+    AddLines(MaxLogLines); // threads that were too slow left some out
     Check(CountRows() == MaxLogLines && IsAtEnd(), "shows all lines, and the newest first");
     AddLines(100);
     Check(CountRows() == MaxLogLines && IsAtEnd(), "goes on with new ones");
@@ -224,6 +224,36 @@ static void TestWindow()
     Check(CountRows() == 3, "and starts again");
 }
 
+static void TestFinger()
+{
+    const auto drag = [](ImVec2 distance, bool is_busy)
+    {
+        const ImVec2 middle = GetList().InnerRect.GetCenter();
+        for (int i = 0; i <= 10; i++)
+        {
+            const InputState in = { .Touching = i < 10, .TouchX = middle.x + distance.x * ImMin(i, 9) / 9, .TouchY = middle.y + distance.y * ImMin(i, 9) / 9 };
+            if (is_busy)
+                PlayBusyFrames(1, in);
+            else
+                Frame(in);
+        }
+    };
+    AddLines(MaxLogLines);
+    const bool was_at_end = IsAtEnd();
+    const ImVec2 pos = GetList().RootWindow->Pos;
+    drag(ImVec2(0, 150), true);
+    Check(was_at_end && !IsAtEnd() && PlayBusyFrames(5) < 1, "a finger scrolls up by the text, also while new lines come");
+    Check(GetList().RootWindow->Pos.y == pos.y, "without moving the window");
+    for (int i = 0; i < 10; i++)
+        drag(ImVec2(0, -200), false);
+    AddLines(10);
+    Check(IsAtEnd(), "and it goes on again at the end");
+    Overlay_Log("%s", std::string(150, 'x').c_str());
+    AddLines(0);
+    drag(ImVec2(-150, 0), false);
+    Check(GetList().Scroll.x > 100 && IsAtEnd(), "a long line can be dragged to the side");
+}
+
 int main()
 {
     TestText();
@@ -231,5 +261,6 @@ int main()
     TestThreads();
     SkipToEnd();
     TestWindow();
+    TestFinger();
     return CheckResult();
 }

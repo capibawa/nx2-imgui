@@ -195,7 +195,7 @@ static void DrawFolders(const std::vector<Folder>& folders)
     }
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
-    ScrollWithFinger();
+    Theme::DragWindow();
     ImGui::EndChild();
 }
 

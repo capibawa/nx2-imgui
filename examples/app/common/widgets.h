@@ -14,13 +14,6 @@ static inline void BeginLargeWindow(const char* title)
     Theme::BeginWindow(title, nullptr, ImGuiWindowFlags_NoMove);
 }
 
-// for the window that is being drawn. on its own imgui only scrolls with the bar, which is small for a finger
-static inline void ScrollWithFinger()
-{
-    if (ImGui::IsWindowHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-        ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
-}
-
 // the text stands at the right side of the window, after a bar that leaves text_width for it. a negative part goes round and round
 static inline void DrawProgress(float part, float text_width, const std::string& text)
 {
@@ -54,7 +47,7 @@ struct TextView
         while (clipper.Step())
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
                 ImGui::TextUnformatted(Lines[i].data(), Lines[i].data() + Lines[i].size());
-        ScrollWithFinger();
+        Theme::DragWindow();
         ImGui::EndChild();
     }
 

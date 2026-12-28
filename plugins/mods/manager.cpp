@@ -202,7 +202,10 @@ static void Save(u64 id, const std::vector<Change>& changes)
     GameMods game;
     if (!Mods_Read(id, &game))
         return;
-    const GameMods before = game;
+    // the lists of files can be large, and don't change here
+    GameMods before = { .Sets = game.Sets, .AllOff = game.AllOff };
+    for (const Mod& mod : game.Mods)
+        before.Mods.push_back({ .Name = mod.Name, .IsWanted = mod.IsWanted });
     for (const Change& change : changes)
         if (change.Id == id)
             Apply(game, change);
@@ -214,19 +217,28 @@ static void Save(u64 id, const std::vector<Change>& changes)
     AddWaiting(id);
 }
 
+// which mods have files to move. the plans themselves can be large
+static std::vector<bool> FindMoves(const GameMods& game)
+{
+    std::vector<bool> moves;
+    for (const ModPlan& plan : Mods_GetPlans(game))
+        moves.push_back(plan.NeedsMove());
+    return moves;
+}
+
 // false if it was stopped before all was done
 static bool MoveMods(u64 id, const std::function<bool()>& can_go_on)
 {
     GameMods game;
     if (!Mods_Read(id, &game))
         return true;
-    const std::vector<ModPlan> before = Mods_GetPlans(game);
+    const std::vector<bool> before = FindMoves(game);
     std::vector<ModError> errors;
     const bool is_done = Mods_Move(game, &errors, can_go_on);
-    const std::vector<ModPlan> after = Mods_GetPlans(game);
+    const std::vector<bool> after = FindMoves(game);
     // an old error stays until that mod's files could be moved, the menu may have been closed since
     for (size_t i = 0; i < errors.size(); i++)
-        if (errors[i] != ModError_None || (before[i].NeedsMove() && !after[i].NeedsMove()))
+        if (errors[i] != ModError_None || (before[i] && !after[i]))
             SetError(id, game.Mods[i].Name, errors[i]);
     return is_done;
 }

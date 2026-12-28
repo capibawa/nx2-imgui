@@ -39,11 +39,10 @@ EntryType GetType(const std::string& path, u64* size)
 }
 
 // readdir doesn't give the sizes, and asking for each file is very slow in folders with thousands of them
-bool ReadFolder(const std::string& path, std::vector<Entry>* out)
+bool ReadFolder(const std::string& path, const std::function<void(const FsDirectoryEntry&)>& use)
 {
     static constexpr Result not_found = 0x202;
     static constexpr s64 max_read = 32;
-    out->clear();
     const auto fail = [&](Result rc)
     {
         Overlay_Log("can't read %s: 0x%x", path.c_str(), rc);
@@ -63,11 +62,17 @@ bool ReadFolder(const std::string& path, std::vector<Entry>* out)
     {
         rc = fsDirRead(&folder, &count, max_read, entries.data());
         for (s64 i = 0; R_SUCCEEDED(rc) && i < count; i++)
-            out->push_back({ entries[i].name, entries[i].type == FsDirEntryType_Dir, (u64)entries[i].file_size });
+            use(entries[i]);
     }
     while (R_SUCCEEDED(rc) && count > 0);
     fsDirClose(&folder);
     return R_SUCCEEDED(rc) || fail(rc);
+}
+
+bool ReadFolder(const std::string& path, std::vector<Entry>* out)
+{
+    out->clear();
+    return ReadFolder(path, [&](const FsDirectoryEntry& entry) { out->push_back({ entry.name, entry.type == FsDirEntryType_Dir, (u64)entry.file_size }); });
 }
 
 bool IsIgnored(const std::string& name) { return name.starts_with("._") || name == ".DS_Store"; }
@@ -88,11 +93,11 @@ bool MoveInto(const std::string& from, const std::string& to, bool keeps_existin
     const EntryType type = GetType(from);
     if (type == Entry_Folder && target == Entry_Folder)
     {
-        std::vector<Entry> entries;
-        if (!ReadFolder(from, &entries))
+        std::vector<std::string> names;
+        if (!ReadFolder(from, [&](const FsDirectoryEntry& entry) { names.push_back(entry.name); }))
             return false;
-        for (const Entry& entry : entries)
-            if (!MoveInto(from + "/" + entry.Name, to + "/" + entry.Name, keeps_existing, can_go_on))
+        for (const std::string& name : names)
+            if (!MoveInto(from + "/" + name, to + "/" + name, keeps_existing, can_go_on))
                 return false;
         return rmdir(from.c_str()) == 0 || LogFailure("remove", from);
     }

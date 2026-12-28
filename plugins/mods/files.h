@@ -1,5 +1,6 @@
 // folders, files and lists on the sd card. everything here logs what fails
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <switch.h>
@@ -29,7 +30,8 @@ struct Entry
 bool      LogFailure(const char* what, const std::string& path); // false
 bool      Commit();
 EntryType GetType(const std::string& path, u64* size = nullptr);
-// a folder that isn't there is empty
+// a folder that isn't there is empty. use gets one entry at a time, as a list of thousands takes megabytes
+bool      ReadFolder(const std::string& path, const std::function<void(const FsDirectoryEntry&)>& use);
 bool      ReadFolder(const std::string& path, std::vector<Entry>* out);
 // a mac puts these everywhere, so two mods can both have them
 bool      IsIgnored(const std::string& name);
@@ -60,18 +62,15 @@ PathHashes GetWithout(const PathHashes& a, const PathHashes& b);
 
 template<typename F> static bool WalkFolder(const std::string& base, const std::string& path, F&& use)
 {
-    std::vector<Entry> entries;
-    if (!ReadFolder(base + "/" + path, &entries))
-        return false;
-    for (const Entry& entry : entries)
+    std::vector<std::string> folders;
+    const bool ok = ReadFolder(base + "/" + path, [&](const FsDirectoryEntry& entry)
     {
-        const std::string child = path + "/" + entry.Name;
-        if (!entry.IsFolder && !IsIgnored(entry.Name))
-            use(child, entry.Size);
-        else if (entry.IsFolder && !WalkFolder(base, child, use))
-            return false;
-    }
-    return true;
+        if (entry.type == FsDirEntryType_Dir)
+            folders.push_back(entry.name);
+        else if (!IsIgnored(entry.name))
+            use(path + "/" + entry.name, (u64)entry.file_size);
+    });
+    return ok && std::all_of(folders.begin(), folders.end(), [&](const std::string& name) { return WalkFolder(base, path + "/" + name, use); });
 }
 
 // calls use for each file that kaihen would, with its path in the folder and its size

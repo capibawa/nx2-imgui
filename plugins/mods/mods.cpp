@@ -689,27 +689,48 @@ enum Owner
 // moves those files that are in a folder with others. if all in it are among them, the folder is left to the caller
 static Owner MoveShared(const PathHashes& files, const std::string& from, const std::string& to, const std::string& path, bool is_folder, bool keeps_existing, const std::function<bool()>& can_go_on)
 {
+    const auto get_owner = [&](const std::string& file) { return IsIgnored(file.substr(file.rfind('/') + 1)) ? Owner_Nobody : Contains(files, file) ? Owner_Mod : Owner_Shared; };
     if (!is_folder)
-        return IsIgnored(path.substr(path.rfind('/') + 1)) ? Owner_Nobody : Contains(files, path) ? Owner_Mod : Owner_Shared;
-    std::vector<Entry> entries;
-    if (!ReadFolder(from + "/" + path, &entries))
-        return Owner_Unknown;
-    std::vector<Owner> owners;
-    for (const Entry& entry : entries)
+        return get_owner(path);
+    bool has_own = false, has_shared = false;
+    const auto count = [&](Owner owner)
     {
-        owners.push_back(MoveShared(files, from, to, path + "/" + entry.Name, entry.IsFolder, keeps_existing, can_go_on));
-        if (owners.back() == Owner_Unknown)
-            return Owner_Unknown;
-    }
-    const auto has = [&](Owner owner) { return std::find(owners.begin(), owners.end(), owner) != owners.end(); };
-    if (!has(Owner_Shared))
-        return has(Owner_Mod) ? Owner_Mod : Owner_Nobody;
-    if (!has(Owner_Mod))
-        return Owner_Shared;
-    if (!MakeFolders(to, path))
+        has_own |= owner == Owner_Mod;
+        has_shared |= owner == Owner_Shared;
+    };
+    std::vector<std::string> folders, moving;
+    const bool ok = ReadFolder(from + "/" + path, [&](const FsDirectoryEntry& entry)
+    {
+        if (entry.type == FsDirEntryType_Dir)
+            folders.push_back(entry.name);
+        else
+            count(get_owner(path + "/" + entry.name));
+    });
+    if (!ok)
         return Owner_Unknown;
-    for (size_t i = 0; i < entries.size(); i++)
-        if (const std::string child = "/" + path + "/" + entries[i].Name; owners[i] == Owner_Mod && !MoveInto(from + child, to + child, keeps_existing, can_go_on))
+    for (const std::string& name : folders)
+    {
+        const Owner owner = MoveShared(files, from, to, path + "/" + name, true, keeps_existing, can_go_on);
+        if (owner == Owner_Unknown)
+            return Owner_Unknown;
+        if (owner == Owner_Mod)
+            moving.push_back(name);
+        count(owner);
+    }
+    if (!has_shared)
+        return has_own ? Owner_Mod : Owner_Nobody;
+    if (!has_own)
+        return Owner_Shared;
+    // most folders with thousands of files belong to one mod, so only this keeps their names
+    const auto add_files = [&](const FsDirectoryEntry& entry)
+    {
+        if (entry.type != FsDirEntryType_Dir && get_owner(path + "/" + entry.name) == Owner_Mod)
+            moving.push_back(entry.name);
+    };
+    if (!MakeFolders(to, path) || !ReadFolder(from + "/" + path, add_files))
+        return Owner_Unknown;
+    for (const std::string& name : moving)
+        if (const std::string child = "/" + path + "/" + name; !MoveInto(from + child, to + child, keeps_existing, can_go_on))
             return Owner_Unknown;
     return Owner_Shared;
 }

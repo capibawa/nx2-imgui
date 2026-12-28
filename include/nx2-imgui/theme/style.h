@@ -51,6 +51,7 @@ inline float GetPixelSize() { return 1 / ImGui::GetIO().DisplayFramebufferScale.
 namespace Detail
 {
 inline constexpr float MenuTextSize = 18, TitleTextSize = 24, WindowRadius = 10;
+inline constexpr float LetterOffset = 1; // letters are a bit below the middle of their line. for a mark next to one
 inline constexpr float HandleSize = 20; // of a slider, and the shortest one of a scrollbar
 inline constexpr Color MenuColor = { IM_COL32(16, 18, 22, 255), IM_COL32(252, 252, 253, 255) };
 inline constexpr Color PanelColor = { IM_COL32(27, 30, 36, 255), IM_COL32(236, 239, 243, 255) };

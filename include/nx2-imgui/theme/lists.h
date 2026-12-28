@@ -22,6 +22,9 @@ inline constexpr float HighlightHeight = 52; // of a row
 inline constexpr float HighlightSpace = (HighlightHeight - ControlHeight) / 2; // above and below what can be pressed
 inline constexpr float RowGap = RowPadding + 6; // from what is in a row to what is next to its highlight
 
+// for the marks of a row. two lines of text are in the middle of it
+inline float GetMarkOffset(const RowInfo& row) { return *row.Text != 0 ? 0 : LetterOffset; }
+
 // a name and a smaller text below it if there is one, from start to end of a row
 inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
 {
@@ -41,7 +44,7 @@ inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 c
 inline void DrawRowInfo(const RowInfo& row, ImVec2 pos, float line_width, float end)
 {
     if (row.HasDot)
-        DrawStatusDot(ImVec2(pos.x + 8, pos.y + RowHeight / 2), row.Color);
+        DrawStatusDot(ImVec2(pos.x + 8, pos.y + RowHeight / 2 + GetMarkOffset(row)), row.Color);
     DrawRowText(pos, line_width, row.HasDot ? 28 : 0, end, row.Color, row.Name, row.Text);
 }
 
@@ -211,7 +214,7 @@ template<typename F> inline void Row(const RowInfo& row, float controls_width, F
 // opens something
 template<typename F = Detail::NoControls> inline bool RowLink(const RowInfo& row, float controls_width = 0, F&& draw = F())
 {
-    return Detail::PressRow(row, false, 24, [](ImVec2 end) { DrawChevron(ImVec2(end.x - 4, end.y), ImGui::IsItemHovered()); }, controls_width, draw);
+    return Detail::PressRow(row, false, 24, [&](ImVec2 end) { DrawChevron(ImVec2(end.x - 4, end.y + Detail::GetMarkOffset(row)), ImGui::IsItemHovered()); }, controls_width, draw);
 }
 
 // doesn't change it itself, like Switch(label, is_on)

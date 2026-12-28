@@ -31,14 +31,15 @@ bool ListSearch_Draw(ListSearch& search, const char* hint, float width)
     ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
     // the cross is in the same frame
     ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + Theme::ControlHeight), ImGui::GetColorU32(ImGuiCol_FrameBg), ImGui::GetStyle().FrameRounding);
-    DrawMagnifier(ImVec2(pos.x + Theme::ControlHeight / 2, pos.y + Theme::ControlHeight / 2));
+    const float center = pos.y + Theme::ControlHeight / 2 + Theme::Detail::LetterOffset;
+    DrawMagnifier(ImVec2(pos.x + Theme::ControlHeight / 2, center));
     if (text_width != width)
     {
         ImGui::SetCursorPosX(start.x + text_width);
         ImGui::PushStyleColor(ImGuiCol_Button, 0);
         was_cleared = ImGui::Button("##clear", ImVec2(Theme::ControlHeight, Theme::ControlHeight));
         ImGui::PopStyleColor();
-        DrawCross(ImVec2(pos.x + text_width + Theme::ControlHeight / 2, pos.y + Theme::ControlHeight / 2));
+        DrawCross(ImVec2(pos.x + text_width + Theme::ControlHeight / 2, center));
         ImGui::SetCursorPos(start);
         if (was_cleared)
             search = {};

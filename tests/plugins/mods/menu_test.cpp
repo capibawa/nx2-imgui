@@ -553,8 +553,8 @@ int main()
     PressMain("Sets");
     PressMain("Save what's on now");
     Check(m.Game.Sets.size() == 2 && HasName(m.Game.Sets[1].Mods, "B") && Exists(GAME "/mods/A + 1 more (2).set"), "two sets don't get the same name");
-    PressRow("A + 1 more (2)", "###delete");
-    PressRow("A + 1 more (2)", "###delete");
+    PressRow("A + 1 more (2)", "###Delete");
+    PressRow("A + 1 more (2)", "###Delete");
     PressMain("Back");
     Switch("B");
     PressMain("All games");
@@ -609,11 +609,11 @@ int main()
     Switch("Q");
     PressMain("Sets");
     PressMain("Save what's on now");
-    PressRow("P + 2 more", "###delete");
-    PressRow("P + 2 more", "###delete");
-    Check(m.Game.Sets.size() == 1 && HasFocus("P + 3 more", "###delete"), "after a set was deleted, it goes on with the next one");
-    PressRow("P + 3 more", "###delete");
-    PressRow("P + 3 more", "###delete");
+    PressRow("P + 2 more", "###Delete");
+    PressRow("P + 2 more", "###Delete");
+    Check(m.Game.Sets.size() == 1 && HasFocus("P + 3 more", "###Delete"), "after a set was deleted, it goes on with the next one");
+    PressRow("P + 3 more", "###Delete");
+    PressRow("P + 3 more", "###Delete");
     Check(m.Game.Sets.empty() && ImGui::GetFocusID() == ImHashStr("Save what's on now", 0, GetWindow("Mods")->ID), "or with the only button that is left");
     PressMain("Back");
     PressRow("Q", "Details");

@@ -214,6 +214,19 @@ inline bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
     return pressed;
 }
 
+// the same without a dialog. the first press only asks, and it's true at the second one. going away from it takes the question back
+inline bool ConfirmButton(const char* label, ImVec2 size = ImVec2(0, 0))
+{
+    if (size.x == 0)
+        size.x = Detail::GetButtonWidth(label, 0); // or it would get smaller with the question
+    bool* asks = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID(label));
+    const std::string id = std::string("###") + label;
+    const bool pressed = *asks ? DangerButton(("Sure?" + id).c_str(), size) : Button((label + id).c_str(), size);
+    const bool confirmed = pressed && *asks;
+    *asks = pressed ? !confirmed : *asks && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
+    return confirmed;
+}
+
 // the key presses it too, and it shows the icon of that key. flags like ImGuiInputFlags_Repeat
 inline bool ShortcutButton(const char* label, ImGuiKey key, ImVec2 size = ImVec2(0, 0), ImGuiInputFlags flags = 0)
 {

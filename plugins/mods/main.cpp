@@ -138,30 +138,20 @@ static void DrawMod(const Manager& m, size_t index, bool has_details)
         Manager_SetWanted(mod.Name, !mod.IsWanted);
 }
 
-// asks once more
 static void DrawDelete(size_t index, const std::vector<ModSet>& sets)
 {
-    const ModSet& set = sets[index];
     static size_t next = SIZE_MAX; // to go on with after one was deleted
-    static std::string removing; // pressed once
-    static constexpr ImVec2 size(ButtonWidth, 0);
-    const bool is_pressed = removing == set.Name ? Theme::DangerButton("Sure?###delete", size) : Theme::Button("Delete###delete", size);
+    const bool is_confirmed = Theme::ConfirmButton("Delete", ImVec2(ButtonWidth, 0));
     if (index == next)
     {
         ImGui::FocusItem();
         next = SIZE_MAX;
     }
-    if (removing == set.Name && !ImGui::IsItemHovered() && !ImGui::IsItemFocused())
-        removing.clear();
-    if (is_pressed && removing != set.Name)
-        removing = set.Name;
-    else if (is_pressed)
-    {
-        removing.clear();
-        Manager_RemoveSet(set.Name);
-        g_HasLostFocus = sets.size() == 1;
-        next = g_HasLostFocus ? SIZE_MAX : std::min(index, sets.size() - 2);
-    }
+    if (!is_confirmed)
+        return;
+    Manager_RemoveSet(sets[index].Name);
+    g_HasLostFocus = sets.size() == 1;
+    next = g_HasLostFocus ? SIZE_MAX : std::min(index, sets.size() - 2);
 }
 
 static void DrawSet(const Manager& m, size_t index, const std::vector<ModSet>& sets)

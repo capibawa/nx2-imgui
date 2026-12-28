@@ -193,6 +193,35 @@ static void CheckProgress()
     Check(longest_step < 20, "and back, without a jump");
 }
 
+static void CheckConfirmButton()
+{
+    static int confirmed;
+    static ImRect button;
+    Show([]
+    {
+        confirmed += Theme::ConfirmButton("Delete all of them");
+        button = GetItem();
+        Theme::Button("other");
+    });
+    const float width = button.GetWidth();
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_A);
+    Check(confirmed == 0 && button.GetWidth() == width, "the first press only asks, in a button of the same size");
+    Press(HidNpadButton_A);
+    Check(confirmed == 1, "the second one confirms it");
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_Up);
+    Press(HidNpadButton_A);
+    Check(confirmed == 1, "it asks again after going away, and after it was confirmed");
+    Press(HidNpadButton_Down);
+    Tap(button.GetCenter());
+    const bool only_asked = confirmed == 1;
+    Tap(button.GetCenter());
+    Check(only_asked && confirmed == 2, "a finger can do the same");
+}
+
 static void CheckEmptyList()
 {
     static float height;
@@ -234,6 +263,7 @@ int main()
     CheckMatches();
     CheckText();
     CheckProgress();
+    CheckConfirmButton();
     CheckEmptyList();
     return CheckResult();
 }

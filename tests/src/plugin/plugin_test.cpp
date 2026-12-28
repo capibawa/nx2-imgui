@@ -1093,6 +1093,37 @@ static void TestDragWindow()
     Check(window->Pos.x > pos.x + 30, "one with nothing to scroll is moved, like imgui's own");
 }
 
+static void TestChoiceAlignment()
+{
+    int choice = 0;
+    const auto field = [&]
+    {
+        ImGui::SetNextWindowPos(ImVec2(100, 100));
+        Theme::BeginWindow("Aligned");
+        ImGui::SetNextItemWidth(300);
+        Theme::Choice("##same", &choice, { "Same", "Same", "Same" });
+        ImGui::Dummy(ImVec2(300, 200));
+        Theme::EndWindow();
+    };
+    // the first and last of what is white: the text of the field, and of the entries that aren't chosen
+    const auto get_text = [](const ImGuiWindow* window, float min_y, float max_y)
+    {
+        ImVec2 ends(FLT_MAX, 0);
+        for (const ImDrawVert& vertex : window->DrawList->VtxBuffer)
+            if (vertex.col == IM_COL32_WHITE && vertex.pos.y > min_y && vertex.pos.y < max_y)
+                ends = ImVec2(ImMin(ends.x, vertex.pos.x), ImMax(ends.y, vertex.pos.x));
+        return ends;
+    };
+    for (int i = 0; i < 5; i++)
+        DrawPicture({}, field);
+    const ImGuiWindow* window = FindWindow("Aligned");
+    const ImVec2 pos = window->WorkRect.Min;
+    Touch(field, ImVec2(pos.x + 50, pos.y + 20));
+    const auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+    const ImVec2 closed = get_text(window, pos.y, pos.y + 40), open = popups.Size == 1 ? get_text(popups[0].Window, 0, FLT_MAX) : ImVec2();
+    Check(closed.x > pos.x && closed.x == open.x && closed.y == open.y, "the entries of a choice are in line with the text of its field");
+}
+
 static void TestLongChoices()
 {
     static constexpr int count = 12;
@@ -1611,6 +1642,7 @@ int main()
     TestListSize();
     TestNestedScrollbars();
     TestDragWindow();
+    TestChoiceAlignment();
     TestLongChoices();
     TestSettings();
     TestNarrowSliders();

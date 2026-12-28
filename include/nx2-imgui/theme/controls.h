@@ -145,8 +145,10 @@ inline void DrawArrow(float right, float y, bool highlighted)
 
 template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int count, F&& get_name, ImRect anchor, float row_width = 0)
 {
-    static constexpr float MinPopupWidth = 232, PopupPadding = 4, TextX = 14, CheckWidth = 40;
+    static constexpr float MinPopupWidth = 232, PopupPadding = 2, CheckSize = 16;
     static constexpr int ShownChoices = 8;
+    // in line with the text and the arrow of the field
+    const float text_x = ImGui::GetStyle().FramePadding.x - PopupPadding, check_width = text_x + CheckSize + Gap;
     if (!ImGui::IsPopupOpen(popup, 0))
     {
         ImGui::GetCurrentContext()->NextWindowData.ClearFlags(); // like BeginComboPopup()
@@ -156,7 +158,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
     const float sides = 2 * PopupPadding + (row_width || count <= ShownChoices ? 0 : ImGui::GetStyle().ScrollbarSize);
     float width = (row_width ? MinPopupWidth : ImMax(MinPopupWidth, anchor.GetWidth())) - sides;
     for (int i = 0; i < count; i++)
-        width = ImMax(width, TextX + ImGui::CalcTextSize(std::string(get_name(i)).c_str()).x + CheckWidth);
+        width = ImMax(width, text_x + ImGui::CalcTextSize(std::string(get_name(i)).c_str()).x + check_width);
     // open at the right of a row, or in line with the left edge of a field
     if (row_width)
     {
@@ -183,9 +185,9 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
     {
         ImGui::PushID(i);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const float y = pos.y + ControlHeight / 2, text_end = pos.x + width - CheckWidth;
+        const float y = pos.y + ControlHeight / 2, text_end = pos.x + width - check_width;
         const std::string text = get_name(i);
-        if (FlatButton("choice", ImVec2(width, ControlHeight), ImVec2(2, 2)))
+        if (FlatButton("choice", ImVec2(width, ControlHeight)))
         {
             *value = i;
             ImGui::CloseCurrentPopup();
@@ -193,10 +195,10 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
         if (i == *value)
         {
             ImGui::SetItemDefaultFocus();
-            ImGui::RenderCheckMark(list, ImVec2(pos.x + width - 30, y - 8), AccentColor, 16);
+            ImGui::RenderCheckMark(list, ImVec2(pos.x + width - text_x - CheckSize, y - CheckSize / 2), AccentColor, CheckSize);
         }
         ImGui::PushStyleColor(ImGuiCol_Text, i == *value ? AccentColor : IM_COL32_WHITE);
-        ImGui::RenderTextEllipsis(list, ImVec2(pos.x + TextX, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text.c_str(), text.c_str() + text.size(), nullptr);
+        ImGui::RenderTextEllipsis(list, ImVec2(pos.x + text_x, y - ImGui::GetFontSize() / 2), ImVec2(text_end, pos.y + ControlHeight), text_end, text.c_str(), text.c_str() + text.size(), nullptr);
         ImGui::PopStyleColor();
         ImGui::PopID();
     }

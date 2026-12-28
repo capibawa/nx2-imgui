@@ -54,6 +54,8 @@ bool       Contains(const PathHashes& hashes, u64 hash);
 bool       Contains(const PathHashes& hashes, const std::string& path);
 PathHashes Join(const PathHashes& a, const PathHashes& b);
 PathHashes GetCommon(const PathHashes& a, const PathHashes& b);
+size_t     CountCommon(const PathHashes& a, const PathHashes& b, size_t limit = SIZE_MAX);
+inline bool HasCommon(const PathHashes& a, const PathHashes& b) { return CountCommon(a, b, 1) != 0; }
 PathHashes GetWithout(const PathHashes& a, const PathHashes& b);
 
 template<typename F> static bool WalkFolder(const std::string& base, const std::string& path, F&& use)

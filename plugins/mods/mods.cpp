@@ -522,9 +522,9 @@ std::vector<ModPlan> Mods_GetPlans(const GameMods& game)
     {
         ModPlan plan = { .Winner = -1 };
         // it's about the romfs.bin next to it, that of another mod can have less than the game needs
-        if (!GetCommon(taken, images).empty())
+        if (HasCommon(taken, images))
             taken = Join(taken, replace);
-        plan.BlockedBy = !GetCommon(mod.Files, game.KaiMods).empty() ? Blocker_KaiMods : !GetCommon(mod.Files, game.Cheats).empty() ? Blocker_Cheats : Blocker_None;
+        plan.BlockedBy = HasCommon(mod.Files, game.KaiMods) ? Blocker_KaiMods : HasCommon(mod.Files, game.Cheats) ? Blocker_Cheats : Blocker_None;
         plan.Used = plan.BlockedBy != Blocker_None ? GetWithout(mod.Placed, game.KaiMods) : GetWithout(mod.Files, taken);
         plan.UsesPatches = mod.IsWanted && (plan.BlockedBy == Blocker_None || !mod.Placed.empty());
         plan.PatchesChange = std::any_of(mod.Patches.begin(), mod.Patches.end(), [&](const Patch& patch) { return plan.UsesPatches ? !patch.IsSame : patch.IsThere; });
@@ -541,10 +541,11 @@ std::vector<ModPlan> Mods_GetPlans(const GameMods& game)
             plan.LostCount = lost.size();
             int winners = 0;
             for (size_t i = 0; !lost.empty() && i < plans.size(); i++)
-                if ((plans[i].BlockedBy != Blocker_None || game.Mods[i].IsWanted) && !GetCommon(lost, plans[i].Used).empty())
+                if ((plans[i].BlockedBy != Blocker_None || game.Mods[i].IsWanted) && HasCommon(lost, plans[i].Used))
                 {
                     plan.Winner = i;
-                    winners++;
+                    if (++winners == 2)
+                        break;
                 }
             if (winners != 1)
                 plan.Winner = -1;
@@ -771,7 +772,7 @@ static ModError MoveIn(GameMods& game, Mod& mod, const PathHashes& entering, con
     const std::string folder = GetModFolder(game.Id, mod.Name);
     // moving that one out failed
     for (const Mod& other : game.Mods)
-        if (&other != &mod && !GetCommon(other.Placed, entering).empty())
+        if (&other != &mod && HasCommon(other.Placed, entering))
         {
             Overlay_Log("files of %s are still in the way of %s", other.Name.c_str(), folder.c_str());
             return ModError_CantMove;

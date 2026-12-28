@@ -1,8 +1,7 @@
 // turns layeredfs mods on and off
 
+#include "bundled.h"
 #include "manager.h"
-#include "nx2-imgui/overlay.h"
-#include "nx2-imgui/theme.h"
 #include <algorithm>
 #include <numeric>
 #include <stdio.h>
@@ -12,7 +11,7 @@
 extern "C" { size_t __nx_heap_size = 0xA00000; }
 
 static constexpr char  OwnName[] = "nx2-imgui-mods";
-static constexpr char  CantReadGame[] = "Can't read its mods, see /logs/nx2-imgui-mods.log";
+static constexpr char  CantReadGame[] = "Can't read mods. See /logs/nx2-imgui-mods.log";
 static constexpr float Width = 680, ButtonWidth = 104, ShownRows = 7.5f; // half of one shows that there are more
 
 struct StateText
@@ -56,20 +55,20 @@ static StateText GetStateText(const Manager& m, size_t index)
     const ModPlan& plan = m.Plans[index];
     switch (m.Errors[index])
     {
-    case ModError_CantMove:   return { Theme::ErrorColor, "Can't move its files, see /logs/nx2-imgui-mods.log" };
-    case ModError_CantSave:   return { Theme::ErrorColor, "Can't save that, see /logs/nx2-imgui-mods.log" };
-    case ModError_Incomplete: return { Theme::ErrorColor, "Some of its files were gone, copy it again" };
+    case ModError_CantMove:   return { Theme::ErrorColor, "Can't move files. See /logs/nx2-imgui-mods.log" };
+    case ModError_CantSave:   return { Theme::ErrorColor, "Can't save changes. See /logs/nx2-imgui-mods.log" };
+    case ModError_Incomplete: return { Theme::ErrorColor, "Missing files. Copy the mod again." };
     default:                  break;
     }
     if (mod.FileCount == 0)
-        return { Theme::DimColor, "Has nothing that kaiHEN can load" };
+        return { Theme::DimColor, "No files kaiHEN can load" };
     if (plan.BlockedBy == Blocker_KaiMods && !mod.Placed.empty())
-        return { Theme::ErrorColor, "KaiMods uses its files, turn it off there first" };
+        return { Theme::ErrorColor, "Turn this mod off in KaiMods first." };
     const ImU32 blocked_color = mod.IsWanted ? Theme::ErrorColor : Theme::DimColor;
     if (plan.BlockedBy == Blocker_KaiMods)
-        return { blocked_color, "Has the same files as a mod in KaiMods" };
+        return { blocked_color, "Conflicts with a mod in KaiMods" };
     if (plan.BlockedBy == Blocker_Cheats)
-        return { blocked_color, "Same file as the cheat helper, open the cheat menu" };
+        return { blocked_color, "Conflicts with the cheat helper. Open Cheats." };
     if (!plan.NeedsMove())
         switch (m.PatchUses[index])
         {
@@ -93,12 +92,13 @@ static StateText GetGameText(const Manager& m)
         return { Theme::ErrorColor, CantReadGame };
     if (mods.empty())
         return { Theme::DimColor, "No mods yet" };
-    const std::string count = std::to_string(CountOn(mods)) + " of " + std::to_string(mods.size()) + " on";
+    const int on = CountOn(mods);
+    const std::string count = std::to_string(on) + " of " + std::to_string(mods.size()) + " on";
     // DrawProblem() says why nothing is loaded
     if (m.IsOff)
         return { Theme::DimColor, count };
     if (m.Started.Id != m.Shown || R_SUCCEEDED(m.Started.Error))
-        return { CountOn(mods) != 0 ? Theme::GoodColor : Theme::DimColor, count };
+        return { on != 0 ? Theme::GoodColor : Theme::DimColor, count };
     char text[64];
     snprintf(text, sizeof(text), ", but romfs files didn't load: 0x%x", m.Started.Error);
     return { Theme::ErrorColor, count + text };
@@ -229,8 +229,7 @@ static void ScrollToTop() { ImGui::SetNextWindowScroll(ImVec2(0, 0)); }
 static std::vector<size_t> GetSorted(const std::vector<Mod>& mods)
 {
     std::vector<size_t> sorted(mods.size());
-    for (size_t i = 0; i < sorted.size(); i++)
-        sorted[i] = i;
+    std::iota(sorted.begin(), sorted.end(), 0);
     std::sort(sorted.begin(), sorted.end(), [&](size_t a, size_t b) { return ComesBefore(mods[a].Name, mods[b].Name); });
     return sorted;
 }
@@ -258,23 +257,13 @@ template<typename F> static void DrawFooter(const Manager& m, F&& draw)
     Theme::Footer(draw);
 }
 
-static void DrawFooterText(const std::string& text, float width)
-{
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float y = pos.y + (Theme::ControlHeight - Theme::SmallTextSize) / 2;
-    ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    Theme::DrawText(ImVec2(pos.x, y), width, text.c_str(), Theme::DimColor);
-    ImGui::PopFont();
-    ImGui::SetCursorScreenPos(ImVec2(pos.x + width + Theme::Gap, pos.y));
-}
-
 // for all of the mods
 static void DrawModsFooter(const Manager& m)
 {
     static constexpr float sets_width = 80, all_width = 160;
     const std::vector<ModSet>& sets = m.Game.Sets;
     const auto set = std::find_if(sets.begin(), sets.end(), Manager_IsSetOn);
-    DrawFooterText(set != sets.end() ? "Set: " + set->Name : "No set in use", Width - sets_width - all_width - 2 * Theme::Gap);
+    Theme::FooterHint(set != sets.end() ? ("Set: " + set->Name).c_str() : "No set in use", Width - sets_width - all_width - 2 * Theme::Gap);
     if (Theme::Button("Sets", ImVec2(sets_width, 0)))
     {
         g_Page = Page_Sets;
@@ -322,15 +311,20 @@ static std::string GetFactsText(const Manager& m, const Mod& mod)
 static StateText GetRivalText(const Manager& m, size_t index, size_t other)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
-    const PathHashes common = GetCommon(mods[index].Files, mods[other].Files);
-    const auto count_used = [&](size_t mod) { return GetCommon(common, m.Plans[mod].Used).size(); };
-    // the upper one's, unless a third mod has them too or it's blocked
-    const size_t upper = std::min(index, other), winner = count_used(upper) != 0 ? upper : std::max(index, other), used = count_used(winner);
+    const size_t common = CountCommon(mods[index].Files, mods[other].Files);
+    // the files in Used already belong to the first mod
+    auto [winner, rival] = std::minmax({ index, other });
+    size_t used = CountCommon(m.Plans[winner].Used, mods[rival].Files);
+    if (used == 0)
+    {
+        std::swap(winner, rival);
+        used = CountCommon(m.Plans[winner].Used, mods[rival].Files);
+    }
     std::string text;
     if (used == 0)
-        text = common.size() == 1 ? "neither mod's file is used" : "neither mod's files are used";
+        text = common == 1 ? "neither mod's file is used" : "neither mod's files are used";
     else
-        text = (used == common.size() ? "" : std::to_string(used) + " of ") + std::to_string(common.size()) + (common.size() == 1 ? " file" : " files") + (used == 1 ? " comes from " : " come from ") + mods[winner].Name;
+        text = (used == common ? "" : std::to_string(used) + " of ") + std::to_string(common) + (common == 1 ? " file" : " files") + (used == 1 ? " comes from " : " come from ") + mods[winner].Name;
     if (!mods[index].IsWanted || !mods[other].IsWanted)
         return { Theme::DimColor, "If both are on, " + text };
     text[0] = ImToUpper(text[0]);
@@ -365,7 +359,7 @@ static void DrawDetails(const Manager& m, size_t index)
 {
     const std::vector<Mod>& mods = m.Game.Mods;
     std::vector<size_t> rivals = GetSorted(mods);
-    std::erase_if(rivals, [&](size_t other) { return other == index || GetCommon(mods[index].Files, mods[other].Files).empty(); });
+    std::erase_if(rivals, [&](size_t other) { return other == index || !HasCommon(mods[index].Files, mods[other].Files); });
     const std::string description = m.HasDetails ? ShortenToLines(m.Details.Description, 7) : "";
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -405,7 +399,7 @@ static void DrawDetails(const Manager& m, size_t index)
 static void DrawSetsFooter(const Manager& m)
 {
     static constexpr float button_width = 228;
-    DrawFooterText("A set turns its mods on and all others off.", Width - button_width - Theme::Gap);
+    Theme::FooterHint("A set turns on only the mods in it.", Width - button_width - Theme::Gap);
     const std::vector<ModSet>& sets = m.Game.Sets;
     ImGui::BeginDisabled(CountOn(m.Game.Mods) == 0 || std::any_of(sets.begin(), sets.end(), Manager_IsSetOn));
     if (Theme::Button("Save what's on now", ImVec2(button_width, 0)))
@@ -476,7 +470,7 @@ static void DrawGames(const Manager& m)
         ImGui::SameLine(start + Width - search_width);
     if (g_IsNewPage && std::none_of(m.Games.begin(), m.Games.end(), [](const GameEntry& game) { return game.Id == g_LastGame; }))
         ScrollToTop();
-    DrawSearchedList("games", rows, g_GameSearch, "Search", search_width, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str(), m.IsOff); });
+    DrawSearchedList("games", std::move(rows), g_GameSearch, "Search", search_width, [&](size_t i) -> const std::string& { return m.GameNames[i]; }, [&](size_t i) { DrawGame(m.Games[i], m.GameNames[i].c_str(), m.IsOff); });
 }
 
 // or it would stay at a button that is gone
@@ -511,11 +505,7 @@ static void OpenMenu()
 static void DrawMenu()
 {
     const Manager& m = Manager_Lock();
-    ImGui::SetNextWindowPos(ImVec2(640, 360), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    // as wide as its rows or text, but even
-    const auto make_even = [](ImGuiSizeCallbackData* data) { data->DesiredSize.x = ImCeil(data->DesiredSize.x / 2) * 2; };
-    ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX), make_even);
-    if (Theme::BeginWindow("Mods", nullptr, ImGuiWindowFlags_NoMove))
+    if (Bundled::BeginListWindow("Mods", Width))
     {
         const auto is_shown = [&](const Mod& mod) { return mod.Name == m.DetailsOf; };
         if (g_Page == Page_Mods && Manager_CanShowDetails())
@@ -551,13 +541,7 @@ int main()
     const Result rc = Manager_Start();
     if (R_FAILED(rc))
         return rc;
-    OverlayInfo info = {};
-    info.Name = OwnName;
-    info.Title = "Mods";
-    info.Version = APP_VERSION;
-    info.Author = "capibawa";
-    info.Repository = "github.com/capibawa/nx2-imgui";
-    info.OnDrawMenu = DrawMenu;
+    OverlayInfo info = Bundled::Info(OwnName, "Mods", DrawMenu);
     info.OnOpenMenu = OpenMenu;
     return Overlay_Run(info);
 }

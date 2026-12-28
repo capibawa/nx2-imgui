@@ -528,7 +528,7 @@ int main()
     Check(g_Page == Page_Mods && HasFocus("B", "Details"), "b goes back to where it was");
     Switch("B");
     Switch("Empty");
-    Check(!m.Game.Mods[3].IsWanted && GetText("Empty") == "Has nothing that kaiHEN can load", "one without files can't be switched");
+    Check(!m.Game.Mods[3].IsWanted && GetText("Empty") == "No files kaiHEN can load", "one without files can't be switched");
 
     Switch("C");
     PressMain("Sets");
@@ -627,7 +627,7 @@ int main()
     if (system("rm -r sdmc:/kaihen/contents/0100000000030000") != 0)
         return 1;
 
-    static constexpr char error[] = "Can't move its files, see /logs/nx2-imgui-mods.log";
+    static constexpr char error[] = "Can't move files. See /logs/nx2-imgui-mods.log";
     g_Program = Id;
     Reopen();
     Switch("A");
@@ -796,7 +796,7 @@ int main()
     Write("sdmc:/kaihen/mods/.state/0100000000010000/x.on", "kaihen/contents/0100000000010000/romfs/4\tx\n");
     open(OtherId);
     Switch("mod4");
-    Check(GetText("mod4") == "Has the same files as a mod in KaiMods" && !IsOn("mod4"), "a mod that kaimods is in the way of can't be turned on");
+    Check(GetText("mod4") == "Conflicts with a mod in KaiMods" && !IsOn("mod4"), "a mod blocked by KaiMods can't be turned on");
 
     Write(GAME "/mods/Code/exefs/00ff.ips");
     Write(GAME "/mods/Code/romfs/code");

@@ -220,6 +220,27 @@ PathHashes GetCommon(const PathHashes& a, const PathHashes& b)
     return out;
 }
 
+// the details page checks every mod each frame, without needing a list of the matches
+size_t CountCommon(const PathHashes& a, const PathHashes& b, size_t limit)
+{
+    size_t count = 0;
+    auto left = a.begin(), right = b.begin();
+    while (left != a.end() && right != b.end() && count < limit)
+    {
+        if (*left < *right)
+            ++left;
+        else if (*right < *left)
+            ++right;
+        else
+        {
+            ++count;
+            ++left;
+            ++right;
+        }
+    }
+    return count;
+}
+
 PathHashes GetWithout(const PathHashes& a, const PathHashes& b)
 {
     PathHashes out;

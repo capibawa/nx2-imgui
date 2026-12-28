@@ -22,7 +22,7 @@ Everything is in the namespace `Theme` and works like Dear ImGui: call it in eac
 
 ![A window with a switch, a choice and a slider](theme/first-menu.png)
 
-This is a complete plugin. Its build is explained in [ImGui in a plugin](plugins.md).
+This is a complete plugin. [ImGui in a plugin](plugins.md) says how to build it.
 
 ```cpp
 #include "imgui.h"
@@ -115,22 +115,33 @@ After each row, its control is ImGui's last item, for functions like `ImGui::IsI
 A slider changes its value in each frame while a finger moves it. To write the file only once, wait until nothing is held:
 
 ```cpp
-static void DrawAndSave()
+static bool g_HasChanged;
+
+static void Save()
 {
-    static bool has_changed;
-    Theme::Settings rows(480);
-    has_changed |= rows.Switch("Show on screen", &g_IsShown);
-    has_changed |= rows.Slider("Background", &g_Opacity, 0, 100, "%d%%");
-    if (!has_changed || ImGui::IsAnyItemActive())
+    if (!g_HasChanged)
         return;
-    has_changed = false;
+    g_HasChanged = false;
     char text[64];
     snprintf(text, sizeof(text), "shown = %d\nopacity = %d\n", g_IsShown, g_Opacity);
     Overlay_SaveSettings(text);
 }
+
+static void DrawAndSave()
+{
+    Theme::Settings rows(480);
+    g_HasChanged |= rows.Switch("Show on screen", &g_IsShown);
+    g_HasChanged |= rows.Slider("Background", &g_Opacity, 0, 100, "%d%%");
+    if (!ImGui::IsAnyItemActive())
+        Save();
+}
 ```
 
-Use `|=` and not `||`, which would skip the rows after one that changed. If the menu closes while something is held, this saves the next time it opens. To save right away, do it in `OnCloseMenu` too. The [clock](../examples/plugin/clock/main.cpp) also loads its setting, and shows an error if it can't be saved.
+Use `|=` and not `||`, which would skip the rows after one that changed. Set `Save` as `OnCloseMenu` too, because the menu can close while something is held.
+
+Load the settings in `OnStart`, or in a mod after `Overlay_Run`. Check the values from the file before you use them. The [clock](../examples/plugin/clock/main.cpp) does that, and shows an error if its setting can't be loaded or saved.
+
+A slider can stay active for long with a controller. [FPS](../plugins/fps/main.cpp) and [FTP](../plugins/ftp/main.cpp) also save when nothing has changed for half a second.
 
 ### Changes that can fail
 
@@ -143,7 +154,7 @@ static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
     if (Theme::Settings(480).Switch("Start with the console", starts_at_boot))
         has_failed = !set_boot(!starts_at_boot);
     if (has_failed)
-        Theme::TextWrapped(Theme::ErrorColor, 480, "Can't change that, see /logs/my-plugin.log");
+        Theme::TextWrapped(Theme::ErrorColor, 480, "Can't change startup settings. See /logs/my-plugin.log");
 }
 ```
 
@@ -156,7 +167,7 @@ static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
 | `Button(label, size)` | Most actions. |
 | `MainButton(label, size)` | The most likely one. At most one in a window. |
 | `DangerButton(label, size)` | What can lose something. |
-| `ConfirmButton(label, size)` | Only what deletes something, without a dialog. The first press only asks "Are you sure?", or "Sure?" if the button is too small for that. It returns true at the second one. |
+| `ConfirmButton(label, size)` | Only what deletes something, without a dialog. The first press only asks "Are you sure?", or "Sure?" if the button is too small for that. The second one returns true. Moving away cancels it. |
 | `ShortcutButton(label, key, size, flags)` | An action that a button of the controller does too, from anywhere in the window. |
 | `MainShortcutButton(label, key, size, flags)` | The blue version of that. |
 | `BackButton(label, size)` | Going back, with B too. |
@@ -212,7 +223,7 @@ static void DrawToolbar(bool* is_on, int* mode, float* speed)
 }
 ```
 
-- `ImGui::SetNextItemWidth` sets the width of a choice or a slider. A label that starts with `##` isn't shown.
+- `ImGui::SetNextItemWidth` sets the width of a choice or a slider. The number and the label of a slider are next to that. A label that starts with `##` isn't shown.
 - In a table, pass a switch the width of its column: `Theme::Switch("##boot", &value, 120)`. It's in the middle of the column, and all of that can be tapped.
 
 See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp).
@@ -226,19 +237,25 @@ See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/
 ```cpp
 static void DrawProgress(int count, int all)
 {
+    if (all <= 0)
+        return Theme::IndeterminateProgress(480, "Searching");
     const std::string text = std::to_string(count) + " files";
     Theme::Progress((float)count / all, 480, text.c_str(), Theme::ProgressText_Right, "1000 files");
-    Theme::IndeterminateProgress(480, "Searching");
 }
 ```
 
 The last text is the longest one that can be there. It keeps the bar as long as it is while the text next to it changes. Inside the bar, it isn't needed.
+
+The text next to the bar gets at most half of the width. A longer one ends with "...".
 
 ## Lists
 
 ![A list of backups with switches and Delete buttons, the last row half visible](theme/list.png)
 
 ```cpp
+#include <string>
+#include <vector>
+
 struct Backup
 {
     std::string Name, Text;
@@ -256,7 +273,7 @@ static void DrawBackups(std::vector<Backup>* backups)
         const Theme::RowInfo row = { .Name = backup.Name.c_str(), .Text = backup.Text.c_str() };
         const bool is_pressed = Theme::RowSwitch(row, backup.IsKept, button_width, [&]
         {
-            if (Theme::Button("Delete", ImVec2(button_width, 0)))
+            if (Theme::ConfirmButton("Delete", ImVec2(button_width, 0)))
                 deleted = i;
         });
         if (is_pressed)
@@ -291,10 +308,10 @@ In C++17, leave out the `.Name =` and keep the order of the fields: `{ name, tex
 
 For the parts around a list:
 
-- `Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it, for a list with more than `Theme::SearchedRows`. Draw it right before the list, and only the rows for which `search.Matches(name)` is true. If there are none, draw a `Placeholder` in the list. `search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
+- `Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it, for a list with more than `Theme::SearchedRows`. Draw it right before the list, and only the rows for which `search.Matches(name)` is true. Pass their number to `BeginList`, and the number of the hidden ones as the last parameter, so that the window keeps its height. If no row is left, draw a `Placeholder` in the list. `search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
 - `Theme::EmptyList(name, width, text)` says that there are no rows, in place of the list. The smaller text below the name can be left out. See [FTP](../plugins/ftp/main.cpp).
 - `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. The last two are for buttons, and can be left out. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. See [Mods](../plugins/mods/main.cpp).
+- `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. `Theme::FooterHint(text, width)` shows one or two lines of small text in it, to the left of the buttons. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
 
 ## Tables
@@ -405,7 +422,7 @@ static void DrawPages()
     static bool is_open, goes_back;
     if (is_open)
     {
-        goes_back = Theme::Page({ "Color", "Of the text on screen" }, 480, DrawColors);
+        goes_back = Theme::Page({ "Color", "HUD text" }, 480, DrawColors);
         is_open = !goes_back;
         return;
     }
@@ -456,7 +473,7 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 | `Label(name, width)` | A name. What you draw next is its value, and starts that far from the name's left side. |
 | `Placeholder(text, color)` | In the middle of what is left of the window, if there is nothing else to show. |
 | `Message(name, width, text, color)` | Why there's nothing else in the window, or an error, with a smaller text below it that says what to do. See [Plugins](../plugins/plugins/main.cpp). |
-| `SmallHint(text)` | A smaller, dim explanation. Long ones get more lines. |
+| `SmallHint(text, width, color)` | A smaller explanation, dim without a color. Long ones get more lines. |
 | `AlignFirstText()` | Before a text at the top of a window, or the space above it looks too large. |
 | `GetSizeText(bytes)` | Like `1.5 MB`. |
 
@@ -468,16 +485,16 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 | `ErrorColor` | What failed. |
 | `DimColor` | What is off, and less important text. |
 | `AccentColor` | What is highlighted or chosen. |
-| `EditedColor` | Values the user has changed, even when another item has focus. |
+| `EditedColor` | Values that the user has changed. |
 | `HighlightColor`, `MainColor`, `ButtonColor`, `LineColor` | The background of the highlight, of blue and gray buttons, and lines. |
+| `MainHoveredColor`, `MainActiveColor` | Blue buttons with the highlight, and while they are held. |
 
-The overlay follows the user's [menu theme](menu-settings.png). Each color has two variants, and the one in use is selected while the window is drawn.
+These colors are different in the dark and the light [menu theme](menu-settings.png). `Overlay_GetStatus().LightTheme` says which one is used.
 
 - Instead of `IM_COL32_WHITE` for text, use `TextColor`. White can't be read in a light window.
 - Keep a `Theme::Color` if the color should follow the theme. You can define your own with `static constexpr Theme::Color CarColor = { dark, light };`.
-- Converting to `ImU32` captures the current color. Do this while drawing. For a variadic call like `ImGui::Text("%08X", ImU32(CarColor))`, convert explicitly.
+- An `ImU32` stays the same when the theme changes, so only convert to it while drawing. Functions like `ImGui::Text` need that too: `ImGui::Text("%08X", ImU32(CarColor))`.
 - What is outside of these windows is always dark, like the HUD.
-- `Overlay_GetStatus().LightTheme` reports the active menu theme. **Dark** and **Light** override the console. **System** reads the console theme when selected and each time the menu opens. If a read fails, the overlay logs the error and keeps the last successful reading, or dark before the first success.
 - Game mods stay dark. Apps can call `Theme::SetLight(true)` before opening their windows.
 
 | Size | |
@@ -486,6 +503,8 @@ The overlay follows the user's [menu theme](menu-settings.png). Each color has t
 | `RowHeight` | 60, of rows in lists. |
 | `Gap` | 12, between two controls. |
 | `WindowPadding` | 16, from the side of a window to its contents. |
+| `RowPadding` | 10, from what is in a row to the sides of its highlight. |
+| `ControlRadius` | 6, of the corners of buttons and inputs. |
 | `SmallTextSize` | 16, for `ImGui::PushFont(nullptr, Theme::SmallTextSize)`. |
 
 ## Your own controls
@@ -513,9 +532,9 @@ Set it as `OnDrawHud`. The two numbers are the place on the screen: 0 is left or
 
 ## Names from v0.10.0
 
-The global color constants from v0.10.0 remain `constexpr ImU32`. Windows drawn with `PushTheme()` keep the dark palette so plugins that draw white text stay readable. To follow the menu theme, migrate the window and its colors together to `Theme::`.
+The names from v0.10.0 still work. Windows with `PushTheme()` are always dark, because plugins may draw white text in them. For the theme of the menu, change the window and its colors to those in `Theme`.
 
-These names or parameters have changed in `Theme`.
+These have another name there, or other parameters:
 
 | v0.10.0 | Now |
 |---|---|

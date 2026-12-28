@@ -4,13 +4,13 @@ Shows Dear ImGui windows from a LayeredFS mod, for example to debug it. The mod 
 
 This is experimental and was only tested in a few games.
 
-For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h) and can share the [overlay theme and controls](theme.md).
+For windows on top of every game, [make a plugin](plugins.md) instead. Both use the functions in [`overlay.h`](../include/nx2-imgui/overlay.h) and can use the [overlay theme and controls](theme.md).
 
-Press both sticks to open or close the menu. It works with a controller, touch and the Joy-Con 2 as a mouse. The game keeps running, but gets no input except motion while the menu is open.
+Press both sticks to open or close the menu. The menu works with a controller, touch and the Joy-Con 2 as a mouse. The game keeps running, but only gets motion input while it's open.
 
 ## Installing the demo
 
-Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) into `/kaihen/contents/<title id>/mods/`, turn it on in [the mods plugin](../plugins/mods/README.md) and restart the game. Without that plugin, copy the demo's `subsdk9` into `/kaihen/contents/<title id>/exefs/` instead.
+Copy `mods/ImGui Demo` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) into `/kaihen/contents/<title id>/mods/`, turn it on in [the mods plugin](../plugins/mods/README.md) and restart the game. Without that plugin, copy the demo's `subsdk9` into `/kaihen/contents/<title id>/exefs/` instead, if there isn't one already.
 
 ## How it works
 
@@ -38,20 +38,19 @@ int main() { return Overlay_Run({ .OnDrawMenu = DrawMenu }); }
 
 A game loads `subsdk0` to `subsdk9`, and may have some of its own. If another mod already uses `subsdk9`, rename yours to a free one. The cheat helper uses `subsdk8` if it's free.
 
-[`make mods`](../README.md#building) builds these [examples](../examples/README.md#game-mods):
+[`make mods`](../README.md#building) builds the [example mods](../examples/README.md#game-mods).
 
-| File | What it shows |
-|---|---|
-| [`mod-demo.nso`](../examples/plugin/demo/main.cpp) | The Dear ImGui demo, from the same code as the plugin |
-| [`mod-log.nso`](../examples/mod/log/main.cpp) | The log window, with how long the game takes to open its files |
-| [`mod-live-values.nso`](../examples/mod/live-values/main.cpp) | Values in the game's memory, by their offset from `main` |
-| [`mod-frame-times.nso`](../examples/mod/frame-times/main.cpp) | A graph of how long each frame takes |
-| [`mod-game-speed.nso`](../examples/mod/game-speed/main.cpp) | A slider for the game's speed, which replaces the SDK's and NVN's clocks |
-| [`mod-function-calls.nso`](../examples/mod/function-calls/main.cpp) | How often the game calls a function, and what calls it |
-| [`mod-textures.nso`](../examples/mod/textures/main.cpp) | The game's textures, with a list to choose from |
-| [`mod-notes.nso`](../examples/mod/notes/main.cpp) | Notes for each game, saved on the SD card |
-| [`mod-memory-viewer.nso`](../examples/mod/memory-viewer/main.cpp) | The memory viewer below, opened at a struct of the mod |
-| [`mod-vignette.nso`](../examples/mod/vignette/main.cpp) | Darkens the edges of the game's picture with its own shaders |
+### Packaging a mod
+
+For [the mods plugin](../plugins/mods/README.md#adding-a-mod), put `exefs/` into a folder with the name of the mod. Next to it can be a [`mod.ini`](../examples/plugin/demo/mod.ini), which "Details" shows. The format is the same as in [KaiMods](https://github.com/jasdhfafdsf-web/KaiMods):
+
+```ini
+version=1.0
+author=Name
+summary=What the mod does
+```
+
+`description` works instead of `summary` too, and `\n` starts a new line. Don't include `on.flag` and `moved.txt`, the plugin makes them for itself.
 
 ## Replacing the game's functions
 
@@ -87,7 +86,7 @@ int main()
 1. Copy these, and keep their folder structure: `include/`, `src/common/`, `src/mod/`, and `imgui_impl_nvn.cpp`, `imgui_impl_nvn.h`, `imgui_impl_nvn_shaders.h`, `imgui_impl_drako3d_shaders.h` and `nvn.h` from `backends/`. Add Dear ImGui 1.93.1 or later.
 2. Put `include/`, Dear ImGui and [libkaihen's headers](https://github.com/ouncebrew/kaihen/tree/main/libkaihen/include) on the include path. If your framework has hooks of its own, you can leave out `src/mod/hooks.cpp`.
 3. Compile all of it, Dear ImGui too, as C++20 or later with `-DIMGUI_USER_CONFIG='"nx2-imgui/mod_config.h"' -ffixed-x18 -fno-threadsafe-statics`.
-4. Call `Overlay_Run` in your mod's init code. It sets up the hooks and the log, and returns.
+4. Call `Overlay_Run` in your mod's init code. It sets up the hooks and the log, and returns. The strings in `OverlayInfo` aren't copied, so they have to stay valid.
 
 ImGui needs a heap of 4 MB:
 
@@ -97,7 +96,7 @@ ImGui needs a heap of 4 MB:
 ## In your code
 
 - `OnDrawMenu` and `OnDrawHud` run on the thread that presents the game's frames, with a 64 KB stack. `OnDrawHud` is called every `HudIntervalMs`, 500 by default, and for each frame while the menu is open.
-- `MenuButtons` in `OverlayInfo` changes the buttons that open the menu, like `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`. `Overlay_CloseMenu` closes it from your code, [as in plugins](plugins.md#in-your-code), and `OnCloseMenu` is called each time after it was closed.
+- `MenuButtons` in `OverlayInfo` changes the buttons that open the menu, like `.MenuButtons = HidNpadButton_L | HidNpadButton_StickR`. `Overlay_CloseMenu` closes it from your code, and `OnCloseMenu` is called each time after it was closed.
 - `DisplaySize` is always 1280x720.
 - Call the game's functions before ImGui's. newlib's `printf` changes x18, which games may use.
 - Text can use the console's shared fonts, as in plugins: more alphabets, Japanese, Chinese, Korean and button icons, such as `\uE0E0` for A. They come from the game's `nn::pl`. If that isn't possible, there's only ImGui's font, and `Mod_GetLog()` says why.
@@ -107,7 +106,7 @@ ImGui needs a heap of 4 MB:
 - `Overlay_Log` works on any thread, also in hooks. It never waits for another thread, keeps the last 2048 lines and cuts them off after 239 bytes. Call `Mod_ShowLogWindow()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) in `OnDrawMenu` to show them in a window with a filter.
 - If `OverlayInfo` has a `Name`, the log is also in `/logs/<name>.log`, as in plugins. Another thread writes it a moment later, so the last lines before a crash can be missing. The file has no size limit, so don't log thousands of lines per second.
 - newlib has no locks here, so don't use `malloc` or `printf` on other threads.
-- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, as in plugins. Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`.
+- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, [as in plugins](plugins.md#settings). Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`.
 - For other files there are `Mod_ReadFile` and `Mod_AppendFile` in [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h), and `Overlay_ReplaceFile`. They need a `Name` too, or call `Overlay_OpenSdCard` first. `fopen` doesn't work. Games can't open the SD card, so this uses the access that kaiHEN gives to homebrew.
 - Writing a file takes a moment. Do it when something changes, not in each frame.
 - If nothing shows up, the log says why. If there's no log file, only `Mod_GetLog()` from `nx2-imgui/mod.h` does.

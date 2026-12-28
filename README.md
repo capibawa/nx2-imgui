@@ -14,16 +14,22 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 
 ## Installing
 
-1. Install kaiHEN from December 19, 2026 or later. Its last release is older, so [build it from source](https://github.com/ouncebrew/kaihen).
+1. Install kaiHEN from December 19, 2026 or later. If its last release is older, [build it from source](https://github.com/ouncebrew/kaihen).
 2. Remove Ultrahand (`nx-ovlloader` or `ovll`) from `/kaihen/plugins`, unless you only want the app or game mods.
 3. Copy `kaihen` and `switch` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) to the SD card. You can leave out plugins you don't want.
 4. Restart kaiHEN.
 
 Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. The menus also work with touch and the Joy-Con 2 as a mouse.
 
-![Plugin list with Plugin details and Settings in the footer](docs/menu.png)
+![The list of plugins, with Plugin details and Settings below it](docs/menu.png)
 
-The menu has the dark or light theme of the console. To always use one of them, choose **Settings** > [**Menu theme**](docs/menu-settings.png). If only one plugin has a menu, that opens directly, without the list.
+If only one plugin has a menu, that opens directly, without the list. "Plugin details" shows the version, author and repository of each plugin.
+
+The menu has the dark or light theme of the console. To always use one of them, change "Menu theme" in the [settings](docs/menu-settings.png).
+
+To update, open "Settings" and then ["Updates"](docs/updates.png). You can also turn on automatic checks there. In v0.10.0, choose the version at the bottom of the menu instead.
+
+## Plugins
 
 These are the files in `kaihen/plugins`:
 
@@ -37,8 +43,6 @@ These are the files in `kaihen/plugins`:
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 | [`nx2-imgui-demo.nso`](examples/plugin/demo/README.md) | Shows the Dear ImGui demo |
 
-Choose **Settings** > [**Updates**](docs/updates.png) to check for a new version or turn on automatic checks.
-
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 
 The FPS and cheat plugins only work in Switch 2 games. If something doesn't work, look at the logs in `/logs` on the SD card.
@@ -50,6 +54,7 @@ To start your own app, plugin or game mod, copy the [starter](https://github.com
 - [ImGui in an app](docs/apps.md)
 - [ImGui in a plugin](docs/plugins.md)
 - [ImGui inside of a game](docs/game-mods.md), from a LayeredFS mod
+- [Theme and controls](docs/theme.md) of our menus, for all three
 - [Examples](examples/README.md) of all three, with clips
 
 ## Building
@@ -58,12 +63,12 @@ You need Docker.
 
 ```sh
 docker build -t nx2-imgui .
-docker run --rm -v "${PWD}:/work" nx2-imgui make -j
+docker run --rm -v "${PWD}:/work" nx2-imgui make -j4
 ```
 
-This builds the overlay, all plugins, and the example apps, plugins and mods.
+This builds the overlay, all plugins, and the example apps, plugins and mods. For only some of them, use `make overlay`, `make apps` or `make mods`.
 
-The apps have drako3d's debug checks. `make apps RELEASE=1` builds them without. `make check` runs the tests on the PC, with ASan and UBSan.
+The apps have drako3d's debug checks. `make apps RELEASE=1` builds them without. `make -j4 check` runs the tests on the PC, with ASan and UBSan.
 
 ## License
 

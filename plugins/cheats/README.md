@@ -1,6 +1,6 @@
 # Cheats
 
-Searches the memory of a Switch 2 game for a value, and edits or freezes it. It also runs cheat codes.
+Searches the memory of a Switch 2 game for a value, and changes or freezes it. It also runs cheat codes.
 
 ![Finding a number and changing it](../../docs/cheats.webp)
 
@@ -13,7 +13,7 @@ Plugins can't reach a game's heap, so the search runs in the cheat helper, a sma
 1. Start the game, open the menu and press "Install".
 2. Close the game and start it again.
 
-Don't play online while the module is in the game.
+Don't play online while the helper is in the game.
 
 ## Changing a value
 
@@ -31,9 +31,9 @@ You can change up to 8 values at a time. The addresses are different after each 
 
 ![Looking at the memory around a value, and changing one next to it](../../docs/cheat-memory.webp)
 
-Games often keep related values next to each other, like your health and its maximum. To look for them, tap an address and press "View memory".
+Games often keep related values next to each other, like your health and its maximum. To look for them, select an address and press "View memory".
 
-The page shows 128 bytes, or 64 for 8-bit integers. "Up" and "Down" show the ones before and after. Tap a value to change or freeze it. It also counts as one of the 8.
+The page shows 128 bytes, or 64 for 8-bit integers. "Up" and "Down" show the ones before and after. Select a value to change or freeze it. It also counts as one of the 8.
 
 ## Cheat codes
 
@@ -41,8 +41,8 @@ The page shows 128 bytes, or 64 for 8-bit integers. "Up" and "Down" show the one
 
 The cheat helper also runs cheat codes in [Atmosphère's format](https://github.com/Atmosphere-NX/Atmosphere/blob/master/docs/features/cheats.md). Each file is for one version of a game, and is named after the first 16 digits of its build ID.
 
-1. Open the menu in the game and go to "Cheat codes". It shows the path of the file, with the game's title ID and build ID.
-2. Copy the file to `/kaihen/contents/<title id>/cheats/<build id>.txt`.
+1. Open the menu in the game and go to "Cheat codes". It shows where the file has to be, `/kaihen/contents/<title id>/cheats/<build id>.txt`.
+2. Copy the file there.
 3. Open the menu again and turn on the ones you want.
 
 They're off again after you close the game. To get them back, press "Save" once, and "Load" after each start. "Load" turns on the ones you saved and all others off. It leaves out cheats that changed in the file.
@@ -51,4 +51,4 @@ A cheat with its name in `{}` runs while any other is on. Codes that pause the g
 
 ## Removing it
 
-Close the game and press "Remove helper" in the menu, or the modules stay in your games. Then delete the plugin.
+Close the game and press "Remove helper" in the menu, or the helper stays in your games. Then delete the plugin.

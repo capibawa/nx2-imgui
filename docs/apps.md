@@ -27,35 +27,28 @@ int main()
 
 [`app.h`](../examples/app/common/app.h) has the setup and the frame loop. Files in the app's `romfs/` folder are at `romfs:/` after `romfsInit()`.
 
-[`make`](../README.md#building) builds these [examples](../examples/README.md#apps):
-
-| Example | What it shows |
-|---|---|
-| [`demo`](../examples/app/demo/main.cpp) | The Dear ImGui demo |
-| [`image`](../examples/app/image/main.cpp) | A picture from a PNG file |
-| [`input`](../examples/app/input/main.cpp) | Sticks, buttons, motion, touch and mouse, shared with ImGui |
-| [`scene`](../examples/app/scene/main.cpp) | A 3D cube below the windows, with its own shaders |
-| [`sound`](../examples/app/sound/main.cpp) | Sound from a WAV file, with [`wav.h`](../examples/app/sound/wav.h) and [`player.h`](../examples/app/sound/player.h) to copy |
-| [`folder-sizes`](../examples/app/folder-sizes/main.cpp) | Long work in a thread, with progress and a cancel button |
-| [`file-picker`](../examples/app/file-picker/main.cpp) | A dialog to choose a file, in [one header](../examples/app/file-picker/file_picker.h) to copy |
-| [`text-editor`](../examples/app/text-editor/main.cpp) | Editing a text file with the console's keyboard, and saving it safely with [one header](../examples/app/text-editor/text_file.h) to copy |
-| [`download`](../examples/app/download/main.cpp) | A picture or a text from the internet, over HTTPS |
-
-All but the demo use the [overlay theme and controls](theme.md).
+[`make`](../README.md#building) also builds the [example apps](../examples/README.md#apps). All but the demo use the [overlay theme and controls](theme.md).
 
 ## An app you already have
 
 1. Add `imgui_impl_drako3d` and `imgui_impl_ounce` from `backends/`, and Dear ImGui 1.93.1 or later.
 2. Compile with `-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS`, and link `-ldrako3d -lnx`.
-3. Copy the setup and the frame loop from `app.h`, `fonts.h` and `swapchain.h`.
+3. Copy the setup and the frame loop from [`app.h`](../examples/app/common/app.h), [`fonts.h`](../examples/app/common/fonts.h) and [`swapchain.h`](../examples/app/common/swapchain.h).
+
+If you write your own frame loop:
+
+- Call `ImGui_ImplOunce_Init` before `hidInitializeTouchScreen`, and `padUpdate` before `ImGui_ImplOunce_NewFrame`. Both backend functions return a `Result`, `NewFrame` for example if the keyboard couldn't open.
+- Check the size of the window after `ImGui_ImplOunce_NewFrame`. The console can be docked or undocked while the keyboard is open, and the swapchain needs the new size then.
 
 ## Drawing below the windows
 
-Draw your own content before you call `ImGui_ImplDrako3d_RenderDrawData`. It changes the shaders, buffers, states, viewport and scissor, so set yours again in each frame, like `app.h` and the scene example.
+Pass a function to `app.EndFrame()`, like the [scene example](../examples/app/scene/main.cpp). It's called right before ImGui draws.
+
+In your own loop, draw before you call `ImGui_ImplDrako3d_RenderDrawData`. It changes the shaders, buffers, states, viewport and scissor, so set yours again in each frame. If you have your own descriptor sets, they also need a barrier with `DkInvalidateFlags_Descriptors` before you bind them again.
 
 ## Your own textures
 
-Register the texture's `dk::ImageView` to get an ID for `ImGui::Image`:
+Register the texture's `dk::ImageView` once to get an ID for `ImGui::Image`:
 
 ```cpp
 const dk::ImageView view{image};
@@ -65,10 +58,14 @@ ImGui::Image(id, ImVec2(256, 256));
 
 [`picture.h`](../examples/app/common/picture.h) also copies the pixels to the GPU, for the image and download examples.
 
+- After the last frame with the texture, call `ImGui_ImplDrako3d_RemoveTexture(id)`. Keep its memory until the GPU has drawn that frame.
+- There's space for 64 textures, also counting ImGui's fonts and removed ones that the GPU still uses. If you need more, set `MaxTextures`, or the app aborts.
+
 ## Input
 
 - ImGui uses the controller while `ImGuiConfigFlags_NavEnableGamepad` is set. Remove the flag while your app needs the controller.
 - Touches and clicks on a window are for ImGui. Ignore them in your app while `io.WantCaptureMouse` is true.
+- Pressing + closes the app. Set `app.PlusCloses` to false if you want to use it for something else.
 
 ## Closing
 

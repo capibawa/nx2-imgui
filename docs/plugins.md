@@ -9,20 +9,25 @@ For windows inside of one game, [make a game mod](game-mods.md) instead.
 Copy the [starter](https://github.com/capibawa/nx2-imgui-starter), which builds without more setup. A small `plugin/main.cpp` looks like this:
 
 ```cpp
-#include "imgui.h"
 #include "nx2-imgui/overlay.h"
+#include "nx2-imgui/theme.h"
 
 static void DrawMenu()
 {
-    ImGui::Begin("My plugin");
-    ImGui::Text("Hello");
-    ImGui::End();
+    if (Theme::BeginWindow("My plugin"))
+    {
+        ImGui::Text("Hello");
+        if (Theme::BackButton("Close"))
+            Overlay_CloseMenu();
+    }
+    Theme::EndWindow();
 }
 
 int main()
 {
     OverlayInfo info = {};
     info.Name = "my-plugin";
+    info.Title = "My plugin";
     info.OnDrawMenu = DrawMenu;
     info.Version = "1.0.0";
     info.Author = "you";
@@ -31,22 +36,14 @@ int main()
 }
 ```
 
+The window and the button are from the [overlay theme](theme.md), which has the look and the controls of our own plugins. ImGui's functions work too.
+
 Users need nx2-imgui too, in the version that you built your plugin with or a newer one. When you release your plugin:
 
 - Link to [our latest release](https://github.com/capibawa/nx2-imgui/releases/latest), and say which version your plugin needs.
 - Don't include `nx2-imgui.nso`. All plugins share it, so your copy could replace a newer one that another plugin needs.
 
-From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosing that plugin updates nx2-imgui.
-
-[`make`](../README.md#building) builds these [examples](../examples/README.md#plugins):
-
-| File | What it shows |
-|---|---|
-| [`nx2-imgui-demo.nso`](../examples/plugin/demo/main.cpp) | The Dear ImGui demo |
-| [`nx2-imgui-clock.nso`](../examples/plugin/clock/main.cpp) | A clock that stays on screen, with a saved setting |
-| [`nx2-imgui-controller-display.nso`](../examples/plugin/controller-display/main.cpp) | A controller on screen that shows the buttons and sticks in use |
-| [`nx2-imgui-game-info.nso`](../examples/plugin/game-info/main.cpp) | The IDs, modules and memory of the running game |
-| [`nx2-imgui-stopwatch.nso`](../examples/plugin/stopwatch/main.cpp) | A stopwatch that a button combination starts, stops and clears during a game |
+[`make`](../README.md#building) also builds the [example plugins](../examples/README.md#plugins).
 
 ## A plugin you already have
 
@@ -58,18 +55,40 @@ From 0.11.0 on, the menu says when nx2-imgui is too old for a plugin, and choosi
 
 ## In your code
 
-- `OnDrawHud` draws windows that stay on screen in games, like the clock. It's called every `HudIntervalMs`, 500 by default and from 33 to 1000, and for each frame while your menu is open. Set `HudOutsideGames` to show them everywhere. Use `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
-- `OnStart` is called once, before the other functions. If nothing is shown by then, it's called 30 seconds after the plugin started. Use it to load settings and to start what runs without the menu, instead of `main`, because the console is still starting then.
-- `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. Load them in `OnStart`, and save when something changes. If loading fails, saving does too, so that nothing in the file is lost.
-- `Title` is the name in the list of plugins. `OnDescribe` returns a few words to show next to it, like `On`.
-- `Version`, `Author` and `Repository` are shown under **Plugin details** in the menu. Please set them, so that users know what they have and where to find updates.
-- `OnStop` is called before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop.
-- `OnCloseMenu` is called each time after the menu was closed, for example to save what changed.
-- `Overlay_CloseMenu` closes the menu. For a button that B presses too, call it when `Theme::BackButton("Close")` from the [theme](theme.md) returns true.
-- Use the [overlay theme](theme.md) to match the bundled plugins. Its guide starts with a small menu to copy.
+You only need to set the functions in `OverlayInfo` that you use:
+
+| Function | When it's called |
+|---|---|
+| `OnStart` | Once, before the other functions. If nothing is shown by then, 30 seconds after the plugin started. |
+| `OnOpenMenu` | Each time the menu opens, before the first `OnDrawMenu`. |
+| `OnDrawMenu` | For each frame while the menu is open. |
+| `OnCloseMenu` | Each time after the menu was closed, for example to save what changed. |
+| `OnDrawHud` | Every `HudIntervalMs`, 500 by default and from 33 to 1000, and for each frame while the menu is open. |
+| `OnDescribe` | While the list of plugins is open, once a second or with each `OnDrawHud`. |
+| `OnStop` | Before the plugin stops or restarts, to undo changes in the running game. It has 5 seconds, and isn't called after a crash or a forced stop. |
+
+- Load settings and start threads in `OnStart`, not in `main`, because the console may still be starting then. `OnStop` can be called without `OnStart` before it.
+- `OnDrawMenu` and `OnDrawHud` can run twice for one frame, for example when a window changes its size. Do things that should only happen once in the other functions.
+- `OnDrawHud` draws windows that stay on screen in games, like the clock. Set `HudOutsideGames` to show them everywhere. Use [`Theme::BeginHud`](theme.md#on-screen-during-a-game) or `ImGuiWindowFlags_NoFocusOnAppearing`, or they take the focus from the menu.
+- `Overlay_CloseMenu` closes the menu, and `Overlay_Stop` ends the plugin. If the menu is open when kaiHEN stops the plugin, `OnCloseMenu` is only called if you also have an `OnStop`.
+- `Overlay_GetStatus` says if the console is in handheld mode, which game is running, and if the menu is light. Only use it in these functions. For another thread, copy what it needs.
 - [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnStart`. kaiHEN and all plugins share this setting, so don't use less.
-- For a button combination that works without the menu, read the controllers in a thread, like the stopwatch. The game gets the buttons too.
+- For a button combination that works without the menu, read the controllers in a thread, like the [stopwatch](../examples/plugin/stopwatch/main.cpp). The game gets the buttons too.
+
+### Name and version
+
+`Name` is for the files of the plugin: the log, `/logs/<name>.log`, and the settings. `Title` is the name in the list of plugins, and `OnDescribe` returns a few words to show next to it, like `On`, or null.
+
+`Version`, `Author` and `Repository` are shown under "Plugin details" in the menu. Please set them, so that users know what they have and where to find updates.
+
+`Name`, `Title`, `Author` and the text from `OnDescribe` can have up to 31 bytes, `Version` 15 and `Repository` 63. Longer ones are cut off. The strings in `OverlayInfo` aren't copied, so they have to stay valid while the plugin runs.
+
+### Settings
+
+`Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`. If there's no file yet, you get an empty text.
+
+If the file can't be read or is too long for your buffer, loading returns false. Saving fails too then, so that nothing in the file is lost. Show that in your menu, or users wonder where their changes went. [Saving](theme.md#saving) has an example.
 
 ## Limits
 

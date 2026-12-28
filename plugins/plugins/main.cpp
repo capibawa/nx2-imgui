@@ -152,7 +152,7 @@ static void DrawList(Manager& m)
     if (m.HasMore)
     {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-        ImGui::TextDisabled("Plugin limit reached. Some entries are hidden.");
+        Theme::SmallHint("Plugin limit reached. Some entries are hidden.", Width);
     }
 }
 
@@ -177,7 +177,7 @@ static void DrawMenu()
         if (m.CantSave)
         {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-            Theme::TextColored(Theme::ErrorColor, "Can't save startup settings. See /logs/%s.log", OwnName);
+            Theme::SmallHint("Can't save startup settings. See /logs/nx2-imgui-plugins.log", Width, Theme::ErrorColor);
         }
     }
     Theme::EndWindow();

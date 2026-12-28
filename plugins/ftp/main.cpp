@@ -386,11 +386,11 @@ static void DrawMenu()
         }
         g_Save.Update(g_Settings, before);
         if (g_HasBadPort)
-            Theme::TextColored(Theme::ErrorColor, "Enter a port from 1 to %d.", MaxPort);
+            Theme::SmallHint(("Enter a port from 1 to " + std::to_string(MaxPort) + ".").c_str(), Width, Theme::ErrorColor);
         if (g_Page == Page_Main && !g_Save.CanSave())
             Theme::SmallHint(g_Save.LoadError.c_str(), Width, Theme::ErrorColor);
         else if (g_Save.Failed)
-            Theme::TextColored(Theme::ErrorColor, "Can't save settings. See /logs/%s.log", OwnName);
+            Theme::SmallHint("Can't save settings. See /logs/nx2-imgui-ftp.log", Width, Theme::ErrorColor);
     }
     Theme::EndWindow();
     if (was_on != g_IsOn || before.Server != g_Settings.Server)

@@ -17,8 +17,6 @@ If you're looking for an overlay menu with themes and packages, use [Ultrahand](
 3. Download our [latest release](https://github.com/capibawa/nx2-imgui/releases/latest), extract it and copy the `kaihen` and `switch` folders to the SD card. You can leave out [plugins](#plugins) you don't want.
 4. Restart kaiHEN.
 
-To see the frame rate in the FPS plugin, you also need [Lite Salt](plugins/fps/README.md#frame-rate). Without it, the plugin still shows the GPU load, temperatures and battery.
-
 ### Using the menu
 
 Press **ZL + ZR + -** to open the list of plugins. If your controller has a **C** button, you can also hold that for half a second. Either one closes the menu again. **B** takes you back a page, and closes the menu when there's nothing left to go back to. You can also use touch, or the Joy-Con 2 as a mouse.
@@ -44,7 +42,7 @@ These are the files in `kaihen/plugins`. You always need the first one, because 
 | File | What it does |
 |---|---|
 | `nx2-imgui.nso` | Draws the windows of all plugins (required) |
-| [`nx2-imgui-fps.nso`](plugins/fps/README.md) | Shows the frame rate, GPU load, temperatures and battery |
+| [`nx2-imgui-fps.nso`](plugins/fps/README.md) | Shows the frame rate, CPU and GPU load, temperatures and battery |
 | [`nx2-imgui-cheats.nso`](plugins/cheats/README.md) | Finds, changes and freezes values in a game's memory, and runs cheat codes (only in Switch 2 games) |
 | [`nx2-imgui-mods.nso`](plugins/mods/README.md) | Turns LayeredFS mods on and off |
 | [`nx2-imgui-ftp.nso`](plugins/ftp/README.md) | Runs an FTP server for the SD card |

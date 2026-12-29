@@ -6,6 +6,7 @@
 #include <kaihen.h>
 #include <map>
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 #include <vector>
 
@@ -119,6 +120,50 @@ static std::vector<u64> AttachDataWithoutCpu()
     return words;
 }
 
+// what lite salt keeps in the game, see source/core/fps.h there. frame i since the start took i + 1 ms
+static std::vector<u64> LiteSaltData(int frames, u32 fps)
+{
+    struct
+    {
+        u64 Magic;
+        u32 Version, Status, Sequence, Modules, Links, Fps;
+        u64 Frames, LastTick;
+        u32 Ticks[10], NextTick;
+        u32 Windows, WindowFps[4], ResolutionOffset;
+    } data = { 0x3130305350464B48, 2, 0b100101, (u32)frames * 2, 12, 3, fps, (u64)frames, frames != 0 ? armGetSystemTick() : 0, {}, 0, fps != 0, { fps }, 0x80 };
+    static_assert(offsetof(decltype(data), Fps) == 0x1C && offsetof(decltype(data), Ticks) == 0x30 && offsetof(decltype(data), ResolutionOffset) == 0x70);
+    // the first one has nothing before it
+    for (int i = 1; i < frames; i++, data.NextTick = (data.NextTick + 1) % 10)
+        data.Ticks[data.NextTick] = i * 1000000;
+    std::vector<u64> words(0x1000 / 8);
+    memcpy(words.data(), &data, sizeof(data));
+    memcpy(&words[0x80 / 8], "GAMRES01", 8);
+    return words;
+}
+
+static void TestLiteSalt()
+{
+    g_Console.GamePid = 304;
+    g_Console.Memory.clear();
+    g_Console.Memory[0x300000] = LiteSaltData(0, 0);
+    Check(GameStats_Read(304).State == GameStatsState_NoFrames, "with lite salt, a game that didn't draw yet isn't shown as 0 fps");
+    g_Console.Memory[0x300000] = LiteSaltData(5, 0);
+    Check(GameStats_Read(304).State == GameStatsState_NoFrames, "and neither is its first second");
+    g_Console.Memory[0x300000] = LiteSaltData(5, 58);
+    GameStats stats = GameStats_Read(304);
+    Check(stats.State == GameStatsState_Ok && stats.Fps == 58 && stats.FrameCount == 5 && stats.FrameTimeCount == 4 && stats.FrameTimes[0] == 1 && stats.FrameTimes[3] == 4 && stats.FrameMs == 2.5f,
+        "it reads the frame rate and the first frame times");
+    g_Console.Memory[0x300000] = LiteSaltData(24, 59);
+    stats = GameStats_Read(304);
+    bool in_order = stats.FrameTimeCount == 10;
+    for (int i = 0; i < 10; i++)
+        in_order &= stats.FrameTimes[i] == 14 + i;
+    Check(stats.Fps == 59 && stats.FrameCount == 24 && in_order && stats.FrameMs == 18.5f, "and the last ten in order once the oldest are replaced");
+    Check(stats.CoreCount == 0 && stats.CpuError != 0, "it has no cpu load");
+    g_Console.ChangesDuringRead = true;
+    Check(GameStats_Read(304).Fps == 59 && !g_Console.ChangesDuringRead, "it reads again if lite salt changed them at the same time");
+}
+
 int main()
 {
     g_Console.Ns = 10000000000;
@@ -177,5 +222,6 @@ int main()
     g_Console.Memory[0x2FF000] = std::vector<u64>(0x1000 / 8, 0x0101010101010101);
     stats = GameStats_Read(303);
     Check(stats.Fps == 60 && stats.CoreCount == 0, "what else is in front of it isn't taken for the cpu load");
+    TestLiteSalt();
     return CheckResult();
 }

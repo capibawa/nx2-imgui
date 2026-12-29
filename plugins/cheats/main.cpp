@@ -645,6 +645,19 @@ static void DrawCode(const ListedCheat& cheat, size_t index, bool has_line)
     Theme::DrawSwitch(ImVec2(control + Theme::SwitchSize.x / 2, center), cheat.IsOn);
 }
 
+// in place of the other two, or they could lose what is in the file
+static void DrawRetry(const CodeList& codes)
+{
+    static constexpr ImVec2 size(104, 0);
+    char text[96] = "The file can't be read.\nCheck it and choose Retry.";
+    if (codes.SavedState == SaveState_Invalid)
+        snprintf(text, sizeof(text), "Line %d contains an invalid entry.\nFix the file and choose Retry.", codes.InvalidLine);
+    Theme::FooterHint(text, Width - size.x - Theme::Gap);
+    // not the key of one of the others, or pressing it twice would do that too
+    if (Theme::ShortcutButton("Retry", ImGuiKey_GamepadStart, size))
+        CodeList_RetrySaved();
+}
+
 static void DrawSaveAndLoad(const CodeList& codes)
 {
     static constexpr ImVec2 size(104, 0);
@@ -734,9 +747,12 @@ static void DrawCodes(const Cheats& cheats)
         Theme::TextColored(Theme::ErrorColor, "\"%s\" has an infinite loop and was stopped", stopped->Name.c_str());
     if (R_FAILED(cheats.Status.CodesError))
         Theme::TextColored(Theme::ErrorColor, "Can't patch the game's code: 0x%x", cheats.Status.CodesError);
+    const bool can_use_saved = codes.CanUseSaved();
+    if (!can_use_saved)
+        Theme::TextColored(Theme::ErrorColor, "Couldn't read your saved selection:\n%s", codes.SavedPath.c_str());
     ImGui::PopFont();
     ImGui::Spacing();
-    Theme::Footer([&] { DrawSaveAndLoad(codes); });
+    Theme::Footer([&] { can_use_saved ? DrawSaveAndLoad(codes) : DrawRetry(codes); });
 }
 
 static bool Tab(const char* label, bool is_open)

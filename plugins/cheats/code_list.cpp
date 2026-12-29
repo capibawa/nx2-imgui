@@ -2,18 +2,18 @@
 #include "cheat_link.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
+#include <charconv>
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string_view>
 #include <sys/stat.h>
 
-#define SAVE_FOLDER "sdmc:/config/nx2-imgui-cheats"
+#define SAVE_FOLDER "/config/nx2-imgui-cheats"
 
 static CodeList         g_List;
 static CheatCodes       g_Codes; // what the helper runs, or will run
-static bool             g_NeedsSend, g_HasReadSaved;
+static bool             g_NeedsSend;
 static std::vector<u32> g_SavedIds;
 
 static std::string GetPath(u64 program_id, std::vector<u8> build_id)
@@ -31,7 +31,7 @@ bool CodeList_Connect(Game& game, u64 link, u64 program_id)
 {
     g_List = {};
     g_SavedIds.clear();
-    g_NeedsSend = g_HasReadSaved = false;
+    g_NeedsSend = false;
     if (!game.Read(link + offsetof(CheatLink, Codes), &g_Codes, sizeof(g_Codes)))
         return false;
     const std::vector<GameModule> modules = game.FindModules();
@@ -61,18 +61,24 @@ void CodeList_Update(Game& game, u64 link)
     g_NeedsSend = !game.Write(address, &g_Codes.Sequence, sizeof(g_Codes.Sequence));
 }
 
-// nothing if there is no file
-static bool ReadFile(const std::string& path, std::string* out)
+enum ReadResult
+{
+    ReadResult_Ok,
+    ReadResult_Missing,
+    ReadResult_Failed,
+};
+
+static ReadResult ReadFile(const std::string& path, std::string* out)
 {
     FILE* f = fopen(path.c_str(), "rb");
     if (f == nullptr)
-        return errno == ENOENT;
+        return errno == ENOENT ? ReadResult_Missing : ReadResult_Failed;
     char part[0x1000];
     while (const size_t size = fread(part, 1, sizeof(part), f))
         out->append(part, size);
     const bool ok = ferror(f) == 0;
     fclose(f);
-    return ok;
+    return ok ? ReadResult_Ok : ReadResult_Failed;
 }
 
 // fnv-1a. it's saved too, so it has to stay the same in all versions
@@ -121,17 +127,54 @@ static bool PackCodes()
 // next to the settings of other plugins, with the build id as its name
 static std::string GetSavePath() { return SAVE_FOLDER + g_List.Path.substr(g_List.Path.rfind('/')); }
 
+// each line has the 8 digits of an id. returns the first one that hasn't, or 0
+static int ParseSaved(std::string_view text, std::vector<u32>* out)
+{
+    for (int number = 1; !text.empty(); number++)
+    {
+        const size_t length = std::min(text.find('\n'), text.size());
+        std::string_view line = text.substr(0, length);
+        text.remove_prefix(std::min(length + 1, text.size()));
+        // somebody may have changed it on a pc
+        if (line.ends_with('\r'))
+            line.remove_suffix(1);
+        if (line.empty())
+            continue;
+        u32 id = 0;
+        const char* end = line.data() + line.size();
+        if (line.size() != 8 || std::from_chars(line.data(), end, id, 16).ptr != end)
+            return number;
+        out->push_back(id);
+    }
+    return 0;
+}
+
 static void ReadSaved()
 {
-    const std::string path = GetSavePath();
+    g_SavedIds.clear();
+    g_List.SavedPath = GetSavePath();
     std::string text;
-    // the second one is still there if saving was cut off
-    if (!ReadFile(path, &text) || (text.empty() && !ReadFile(path + ".tmp", &text)))
-        Overlay_Log("can't read %s", path.c_str());
-    const char* start = text.c_str();
-    char* end;
-    for (u32 id; id = strtoul(start, &end, 16), end != start; start = end)
-        g_SavedIds.push_back(id);
+    ReadResult result = ReadFile("sdmc:" + g_List.SavedPath, &text);
+    if (result == ReadResult_Missing)
+    {
+        // this one is still there if saving was cut off
+        g_List.SavedPath += ".tmp";
+        result = ReadFile("sdmc:" + g_List.SavedPath, &text);
+    }
+    if (result != ReadResult_Ok)
+    {
+        g_List.SavedState = result == ReadResult_Missing ? SaveState_Missing : SaveState_ReadError;
+        if (result == ReadResult_Failed)
+            Overlay_Log("can't read %s", g_List.SavedPath.c_str());
+        return;
+    }
+    std::vector<u32> ids;
+    g_List.InvalidLine = ParseSaved(text, &ids);
+    g_List.SavedState = g_List.InvalidLine == 0 ? SaveState_Loaded : SaveState_Invalid;
+    if (g_List.InvalidLine == 0)
+        g_SavedIds = std::move(ids);
+    else
+        Overlay_Log("line %d of %s isn't the id of a cheat", g_List.InvalidLine, g_List.SavedPath.c_str());
 }
 
 static void FindSaved()
@@ -161,7 +204,7 @@ void CodeList_Read()
     if (g_List.Path.empty())
         return;
     std::string text;
-    const bool ok = Overlay_OpenSdCard() && ReadFile("sdmc:" + g_List.Path, &text);
+    const bool ok = Overlay_OpenSdCard() && ReadFile("sdmc:" + g_List.Path, &text) != ReadResult_Failed;
     if (!ok && !g_List.HasError)
         Overlay_Log("can't read %s", g_List.Path.c_str());
     g_List.HasError = !ok;
@@ -182,9 +225,8 @@ void CodeList_Read()
         g_List.Cheats.push_back({ std::move(cheat), id, is_on });
     }
     PackCodes();
-    if (!g_HasReadSaved)
+    if (g_List.SavedState == SaveState_Unread)
         ReadSaved();
-    g_HasReadSaved = true;
     FindSaved();
 }
 
@@ -202,6 +244,8 @@ bool CodeList_SetOn(size_t index, bool is_on)
 
 bool CodeList_Save()
 {
+    if (!g_List.CanUseSaved())
+        return false;
     std::vector<u32> ids;
     std::string text;
     for (const ListedCheat& cheat : g_List.Cheats)
@@ -215,17 +259,20 @@ bool CodeList_Save()
     }
     // if this fails, opening the file does too
     mkdir("sdmc:/config", 0777);
-    mkdir(SAVE_FOLDER, 0777);
-    const std::string path = GetSavePath();
+    mkdir("sdmc:" SAVE_FOLDER, 0777);
+    const std::string path = "sdmc:" + GetSavePath();
     if (!Overlay_ReplaceFile(path.c_str(), (path + ".tmp").c_str(), text.data(), text.size()))
         return false;
     g_SavedIds = ids;
+    g_List.SavedState = SaveState_Loaded;
     FindSaved();
     return true;
 }
 
 bool CodeList_Load()
 {
+    if (!g_List.CanUseSaved())
+        return false;
     const std::vector<ListedCheat> before = g_List.Cheats;
     for (ListedCheat& cheat : g_List.Cheats)
         cheat.IsOn = false;
@@ -236,4 +283,10 @@ bool CodeList_Load()
         g_List.Cheats = before;
     FindSaved();
     return ok;
+}
+
+void CodeList_RetrySaved()
+{
+    ReadSaved();
+    FindSaved();
 }

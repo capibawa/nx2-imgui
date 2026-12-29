@@ -6,6 +6,7 @@
 #include "helper/keys.h"
 #include "helper/search.h"
 #include "nx2-imgui/overlay.h"
+#include <dlfcn.h>
 #include <kaihen.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,17 @@ bool Overlay_ReplaceFile(const char* path, const char*, const void* data, size_t
 u64 armGetSystemTick() { return g_Ns; }
 u64 armTicksToNs(u64 tick) { return tick; }
 u64 Keys_Read() { return g_Keys; }
+
+// the sd card is taken out after the first part of a file
+static bool g_IsCutOff;
+extern "C" size_t fread(void* out, size_t size, size_t count, FILE* f)
+{
+    static const auto read = (size_t (*)(void*, size_t, size_t, FILE*))dlsym(RTLD_NEXT, "fread");
+    const size_t result = read(out, size, count, f);
+    if (g_IsCutOff && result != 0)
+        close(fileno(f));
+    return result;
+}
 
 Result svcGetInfo(u64* out, u32 id, Handle, u64)
 {
@@ -340,6 +352,124 @@ static void TestSaving()
     RestartGame();
 }
 
+static void WriteSaved(const char* path, const std::string& text)
+{
+    if (FILE* f = fopen(path, "wb"))
+    {
+        fwrite(text.data(), 1, text.size(), f);
+        fclose(f);
+    }
+}
+
+// empty if there's none
+static std::string ReadText(const char* path)
+{
+    std::string text;
+    if (FILE* f = fopen(path, "rb"))
+    {
+        char part[0x1000];
+        while (const size_t size = fread(part, 1, sizeof(part), f))
+            text.append(part, size);
+        fclose(f);
+    }
+    return text;
+}
+
+static void TestDamagedSaves()
+{
+    const CodeList& list = CodeList_Get();
+    WriteCheats("[a]\n04000000 00002010 00000001\n[b]\n04000000 00002014 00000002\n");
+    RestartGame();
+    Turn("a", true);
+    CodeList_Save();
+    const std::string valid = ReadText(SAVED), id = valid.substr(0, 8);
+    // with only b on. neither saving nor loading may do anything
+    const auto is_protected = [&](const char* path, const std::string& text)
+    {
+        const bool is_blocked = !CodeList_Save() && !CodeList_Load();
+        Update();
+        return is_blocked && ReadText(path) == text && list.Saved.empty() && !IsOn("a") && IsOn("b") && Data<u32>(0x14) == 2;
+    };
+    const auto start = [&]
+    {
+        RestartGame();
+        Turn("b", true);
+    };
+
+    static constexpr struct { const char *Text, *Name; int Line; } endings[] =
+    {
+        { "damaged\n",       "text after a valid id",        2 },
+        { "0123ABC\n",       "an id that is cut off",        2 },
+        { "0123ABC",         "one that is cut off at the end of the file", 2 },
+        { "\r\n123456789\n", "an id with too many digits",   3 },
+        { "0x123456\n",      "a prefix",                     2 },
+        { "-1234567\n",      "a sign",                       2 },
+        { " 1234567\n",      "a space",                      2 },
+        { "01234567 89ABCDEF\n", "another id in the same line", 2 },
+    };
+    for (const auto& ending : endings)
+    {
+        const std::string text = valid + ending.Text;
+        WriteSaved(SAVED, text);
+        start();
+        char name[128];
+        snprintf(name, sizeof(name), "a selection isn't used in part or replaced if there is %s", ending.Name);
+        Check(is_protected(SAVED, text) && list.SavedState == SaveState_Invalid && list.InvalidLine == ending.Line, name);
+    }
+    const std::string zeros = valid + std::string(9, 0);
+    WriteSaved(SAVED, zeros);
+    start();
+    Check(is_protected(SAVED, zeros) && list.SavedState == SaveState_Invalid, "or if the end of it is only zeros");
+    WriteSaved(SAVED, zeros);
+    WriteSaved(SAVED ".tmp", valid);
+    start();
+    Check(is_protected(SAVED, zeros) && ReadText(SAVED ".tmp") == valid && list.SavedPath == "/config/nx2-imgui-cheats/AB02030405060708.txt", "a file that is left from saving isn't used in place of a damaged one");
+
+    CodeList_RetrySaved();
+    Check(is_protected(SAVED, zeros), "trying again changes nothing if it's still damaged");
+    WriteSaved(SAVED, id + "\r\n\r\n" + id + "\r\nABCDEF01");
+    CodeList_Read();
+    CodeList_RetrySaved();
+    Update();
+    Check(list.SavedState == SaveState_Loaded && list.Saved == std::vector<size_t>{ 0 } && !IsOn("a") && IsOn("b"),
+        "once it's corrected, it's there without a restart, but not turned on. ids can be there twice or be of cheats that are gone, and lines can end like on a pc");
+    Check(CodeList_Load() && IsOn("a") && !IsOn("b") && CodeList_Save() && ReadText(SAVED) == valid, "then loading and saving work again");
+    unlink(SAVED ".tmp");
+
+    unlink(SAVED);
+    mkdir(SAVED, 0700);
+    WriteSaved(SAVED ".tmp", valid);
+    start();
+    Check(is_protected(SAVED ".tmp", valid) && list.SavedState == SaveState_ReadError && list.SavedPath == "/config/nx2-imgui-cheats/AB02030405060708.txt", "one that can't be read isn't taken for a missing one");
+    rmdir(SAVED);
+    CodeList_RetrySaved();
+    Check(list.SavedState == SaveState_Loaded && list.Saved == std::vector<size_t>{ 0 }, "without it, the one that is left from saving is used");
+    WriteSaved(SAVED ".tmp", valid + "0123");
+    start();
+    Check(is_protected(SAVED ".tmp", valid + "0123") && access(SAVED, F_OK) != 0 && list.InvalidLine == 2 && list.SavedPath == "/config/nx2-imgui-cheats/AB02030405060708.txt.tmp", "but not if that is damaged too");
+    unlink(SAVED ".tmp");
+
+    // larger than what is read at once, and whole lines until there
+    std::string large;
+    while (large.size() < 0x4000)
+        large += valid;
+    WriteSaved(SAVED, large);
+    RestartGame();
+    Turn("b", true);
+    const bool is_large_fine = list.SavedState == SaveState_Loaded;
+    g_IsCutOff = true;
+    CodeList_RetrySaved();
+    g_IsCutOff = false;
+    Check(is_large_fine && is_protected(SAVED, large) && list.SavedState == SaveState_ReadError, "one that can only be read in part isn't used");
+    unlink(SAVED);
+
+    CodeList_RetrySaved();
+    const bool is_missing = list.SavedState == SaveState_Missing && list.Saved.empty();
+    Check(is_missing && CodeList_Save() && list.SavedState == SaveState_Loaded && list.Saved == std::vector<size_t>{ 1 }, "without any file, a new selection can be saved");
+    unlink(SAVED);
+    RestartGame();
+}
+
 static void TestMemory()
 {
     Run("01000000 00002000 000000AB\n02000000 00002002 0000CDEF\n08000000 00002008 01234567 89ABCDEF");
@@ -565,6 +695,7 @@ int main()
     g_Link = { .Magic = CheatMagic, .Version = CheatVersion };
     TestFile();
     TestSaving();
+    TestDamagedSaves();
     TestMemory();
     TestConditions();
     TestMath();

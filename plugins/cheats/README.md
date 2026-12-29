@@ -47,6 +47,8 @@ The cheat helper also runs cheat codes in [Atmosphère's format](https://github.
 
 They're off again after you close the game. To get them back, press "Save" once, and "Load" after each start. "Load" turns on the ones you saved and all others off. It leaves out cheats that changed in the file.
 
+If the menu says that it couldn't read your saved selection, "Save" and "Load" are off, so that nothing in it is lost. You can still turn cheats on and off. Fix the file that it shows, in `/config/nx2-imgui-cheats`, then press "Retry". Each line has to be 8 hexadecimal digits. To start over with a new selection, delete the file instead.
+
 A cheat with its name in `{}` runs while any other is on. Codes that pause the game or write a log (`FF0`, `FF1` and `FFF`) do nothing.
 
 ## Removing it

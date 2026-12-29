@@ -567,6 +567,50 @@ int main()
     PressButton(HidNpadButton_X);
     Check(CodeList_Get().Cheats[1].IsOn && At<u32>(0x504) == 2, "and load them, also if the button is pressed twice");
     Check(HasFocus("/codes_", "##code", 1), "the highlight stays in the list");
+    const auto fits = [] { return ImGui::FindWindowByName("Cheats")->ScrollMax.y == 0; };
+    static constexpr char saved[] = "sdmc:/config/nx2-imgui-cheats/0102030405060708.txt";
+    const auto write_saved = [](const char* text)
+    {
+        if (FILE* f = fopen(saved, "wb"))
+        {
+            fputs(text, f);
+            fclose(f);
+        }
+    };
+    const auto is_saved = [](const char* text)
+    {
+        char now[64] = "";
+        if (FILE* f = fopen(saved, "rb"))
+        {
+            now[fread(now, 1, sizeof(now) - 1, f)] = 0;
+            fclose(f);
+        }
+        return strcmp(now, text) == 0;
+    };
+    char valid[16];
+    snprintf(valid, sizeof(valid), "%08X\n", CodeList_Get().Cheats[1].Id);
+    write_saved("0000000g\n");
+    StartGame(8);
+    Ui_Reopen();
+    Frames(10);
+    PressCode(2);
+    for (const char* name : { "Save", "Load" })
+        Press(InMenu(name));
+    for (const u64 button : { HidNpadButton_Y, HidNpadButton_X, HidNpadButton_Plus })
+        PressButton(button);
+    Check(is_saved("0000000g\n") && CodeList_Get().Cheats[2].IsOn && fits(), "a damaged selection can't be replaced or loaded, and what is wrong with it fits");
+    PressCode(2);
+    PressCode(1);
+    PressCode(1);
+    PressCode(2);
+    Check(!CodeList_Get().Cheats[1].IsOn && CodeList_Get().Cheats[2].IsOn, "cheats can still be turned on and off");
+    write_saved(valid);
+    PressButton(HidNpadButton_Plus);
+    const bool only_read = !CodeList_Get().Cheats[1].IsOn && CodeList_Get().Cheats[2].IsOn && CodeList_Get().Saved.size() == 1;
+    PressButton(HidNpadButton_Plus);
+    const bool is_kept = is_saved(valid);
+    PressButton(HidNpadButton_X);
+    Check(only_read && is_kept && CodeList_Get().Cheats[1].IsOn && !CodeList_Get().Cheats[2].IsOn, "after it's corrected, plus reads it again, and only then x loads it");
     PressCode(1);
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
     search_for(n, n);
@@ -583,7 +627,6 @@ int main()
         PressMatch(i);
         PressPad("Change");
     }
-    const auto fits = [] { return ImGui::FindWindowByName("Cheats")->ScrollMax.y == 0; };
     const bool fits_results = FindEdit(g_Link.Command, 0) < 0 && fits();
     PressMatch(0);
     PressPad("View memory");
@@ -591,7 +634,7 @@ int main()
 
     g_HasHelper = false;
     const int made_mods = g_MadeMods;
-    Check(made_mods == 2, "the helper of a game is made a mod once");
+    Check(made_mods == 3, "the helper of a game is made a mod once");
     StartGame(7);
     Frames(10);
     Check(g_Menu.Install == Install_None, "a game without the helper needs it");

@@ -5,12 +5,14 @@
 #include "game_stats.h"
 #include <kaihen.h>
 #include <math.h>
+#include <sys/mman.h>
 #include <algorithm>
 #include <atomic>
 #include <thread>
 
 static u64 g_Ns = 10000000000;
-static u64 g_OtherData[0x200];
+alignas(0x1000) static u64 g_OtherData[0x200];
+static bool g_IsOtherLocked;
 
 u64 armGetSystemTick() { return g_Ns; }
 u64 armGetSystemTickFreq() { return 1000000000; }
@@ -51,7 +53,7 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
     if (address < start)
         *out = { 0, start, 0, 0, 0 };
     else if (address < end)
-        *out = { start, sizeof(g_OtherData), MemType_CodeMutable, 0, Perm_Rw };
+        *out = { start, sizeof(g_OtherData), MemType_CodeMutable, 0, g_IsOtherLocked ? (u32)Perm_None : (u32)Perm_Rw };
     else
         *out = { end, -end, 0x10, 0, 0 };
     return 0;
@@ -178,7 +180,14 @@ static void TestNvn()
     Show(200, 16666667, Second);
     Check(Read().Fps == 60 && g_Counter.FrameCount > count + 200, "but is counted once the first one is gone");
 
+    Show(100, 16666667, Second);
+    const u64 late = g_Counter.FrameCount;
+    g_Ns--;
+    g_Present(0, First, 0, 0, 0, 0, 0, 0);
+    g_Ns++;
+    Check(g_Counter.FrameCount == late, "a thread that took the time just before the last frame doesn't take over");
     const int shown = g_Shown;
+    const u64 before = g_Counter.FrameCount;
     const auto run = [](Present present, u64 window)
     {
         for (int i = 0; i < 100000; i++)
@@ -187,7 +196,8 @@ static void TestNvn()
     std::thread first(run, g_Present, First), second(run, g_PresentSync, Second);
     first.join();
     second.join();
-    Check(g_Shown == shown + 200000 && g_Counter.Sequence % 2 == 0, "two threads at the same time lose none of the game's frames");
+    Check(g_Shown == shown + 200000, "two threads at the same time lose none of the game's frames");
+    Check(g_Counter.FrameCount == before + 100000 && g_Counter.Sequence % 2 == 0, "and all frames of the counted window are counted, but no others");
 }
 
 static void ShowBuffers(int frames, bool with_nvn)
@@ -236,8 +246,22 @@ static void TestLiteSalt()
     g_OtherData[0] = 0;
 }
 
+// the kernel does this with the memory that a game gives to a thread as its stack
+static void TestLockedData()
+{
+    StartGame(true, false);
+    g_IsOtherLocked = true;
+    mprotect(g_OtherData, sizeof(g_OtherData), PROT_NONE);
+    AskForNvn();
+    Show(130, 16666667);
+    Check(Read().Fps == 60, "data that nobody can read anymore isn't read");
+    mprotect(g_OtherData, sizeof(g_OtherData), PROT_READ | PROT_WRITE);
+    g_IsOtherLocked = false;
+}
+
 int main()
 {
+    TestLockedData();
     TestNvn();
     TestBuffers();
     TestLiteSalt();

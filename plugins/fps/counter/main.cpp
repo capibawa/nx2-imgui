@@ -40,15 +40,22 @@ static void FindModuleData()
 static bool HasOtherCounter()
 {
     for (const u64* data : g_ModuleData)
-        for (int i = 0; data != nullptr && i < 0x400 / 8; i++)
+    {
+        // the game can take a part of its data away from itself, for the stack of a thread
+        MemoryInfo region;
+        u32 page;
+        if (data == nullptr || R_FAILED(svcQueryMemory(&region, &page, (u64)data)) || (region.perm & Perm_R) == 0)
+            continue;
+        for (int i = 0; i < 0x400 / 8; i++)
             if (data + i != &g_Counter.Magic && __atomic_load_n(data + i, __ATOMIC_ACQUIRE) == FpsMagic)
                 return true;
+    }
     return false;
 }
 
 // ----
 
-// only used by the thread that has the lock
+// only changed by the thread that has the lock
 static struct
 {
     u64  Window; // that is counted
@@ -57,20 +64,32 @@ static struct
     bool IsOff;
 } g_State;
 
+// another thread can have counted a frame after this one took the time, so the difference can be negative
+static bool HasPaused(u64 now)
+{
+    return (s64)(now - __atomic_load_n(&g_Counter.LastFrameAt, __ATOMIC_RELAXED)) >= (s64)armGetSystemTickFreq();
+}
+
+// a game with two windows would have twice as many frames, and one that draws with nvn shows each picture with two functions,
+// which don't use the same window. another one takes over when this one stops
+static bool IsCounted(u64 window, u64 now)
+{
+    return __atomic_load_n(&g_State.Window, __ATOMIC_RELAXED) == window || HasPaused(now);
+}
+
 static void CountFrame(u64 window, u64 now)
 {
     FrameCounter& c = g_Counter;
     auto& s = g_State;
     const u64 second = armGetSystemTickFreq(), passed = now - c.LastFrameAt;
-    const bool is_first = c.FrameCount == 0, has_paused = is_first || passed >= second;
+    const bool is_first = c.FrameCount == 0, has_paused = is_first || HasPaused(now);
     // all modules have started by now, also those that come after this one
     if (is_first && !s.IsOff)
         s.IsOff = HasOtherCounter();
-    // a game with two windows would have twice as many, and one that draws with nvn shows each picture with two functions, which
-    // don't use the same window. another one takes over when this one stops
+    // another thread may have taken over just now
     if (s.IsOff || (window != s.Window && !has_paused))
         return;
-    s.Window = window;
+    __atomic_store_n(&s.Window, window, __ATOMIC_RELAXED);
 
     __atomic_store_n(&c.Sequence, c.Sequence + 1, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_RELEASE);
@@ -94,7 +113,7 @@ static void CountFrame(u64 window, u64 now)
     c.WindowCount = 1;
     c.WindowFps[0] = c.Fps;
     c.FrameCount++;
-    c.LastFrameAt = now;
+    __atomic_store_n(&c.LastFrameAt, now, __ATOMIC_RELAXED);
     __atomic_store_n(&c.Sequence, c.Sequence + 1, __ATOMIC_RELEASE);
     if (is_first)
         __atomic_store_n(&c.Magic, FpsMagic, __ATOMIC_RELEASE);
@@ -116,11 +135,14 @@ static Present g_Presents[Present_Count]; // what the game would call without us
 
 static void TryCountFrame(u64 window)
 {
-    // two threads can only be here at the same time with two windows, and only one of those is counted
+    const u64 now = armGetSystemTick();
+    if (!IsCounted(window, now))
+        return;
+    // two threads can only be here at the same time while one of two windows takes over
     static bool lock;
     if (__atomic_exchange_n(&lock, true, __ATOMIC_ACQUIRE))
         return;
-    CountFrame(window, armGetSystemTick());
+    CountFrame(window, now);
     __atomic_store_n(&lock, false, __ATOMIC_RELEASE);
 }
 

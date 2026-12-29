@@ -396,19 +396,19 @@ static Plugin* FindOnlyMenu()
     return found;
 }
 
-// what opens first, or null for the list. the combo ignores the setting for c, or there'd be no way to get to the list and change it
+// what opens first, or null for the list. the combo always opens that, or there'd be no way to the settings, updates and logs
 static Plugin* FindFirstMenu(const Host& h)
 {
-    const char* name = h.Settings.HoldPlugin;
-    if (h.OpenedWithChat && *name)
-    {
-        for (Plugin& plugin : g_Plugins)
-            if (plugin.HasMenu() && strcmp(plugin.Info.Name, name) == 0)
-                return &plugin;
-        Overlay_Log("holding c opens the list, %s isn't connected", name);
+    if (!h.OpenedWithChat)
         return nullptr;
-    }
-    return FindOnlyMenu();
+    const char* name = h.Settings.HoldPlugin;
+    if (!*name)
+        return FindOnlyMenu();
+    for (Plugin& plugin : g_Plugins)
+        if (plugin.HasMenu() && strcmp(plugin.Info.Name, name) == 0)
+            return &plugin;
+    Overlay_Log("holding c opens the list, %s isn't connected", name);
+    return nullptr;
 }
 
 static void ApplyTheme(Host& h)

@@ -472,10 +472,14 @@ static void DrawHoldChoice(Theme::Settings& rows, MenuSettings& settings)
     {
         const char *Name, *Title; // no name for the list
     };
+    static constexpr ImGuiKey combo[] = { ImGuiKey_GamepadL2, ImGuiKey_GamepadR2, ImGuiKey_GamepadBack };
     std::vector<Option> options = { { "", "Plugin list" } };
     int index = 0;
+    const std::vector<ListItem>& items = GetItems(true);
     Theme::Settings::Hint hint = *settings.HoldPlugin ? "Not running, so C opens the plugin list" : "";
-    for (const ListItem& item : GetItems(true))
+    if (!*settings.HoldPlugin && items.size() == 1 && !items[0].IsRefused())
+        hint = { combo, "always opens the list, C the only menu" };
+    for (const ListItem& item : items)
     {
         const bool is_chosen = strcmp(item.Info->Name, settings.HoldPlugin) == 0;
         // a refused one can't be chosen, but it can be from before
@@ -487,7 +491,7 @@ static void DrawHoldChoice(Theme::Settings& rows, MenuSettings& settings)
             if (item.IsRefused())
                 hint = "Needs a newer nx2-imgui, so C opens the list";
             else
-                hint = { { ImGuiKey_GamepadL2, ImGuiKey_GamepadR2, ImGuiKey_GamepadBack }, "still opens the plugin list" };
+                hint = { combo, "still opens the plugin list" };
         }
         options.push_back({ item.Info->Name, item.Info->GetTitle() });
     }

@@ -19,13 +19,13 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 3. Copy `kaihen` and `switch` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) to the SD card. You can leave out plugins you don't want.
 4. Restart kaiHEN.
 
-Hold **C** for half a second to open or close the menu, or press **ZL + ZR + -** if your controller has no C button. **B** goes back, and closes the menu at the end. The menus also work with touch and the Joy-Con 2 as a mouse.
+Press **ZL + ZR + -** to open the list of plugins, or hold **C** for half a second if your controller has it. Both also close the menu. **B** goes back, and closes the menu at the end. The menus also work with touch and the Joy-Con 2 as a mouse.
 
 ![The list of plugins, with Plugin details and Settings below it](docs/menu.png)
 
-If only one plugin has a menu, that opens directly, without the list. "Plugin details" shows the version, author, repository and log of each plugin.
+"Plugin details" shows the version, author, repository and log of each plugin.
 
-To open one plugin directly when you hold **C**, choose it at "Hold C to open" in the settings. **ZL + ZR + -** still opens the list.
+If only one plugin has a menu, holding **C** opens that directly, without the list. If there are more, you can choose one at "Hold C to open" in the settings. **ZL + ZR + -** always opens the list, so you can get to the settings, updates and logs from there.
 
 The menu has the dark or light theme of the console. To always use one of them, change "Menu theme" in the [settings](docs/menu-settings.png).
 

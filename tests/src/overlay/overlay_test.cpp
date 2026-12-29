@@ -461,6 +461,9 @@ void Screen_Hide()
 
 static constexpr u64 OpenCombo = MenuCombo;
 
+// the menu opens or closes at about that time, c has to be held for a moment before
+static bool HoldC(u64 ms, u64 at) { return ms + 300 >= at && ms < at + 100; }
+
 static void DrawMenu()
 {
     ImGui::SetNextWindowPos(ImVec2(20, 100), ImGuiCond_Once);
@@ -531,7 +534,7 @@ static void TestOpenAndClose()
             if (ms > 300)
             {
                 opened = g_Console.Route && g_Console.Blocked && !g_Console.PreferHome;
-                held_back = !Plugin0().IsKeyDown(ImGuiKey_GamepadL2);
+                held_back = !ImGui::IsKeyDown(ImGuiKey_GamepadL2);
                 // the corner has nothing on it, so the game has to show through
                 clean = g_Console.Shown[g_Console.Shown.size() - 1 - ScreenWidth] == 0 && g_Console.Shown[0] == 0;
             }
@@ -540,7 +543,7 @@ static void TestOpenAndClose()
         {
             g_Console.In.Buttons = ms < 450 ? 0 : (u64)HidNpadButton_ZL;
             if (ms > 550)
-                passed = Plugin0().IsKeyDown(ImGuiKey_GamepadL2);
+                passed = ImGui::IsKeyDown(ImGuiKey_GamepadL2);
         }
         else if (ms < 5000)
         {
@@ -578,7 +581,8 @@ static bool ClosesAfter(std::function<void()> action)
     bool was_open = false, closed = false;
     RunPlugin([&](u64 ms)
     {
-        g_Console.In.Buttons = ms > 100 && ms < 200 ? (u64)OpenCombo : 0;
+        g_Console.In.Buttons = 0;
+        g_Console.In.Chat = HoldC(ms, 500);
         if (ms < 1000)
             was_open = g_Console.Route;
         else
@@ -644,7 +648,7 @@ static void TestSystem()
     u64 stopped_at = 0;
     RunPlugin([&](u64 ms)
     {
-        g_Console.In.Buttons = ms > 100 && ms < 200 ? (u64)OpenCombo : 0;
+        g_Console.In.Chat = HoldC(ms, 500);
         const u64 tap = ms > 1000 ? (ms - 1000) / 200 : 0;
         g_Console.In.Touching = ms > 1000 && (ms - 1000) % 200 < 100;
         g_Console.In.TouchX = 60;
@@ -798,7 +802,7 @@ static void TestTheme()
     Run({ First() }, [&](u64 ms)
     {
         // opens it, closes it, and opens it again after the theme was changed
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2000, OpenCombo) | Press(ms, 3000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 1000) || HoldC(ms, 2000) || HoldC(ms, 3000);
         g_Console.LightTheme = ms > 2500;
         if (ms > 1500 && ms < 2000)
             dark = IsMenuShown(100) && !Plugin0().Last.Status.LightTheme;
@@ -811,7 +815,7 @@ static void TestTheme()
     RunPlugin([&](u64 ms)
     {
         // without a hud, closing the menu also closes the layer
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2000, OpenCombo) | Press(ms, 3000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 1000) || HoldC(ms, 2000) || HoldC(ms, 3000);
         g_Console.LightTheme = true;
         g_Console.ThemeResult = ms > 2500 ? 1 : 0;
         kept_light = g_Console.Inits == 2 && Plugin0().Last.Menu && Plugin0().Last.Status.LightTheme;
@@ -877,7 +881,7 @@ static void TestThemeSettings()
 
     Run({ First() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 1000);
         g_Console.Settings = "theme = dark\ncheck_for_updates = 0\n";
         g_Console.LightTheme = true;
         g_Console.ThemeResult = 1;
@@ -928,6 +932,98 @@ static void TestHoldSetting()
     FakePlugin newer = First();
     newer.Version = LinkVersion + 1;
     Check(hold({ newer, Second() }, "hold_c = first\n"), "or if the chosen one needs a newer version");
+}
+
+// the combo always opens the list, or a controller without c would have no way to what is only there
+static void TestFirstMenu()
+{
+    struct Opened
+    {
+        bool IsList, IsMenu; // the first plugin's
+        bool operator==(const Opened&) const = default;
+    };
+    static constexpr Opened list = { true, false }, menu = { false, true };
+    const auto open = [](std::vector<FakePlugin> plugins, bool with_c)
+    {
+        Opened opened = {};
+        Run(std::move(plugins), [&](u64 ms)
+        {
+            g_Console.In.Buttons = with_c ? 0 : Press(ms, 1000, OpenCombo);
+            g_Console.In.Chat = with_c && HoldC(ms, 1000);
+            opened = { g_Console.Route && g_Console.Blocked && IsOwnMenuShown() && g_Host.MenuPlugin == nullptr, g_Console.Blocked && IsMenuShown(100) };
+            return ms < 1600;
+        });
+        return opened;
+    };
+    FakePlugin first = First(), second = Second();
+    // or their boxes would be there without a menu too
+    first.DrawHud = second.DrawHud = nullptr;
+    Check(open({ first }, false) == list && open({ first, HudOnly() }, false) == list, "the combo opens the list, also if there is only one menu");
+    Check(open({ first }, true) == menu && open({ first, HudOnly() }, true) == menu, "holding c opens the only menu, and plugins without one don't count");
+    Check(open({ first, second }, false) == list && open({ first, second, HudOnly() }, false) == list && open({ first, second }, true) == list && open({ first, second, HudOnly() }, true) == list,
+        "with two, both open the list");
+    Check(open({}, false) == list && open({}, true) == list && open({ HudOnly() }, false) == list && open({ HudOnly() }, true) == list, "and without any too");
+
+    // past the only plugin to the footer
+    bool updates = false, details = false, log = false, plugin = false, back = false, closed = false;
+    first.GoesBackWithB = true;
+    g_FakeUpdater = { .Version = "1.0.0", .Size = 1000 };
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1300, HidNpadButton_Down) | Press(ms, 1500, HidNpadButton_A) | Press(ms, 1800, HidNpadButton_X) |
+                               Press(ms, 2100, HidNpadButton_B) | Press(ms, 2400, HidNpadButton_B) | Press(ms, 2700, HidNpadButton_Right) | Press(ms, 2900, HidNpadButton_A) |
+                               Press(ms, 3200, HidNpadButton_Down) | Press(ms, 3400, HidNpadButton_Down) | Press(ms, 3600, HidNpadButton_A) | Press(ms, 3900, HidNpadButton_B) |
+                               Press(ms, 4200, HidNpadButton_B) | Press(ms, 4500, HidNpadButton_Up) | Press(ms, 4700, HidNpadButton_A) | Press(ms, 5200, HidNpadButton_B) |
+                               Press(ms, 5700, HidNpadButton_B);
+        if (ms > 1700 && ms < 1800)
+            details = g_Page == Page_Details && g_DetailsOf == "first";
+        if (ms > 2000 && ms < 2100)
+            log = g_Page == Page_Log && g_Log.Title == "first";
+        if (ms > 3800 && ms < 3900)
+            updates = g_Page == Page_Updates && g_Updates == "open check ";
+        if (ms > 5000 && ms < 5200)
+            plugin = IsMenuShown(100);
+        if (ms > 5500 && ms < 5700)
+            back = IsOwnMenuShown() && !IsMenuShown(100) && g_Console.Blocked;
+        closed = !g_Console.Blocked && !g_Console.ScreenOpen;
+        return ms < 6100;
+    });
+    Check(details && log && updates, "with only one plugin, a controller without c gets to its details and log, the settings and updates");
+    Check(plugin && back && closed, "and to its menu, and b goes back to the list and then closes it");
+
+    // it never asks to go back
+    first.GoesBackWithB = false;
+    bool stays = false, reopened = false;
+    closed = false;
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1500, HidNpadButton_B) | Press(ms, 2000, OpenCombo) | Press(ms, 2500, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 1000);
+        if (ms > 1800 && ms < 2000)
+            stays = IsMenuShown(100);
+        if (ms > 2300 && ms < 2500)
+            closed = !g_Console.Blocked && !g_Console.ScreenOpen;
+        reopened = g_Console.Route && IsOwnMenuShown() && !IsMenuShown(100) && g_Console.Blocked;
+        return ms < 2900;
+    });
+    Check(stays && closed && reopened, "a plugin that does nothing with b can't keep the list away");
+
+    // zr is also the button of the mouse, which is over the plugin
+    bool early = false, blocked = true;
+    Run({ first }, [&](u64 ms)
+    {
+        const bool opens = ms >= 1000 && ms < 2000, closes = ms >= 3000 && ms < 4000;
+        g_Console.In.Buttons = opens || closes ? (u64)OpenCombo : 0;
+        g_Console.In.Mouse = MouseSide_Right;
+        g_Console.In.MouseX = 640;
+        g_Console.In.MouseY = 360;
+        early |= Plugin0().Last.Menu || g_Page != Page_List;
+        if (ms > 1100 && ms < 3900)
+            blocked &= g_Console.Blocked;
+        closed = !g_Console.Blocked && !g_Console.ScreenOpen;
+        return ms < 4300;
+    });
+    Check(!early && blocked && closed, "holding the combo chooses nothing in the list, and the game gets nothing of it");
 }
 
 static void TestSeveralPlugins()
@@ -989,7 +1085,8 @@ static void TestClosingPlugin()
     bool open = false, closed = true, stays = true, held = true, released = false, again = false;
     Run({ first }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | (ms >= 6000 && ms < 6500 ? (u64)HidNpadButton_B : 0) | Press(ms, 7000, OpenCombo);
+        g_Console.In.Buttons = ms >= 6000 && ms < 6500 ? (u64)HidNpadButton_B : 0;
+        g_Console.In.Chat = HoldC(ms, 5000) || HoldC(ms, 7000);
         if (ms > 5500 && ms < 6000)
             open = IsMenuShown(100) && g_Console.Blocked;
         if (ms > 6100 && ms < 7000)
@@ -1020,7 +1117,8 @@ static void TestClosingPlugin()
 
     Run({ first }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_B) | Press(ms, 6300, OpenCombo) | Press(ms, 6500, OpenCombo);
+        g_Console.In.Buttons = Press(ms, 6000, HidNpadButton_B) | Press(ms, 6300, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 5000) || HoldC(ms, 6700);
         // it answers after the menu was closed and opened again
         Plugin0().DrawMs = ms >= 6000 && ms < 6100 ? 800 : 0;
         if (ms > 6400 && ms < 6500)
@@ -1069,7 +1167,8 @@ static void TestGoingBack()
     open = closed = false;
     Run({ first }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6000, HidNpadButton_B);
+        g_Console.In.Buttons = Press(ms, 6000, HidNpadButton_B);
+        g_Console.In.Chat = HoldC(ms, 5000);
         if (ms > 5500 && ms < 6000)
             open = IsMenuShown(100);
         if (ms > 6300)
@@ -1473,8 +1572,9 @@ static void TestRefusedPlugins()
     g_FakeUpdater = { .Version = "1.0.0", .Size = 1000 };
     Run({ newer, Second() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5300, HidNpadButton_Down) | Press(ms, 6000, HidNpadButton_A) | Press(ms, 7000, HidNpadButton_A) |
-                               Press(ms, 8000, HidNpadButton_B) | Press(ms, 9000, HidNpadButton_A) | Press(ms, 10000, OpenCombo) | Press(ms, 27000, OpenCombo);
+        g_Console.In.Buttons = Press(ms, 5300, HidNpadButton_Down) | Press(ms, 6000, HidNpadButton_A) | Press(ms, 7000, HidNpadButton_A) |
+                               Press(ms, 8000, HidNpadButton_B) | Press(ms, 9000, HidNpadButton_A) | Press(ms, 10000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 5000) || HoldC(ms, 27000);
         if (ms < 14000)
             RetryRefused(Plugin0(), ms, &next);
         if (ms > 100 && ms < 14000)
@@ -1621,7 +1721,7 @@ static void TestBrokenPlugins()
     bool open = false;
     Run({ First() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 5000);
         if (ms > 5500 && ms < 6000)
             open = IsMenuShown(100) && g_Console.Blocked;
         Plugin0().Stops = ms >= 6000;
@@ -1688,7 +1788,7 @@ static void TestBrokenPlugins()
     bool early = false, waiting = false, gone = false;
     Run({ First() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 7000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 5000) || HoldC(ms, 7000);
         Plugin0().Hangs = ms > 4900;
         const bool message = g_Console.Route && IsOwnMenuShown();
         early |= ms < 5300 && message;
@@ -1703,7 +1803,8 @@ static void TestBrokenPlugins()
     after = true;
     Run({ First() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A);
+        g_Console.In.Buttons = Press(ms, 5500, HidNpadButton_A);
+        g_Console.In.Chat = HoldC(ms, 5000);
         has_room = ms > 6000;
         if (ms > 4900)
             Plugin0().Damage = [&](u8*, LinkDone* done) { if (!has_room) *done = { 0, true, LinkProblem_NoMemory }; };
@@ -1725,7 +1826,8 @@ static void TestBrokenPlugins()
         Run(std::move(plugins), [&](u64 ms)
         {
             // without a list, a does nothing
-            g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A) | (ms >= 7000 && ms < 7500 ? (u64)HidNpadButton_B : 0) | Press(ms, 8000, HidNpadButton_B);
+            g_Console.In.Chat = is_direct && HoldC(ms, 5000);
+            g_Console.In.Buttons = (is_direct ? 0 : Press(ms, 5000, OpenCombo)) | Press(ms, 5500, HidNpadButton_A) | (ms >= 7000 && ms < 7500 ? (u64)HidNpadButton_B : 0) | Press(ms, 8000, HidNpadButton_B);
             if (ms > 4900)
             {
                 Plugin0().Hangs = hangs;
@@ -1759,7 +1861,7 @@ static void TestBrokenPlugins()
 
     Run({ { "large", DrawLargeMenu } }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 1000);
         after = ms > 1500 && PixelAt(1000, 400) != 0;
         return ms < 2000;
     });
@@ -1787,7 +1889,8 @@ static void TestTiming()
         Run({ { "text", DrawTextMenu } }, [&](u64 ms)
         {
             // closed before its first picture is done, with all the glyphs
-            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1300, OpenCombo) | Press(ms, 4000, OpenCombo);
+            g_Console.In.Chat = HoldC(ms, 1000) || HoldC(ms, 4000);
+            g_Console.In.Buttons = Press(ms, 1300, OpenCombo);
             Plugin0().DrawMs = slow && ms < 3000 ? 600 : 0;
             if (ms > 4500)
                 pixels[slow] = CountPixels(100, 200, 300, 230);
@@ -1799,7 +1902,8 @@ static void TestTiming()
     bool was_down = false, released = false;
     Run({ First() }, [&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 3100, HidNpadButton_A) | Press(ms, 3300, HidNpadButton_A);
+        g_Console.In.Chat = HoldC(ms, 1000);
+        g_Console.In.Buttons = Press(ms, 3100, HidNpadButton_A) | Press(ms, 3300, HidNpadButton_A);
         Plugin0().DrawMs = ms > 2900 && ms < 3500 ? 600 : 0;
         const bool down = Plugin0().IsKeyDown(ImGuiKey_GamepadFaceRight);
         presses += down && !was_down;
@@ -1812,7 +1916,7 @@ static void TestTiming()
     float longest = 0;
     RunPlugin([&](u64 ms)
     {
-        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 2000, OpenCombo) | Press(ms, 62000, OpenCombo);
+        g_Console.In.Chat = HoldC(ms, 1000) || HoldC(ms, 2000) || HoldC(ms, 62000);
         if (ms > 62000)
             longest = ImMax(longest, Plugin0().DeltaTime);
         return ms < 62500;
@@ -1908,6 +2012,7 @@ int main()
     TestChatButton();
     TestIdle();
     TestHoldSetting();
+    TestFirstMenu();
     TestSeveralPlugins();
     TestClosingPlugin();
     TestGoingBack();

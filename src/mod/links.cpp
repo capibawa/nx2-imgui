@@ -20,13 +20,39 @@ static MemoryInfo Query(u64 address)
     return region;
 }
 
-// not all code is a module's
-static const Elf64_Dyn* FindDynamic(u64 module)
+static const Elf64_Dyn* ReadHeader(u64 header)
 {
-    const u64 header = module + ((const u32*)module)[1];
-    if ((Query(header).perm & Perm_R) == 0 || memcmp((const void*)header, "MOD0", 4) != 0)
+    return memcmp((const void*)header, "MOD0", 4) == 0 ? (const Elf64_Dyn*)(header + ((const s32*)header)[1]) : nullptr;
+}
+
+// other constants can have the same letters as a header
+static bool IsDynamic(const Elf64_Dyn* dynamic)
+{
+    const MemoryInfo region = Query((u64)dynamic);
+    if ((u64)dynamic % alignof(Elf64_Dyn) != 0 || (region.type != MemType_CodeStatic && region.type != MemType_CodeMutable) || (region.perm & Perm_R) == 0)
+        return false;
+    for (; (u64)(dynamic + 1) <= region.addr + region.size && dynamic->d_tag != DT_NULL; dynamic++)
+        if (dynamic->d_tag == DT_SYMTAB)
+            return true;
+    return false;
+}
+
+// not all code is a module's
+static const Elf64_Dyn* FindDynamic(const MemoryInfo& code)
+{
+    if ((code.perm & Perm_R) != 0)
+    {
+        const u64 header = code.addr + ((const u32*)code.addr)[1];
+        return (Query(header).perm & Perm_R) != 0 ? ReadHeader(header) : nullptr;
+    }
+    // some switch 2 games can't read their own code, which says where the header is. it's in the constants behind it
+    const MemoryInfo constants = Query(code.addr + code.size);
+    if (constants.type != MemType_CodeStatic || constants.perm != Perm_R)
         return nullptr;
-    return (const Elf64_Dyn*)(header + ((const s32*)header)[1]);
+    for (u64 address = constants.addr; address + 2 * sizeof(u32) <= constants.addr + constants.size; address += sizeof(u32))
+        if (const Elf64_Dyn* dynamic = ReadHeader(address); dynamic != nullptr && IsDynamic(dynamic))
+            return dynamic;
+    return nullptr;
 }
 
 static Module ReadModule(const MemoryInfo& code, const Elf64_Dyn* dynamic)
@@ -57,8 +83,8 @@ static bool NextModule(Module* module)
     while (true)
     {
         const MemoryInfo region = Query(address);
-        if ((region.type == MemType_CodeStatic || region.type == MemType_CodeMutable) && (region.perm & Perm_Rx) == Perm_Rx)
-            if (const Elf64_Dyn* dynamic = FindDynamic(region.addr))
+        if ((region.type == MemType_CodeStatic || region.type == MemType_CodeMutable) && (region.perm & Perm_X) != 0)
+            if (const Elf64_Dyn* dynamic = FindDynamic(region))
             {
                 *module = ReadModule(region, dynamic);
                 return true;
@@ -107,6 +133,33 @@ void* Links_Find(const char* name)
     return nullptr;
 }
 
+// calls use with the symbol and the place of each link
+template<typename F> static void ForEachLink(const Module& module, F&& use)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        const Elf64_Rela* end = module.Relocations[i] + module.Sizes[i] / sizeof(Elf64_Rela);
+        for (const Elf64_Rela* relocation = module.Relocations[i]; relocation < end; relocation++)
+        {
+            const u32 type = ELF64_R_TYPE(relocation->r_info);
+            if (type == R_AARCH64_JUMP_SLOT || type == R_AARCH64_GLOB_DAT || type == R_AARCH64_ABS64)
+                use(module.Symbols[ELF64_R_SYM(relocation->r_info)], (void**)(module.Address + relocation->r_offset));
+        }
+    }
+}
+
+const char* Links_FindName(const char* part)
+{
+    const char* found = nullptr;
+    for (Module module = {}; found == nullptr && NextModule(&module);)
+        ForEachLink(module, [&](const Elf64_Sym& symbol, void**)
+        {
+            if (found == nullptr && strstr(module.Names + symbol.st_name, part) != nullptr)
+                found = module.Names + symbol.st_name;
+        });
+    return found;
+}
+
 static Link* FindLink(Link* links, int count, const char* name)
 {
     for (Link* link = links; link < links + count; link++)
@@ -118,31 +171,22 @@ static Link* FindLink(Link* links, int count, const char* name)
 void Links_Replace(Link* links, int count, bool own_functions)
 {
     for (Module module = {}; NextModule(&module);)
-        for (int i = 0; i < 2; i++)
+        ForEachLink(module, [&](const Elf64_Sym& symbol, void** slot)
         {
-            const Elf64_Rela* end = module.Relocations[i] + module.Sizes[i] / sizeof(Elf64_Rela);
-            for (const Elf64_Rela* relocation = module.Relocations[i]; relocation < end; relocation++)
-            {
-                const u32 type = ELF64_R_TYPE(relocation->r_info);
-                if (type != R_AARCH64_JUMP_SLOT && type != R_AARCH64_GLOB_DAT && type != R_AARCH64_ABS64)
-                    continue;
-                const Elf64_Sym& symbol = module.Symbols[ELF64_R_SYM(relocation->r_info)];
-                Link* link = FindLink(links, count, module.Names + symbol.st_name);
-                if (link == nullptr || (!own_functions && symbol.st_shndx != SHN_UNDEF))
-                    continue;
-                void** slot = (void**)(module.Address + relocation->r_offset);
-                void* function = *slot;
-                // games look up most functions at their first call. until then the link leads to code of the module that does that
-                if ((u64)function - module.Address < module.Size)
-                    function = Links_Find(link->Name);
-                // the game can go on without some functions
-                if (function == nullptr)
-                    continue;
-                // the sdk locks its own before we run, also against svcSetMemoryPermission. the game doesn't use those
-                if ((Query((u64)slot).perm & Perm_W) == 0)
-                    continue;
-                link->Original = function;
-                *slot = link->Replacement;
-            }
-        }
+            Link* link = FindLink(links, count, module.Names + symbol.st_name);
+            if (link == nullptr || (!own_functions && symbol.st_shndx != SHN_UNDEF))
+                return;
+            void* function = *slot;
+            // games look up most functions at their first call. until then the link leads to code of the module that does that
+            if ((u64)function - module.Address < module.Size)
+                function = Links_Find(link->Name);
+            // the game can go on without some functions
+            if (function == nullptr)
+                return;
+            // the sdk locks its own before we run, also against svcSetMemoryPermission. the game doesn't use those
+            if ((Query((u64)slot).perm & Perm_W) == 0)
+                return;
+            link->Original = function;
+            *slot = link->Replacement;
+        });
 }

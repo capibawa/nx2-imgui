@@ -1,5 +1,6 @@
 // plays a game on a pc that draws with a fake nvn, and shows windows in it
 
+#include "nx2-imgui/links.h"
 #include "nx2-imgui/mod.h"
 #include "../../check.h"
 #include "draw.h"
@@ -860,6 +861,7 @@ struct Library
     } Code;
     alignas(0x1000) struct
     {
+        char      NotAHeader[8]; // the same letters in other constants
         char      Magic[4];
         s32       DynamicOffset;
         Elf64_Sym Symbols[14];
@@ -902,9 +904,10 @@ static void BuildLibrary(Library& library, u64 hash_tag, std::initializer_list<u
 {
     const auto offset = [&](const void* p) { return (u64)((const char*)p - (const char*)&library); };
     auto& c = library.Constants;
-    library.Code.Header = offset(&c);
+    library.Code.Header = offset(c.Magic);
+    memcpy(c.NotAHeader, "MOD0\x10\0\0", 8);
     memcpy(c.Magic, "MOD0", 4);
-    c.DynamicOffset = (s32)(offset(c.Dynamic) - offset(&c));
+    c.DynamicOffset = (s32)(offset(c.Dynamic) - offset(c.Magic));
     size_t name = 1;
     Elf64_Sym* symbol = c.Symbols + 1;
     for (const auto& [function_name, function] : functions)
@@ -978,6 +981,8 @@ static void BuildModule()
     m.Data.Relative = 0x123;
     // how many lists there are, the number of symbols, then the lists
     BuildLibrary(m.OldLibrary, DT_HASH, { 1, 3, 1, 0, 2, 0 }, { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Bootstrap], (void*)BootstrapLoader } });
+    // nobody can read its code
+    m.OldLibrary.Code.Header = 0;
     // one list that starts at symbol 1, a filter of one word, then the hashes of the names, as `readelf` and the linker have them
     BuildLibrary(m.NewLibrary, DT_GNU_HASH, { 1, 1, 1, 0, 0, 0, 1, 0x1274B242, 0x227F067B },
         { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Late], (void*)GetNpadStates } });
@@ -1008,7 +1013,7 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
         { (u64)&g_Module.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { (u64)&g_Module.Data, 0x1000, MemType_CodeMutable, 0, Perm_Rw },
         { (u64)g_Module.NotAModule, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
-        { (u64)&g_Module.OldLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)&g_Module.OldLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_X },
         { (u64)&g_Module.OldLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { (u64)&g_Module.NewLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
         { (u64)&g_Module.NewLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
@@ -1761,6 +1766,9 @@ int main()
 {
     BuildModule();
     Overlay_SetHudShown(false);
+    const char* name = Links_FindName("16GetOperationMode");
+    Check(name != nullptr && strcmp(name, ImportNames[Import_OperationMode]) == 0 && Links_FindName("NoSuchFunction") == nullptr, "finds the full name of a function from a part of it");
+    Check(Links_Find(ImportNames[Import_Bootstrap]) == (void*)BootstrapLoader, "finds a function in a module whose code can't be read");
     Check(R_SUCCEEDED(Overlay_Run({ .Name = "test", .OnDrawMenu = DrawMenu, .OnDrawHud = DrawHud, .OnOpenMenu = [] { g_Opens++; }, .OnCloseMenu = [] { g_Closes++; } })) && Mod_GetLog()[0] == 0, "finds the game's links");
     Check(g_SdCardOpens == 1 && g_LogFiles == 1, "opens the sd card before the game starts, then writes the log there");
     Check(g_Module.Data.Slots[Import_Unrelated] == (void*)Unrelated && g_Module.Data.Slots[Import_Missing] == nullptr && g_Module.Data.Relative == 0x123,

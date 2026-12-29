@@ -14,5 +14,7 @@ struct Link
 
 // a function of any module, or null
 void* Links_Find(const char* name);
+// the full name of a function that the modules have links to, from a part of it. null if there is none
+const char* Links_FindName(const char* part);
 // in all modules. own_functions is for links to a function that is in the same module
 void Links_Replace(Link* links, int count, bool own_functions);

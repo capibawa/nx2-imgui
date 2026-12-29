@@ -932,6 +932,22 @@ static void TestHoldSetting()
     FakePlugin newer = First();
     newer.Version = LinkVersion + 1;
     Check(hold({ newer, Second() }, "hold_c = first\n"), "or if the chosen one needs a newer version");
+
+    // a row with a hint is higher
+    const auto get_height = [](std::vector<FakePlugin> plugins)
+    {
+        float height = 0;
+        Run(std::move(plugins), [&](u64 ms)
+        {
+            g_Console.In.Buttons = OpenSettings(ms);
+            if (ms > 2300 && g_Page == Page_Settings)
+                height = ImGui::FindWindowByName("nx2-imgui")->Size.y;
+            return ms < 2500;
+        });
+        return height;
+    };
+    const float two = get_height({ First(), Second() }), only = get_height({ First() });
+    Check(two > 0 && only == two + Theme::RowHeight - Theme::Settings::Height, "with only one menu, Settings says what the two shortcuts open");
 }
 
 // the combo always opens the list, or a controller without c would have no way to what is only there

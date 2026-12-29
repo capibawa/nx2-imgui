@@ -16,9 +16,25 @@ In the menu, choose the layout, the corner and what it shows:
 
 "Reset" sets everything back to how it was at first.
 
+## Frame rate with a newer kaiHEN
+
+Something in the game has to count its frames. kaiHEN did that itself until [a change on December 28, 2026](https://github.com/ouncebrew/kaihen/pull/86). With a newer version, install [Lite Salt](https://github.com/ppkantorski/Lite-Salt):
+
+1. Extract its latest release to the SD card.
+2. Restart the console, so that Lite Salt is running before a game starts.
+3. Start the game. If one was open all the time, close it and start it again.
+
+Read [its notes](https://github.com/ppkantorski/Lite-Salt#good-to-know) too, they say which games and mods don't work with it. You don't need it with an older kaiHEN.
+
+Lite Salt doesn't measure the CPU load, so that is only there with an older kaiHEN. Everything else in the HUD works without a counter.
+
 ## If it doesn't work
 
-"No FPS" means that kaiHEN can't count the frames. It needs kaiHEN's attach module, which is only in Switch 2 games, and a kaiHEN that is [new enough](../../README.md#installing).
+If there's no frame rate, the HUD only shows the rest. The list of plugins says why, and the FPS menu what to do about it:
+
+- **Waiting:** the game didn't draw anything in the last second, for example because it's still starting or loading.
+- **No counter:** nothing counts the frames of this game. See above, and start the game again after installing Lite Salt.
+- **No access:** kaiHEN's attach module isn't in this game. It's only in Switch 2 games, and has to be on in kaiHEN's settings.
 
 If the menu says that a setting is invalid, correct it in `/config/nx2-imgui-fps/config.ini` and [restart the plugin](../plugins/README.md). Until then, it doesn't save changes, so that nothing in the file is lost.
 

@@ -19,6 +19,8 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 3. Copy `kaihen` and `switch` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) to the SD card. You can leave out plugins you don't want.
 4. Restart kaiHEN.
 
+With a kaiHEN from after December 28, 2026, the FPS plugin needs [Lite Salt](plugins/fps/README.md#frame-rate-with-a-newer-kaihen) for the frame rate. Without it, it still shows the GPU load, temperatures and battery.
+
 Press **ZL + ZR + -** to open the list of plugins, or hold **C** for half a second if your controller has it. Both also close the menu. **B** goes back, and closes the menu at the end. The menus also work with touch and the Joy-Con 2 as a mouse.
 
 ![The list of plugins, with Plugin details and Settings below it](docs/menu.png)

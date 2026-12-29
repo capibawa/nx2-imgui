@@ -91,6 +91,68 @@ static void TestRaster()
     Check(is_moved_by(1) || is_moved_by(2), "at 1080p, text is as sharp between two pixels");
 }
 
+// red on the left, blue on the right, with a see-through black frame that is one pixel wide
+struct TestImage : ImTextureData
+{
+    TestImage(int width, int height)
+    {
+        Create(ImTextureFormat_RGBA32, width, height);
+        for (int y = 1; y < height - 1; y++)
+            for (int x = 1; x < width - 1; x++)
+                At(x, y) = x < width / 2 ? IM_COL32(255, 0, 0, 255) : IM_COL32(0, 0, 255, 255);
+    }
+    ImU32& At(int x, int y) { return ((ImU32*)Pixels)[y * Width + x]; }
+};
+
+static void TestImages()
+{
+    TestImage image(30, 20);
+    image.At(0, 0) = IM_COL32(1, 2, 3, 4);
+    image.At(29, 19) = IM_COL32(200, 150, 100, 50);
+    const ImTextureRef tex = image.GetTexRef();
+    const auto draw = [&](std::function<void(ImDrawList*)> draw_list)
+    {
+        // the context only lives in Draw
+        const Picture picture = Draw([&](ImDrawList* l) { ImGui::RegisterUserTexture(&image); draw_list(l); }, 1920, 1080);
+        image.RefCount = 0;
+        image.Status = ImTextureStatus_WantCreate;
+        return picture;
+    };
+    const auto is_same = [&](const Picture& p, int left, int top)
+    {
+        bool same = true;
+        for (int y = 0; y < image.Height; y++)
+            for (int x = 0; x < image.Width; x++)
+                same &= p.At(left + x, top + y) == (image.At(x, y) >> 24 != 0 ? image.At(x, y) : 0);
+        return same;
+    };
+    Picture p = draw([&](ImDrawList* l) { l->AddImage(tex, ImVec2(100, 100), ImVec2(120, 100 + 40 / 3.0f)); });
+    Check(is_same(p, 150, 150) && p.At(180, 160) == 0 && p.At(149, 160) == 0, "an image in its own size keeps all pixels, up to its last one");
+
+    p = draw([&](ImDrawList* l) { l->AddImage(tex, ImVec2(100, 100), ImVec2(120, 100 + 40 / 3.0f), ImVec2(0, 0), ImVec2(1, 1), IM_COL32(128, 255, 255, 128)); });
+    Check(p.At(155, 155) == IM_COL32(128, 0, 0, 128) && p.At(175, 155) == IM_COL32(0, 0, 255, 128), "it can be tinted and see-through");
+
+    p = draw([&](ImDrawList* l) { l->AddImage(tex, ImVec2(100, 100), ImVec2(140, 100 + 80 / 3.0f), ImVec2(-0.5f, -0.5f), ImVec2(1.5f, 1.5f)); });
+    Check(p.At(150, 150) == image.At(0, 0) && p.At(209, 189) == image.At(29, 19) && p.At(166, 162) == image.At(1, 2), "outside of an image, its edges go on");
+
+    p = draw([&](ImDrawList* l) { l->AddImage(tex, ImVec2(100, 100), ImVec2(400, 300)); });
+    bool clean = true, soft = false;
+    for (int y = 200; y < 440; y++) // below the corner with another color
+        for (int x = 160; x < 300; x++)
+        {
+            const u32 pixel = p.At(x, y);
+            clean &= pixel >> 24 == 0 || (pixel & 0xFFFFFF) == 0xFF;
+            soft |= pixel >> 24 > 100 && pixel >> 24 < 150;
+        }
+    Check(clean && soft, "a larger one is smooth, and see-through pixels don't make its edges darker");
+    const Picture rounded = draw([&](ImDrawList* l) { l->AddImageRounded(tex, ImVec2(100, 100), ImVec2(400, 300), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 40); });
+    bool same = true;
+    for (int y = 220; y < 380; y++)
+        for (int x = 220; x < 530; x++)
+            same &= Near(p.At(x, y), rounded.At(x, y), 3);
+    Check(same && rounded.At(152, 152) == 0, "one with round corners looks the same inside of them");
+}
+
 // a buffer that is only updated has to look the same as one that is drawn from nothing
 static void TestUpdates()
 {
@@ -157,6 +219,7 @@ static void TestUpdates()
 int main()
 {
     TestRaster();
+    TestImages();
     TestUpdates();
     return CheckResult();
 }

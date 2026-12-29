@@ -21,17 +21,29 @@ struct PictureTexture
 {
     uint32_t Id;
     int32_t  Width, Height; // 0 if it's gone
-    int32_t  X, Y, W, H;    // the part that changed. one byte per pixel
+    int32_t  X, Y, W, H;    // the part that changed. new images come in more than one
 };
+
+// ids with this are images, with red, green, blue and alpha. other textures only have alpha
+static constexpr uint32_t PictureImageBit = 1u << 31;
+static constexpr int      PictureMaxImages = 32;
+static constexpr size_t   PictureMaxImageSize = 0x100000, PictureMaxImagesSize = 0x200000; // of one, and of all together
+static constexpr size_t   PictureImageSpace = 0x10000; // that a picture should have for new images, or they could take forever
+static constexpr int Picture_GetPixelSize(uint32_t id) { return id & PictureImageBit ? 4 : 1; }
 
 static_assert(sizeof(ImDrawVert) == 20 && sizeof(ImDrawIdx) == 2, "imgui's vertex and index formats can't be changed");
 
 static constexpr size_t Picture_Align(size_t size) { return (size + 3) & ~(size_t)3; }
 
-// call them after ImGui::Render()
-size_t Picture_GetSize();
-// returns the size, or 0 if it doesn't fit
+// call them after ImGui::Render(). new images only fill what the rest leaves of the capacity, and go on in the next picture.
+// they are shown once all of them was sent
+size_t Picture_GetSize(size_t capacity);
+// returns the size, or 0 if the rest doesn't fit
 size_t Picture_Write(void* out, size_t capacity);
+
+// instead of a whole one while nothing is shown, so that destroyed images don't stay in the overlay's memory. returns the
+// size, or 0 if there are none. it always fits
+size_t Picture_WriteDestroyed(void* out);
 
 // after a break in the connection, so that the next picture has all textures again
 void Picture_ResetTextures();

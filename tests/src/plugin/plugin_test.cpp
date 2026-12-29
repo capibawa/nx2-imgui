@@ -5,6 +5,7 @@
 #include "../../check.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "image.h"
 #include "link.h"
 #include "log.h"
 #include "picture.h"
@@ -610,8 +611,11 @@ static void TestFullTexture()
 }
 
 static size_t g_Memory, g_MaxMemory; // of imgui
+static size_t g_LargestPart = SIZE_MAX; // that is free
 static void* Allocate(size_t size, void*)
 {
+    if (size > g_LargestPart)
+        return nullptr;
     void* data = malloc(size);
     g_MaxMemory = std::max(g_MaxMemory, g_Memory += malloc_usable_size(data));
     return data;
@@ -1651,6 +1655,188 @@ static void TestNoMemory()
     Check(shown, "and shows the menu again once there is enough, without opening it again");
 }
 
+static std::vector<ImTextureData*> g_Images;
+
+static ImTextureData* CreateImage(int width, int height)
+{
+    std::vector<u32> pixels(width * height);
+    for (size_t i = 0; i < pixels.size(); i++)
+        pixels[i] = (u32)i * 0x01010101 + g_Images.size();
+    ImTextureData* image = Overlay_CreateImage(pixels.data(), width, height);
+    if (image != nullptr)
+        g_Images.push_back(image);
+    return image;
+}
+
+static void DestroyImages()
+{
+    for (ImTextureData* image : g_Images)
+        Overlay_DestroyImage(image);
+    g_Images.clear();
+}
+
+static bool g_TurnsPage;
+
+static void DrawImages()
+{
+    // while the old ones are still being sent
+    if (std::exchange(g_TurnsPage, false))
+    {
+        DestroyImages();
+        CreateImage(512, 512);
+        CreateImage(512, 512);
+    }
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(10, 50), IM_COL32_WHITE, "menu");
+    for (ImTextureData* image : g_Images)
+        ImGui::GetForegroundDrawList()->AddImage(image->GetTexRef(), ImVec2(10, 10), ImVec2(20, 20));
+}
+
+// that the overlay has and shows
+static int CountImages()
+{
+    int count = 0;
+    for (int i = 0; i < g_Host.Picture.GetScene().Count; i++)
+    {
+        const RasterTexture& tex = g_Host.Picture.GetScene().Batches[i].Tex;
+        count += tex.IsImage && std::any_of(g_Images.begin(), g_Images.end(), [&](const ImTextureData* image)
+        {
+            return tex.Width == image->Width && tex.Height == image->Height && memcmp(tex.Pixels, image->Pixels, image->GetSizeInBytes()) == 0;
+        });
+    }
+    return count;
+}
+
+// the plugin has no imgui context yet, as in OnStart
+static void TestImages()
+{
+    g_Host.Log.clear();
+    const bool works = ImGui::GetCurrentContext() == nullptr && CreateImage(20, 10) != nullptr;
+    Check(works && ImGui::GetCurrentContext() != nullptr, "an image can be created before anything is drawn");
+    Check(CreateImage(1, 20) == nullptr && CreateImage(20, 1025) == nullptr && CreateImage(513, 512) == nullptr && g_Host.Log.find("513x512") != std::string::npos, "one that is too small or large isn't created, and the log says why");
+    g_HasRoom = false;
+    Check(CreateImage(20, 10) == nullptr, "or if there's no memory for it");
+    g_HasRoom = true;
+    g_LargestPart = 100000;
+    Check(CreateImage(200, 200) == nullptr, "or only in several parts");
+    g_LargestPart = SIZE_MAX;
+    Check(CreateImage(512, 512) != nullptr && CreateImage(512, 512) == nullptr, "all together can't have more than 2 MB");
+    while (g_Images.size() < 32 && CreateImage(8, 8) != nullptr) {}
+    Check(g_Images.size() == 32 && CreateImage(8, 8) == nullptr, "and there can't be more than 32");
+    DestroyImages();
+    Check(CreateImage(512, 512) != nullptr && CreateImage(512, 512) != nullptr, "destroyed ones don't count");
+    DestroyImages();
+    Images_FreeDestroyed();
+
+    bool arrives = false, again = false, gone = false, waits = false, comes = false, freed = false;
+    size_t before = 0, shared = 0;
+    int waited = 0;
+    g_Host.Requests = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Menu = true;
+        const bool is_fine = g_Host.PictureError == nullptr && g_Host.Done.PictureSize != 0 && g_Host.Done.Problem == LinkProblem_None;
+        // the images need a few pictures
+        if ((count == 2 || count == 4) && is_fine && CountImages() < 2 && waited++ < 20)
+        {
+            g_Host.Requests--;
+            return 0u;
+        }
+        if (count == 6 && is_fine && CountImages() == 0 && waited++ < 40)
+        {
+            g_Host.Requests--;
+            return 0u;
+        }
+        switch (count)
+        {
+        case 0:
+            out->Opened = true;
+            break;
+        case 1:
+            before = g_Memory;
+            CreateImage(40, 30);
+            CreateImage(300, 200);
+            break;
+        case 2:
+            arrives = is_fine && CountImages() == 2;
+            return HostGone;
+        case 4:
+            again = is_fine && CountImages() == 2;
+            DestroyImages();
+            // as when the menu opens again
+            CreateImage(512, 512);
+            shared = g_Host.MemorySize;
+            g_CanShareMore = false;
+            break;
+        case 5:
+            waits = is_fine && g_Host.Picture.GetScene().Count > 0 && CountImages() == 0;
+            break;
+        case 6:
+            comes = is_fine && CountImages() == 1 && g_Host.MemorySize == shared;
+            g_CanShareMore = true;
+            DestroyImages();
+            break;
+        case 8:
+            gone = is_fine && g_Host.Picture.GetScene().Count > 0 && CountImages() == 0;
+            freed = g_Memory < before + 0x10000;
+            Overlay_Stop();
+        }
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "images", .OnDrawMenu = DrawImages });
+    Check(arrives, "the overlay gets the images");
+    Check(again, "and gets them again after the connection was lost");
+    Check(waits, "until all of a large image was sent, everything else is shown");
+    Check(comes, "it doesn't need more memory to share");
+    Check(gone && freed, "after it's destroyed, its memory is free");
+
+    bool turned = false, kept = false, left = false, quiet = false;
+    g_Host.Requests = waited = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Menu = count < 5;
+        switch (count)
+        {
+        case 0:
+            out->Opened = true;
+            CreateImage(512, 512);
+            CreateImage(512, 512);
+            break;
+        case 3:
+            g_TurnsPage = CountImages() == 0;
+            break;
+        case 4:
+            turned = g_Images.size() == 2;
+            if (CountImages() < 2 && waited++ < 60)
+                g_Host.Requests--;
+            else
+                kept = CountImages() == 2 && g_Host.PictureError == nullptr;
+            break;
+        case 5: // the menu was closed
+            DestroyImages();
+            break;
+        case 6:
+        {
+            struct { PictureHeader Header; PictureTexture Textures[2]; } sent;
+            left = g_Host.Done.PictureSize == sizeof(sent) && g_Host.PictureError == nullptr;
+            memcpy(&sent, g_Host.Memory, sizeof(sent));
+            left &= sent.Header.TextureCount == 2 && sent.Textures[0].Width == 0 && sent.Textures[1].Width == 0 && sent.Textures[0].Id != sent.Textures[1].Id;
+            break;
+        }
+        case 7:
+            quiet = g_Host.Done.PictureSize == 0;
+            Overlay_Stop();
+        }
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "images", .OnDrawMenu = DrawImages });
+    Check(turned && kept, "large images can be replaced while they are being sent");
+    Check(left && quiet, "the overlay doesn't keep them after the menu was closed");
+}
+
 static int g_Described;
 static const char* Describe()
 {
@@ -2042,6 +2228,7 @@ int main()
     TestNarrowSliders();
     TestClosing();
     ImGui::DestroyContext();
+    TestImages();
     TestLargePictures();
     TestNoMemory();
     TestStop();

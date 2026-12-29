@@ -1,6 +1,8 @@
 // what the overlay makes of the pictures of plugins, good and broken
 
 #include "plugin_picture.h"
+#include "heap.h"
+#include "imgui_internal.h"
 #include "../../check.h"
 #include <math.h>
 #include <random>
@@ -8,8 +10,10 @@
 #include <vector>
 
 static std::vector<char> g_Memory(0x200000);
+static bool g_HasMemory = true;
+bool Heap_HasRoom(size_t) { return g_HasMemory; }
 
-static std::vector<char> DrawFrame(bool all_open)
+static std::vector<char> DrawFrame(bool all_open, ImTextureData* image = nullptr)
 {
     ImGui::GetIO().DeltaTime = 0.1f;
     ImGui::NewFrame();
@@ -21,6 +25,8 @@ static std::vector<char> DrawFrame(bool all_open)
         ImGui::ShowStyleEditor();
         ImGui::ShowDebugLogWindow();
     }
+    if (image != nullptr)
+        ImGui::GetForegroundDrawList()->AddImageRounded(image->GetTexRef(), ImVec2(700, 100), ImVec2(1000, 400), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 20);
     ImGui::Render();
     const size_t size = Picture_Write(g_Memory.data(), g_Memory.size());
     return { g_Memory.begin(), g_Memory.begin() + size };
@@ -87,10 +93,133 @@ static void TestTextures()
     ImGui::DestroyContext();
 }
 
+static ImTextureData* AddImage(int id, int width, int height)
+{
+    ImTextureData* image = IM_NEW(ImTextureData)();
+    image->Create(ImTextureFormat_RGBA32, width, height);
+    image->UniqueID = id;
+    for (int i = 0; i < image->GetSizeInBytes(); i++)
+        image->Pixels[i] = (unsigned char)(i * 7 + id);
+    ImGui::RegisterUserTexture(image);
+    return image;
+}
+
+static void RemoveImage(ImTextureData* image)
+{
+    ImGui::UnregisterUserTexture(image);
+    IM_DELETE(image);
+}
+
+static std::vector<char> DrawImages(const std::vector<ImTextureData*>& images, size_t capacity)
+{
+    ImGui::NewFrame();
+    for (ImTextureData* image : images)
+        ImGui::GetForegroundDrawList()->AddImage(image->GetTexRef(), ImVec2(10, 10), ImVec2(20, 20));
+    ImGui::Render();
+    const size_t size = Picture_GetSize(capacity);
+    return { g_Memory.begin(), g_Memory.begin() + (Picture_Write(g_Memory.data(), capacity) == size ? size : 0) };
+}
+
+static int CountImages(const PluginPicture& picture, const std::vector<ImTextureData*>& images)
+{
+    int count = 0;
+    for (int i = 0; i < picture.GetScene().Count; i++)
+        for (const ImTextureData* image : images)
+        {
+            const RasterTexture& tex = picture.GetScene().Batches[i].Tex;
+            count += tex.IsImage && tex.Width == image->Width && tex.Height == image->Height && memcmp(tex.Pixels, image->Pixels, image->GetSizeInBytes()) == 0;
+        }
+    return count;
+}
+
+static void TestImages()
+{
+    Start();
+    PluginPicture picture = {};
+    const auto send = [&](const std::vector<ImTextureData*>& images, size_t capacity)
+    {
+        const std::vector<char> frame = DrawImages(images, capacity);
+        return !frame.empty() && picture.Read(frame.data(), frame.size()) == nullptr ? (int)frame.size() : -1;
+    };
+    // the font's textures have ids of their own, that start at the same number
+    std::vector<ImTextureData*> images = { AddImage(0, 33, 17), AddImage(1, 2, 1024) };
+    const int first = send(images, g_Memory.size());
+    Check(first > 0 && CountImages(picture, images) == 2, "images arrive with all colors");
+    const int second = send(images, g_Memory.size());
+    Check(second > 0 && second < first - 33 * 17 * 4 && CountImages(picture, images) == 2, "and are only sent once");
+    images[0]->WantDestroyNextFrame = true;
+    Check(send({ images[1] }, g_Memory.size()) > 0 && images[0]->Status == ImTextureStatus_Destroyed && CountImages(picture, images) == 1, "a destroyed one is gone in the next picture");
+
+    // 90 KB, with 20 KB for each picture
+    images.push_back(AddImage(2, 150, 150));
+    const std::vector<ImTextureData*> large = { images[2] };
+    int pictures = 0;
+    bool fits = true;
+    while (fits && pictures < 20 && CountImages(picture, large) == 0)
+    {
+        fits &= send(large, 20000) > 0 && picture.GetScene().Count == CountImages(picture, large);
+        pictures++;
+    }
+    Check(fits && pictures == 5, "a large one comes in pieces, and is only shown once it's complete");
+    images.push_back(AddImage(3, 150, 150));
+    send({ images[3] }, 20000);
+    Picture_ResetTextures();
+    picture.Clear();
+    send({ images[3] }, g_Memory.size());
+    Check(CountImages(picture, { images[3] }) == 1, "it starts again after the connection was lost in between");
+    send({ images[3] }, g_Memory.size());
+
+    images.push_back(AddImage(4, 150, 150));
+    g_HasMemory = false;
+    const bool goes_on = send({ images[3], images[4] }, 40000) > 0;
+    g_HasMemory = true;
+    Check(goes_on && picture.MissesImage() && send({ images[3], images[4] }, g_Memory.size()) > 0 && CountImages(picture, { images[3] }) == 1 && CountImages(picture, { images[4] }) == 0,
+        "without memory for one, everything else is still shown");
+    images[4]->WantDestroyNextFrame = true;
+    Check(send({ images[3] }, g_Memory.size()) > 0 && !picture.MissesImage(), "until it's destroyed");
+    for (ImTextureData* image : images)
+        RemoveImage(image);
+    picture.Clear();
+
+    // 8 with 256 KB each
+    images.clear();
+    for (int i = 0; i < 8; i++)
+        images.push_back(AddImage(i, 256, 256));
+    std::vector<int> arrived;
+    bool ok = true;
+    while (ok && arrived.size() < 20 && (arrived.empty() || arrived.back() < 8))
+    {
+        ok &= send(images, 0x100000) > 0;
+        arrived.push_back(CountImages(picture, images));
+    }
+    Check(ok && arrived == std::vector<int>({ 3, 7, 8 }), "if new images don't fit all at once, some come later");
+    for (ImTextureData* image : images)
+        RemoveImage(image);
+    picture.Clear();
+
+    const auto is_refused = [&](int count)
+    {
+        std::vector<char> bad(sizeof(PictureHeader) + count * (sizeof(PictureTexture) + 4));
+        const PictureHeader header = { .TextureCount = (uint32_t)count };
+        memcpy(bad.data(), &header, sizeof(header));
+        for (int i = 0; i < count; i++)
+        {
+            const PictureTexture tex = { PictureImageBit | (i + 1), 1024, 1024, 0, 0, 1, 1 };
+            memcpy(bad.data() + sizeof(header) + i * (sizeof(tex) + 4), &tex, sizeof(tex));
+        }
+        const bool refused = picture.Read(bad.data(), bad.size()) != nullptr;
+        picture.Clear();
+        return refused;
+    };
+    Check(!is_refused(3) && is_refused(4), "a plugin can't fill the memory with images");
+    ImGui::DestroyContext();
+}
+
 static void TestBroken()
 {
     Start();
-    const std::vector<char> good = DrawFrame(true);
+    ImTextureData* image = AddImage(0, 40, 30);
+    const std::vector<char> good = DrawFrame(true, image);
     const auto read = [&](auto change, size_t size)
     {
         std::vector<char> bad = good;
@@ -124,8 +253,9 @@ static void TestBroken()
           read([](H*, C* c, ImDrawVert*, ImDrawIdx*, T*) { c->ElemCount = 0xFFFFFFFF; }, all) &&
           read([](H*, C* c, ImDrawVert*, ImDrawIdx*, T*) { c->ElemCount--; }, all), "wrong commands");
     Check(read([](H* h, C* c, ImDrawVert*, ImDrawIdx* i, T*) { c->VtxOffset = h->VtxCount - 1; i[c->IdxOffset] = 1; }, all), "an index past the end");
-    Check(read([](H*, C*, ImDrawVert* v, ImDrawIdx*, T*) { v->uv.x = 1.5f; }, all) &&
-          read([](H*, C*, ImDrawVert* v, ImDrawIdx*, T*) { v->uv.y = NAN; }, all), "a position outside of the texture");
+    Check(read([](H*, C*, ImDrawVert* v, ImDrawIdx*, T*) { v->uv.x = 4.5f; }, all) &&
+          read([](H*, C*, ImDrawVert* v, ImDrawIdx*, T*) { v->uv.y = NAN; }, all), "a position far outside of the texture");
+    Check(!read([](H*, C*, ImDrawVert* v, ImDrawIdx*, T*) { v->uv.x = 1.0000001f; v[1].uv.y = -0.5f; }, all), "but a bit is fine, images can be rounded or go on at their edges");
     Check(read([](H*, C*, ImDrawVert*, ImDrawIdx*, T* t) { t->Width = 1 << 30; }, all) &&
           read([](H*, C*, ImDrawVert*, ImDrawIdx*, T* t) { t->Height = -1; }, all) &&
           read([](H*, C*, ImDrawVert*, ImDrawIdx*, T* t) { t->X = t->Width; }, all) &&
@@ -166,12 +296,14 @@ static void TestBroken()
     }
     picture.Clear();
     Check(drawn > 20 && drawn < 400, "random damage is refused or harmless");
+    RemoveImage(image);
     ImGui::DestroyContext();
 }
 
 int main()
 {
     TestTextures();
+    TestImages();
     TestBroken();
     return CheckResult();
 }

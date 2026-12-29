@@ -33,7 +33,7 @@ RasterScene Raster_GetScene(const ImDrawData* draw_data)
         for (const ImDrawCmd& cmd : list->CmdBuffer)
             // textures that aren't imgui's can't be drawn
             if (const ImTextureData* tex = cmd.TexRef._TexData; tex != nullptr && cmd.UserCallback == nullptr && cmd.ElemCount > 0)
-                batches.push_back({ cmd.ClipRect, { tex->TexID, tex->Width, tex->Height, tex->Pixels },
+                batches.push_back({ cmd.ClipRect, { tex->TexID, tex->Width, tex->Height, tex->Pixels, tex->Format == ImTextureFormat_RGBA32 },
                                     list->VtxBuffer.Data + cmd.VtxOffset, list->IdxBuffer.Data + cmd.IdxOffset, (int)cmd.ElemCount });
     return { batches.Data, batches.Size };
 }
@@ -298,6 +298,54 @@ static TexPos ClampToTexture(const RasterTexture* tex, TexPos pos)
     return { ImClamp(pos.X, 0, ((tex->Width - 1) << 16) - 1), ImClamp(pos.Y, 0, ((tex->Height - 1) << 16) - 1) };
 }
 
+static ImU32 Multiply(ImU32 a, ImU32 b)
+{
+    if (b == IM_COL32_WHITE)
+        return a;
+    ImU32 out = 0;
+    for (int shift = 0; shift < 32; shift += 8)
+        out |= Div255((a >> shift & 0xFF) * (b >> shift & 0xFF)) << shift;
+    return out;
+}
+
+// bilinear too, but the pixels at the edges go on outside
+static ImU32 SampleImage(const RasterTexture* tex, TexPos pos)
+{
+    const int x = ImClamp(pos.X, 0, (tex->Width - 1) << 16), y = ImClamp(pos.Y, 0, (tex->Height - 1) << 16);
+    const uint32_t wx = x >> 8 & 0xFF, wy = y >> 8 & 0xFF;
+    const int right = wx != 0 ? 1 : 0, below = wy != 0 ? tex->Width : 0;
+    const unsigned char* p = tex->Pixels + ((size_t)(y >> 16) * tex->Width + (x >> 16)) * 4;
+    ImU32 pixels[4];
+    memcpy(&pixels[0], p, 4);
+    if ((wx | wy) == 0)
+        return pixels[0];
+    memcpy(&pixels[1], p + right * 4, 4);
+    memcpy(&pixels[2], p + below * 4, 4);
+    memcpy(&pixels[3], p + (below + right) * 4, 4);
+    const uint32_t weights[4] = { (256 - wx) * (256 - wy), wx * (256 - wy), (256 - wx) * wy, wx * wy };
+    // see-through pixels are often black, and that would show around the image. so each color counts as much as its alpha
+    uint32_t alpha = 0, r = 0, g = 0, b = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        const uint32_t weight = weights[i] * (pixels[i] >> 24);
+        alpha += weight;
+        r += weight * (pixels[i] & 0xFF);
+        g += weight * (pixels[i] >> 8 & 0xFF);
+        b += weight * (pixels[i] >> 16 & 0xFF);
+    }
+    if (alpha == 0)
+        return 0;
+    const uint32_t half = alpha / 2;
+    return (r + half) / alpha | (g + half) / alpha << 8 | (b + half) / alpha << 16 | (alpha + 0x8000) >> 16 << 24;
+}
+
+static void DrawImageRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, int step)
+{
+    for (int i = 0; i < count; i++, pos.X += step)
+        if (const ImU32 pixel = Multiply(SampleImage(tex, pos), col); pixel >> 24 != 0)
+            Blend(dst[i], pixel, pixel >> 24);
+}
+
 // step is from one pixel to the next, only to the right
 static void DrawTexturedRow(uint32_t* dst, int count, ImU32 col, const RasterTexture* tex, TexPos pos, int step)
 {
@@ -336,7 +384,7 @@ struct Painter
         const ImU32 col = prim.P[0].Col;
         const ImVec2 pos = prim.P[0].Pos, uv = prim.P[0].Uv;
         const ImVec2 size = prim.P[2].Pos - pos, uv_size = prim.P[2].Uv - uv;
-        if (uv_size.x == 0.0f && uv_size.y == 0.0f)
+        if (uv_size.x == 0.0f && uv_size.y == 0.0f && !prim.Tex->IsImage)
         {
             ForEachRow(prim.Bounds, [&](int y, int x0, int x1) { FillRow(Row(y, x0), x1 - x0, col); });
             return;
@@ -352,7 +400,7 @@ struct Painter
         ForEachRow(prim.Bounds, [&](int y, int x0, int x1)
         {
             const TexPos row = { start.X + step_x * (x0 - prim.Bounds.X0), start.Y + step_y * (y - prim.Bounds.Y0) };
-            DrawTexturedRow(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x);
+            (prim.Tex->IsImage ? DrawImageRow : DrawTexturedRow)(Row(y, x0), x1 - x0, col, prim.Tex, row, step_x);
         });
     }
 
@@ -367,7 +415,7 @@ struct Painter
         // of p[1] and p[2]
         const ImVec2 weight_dx(e2.y / area, -e1.y / area), weight_dy(-e2.x / area, e1.x / area);
         const ImVec2 uv1 = p[1].Uv - p[0].Uv, uv2 = p[2].Uv - p[0].Uv;
-        const bool is_textured = uv1.x != 0.0f || uv1.y != 0.0f || uv2.x != 0.0f || uv2.y != 0.0f;
+        const bool is_textured = prim.Tex->IsImage || uv1.x != 0.0f || uv1.y != 0.0f || uv2.x != 0.0f || uv2.y != 0.0f;
         const bool is_flat = p[0].Col == p[1].Col && p[0].Col == p[2].Col;
 
         ForEachRow(prim.Bounds, [&](int y, int x0, int x1)
@@ -401,13 +449,19 @@ struct Painter
             for (int x = x0; x < x1; x++)
             {
                 const ImVec2 w = row_weight + weight_dx * (x + 0.5f - p[0].Pos.x);
-                const ImU32 col = is_flat ? p[0].Col : MixColors(p[0].Col, p[1].Col, p[2].Col, w);
+                ImU32 col = is_flat ? p[0].Col : MixColors(p[0].Col, p[1].Col, p[2].Col, w);
                 uint32_t alpha = col >> 24;
                 if (is_textured)
                 {
                     const ImVec2 uv = p[0].Uv + uv1 * w.x + uv2 * w.y;
                     const TexPos pos = { (int)((uv.x - 0.5f) * 65536.0f), (int)((uv.y - 0.5f) * 65536.0f) };
-                    alpha = Div255(alpha * Sample(prim.Tex, ClampToTexture(prim.Tex, pos)));
+                    if (prim.Tex->IsImage)
+                    {
+                        col = Multiply(SampleImage(prim.Tex, pos), col);
+                        alpha = col >> 24;
+                    }
+                    else
+                        alpha = Div255(alpha * Sample(prim.Tex, ClampToTexture(prim.Tex, pos)));
                 }
                 if (alpha != 0)
                     Blend(row[x], col, alpha);

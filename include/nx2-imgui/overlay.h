@@ -78,6 +78,14 @@ void   Overlay_GoBack();
 // only for the thread that draws. copy what you need later
 const OverlayStatus& Overlay_GetStatus();
 
+// for ImGui::Image(image->GetTexRef(), size), not for mods. pixels are red, green, blue and alpha with 8 bits each, and are
+// copied. each side has 2 to 1024 pixels, and an image has at most 512x512, or as many in another shape. a plugin can have
+// 32, with 2 MB all together. returns null if that's not possible, and logs why. only for the thread that draws
+struct ImTextureData;
+ImTextureData* Overlay_CreateImage(const void* pixels, int width, int height);
+// what was drawn before still shows it if it was on screen already. can be null
+void   Overlay_DestroyImage(ImTextureData* image);
+
 // these use the sd card, so in plugins not before one of the On... functions was called. the console is still starting.
 // in mods, after Overlay_Run. the settings need a Name, see mod.h for the others
 __attribute__((format(printf, 1, 2))) void Overlay_Log(const char* fmt, ...);

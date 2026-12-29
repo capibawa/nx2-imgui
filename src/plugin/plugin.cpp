@@ -6,10 +6,12 @@
 #include "../common/ui.h"
 #include "control.h"
 #include "heap.h"
+#include "image.h"
 #include "imgui.h"
 #include "log.h"
 #include "ready.h"
 #include "system_fonts.h"
+#include <algorithm>
 #include <kaihen.h>
 #include <kaihen/plugin.h>
 #include <malloc.h>
@@ -31,7 +33,6 @@ __attribute__((weak)) void Plugin_OnReady() {}
 
 static constexpr u64 ConnectIntervalNs = 3000000000, StopCheckNs = 100000000;
 static constexpr size_t StackSize = 0x10000; // as in mods
-static constexpr size_t OpenSize = 0x80000; // a new size of the font takes 400 KB
 
 struct PictureMemory
 {
@@ -146,7 +147,7 @@ static void Disconnect()
 static bool CanOpen()
 {
     static bool was_logged;
-    const bool has_room = Heap_HasRoom(OpenSize);
+    const bool has_room = Heap_HasRoom(ImGuiOpenSize);
     if (!has_room && !was_logged)
         Overlay_Log("can't open, there isn't enough memory. stop another plugin");
     was_logged = !has_room;
@@ -160,6 +161,7 @@ static LinkDone Draw(DrawRequest request)
     static Result last_error;
     g_Overlay.Status = request.Status;
     Overlay_CheckClosed(request);
+    Images_FreeDestroyed();
     size_t size = 0;
     if (request.Menu || request.Hud)
     {
@@ -171,21 +173,25 @@ static LinkDone Draw(DrawRequest request)
         if (request.Opened)
             SystemFonts_Add();
         Overlay_Draw(request);
-        const size_t needed = Picture_GetSize();
-        const bool too_large = needed > LinkMaxMemorySize;
+        const size_t windows = Picture_GetSize(0);
+        const bool too_large = windows > LinkMaxMemorySize;
         if (too_large && !was_too_large)
             Overlay_Log("can't show the windows, there is too much in them");
         was_too_large = too_large;
         if (too_large)
             return { 0, !g_Overlay.HudOff, LinkProblem_TooLarge };
+        const size_t needed = Picture_GetSize(std::min(windows + PictureImageSpace, LinkMaxMemorySize));
         const Result rc = needed > g_Shared.Handle.size ? ShareMore(needed) : 0;
         if (R_FAILED(rc) && rc != last_error)
             Overlay_Log("can't share enough memory for the windows: 0x%x", rc);
         last_error = rc;
-        if (R_FAILED(rc))
-            return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
+        // it can still be enough if only images needed more
         size = Picture_Write(g_Shared.Data, g_Shared.Handle.size);
+        if (size == 0)
+            return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
     }
+    else
+        size = Picture_WriteDestroyed(g_Shared.Data);
     return { (u32)size, !g_Overlay.HudOff };
 }
 

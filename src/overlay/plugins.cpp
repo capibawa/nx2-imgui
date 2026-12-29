@@ -203,7 +203,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
 }
 
 // it connects again and can do the same over and over, so each error is only logged once
-static void LogError(const Plugin& plugin, const char* error)
+static void LogError(const Plugin& plugin, const char* what, const char* error)
 {
     for (int i = 0; i < g_LoggedErrorCount; i++)
         if (g_LoggedErrors[i].Error == error && strcmp(g_LoggedErrors[i].Name, plugin.Info.Name) == 0)
@@ -213,7 +213,7 @@ static void LogError(const Plugin& plugin, const char* error)
     auto& logged = g_LoggedErrors[g_LoggedErrorCount++];
     strcpy(logged.Name, plugin.Info.Name);
     logged.Error = error;
-    Overlay_Log("disconnected %s, %s", plugin.Info.Name, error);
+    Overlay_Log("%s %s, %s", what, plugin.Info.Name, error);
 }
 
 static void HandlePlugin(Plugin& plugin, Message& message)
@@ -223,9 +223,11 @@ static void HandlePlugin(Plugin& plugin, Message& message)
         // the reply is sent once a new picture is needed
         if (const char* error = HandleDone(plugin, message))
         {
-            LogError(plugin, error);
+            LogError(plugin, "disconnected", error);
             Remove(plugin);
         }
+        else if (plugin.Picture.MissesImage())
+            LogError(plugin, "can't show an image of", "there is no memory left for it");
         return;
     }
     Result rc = BadInput;

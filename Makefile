@@ -125,6 +125,9 @@ $(PLUGINS:%=build/overlay/%.elf): build/overlay/%.elf: $$(call objects,overlay,$
 
 $(PLUGIN_EXAMPLES:%=build/overlay/%.elf): build/overlay/imgui_demo.o
 
+# for stb_image.h
+build/overlay/examples/plugin/image/main.o: CPPFLAGS += -I$(or $(STB_DIR),$(error STB_DIR is not set, build the docker image again))
+
 build/overlay/%.o: %.cpp Makefile Dockerfile
 	@mkdir -p $(@D)
 	$(CXX) -MMD -MP $(CPPFLAGS) $(USER_CONFIG) -Iinclude $(CXXFLAGS) -std=gnu++20 -c $< -o $@
@@ -215,7 +218,7 @@ build/check/tests/src/mod/memory_viewer_test:    $(call objects,check,src/mod/me
 build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/mouse.cpp src/mod/service.cpp src/mod/touch.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
 build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
-build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp $(PICTURE) $(UI))
+build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/image.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp $(PICTURE) $(UI))
 
 check: $(TESTS:%=%.run)
 

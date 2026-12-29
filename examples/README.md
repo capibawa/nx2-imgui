@@ -82,6 +82,10 @@ Shows the IDs and modules of the running game, and reads its memory.
 
 ![Watching a number in the game's memory](../docs/examples/game-info.webp)
 
+### [Image](plugin/image/main.cpp)
+
+Shows a PNG file in its menu, in different sizes and also see-through.
+
 ### [Stopwatch](plugin/stopwatch/main.cpp)
 
 Starts, stops and clears the time when you press L + R + d-pad down, also during a game. The controller you see in the clip is the Controller Display example.

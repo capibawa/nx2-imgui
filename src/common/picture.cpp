@@ -1,9 +1,18 @@
 #include "picture.h"
+#include <algorithm>
+#include <initializer_list>
 #include <string.h>
+
+static bool IsImage(const ImTextureData* tex) { return tex->Format == ImTextureFormat_RGBA32; }
+static uint32_t GetId(const ImTextureData* tex) { return ((uint32_t)tex->UniqueID + 1) | (IsImage(tex) ? PictureImageBit : 0); }
+
+// new images are sent in pieces, or they'd need a lot of memory at once. this is how many rows the overlay has
+static int GetSentRows(const ImTextureData* tex) { return (int)(intptr_t)tex->BackendUserData; }
+static void SetSentRows(ImTextureData* tex, int rows) { tex->BackendUserData = (void*)(intptr_t)rows; }
 
 static bool GetTextureChange(const ImTextureData* tex, PictureTexture* out)
 {
-    *out = { (uint32_t)tex->UniqueID + 1, tex->Width, tex->Height };
+    *out = { GetId(tex), tex->Width, tex->Height };
     if (tex->Status == ImTextureStatus_WantDestroy && tex->UnusedFrames > 0)
     {
         out->Width = out->Height = 0;
@@ -21,9 +30,36 @@ static bool GetTextureChange(const ImTextureData* tex, PictureTexture* out)
     return true;
 }
 
-static size_t SizeOf(const PictureTexture& change) { return sizeof(change) + Picture_Align((size_t)change.W * change.H); }
+static size_t SizeOf(const PictureTexture& change) { return sizeof(change) + Picture_Align((size_t)change.W * change.H * Picture_GetPixelSize(change.Id)); }
 
-static size_t Measure(PictureHeader* out)
+// calls add for each texture that changed, and returns the size with them. new images are last: they get what is
+// left of the capacity, and the ones they replace are gone by then
+template <typename F>
+static size_t ForEachChange(size_t size, size_t capacity, F&& add)
+{
+    for (const bool new_images : { false, true })
+        for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+        {
+            PictureTexture change;
+            if ((IsImage(tex) && tex->Status == ImTextureStatus_WantCreate) != new_images || !GetTextureChange(tex, &change))
+                continue;
+            if (new_images)
+            {
+                if (tex->Pixels == nullptr)
+                    continue; // it was destroyed before all of it was sent
+                const size_t used = size + sizeof(change), left = used < capacity ? capacity - used : 0;
+                change.Y = GetSentRows(tex);
+                change.H = (int)std::min<size_t>(left / tex->GetPitch(), tex->Height - change.Y);
+                if (change.H == 0)
+                    continue;
+            }
+            size += SizeOf(change);
+            add(tex, change);
+        }
+    return size;
+}
+
+static size_t Measure(PictureHeader* out, size_t capacity)
 {
     PictureHeader header = {};
     for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
@@ -34,38 +70,63 @@ static size_t Measure(PictureHeader* out)
         header.IdxCount += list->IdxBuffer.Size;
     }
     size_t size = sizeof(header) + header.CmdCount * sizeof(PictureCmd) + header.VtxCount * sizeof(ImDrawVert) + Picture_Align(header.IdxCount * sizeof(ImDrawIdx));
-    PictureTexture change;
-    for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
-        if (GetTextureChange(tex, &change))
-        {
-            header.TextureCount++;
-            size += SizeOf(change);
-        }
+    size = ForEachChange(size, capacity, [&](ImTextureData*, const PictureTexture&) { header.TextureCount++; });
     *out = header;
     return size;
 }
 
-size_t Picture_GetSize()
+size_t Picture_GetSize(size_t capacity)
 {
     PictureHeader header;
-    return Measure(&header);
+    return Measure(&header, capacity);
+}
+
+// of a texture that this picture had a change for
+static void SetSent(ImTextureData* tex, const PictureTexture& change)
+{
+    const bool is_gone = change.Width == 0, is_part = !is_gone && tex->Status == ImTextureStatus_WantCreate && change.Y + change.H < change.Height;
+    SetSentRows(tex, is_part ? change.Y + change.H : 0);
+    tex->SetTexID(is_gone ? ImTextureID_Invalid : GetId(tex));
+    if (!is_part)
+        tex->SetStatus(is_gone ? ImTextureStatus_Destroyed : ImTextureStatus_OK);
+}
+
+// 0 for nothing, until all of an image was sent
+static uint32_t GetTextureOf(const ImDrawCmd& cmd)
+{
+    const ImTextureData* tex = cmd.TexRef._TexData;
+    return tex != nullptr && tex->Status == ImTextureStatus_OK ? GetId(tex) : 0;
 }
 
 size_t Picture_Write(void* out, size_t capacity)
 {
     const ImDrawData* draw_data = ImGui::GetDrawData();
     PictureHeader header;
-    const size_t size = Measure(&header);
+    const size_t size = Measure(&header, capacity);
     if (size > capacity)
         return 0;
-    PictureTexture change;
-    for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
-        if (tex->Status == ImTextureStatus_WantCreate)
-            tex->SetTexID((ImTextureID)tex->UniqueID + 1);
-
     char* p = (char*)out;
     const auto add = [&](const void* data, size_t bytes) { memcpy(p, data, bytes); p += bytes; };
     add(&header, sizeof(header));
+    char* const cmds = p;
+    p += header.CmdCount * sizeof(PictureCmd);
+    for (const ImDrawList* list : draw_data->CmdLists)
+        add(list->VtxBuffer.Data, list->VtxBuffer.size_in_bytes());
+    for (const ImDrawList* list : draw_data->CmdLists)
+        add(list->IdxBuffer.Data, list->IdxBuffer.size_in_bytes());
+    p = (char*)out + Picture_Align(p - (char*)out);
+    ForEachChange(p - (char*)out, capacity, [&](ImTextureData* tex, const PictureTexture& change)
+    {
+        char* next = p + SizeOf(change);
+        add(&change, sizeof(change));
+        for (int y = 0; y < change.H; y++)
+            add(tex->GetPixelsAt(change.X, change.Y + y), (size_t)change.W * Picture_GetPixelSize(change.Id));
+        p = next;
+        SetSent(tex, change);
+    });
+
+    // now it's known which images are complete
+    p = cmds;
     uint32_t vtx_offset = 0, idx_offset = 0;
     for (const ImDrawList* list : draw_data->CmdLists)
     {
@@ -73,41 +134,43 @@ size_t Picture_Write(void* out, size_t capacity)
         {
             if (cmd.UserCallback != nullptr)
                 continue;
-            const PictureCmd copy = { cmd.ClipRect, (uint32_t)cmd.GetTexID(), vtx_offset + cmd.VtxOffset, idx_offset + cmd.IdxOffset, cmd.ElemCount };
+            const PictureCmd copy = { cmd.ClipRect, GetTextureOf(cmd), vtx_offset + cmd.VtxOffset, idx_offset + cmd.IdxOffset, cmd.ElemCount };
             add(&copy, sizeof(copy));
         }
         vtx_offset += list->VtxBuffer.Size;
         idx_offset += list->IdxBuffer.Size;
     }
-    for (const ImDrawList* list : draw_data->CmdLists)
-        add(list->VtxBuffer.Data, list->VtxBuffer.size_in_bytes());
-    for (const ImDrawList* list : draw_data->CmdLists)
-        add(list->IdxBuffer.Data, list->IdxBuffer.size_in_bytes());
-    p = (char*)out + Picture_Align(p - (char*)out);
+    return size;
+}
 
+size_t Picture_WriteDestroyed(void* out)
+{
+    PictureHeader header = {};
+    char* p = (char*)out + sizeof(header);
     for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
     {
-        if (!GetTextureChange(tex, &change))
+        if (!IsImage(tex) || !tex->WantDestroyNextFrame || tex->TexID == ImTextureID_Invalid)
             continue;
-        char* next = p + SizeOf(change);
-        add(&change, sizeof(change));
-        for (int y = 0; y < change.H; y++)
-            add(tex->GetPixelsAt(change.X, change.Y + y), change.W);
-        p = next;
-        if (change.Width == 0)
-            tex->SetTexID(ImTextureID_Invalid);
-        tex->SetStatus(change.Width == 0 ? ImTextureStatus_Destroyed : ImTextureStatus_OK);
+        const PictureTexture gone = { GetId(tex) };
+        memcpy(p, &gone, sizeof(gone));
+        p += sizeof(gone);
+        header.TextureCount++;
+        SetSent(tex, gone);
     }
-    return size;
+    memcpy(out, &header, sizeof(header));
+    return header.TextureCount != 0 ? p - (char*)out : 0;
 }
 
 void Picture_ResetTextures()
 {
     // imgui wants them created again
     for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+    {
+        SetSentRows(tex, 0);
         if (tex->Status == ImTextureStatus_OK || tex->Status == ImTextureStatus_WantUpdates)
         {
             tex->SetTexID(ImTextureID_Invalid);
             tex->SetStatus(ImTextureStatus_Destroyed);
         }
+    }
 }

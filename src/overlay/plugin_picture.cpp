@@ -1,10 +1,13 @@
 #include "plugin_picture.h"
+#include "../plugin/heap.h"
 #include "imgui_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 static constexpr float MaxArea = 32.0f * 1280 * 720; // or drawing it could take seconds
+// images don't get this, or there would be none left for a large picture, or for imgui here
+static constexpr size_t MemoryWithoutImages = 0x200000 + ImGuiOpenSize;
 static constexpr char NoMemory[] = "there is no memory left for its picture";
 
 template <typename T>
@@ -52,6 +55,24 @@ PluginPicture::Texture* PluginPicture::FindTexture(uint32_t plugin_id)
     return nullptr;
 }
 
+bool PluginPicture::MissesImage() const
+{
+    for (const Texture& tex : Textures)
+        if (tex.PluginId != 0 && tex.Raster.Pixels == nullptr)
+            return true;
+    return false;
+}
+
+static size_t SizeOf(uint32_t plugin_id, int width, int height) { return (size_t)width * height * Picture_GetPixelSize(plugin_id); }
+
+size_t PluginPicture::GetTexturesSize() const
+{
+    size_t size = 0;
+    for (const Texture& tex : Textures)
+        size += SizeOf(tex.PluginId, tex.Raster.Width, tex.Raster.Height);
+    return size;
+}
+
 const char* PluginPicture::ReadTextures(const char* p, const char* end, uint32_t count)
 {
     static constexpr char broken[] = "it has a broken texture";
@@ -79,23 +100,26 @@ const char* PluginPicture::ReadTextures(const char* p, const char* end, uint32_t
         // drawing reads two pixels in each direction
         if (change.Width < 2 || change.Width > RasterMaxTextureSize || change.Height < 2 || change.Height > RasterMaxTextureSize ||
             !is_inside(change.X, change.W, change.Width) || !is_inside(change.Y, change.H, change.Height) ||
-            (size_t)(end - p) < Picture_Align((size_t)change.W * change.H))
+            (size_t)(end - p) < Picture_Align(SizeOf(change.Id, change.W, change.H)))
             return broken;
         if (tex == nullptr)
         {
             tex = FindTexture(0);
-            if (tex == nullptr)
+            const size_t size = SizeOf(change.Id, change.Width, change.Height);
+            if (tex == nullptr || GetTexturesSize() + size > MaxTexturesSize)
                 return "it has too many textures";
-            tex->Raster = { Raster_NewTextureId(), change.Width, change.Height, (unsigned char*)calloc(change.Width, change.Height) };
-            if (tex->Raster.Pixels == nullptr)
+            const bool is_image = (change.Id & PictureImageBit) != 0, has_room = !is_image || Heap_HasRoom(size + MemoryWithoutImages);
+            unsigned char* pixels = has_room ? (unsigned char*)calloc(size, 1) : nullptr;
+            if (pixels == nullptr && !is_image)
                 return NoMemory;
+            tex->Raster = { Raster_NewTextureId(), change.Width, change.Height, pixels, is_image };
             tex->PluginId = change.Id;
         }
         else if (tex->Raster.Width != change.Width || tex->Raster.Height != change.Height)
             return broken;
-        for (int y = 0; y < change.H; y++)
-            memcpy(tex->Raster.Pixels + (size_t)(change.Y + y) * change.Width + change.X, p + (size_t)y * change.W, change.W);
-        p += Picture_Align((size_t)change.W * change.H);
+        for (int y = 0; y < change.H && tex->Raster.Pixels != nullptr; y++)
+            memcpy(tex->Raster.Pixels + SizeOf(change.Id, change.Width, change.Y + y) + SizeOf(change.Id, change.X, 1), p + SizeOf(change.Id, change.W, y), SizeOf(change.Id, change.W, 1));
+        p += Picture_Align(SizeOf(change.Id, change.W, change.H));
     }
     return nullptr;
 }
@@ -115,7 +139,8 @@ static float AreaOf(const ImVec4& clip, const ImDrawVert& a, const ImDrawVert& b
 const char* PluginPicture::ReadCommands(const PictureCmd* cmds, const ImDrawVert* vtx, const ImDrawIdx* idx, const PictureHeader& header)
 {
     static constexpr char broken[] = "it has broken triangles";
-    const auto is_uv = [](float v) { return v >= 0.0f && v <= 1.0f; };
+    // drawing stays inside of the texture. much larger ones don't fit into its numbers
+    const auto is_uv = [](float v) { return v >= -4.0f && v <= 4.0f; };
     for (uint32_t i = 0; i < header.VtxCount; i++)
         if (!is_uv(vtx[i].uv.x) || !is_uv(vtx[i].uv.y) || !isfinite(vtx[i].pos.x) || !isfinite(vtx[i].pos.y))
             return broken;
@@ -149,9 +174,9 @@ const char* PluginPicture::ReadCommands(const PictureCmd* cmds, const ImDrawVert
         }
         if (area > MaxArea)
             return "it draws too much on top of each other";
-        // plugins can't have textures of their own
+        // there can be no memory for an image, or not all of it is here yet
         const Texture* tex = cmd->Texture != 0 ? FindTexture(cmd->Texture) : nullptr;
-        if (tex != nullptr)
+        if (tex != nullptr && tex->Raster.Pixels != nullptr)
             Batches[count++] = { cmd->ClipRect, tex->Raster, vtx + cmd->VtxOffset, idx + cmd->IdxOffset, (int)cmd->ElemCount };
     }
     BatchCount = count;

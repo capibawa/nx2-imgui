@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <stdarg.h>
+#include "heap.h"
 #include <stdio.h>
 #include <string>
 #include <sys/stat.h>
@@ -25,6 +26,7 @@
 // ---- fake console
 
 static constexpr u64 HomePid = 9;
+bool Heap_HasRoom(size_t) { return true; }
 static constexpr Handle ControlSession = 1;
 enum : u32 { Hen_CreateSession, Hen_RequestExit, Hen_Application };
 
@@ -272,7 +274,7 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
     const bool leaves = request.Menu && (plugin.ClosesWithB || plugin.GoesBackWithB) && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
     Ui_Render();
     size_t size = plugin.MemorySize;
-    while (size < Picture_GetSize() && plugin.Version == LinkVersion)
+    while (size < Picture_GetSize(LinkMaxMemorySize) && plugin.Version > LinkVersion_NoMouse)
         size *= 2;
     LinkDone done = { (u32)Picture_Write(plugin.Memory.data(), plugin.Memory.size()), plugin.HudShown };
     ImGui::SetCurrentContext(before);
@@ -353,7 +355,7 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
     else
     {
         DrawRequest request = {};
-        if (plugin->Version == LinkVersion)
+        if (plugin->Version > LinkVersion_NoMouse)
             memcpy(&request, data, sizeof(request));
         else
         {
@@ -1885,6 +1887,9 @@ static void TestBrokenPlugins()
     old.Version = LinkVersion_NoMouse;
     Run({ old, Second() }, [&](u64 ms) { after = IsHudShown(100) && IsHudShown(200); return ms < 5000; });
     Check(after && Plugin0().MemorySize == LinkFirstMemorySize && Plugin0().Last.Status.Width == ScreenWidth, "and one for 0.9.0 and 0.9.1");
+    old.Version = LinkVersion_NoImages;
+    Run({ old, Second() }, [&](u64 ms) { after = IsHudShown(100) && IsHudShown(200); return ms < 5000; });
+    Check(after && !Plugin0().IsRefused && Plugin0().Last.Status.Width == ScreenWidth, "and one for 0.10.0 to 0.11.1");
 
     Run({ { "large", DrawLargeMenu } }, [&](u64 ms)
     {

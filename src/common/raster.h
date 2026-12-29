@@ -46,7 +46,8 @@ struct RasterTexture
 {
     uint64_t       Id; // from Raster_NewTextureId
     int            Width, Height;
-    unsigned char* Pixels; // only alpha
+    unsigned char* Pixels;
+    bool           IsImage; // 4 bytes per pixel, red, green, blue and alpha. otherwise only alpha
 };
 
 // triangles that share a texture and a clip rect

@@ -107,13 +107,43 @@ Please set `Version`, `Author` and `Repository` too. The menu shows them under "
 
 If the file can't be read or is too long for your buffer, loading returns false. Saving fails too after that, so that nothing in the file is lost. Tell the user about it in your menu, or they wonder where their changes went. [Saving](theme.md#saving) has an example.
 
+### Images
+
+`Overlay_CreateImage` takes pixels with red, green, blue and alpha, 8 bits each. It copies them and returns an image for `ImGui::Image`:
+
+```cpp
+static ImTextureData* g_Icon;
+
+static void OpenMenu() { g_Icon = Overlay_CreateImage(pixels, 192, 192); }
+static void CloseMenu() { Overlay_DestroyImage(g_Icon); g_Icon = nullptr; }
+
+// in DrawMenu
+if (g_Icon != nullptr)
+    ImGui::Image(g_Icon->GetTexRef(), ImVec2(128, 128));
+```
+
+To read PNG or JPEG files, use [stb_image](https://github.com/nothings/stb/blob/master/stb_image.h), like the [image example](../examples/plugin/image/main.cpp).
+
+How large they can be:
+
+- An image can have up to 512x512 pixels, or as many in another shape with up to 1024 on a side. A plugin can have 32 images, with 2 MB all together. If there's no space for one, `Overlay_CreateImage` returns null and the log says why.
+- The plugin keeps a copy too, so images also count for its heap. Destroy those you don't need, for example in `OnCloseMenu`.
+- If the overlay itself has no memory for an image, it isn't shown, and `/logs/nx2-imgui.log` says so.
+
+How they look:
+
+- For the sharpest result, use 1.5 times the size on screen, like 192 pixels for 128. ImGui's screen has 1280x720, but the overlay draws at 1920x1080. Images that are shown at less than half of their size look rough.
+- New images are sent in pieces of 64 KB or more per frame, and appear once they're complete. In the menu, 512x512 pixels take a fraction of a second. In a HUD they can take 8 seconds with the usual `HudIntervalMs`, so use small images there.
+- To change an image, create a new one and destroy the old one.
+- Images don't repeat. With `uv` outside of 0 to 1, the pixels at the edges are stretched instead. Values past 4 disconnect the plugin from the overlay.
+
 ## Limits
 
 - `DisplaySize` is always 1280x720, and the overlay draws at 1920x1080.
 - The game keeps running while the menu is open, but gets no input.
 - Large areas that change in each frame are slow, because the CPU draws them.
-- Only ImGui's own font textures work. Draw callbacks are ignored.
-- The vertices, indices and new glyphs of a frame have to fit into 2 MB.
+- Draw callbacks are ignored. ImGui needs one to show an image with sharp pixels, so images are always smooth.
+- The vertices, indices and new glyphs of a frame have to fit into 2 MB. New images don't count, because they are sent in pieces.
 - `main` only has a stack of 8 KB. `Overlay_Run` gives your functions one with 64 KB, so do anything large in `OnStart`.
 - The heap starts with 2 MB and grows up to 6 MB, and the draw data is in there too. For another maximum, define `__nx_heap_size` as a multiple of 2 MB.
 - Text fields open a keyboard with ASCII characters and accented Latin letters. Hold a letter to see its accents. The keyboard also shows the field's label, even one that is hidden with `##`. It doesn't open for `InputTextMultiline`.

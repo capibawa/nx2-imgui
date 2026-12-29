@@ -8,7 +8,8 @@
 static constexpr char   LinkPluginName[] = "nx2-imgui"; // its folder in /kaihen/plugins
 // change it with anything here, in picture.h or in DrawRequest. older plugins don't have the last fields of LinkConnect and
 // LinkDone. those need at least 32 bytes, as the size of a message can be a few bytes too large
-static constexpr u32    LinkVersion = 4;
+static constexpr u32    LinkVersion = 5;
+static constexpr u32    LinkVersion_NoImages = 4;       // plugins built for 0.10.0 to 0.11.1. their pictures just don't have any
 static constexpr u32    LinkVersion_NoMouse = 3;        // plugins built for 0.9.0 and 0.9.1. gets LinkOldRequest
 static constexpr u32    LinkVersion_FixedMemory = 2;    // plugins built for 0.6.0 to 0.8.0. gets LinkOldRequest, and always shares LinkMaxMemorySize
 static constexpr size_t LinkFirstMemorySize = 0x20000, LinkMaxMemorySize = 0x200000; // doubled until a picture fits

@@ -1,4 +1,4 @@
-The FPS plugin works with newer versions of kaiHEN again, saved cheat codes can't get lost if their file is damaged, and ZL + ZR + - always opens the list of plugins.
+With Lite Salt installed, the FPS plugin works with newer versions of kaiHEN again. Saved cheat codes can't get lost if their file is damaged, and ZL + ZR + - always opens the list of plugins.
 
 **If you have 0.10.0 or later, you can update in the menu.** Open "Settings" and then "Updates". In 0.10.0, choose the version at the bottom of the menu instead. If only one of your plugins has a menu, these versions can't get there: replace the files in `kaihen/plugins` with the ones from the zip this time, and restart kaiHEN. Your settings, saved codes and the cheat helper in your games stay as they are. If you have an older version, replace all files in `kaihen/plugins` and read [the 0.10.0 notes](https://github.com/capibawa/nx2-imgui/releases/tag/v0.10.0) too.
 
@@ -9,7 +9,7 @@ The FPS plugin works with newer versions of kaiHEN again, saved cheat codes can'
 - **FPS without a frame rate:** the GPU load, temperatures and battery stay on screen. The list of plugins shows what is missing, and the FPS menu what to do about it.
 - **Cheats:** if the file with your saved codes is damaged or can't be read, "Save" doesn't replace it anymore. The menu shows which line is wrong, and "Retry" reads it again.
 
-## Known limits
+## Limitations
 
 - With Lite Salt, there's no CPU load. It came from the counter that kaiHEN removed. Measuring it in another way needs more tests on the console, so it isn't in this version.
 

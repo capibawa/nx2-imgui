@@ -45,17 +45,24 @@ void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 static int g_Backs;
 void Overlay_GoBack() { g_Backs++; }
+static GameCounterState g_Counter;
+static Result           g_CounterError = 0x789;
+static int              g_CounterStarts;
+void GameCounter_Start(const CounterFile&) { g_Counter = GameCounterState_Added; g_CounterStarts++; }
+Result GameCounter_GetError() { return g_CounterError; }
 Result Overlay_Run(const OverlayInfo& info)
 {
-    g_IsRunning = true;
     g_Info = info;
+    Plugin_OnReady();
+    Check(g_CounterStarts == 1, "games that start right after the plugin get the counter too");
+    g_IsRunning = true;
     info.OnStart();
+    Check(g_Log == "can't add the frame counter to games: 0x789\n", "the log says if that didn't work");
+    g_Log.clear();
     return 0;
 }
 Result Sampler_Start() { return 0x123; }
 const CounterFile FrameCounterFile = {};
-static GameCounterState g_Counter;
-void GameCounter_Start(const CounterFile&) { g_Counter = GameCounterState_Added; }
 GameCounterState GameCounter_GetState() { return g_Counter; }
 void Sampler_Get(u64, Sample* out) { *out = g_Sample; }
 void System_Start() {}
@@ -315,7 +322,7 @@ int main()
     {
         { GameStatsState_NoFrames, "Waiting",    OverlayDot_Busy,  Theme::BusyColor },
         { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor },
-        { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor, GameCounterState_BuiltIn },
+        { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor, GameCounterState_TooOld },
         { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor, GameCounterState_Failed },
         { GameStatsState_NoAccess, "No access",  OverlayDot_Error, Theme::ErrorColor },
     };

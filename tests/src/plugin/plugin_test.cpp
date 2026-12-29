@@ -64,7 +64,10 @@ void svcSleepThread(s64 ns)
     if (g_OnSleep)
         g_OnSleep();
 }
-Result svcSignalEvent(Handle) { return 0; }
+static bool g_IsReady; // kaihen knows it
+static int  g_ReadyCalls;
+Result svcSignalEvent(Handle) { g_IsReady = true; return 0; }
+void Plugin_OnReady() { g_ReadyCalls += g_IsReady && g_Hen.OpenRuntimes == 1; }
 Result svcCloseHandle(Handle) { return 0; }
 Result pluginRuntimeInitialize(Handle*) { g_Hen.HasService = false; g_Hen.OpenRuntimes++; return 0; }
 Result pluginRuntimeInitializeWithService(Handle*, Handle* control)
@@ -1717,7 +1720,10 @@ static void TestStart()
     Check(run({ .Menu = true, .Opened = true }) == "start open menu ", "a plugin is told that it starts, before its menu opens");
     Check(run({ .Hud = true, .Opened = true }) == "start hud ", "or its hud");
     Check(run({ .Describe = true }) == "start describe ", "or before it's asked what it does");
+    g_IsReady = false;
+    g_ReadyCalls = 0;
     Check(run({}).empty(), "but not while the console may still be starting");
+    Check(g_ReadyCalls == 1, "what can't wait runs as soon as kaihen knows that it has started");
 
     u64 started_at = 0;
     const u64 begin = g_Host.Ns;

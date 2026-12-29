@@ -1,4 +1,5 @@
-// what a counter in the game keeps for others to read. ours in counter/, lite salt, and kaihen before 1.0.0 all use this
+// what a counter in the game keeps for others to read. ours in counter/, lite salt, and some versions of kaihen before 1.0.0 all
+// use this
 #pragma once
 #include <stddef.h>
 #include <switch.h>

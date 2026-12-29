@@ -13,6 +13,7 @@
 #define PATH   "sdmc:" FOLDER "/core.nso"
 
 static GameCounterState g_State;
+static Result           g_Error;
 
 static bool IsWritten(const CounterFile& file)
 {
@@ -42,7 +43,7 @@ static bool Write(const CounterFile& file)
 
 void GameCounter_Start(const CounterFile& file)
 {
-    if (g_State != GameCounterState_Off)
+    if (g_State == GameCounterState_Added || g_State == GameCounterState_TooOld)
         return;
     static Service hen; // kaihen adds it for as long as this is open
     Result rc = Link_OpenHen(&hen);
@@ -52,11 +53,11 @@ void GameCounter_Start(const CounterFile& file)
         static constexpr HenGameModuleFolder folder = { FOLDER };
         rc = henAddGameModules(&hen, &folder);
     }
-    g_State = R_SUCCEEDED(rc) && Write(file) ? GameCounterState_Added : rc == HenResult_UnknownCommand ? GameCounterState_BuiltIn : GameCounterState_Failed;
-    if (g_State == GameCounterState_Failed && R_FAILED(rc))
-        Overlay_Log("can't add the frame counter to games: 0x%x", rc);
+    g_State = R_SUCCEEDED(rc) && Write(file) ? GameCounterState_Added : rc == HenResult_UnknownCommand ? GameCounterState_TooOld : GameCounterState_Failed;
+    g_Error = g_State == GameCounterState_Failed ? rc : 0;
     if (is_open && g_State != GameCounterState_Added)
         serviceClose(&hen);
 }
 
 GameCounterState GameCounter_GetState() { return g_State; }
+Result GameCounter_GetError() { return g_Error; }

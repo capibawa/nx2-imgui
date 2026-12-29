@@ -5,6 +5,7 @@
 #include "game_counter.h"
 #include "hud.h"
 #include "nx2-imgui/theme/settings.h"
+#include "ready.h"
 #include <string.h>
 
 static constexpr u32   IntervalMs = 500;
@@ -44,7 +45,7 @@ static void UpdateData()
     Sampler_Get(pid, &g_Data.Game);
     g_Data.Summary = g_Data.Game.Times.Summarize();
 
-    // older versions of kaihen measure the cpu in the game, and don't let plugins do it
+    // some versions of kaihen before 1.0.0 measure the cpu in the game, and don't let plugins do it
     GameStats& game = g_Data.Game.Stats;
     const bool needs_cpu = g_Settings.CpuLoad != CpuLoad_Off && R_FAILED(game.CpuError);
     const u32 cores = game.CoreMask != 0 ? game.CoreMask : GameCores;
@@ -79,7 +80,7 @@ static const char* GetCounterHelp()
     switch (GameCounter_GetState())
     {
     case GameCounterState_Failed:  return "No counter. It can't be added to games, see\n/logs/nx2-imgui-fps.log";
-    case GameCounterState_BuiltIn: return "No counter. This version of kaiHEN has none\nfor this game. Try a newer one.";
+    case GameCounterState_TooOld:  return "No counter. That needs kaiHEN 1.0.0 or later.\nUpdate it, then start the game again.";
     default:                       return "No counter yet. If it stays like this, close\nthe game and open it again.";
     }
 }
@@ -101,9 +102,9 @@ static FpsStatus GetStatus()
     // the game isn't read for this, it can be behind the home menu
     switch (pid != 0 && pid == g_DataPid ? g_Data.Game.Stats.State : GameStatsState_Ok)
     {
-    case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. The game hasn't drawn any frames\nin the last second." };
+    case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. No frames in the last second. Some\nhomebrew never says how many it draws." };
     case GameStatsState_NoData:   return { "No counter", OverlayDot_Busy, Theme::BusyColor, GetCounterHelp() };
-    case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. Turn on kaiHEN's attach module.\nOlder kaiHEN only has it in Switch 2 games." };
+    case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. Either this is a 32-bit game, or\nkaiHEN's attach module isn't turned on." };
     default:                      return { "On", OverlayDot_Good, Theme::DimColor, pid == 0 ? "Start a game to see the HUD." : "" };
     }
 }
@@ -158,6 +159,9 @@ static void DrawMenu()
     Bundled::EndWindow();
 }
 
+// a game only gets the counter if kaihen knows about it before the game starts
+void Plugin_OnReady() { GameCounter_Start(FrameCounterFile); }
+
 int main()
 {
     OverlayInfo info = Bundled::Info("nx2-imgui-fps", "FPS", DrawMenu);
@@ -169,6 +173,8 @@ int main()
     {
         LoadSettings();
         GameCounter_Start(FrameCounterFile);
+        if (R_FAILED(GameCounter_GetError()))
+            Overlay_Log("can't add the frame counter to games: 0x%x", GameCounter_GetError());
     };
     info.OnCloseMenu = [] { g_Save.Save(g_Settings); };
     g_SamplerError = Sampler_Start(); // the log can't be used yet

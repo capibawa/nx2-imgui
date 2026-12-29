@@ -8,6 +8,7 @@
 #include "heap.h"
 #include "imgui.h"
 #include "log.h"
+#include "ready.h"
 #include "system_fonts.h"
 #include <kaihen.h>
 #include <kaihen/plugin.h>
@@ -25,6 +26,8 @@ extern "C"
     void __appInit() {}
     void __appExit() {}
 }
+
+__attribute__((weak)) void Plugin_OnReady() {}
 
 static constexpr u64 ConnectIntervalNs = 3000000000, StopCheckNs = 100000000;
 static constexpr size_t StackSize = 0x10000; // as in mods
@@ -252,6 +255,7 @@ static Result Run(const OverlayInfo& info)
     }
     // the console waits for this
     svcSignalEvent(ready);
+    Plugin_OnReady();
 
     g_SafeAt = NowNs() + LogSafeNs;
     g_WasStarted = false;

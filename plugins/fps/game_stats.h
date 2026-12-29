@@ -1,4 +1,5 @@
-// frame rate of the game, from a counter in it: ours, lite salt's, or the one that older versions of kaihen have, with the cpu load
+// frame rate of the game, from a counter in it: ours, lite salt's, or the one that some versions of kaihen before 1.0.0 have, with
+// the cpu load
 #pragma once
 #include <switch.h>
 
@@ -16,7 +17,7 @@ struct GameStats
     u32            Fps;
     float          FrameMs; // average of the last frames
     u32            CoreMask;  // that the game can use. 0 without access to it
-    int            CoreCount; // can be known without frames too, but only older versions of kaihen measure it in the game
+    int            CoreCount; // can be known without frames too, but only some versions of kaihen before 1.0.0 measure it in the game
     u8             CoreLoad[8]; // percent
     u64            FrameCount;  // since the game started
     int            FrameTimeCount;

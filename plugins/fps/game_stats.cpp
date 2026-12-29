@@ -4,7 +4,8 @@
 #include "nx2-imgui/game.h"
 #include <stddef.h>
 
-// what older versions of kaihen have in games. some don't have the cpu load, and start with the frames like the other counters
+// what some versions of kaihen before 1.0.0 have in games. some don't have the cpu load, and start with the frames like the other
+// counters
 struct AttachData
 {
     u64 CpuMagic;

@@ -1,6 +1,6 @@
 # FPS
 
-Shows the frame rate and frame times of a Switch 2 game while you play, with the CPU and GPU load, temperatures and battery.
+Shows the frame rate and frame times of a game while you play, with the CPU and GPU load, temperatures and battery.
 
 ![The three layouts of the FPS overlay, and its settings](../../docs/fps.webp)
 
@@ -20,7 +20,7 @@ In the menu, choose the layout, the corner and what it shows:
 
 Something in the game has to count its frames. kaiHEN did that itself until [a change on December 28, 2026](https://github.com/ouncebrew/kaihen/pull/86). With a newer version, install [Lite Salt](https://github.com/ppkantorski/Lite-Salt):
 
-1. Extract its latest release to the SD card.
+1. Extract its latest release to the SD card. If there's none yet, [build it from source](https://github.com/ppkantorski/Lite-Salt#building-from-source).
 2. Restart the console, so that Lite Salt is running before a game starts.
 3. Start the game. If one was open all the time, close it and start it again.
 
@@ -34,7 +34,7 @@ If there's no frame rate, the HUD only shows the rest. The list of plugins says 
 
 - **Waiting:** the game didn't draw anything in the last second, for example because it's still starting or loading.
 - **No counter:** nothing counts the frames of this game. See above, and start the game again after installing Lite Salt.
-- **No access:** kaiHEN's attach module isn't in this game. It's only in Switch 2 games, and has to be on in kaiHEN's settings.
+- **No access:** kaiHEN's attach module isn't in this game. It has to be on in kaiHEN's settings. An older kaiHEN only adds it to Switch 2 games, a newer one also to 64-bit Switch games.
 
 If the menu says that a setting is invalid, correct it in `/config/nx2-imgui-fps/config.ini` and [restart the plugin](../plugins/README.md). Until then, it doesn't save changes, so that nothing in the file is lost.
 

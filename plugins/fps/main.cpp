@@ -78,7 +78,7 @@ static FpsStatus GetStatus()
     {
     case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. The game hasn't drawn any frames\nin the last second." };
     case GameStatsState_NoData:   return { "No counter", OverlayDot_Busy, Theme::BusyColor, "No counter. Newer kaiHEN needs Lite Salt:\ninstall it, then close and reopen the game." };
-    case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. It only works in Switch 2 games,\nwith kaiHEN's attach module turned on." };
+    case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. Turn on kaiHEN's attach module.\nOlder kaiHEN only has it in Switch 2 games." };
     default:                      return { "On", OverlayDot_Good, Theme::DimColor, pid == 0 ? "Start a game to see the HUD." : "" };
     }
 }

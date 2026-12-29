@@ -49,7 +49,7 @@ These are the files in `kaihen/plugins`:
 
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 
-The FPS and cheat plugins only work in Switch 2 games. If something doesn't work, press "View log" in "Plugin details". The logs of plugins that aren't running are in `/logs` on the SD card.
+The cheat plugin only works in Switch 2 games, and so does the FPS plugin with a kaiHEN from before December 28, 2026. If something doesn't work, press "View log" in "Plugin details". The logs of plugins that aren't running are in `/logs` on the SD card.
 
 ### From others
 

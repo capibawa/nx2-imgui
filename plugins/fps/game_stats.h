@@ -5,7 +5,7 @@
 enum GameStatsState
 {
     GameStatsState_Ok,
-    GameStatsState_NoAccess, // attach is off, or this isn't a switch 2 game
+    GameStatsState_NoAccess, // attach is off, or kaihen doesn't add it to this game
     GameStatsState_NoData,   // nothing in the game counts frames, or only in a way that isn't known here
     GameStatsState_NoFrames, // the game has only just started to draw, or didn't in the last second
 };

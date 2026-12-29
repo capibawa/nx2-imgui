@@ -17,7 +17,7 @@ SECTIONS
 
     . = ALIGN(0x1000);
     .rodata : { KEEP(*(.rodata.module)) *(.rodata .rodata.*) } :constants
-    .note.gnu.build-id : { KEEP(*(.note.gnu.build-id)) } :constants
+    .note.gnu.build-id : { HIDDEN(g_BuildIdStart = .); KEEP(*(.note.gnu.build-id)) HIDDEN(g_BuildIdEnd = .); } :constants
     .hash : { *(.hash) } :constants
     .dynsym : { *(.dynsym) } :constants
     .dynstr : { *(.dynstr) } :constants

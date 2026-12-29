@@ -15,6 +15,13 @@ _start:
 
 .section .rodata.module, "a"
 .balign 4
+g_Name:
+    .word 0
+    .word g_NameEnd - g_NameText
+g_NameText:
+    .ascii "nx2-imgui"
+g_NameEnd:
+.balign 4
 g_Module:
     .ascii "MOD0"
     .word _DYNAMIC - g_Module
@@ -23,3 +30,12 @@ g_Module:
     .word g_EhStart - g_Module
     .word g_EhEnd - g_Module
     .word g_ModuleObject - g_Module
+    // the sdk also reads these when a game lists its modules, and crashes if there is something else here. the first range is
+    // for data that gets locked, the zeros at the end are where the sdk's own modules have their version
+    .word 0
+    .word 0
+    .word g_Name - g_Module
+    .word g_NameEnd - g_Module
+    .word g_BuildIdStart - g_Module
+    .word g_BuildIdEnd - g_Module
+    .skip 40

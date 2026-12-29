@@ -30,7 +30,6 @@ ARG DEVKITA64_VERSION=r30-1
 ARG GCC_VERSION=16.1.0-1
 ARG BINUTILS_VERSION=2.46.0-1
 ARG LIBOUNCE_VERSION=20261127-1
-ARG LIBKAIHEN_VERSION=20261201.1-1
 ARG OUNCEVK_VERSION=20261123.1-1
 ARG OUNCE_FINGERPRINT=DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29
 COPY --from=drakotools /opt/ounce-tools /opt/ounce-tools
@@ -51,10 +50,15 @@ RUN packages=https://pkg.ouncebrew.org && \
     rm /tmp/ounce.gpg && \
     dkp-pacman -U --noconfirm \
         ${packages}/libounce-${LIBOUNCE_VERSION}-any.pkg.tar.zst \
-        ${packages}/libkaihen-${LIBKAIHEN_VERSION}-any.pkg.tar.zst \
         ${packages}/ouncevk-${OUNCEVK_VERSION}-any.pkg.tar.zst
 
 # the versions from here on aren't at the top, or a new one would build the toolchain above again
+# kaihen 1.0.0 has no package of libkaihen
+ARG KAIHEN_VERSION=1.0.0
+RUN git clone --depth 1 -b ${KAIHEN_VERSION} https://github.com/ouncebrew/kaihen /src/kaihen && \
+    make -C /src/kaihen/libkaihen install && \
+    rm -rf /src/kaihen
+
 ARG DRAKO3D_COMMIT=7ee3311e7ae37d00ce0a40429d74455b90400a3a
 RUN git clone https://github.com/ouncebrew/drako3d /src/drako3d && \
     cd /src/drako3d && \

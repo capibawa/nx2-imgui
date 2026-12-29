@@ -30,6 +30,7 @@ extern "C"
     void __appExit() {}
 }
 
+static constexpr size_t StackSize = 0x10000; // as in mods
 static constexpr u64 MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
 static constexpr u64 ChatHoldMs = 275;    // and the 225 ms before in.Chat. a tap opens gamechat
 static constexpr u64 FrameNs = 16666667;
@@ -581,7 +582,7 @@ static void RunLoop(Host& h)
     Updater_Exit();
 }
 
-int main()
+static int Run(void*)
 {
     Log_SetName("nx2-imgui");
     Handle ready, control;
@@ -622,3 +623,6 @@ int main()
     pluginRuntimeExit();
     return rc;
 }
+
+// kaihen starts plugins with a stack of 8 KB, which isn't enough for imgui
+int main() { return pluginRunWithStack(Run, nullptr, StackSize); }

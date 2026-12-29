@@ -129,6 +129,16 @@ Result threadClose(Thread*) { return 0; }
 Result svcCancelSynchronization(Handle) { return 0; }
 Result pluginRuntimeInitializeWithService(Handle*, Handle* control) { *control = ControlSession; return 0; }
 void pluginRuntimeExit() {}
+// kaihen only gives the main thread 8 KB
+static size_t g_StackSize = 0x2000;
+static bool   g_HasStack = true; // for imgui, whenever something was drawn
+int pluginRunWithStack(int (*entry)(void* context), void* context, size_t stack_size)
+{
+    g_StackSize = stack_size;
+    const int rc = entry(context);
+    g_StackSize = 0x2000;
+    return rc;
+}
 
 void Overlay_Log(const char* fmt, ...)
 {
@@ -443,6 +453,7 @@ Result Screen_Present()
     const bool is_empty = std::all_of(g_Console.Shown.begin(), g_Console.Shown.end(), [](u32 pixel) { return pixel == 0; }); // before it closes
     g_IsUpToDate &= is_empty || g_Console.Shown == DrawAgain();
     g_Console.Presents++;
+    g_HasStack &= g_StackSize >= 0x10000;
     g_Console.Index ^= 1;
     return 0;
 }
@@ -2043,5 +2054,6 @@ int main()
     TestTiming();
     TestKaihen();
     Check(g_IsUpToDate, "every picture had all changes");
+    Check(g_HasStack, "and was drawn with a stack that is large enough for imgui");
     return CheckResult();
 }

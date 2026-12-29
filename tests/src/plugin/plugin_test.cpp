@@ -75,6 +75,16 @@ Result pluginRuntimeInitializeWithService(Handle*, Handle* control)
     return 0;
 }
 void pluginRuntimeExit() { g_Hen.OpenRuntimes--; }
+// kaihen only gives the main thread 8 KB
+static size_t g_StackSize = 0x2000;
+static bool   g_HasStack = true; // for imgui, whenever something was drawn
+int pluginRunWithStack(int (*entry)(void* context), void* context, size_t stack_size)
+{
+    g_StackSize = stack_size;
+    const int rc = entry(context);
+    g_StackSize = 0x2000;
+    return rc;
+}
 // there is no real thread. it runs whenever hen sent something, until it would wait
 Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int)
 {
@@ -199,6 +209,7 @@ static void OpenMenu() { g_MenusAtOpen.push_back(g_Menus); }
 static void DrawHud()
 {
     g_Huds++;
+    g_HasStack &= g_StackSize >= 0x10000;
     // windows are hidden in their first frame
     ImGui::GetForegroundDrawList()->AddText(ImVec2(10, 10), IM_COL32_WHITE, "hud");
 }
@@ -206,6 +217,7 @@ static void DrawHud()
 static void DrawMenu()
 {
     g_Menus++;
+    g_HasStack &= g_StackSize >= 0x10000;
     ImGui::GetForegroundDrawList()->AddText(ImVec2(10, 50), IM_COL32_WHITE, "menu");
     if (g_StopNow)
         Overlay_Stop();
@@ -1983,6 +1995,7 @@ int main()
     Check(g_Host.Attempts == 15 && g_Host.Log.find("is it installed?") != std::string::npos && g_Host.Log.find("is it installed?") == g_Host.Log.rfind("is it installed?"), "it waits for the overlay, and logs that once");
     Check(g_Host.Log.find("built for another version") != std::string::npos, "it says when it's for another version");
     Check(g_Host.Info.HasMenu && g_Host.Info.HasHud && g_Host.Info.HudOutsideGames && g_Host.Info.HudIntervalMs == 500 && strlen(g_Host.Info.Name) == 31, "it tells the overlay what it has");
+    Check(g_HasStack, "it draws with a stack that is large enough for imgui");
     Check(nothing_early, "it draws nothing before it's asked");
     Check(drew, "it draws the hud");
     Check(check, "it draws nothing when it's only asked for changes");

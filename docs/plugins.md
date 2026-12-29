@@ -54,7 +54,7 @@ Your users need nx2-imgui too, so when you release your plugin:
 1. Copy `include/`, `src/common/` and `src/plugin/` from this repository, and keep their folder structure. Add Dear ImGui 1.93.1 or later.
 2. Put `include/` and Dear ImGui on the include path.
 3. Compile all of it, Dear ImGui too, with `-std=gnu++20 -DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'`.
-4. Link `-lkaihen_plugin -lounce_core`.
+4. Link `-lkaihen_plugin -lounce_core`. You need [libkaihen 1.0.0](https://github.com/ouncebrew/kaihen/tree/1.0.0/libkaihen) or later for this. If you can't find a package of it, run `make install` in that folder to build it yourself.
 5. If you have your own `__appInit`, `__appExit`, `__nx_applet_type` or `pluginRuntimeInitialize`, remove them. `Overlay_Run` does that part, and runs until `Overlay_Stop`.
 
 ## In your code
@@ -114,6 +114,7 @@ If the file can't be read or is too long for your buffer, loading returns false.
 - Large areas that change in each frame are slow, because the CPU draws them.
 - Only ImGui's own font textures work. Draw callbacks are ignored.
 - The vertices, indices and new glyphs of a frame have to fit into 2 MB.
+- `main` only has a stack of 8 KB. `Overlay_Run` gives your functions one with 64 KB, so do anything large in `OnStart`.
 - The heap starts with 2 MB and grows up to 6 MB, and the draw data is in there too. For another maximum, define `__nx_heap_size` as a multiple of 2 MB.
 - Text fields open a keyboard with ASCII characters and accented Latin letters. Hold a letter to see its accents. The keyboard also shows the field's label, even one that is hidden with `##`. It doesn't open for `InputTextMultiline`.
 - Number fields open a number pad instead, and what you type replaces the old number.

@@ -1,4 +1,4 @@
-// what hen can do with plugins, see kaihen/protocol.h. libkaihen 20261201.1 doesn't have it yet
+// what hen can do with plugins, see kaihen/protocol.h
 #pragma once
 #include <kaihen.h>
 

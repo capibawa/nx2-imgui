@@ -27,6 +27,7 @@ extern "C"
 }
 
 static constexpr u64 ConnectIntervalNs = 3000000000, StopCheckNs = 100000000;
+static constexpr size_t StackSize = 0x10000; // as in mods
 static constexpr size_t OpenSize = 0x80000; // a new size of the font takes 400 KB
 
 struct PictureMemory
@@ -227,7 +228,7 @@ static Result RunConnected()
     return 0;
 }
 
-Result Overlay_Run(const OverlayInfo& info)
+static Result Run(const OverlayInfo& info)
 {
     auto& o = g_Overlay;
     o.Info = info;
@@ -294,4 +295,10 @@ Result Overlay_Run(const OverlayInfo& info)
     Log_Exit();
     pluginRuntimeExit();
     return rc;
+}
+
+// kaihen starts plugins with a stack of 8 KB, which isn't enough for imgui
+Result Overlay_Run(const OverlayInfo& info)
+{
+    return pluginRunWithStack([](void* context) -> int { return Run(*(const OverlayInfo*)context); }, (void*)&info, StackSize);
 }

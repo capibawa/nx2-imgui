@@ -16,6 +16,9 @@ Result kaihenWriteCode(Service* ro, const KaihenCodeWrite* writes, size_t count,
 Result kaihenOpenHomebrewSession(Service* ro, Service* out);
 Result henOpenPlugin(Service* hen, const HenPluginName* name, Service* out);
 
+struct HenGameModuleFolder { char path[64]; };
+Result henAddGameModules(Service* hen, const HenGameModuleFolder* folder);
+
 Result henGetFilesystemRoot(Service* hen, Handle* out);
 
 enum HenLayeredFsPhase { HenLayeredFsPhase_Ready = 10, HenLayeredFsPhase_Failed, HenLayeredFsPhase_Unsafe, HenLayeredFsPhase_Disabled };

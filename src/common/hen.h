@@ -4,13 +4,10 @@
 
 enum : u32
 {
-    HenCommand_AddGameModules  = 28,  // HenModuleFolder, for games that start while the session is open
     HenCommand_RunAction       = 100, // HenAction, says only that it was accepted
     HenCommand_GetActionStatus = 101, // returns HenActionStatus of the last one
     HenCommand_GetProcess      = 103, // HenPluginName, returns HenProcess
 };
-
-struct HenModuleFolder { char Path[64]; };
 
 enum HenActionType : u32
 {

@@ -3,11 +3,10 @@
 
 #include "../frame_counter.h"
 #include "nx2-imgui/links.h"
+#include <initializer_list>
 #include <string.h>
 
 struct NvnDevice;
-struct NvnQueue;
-struct NvnWindow;
 
 extern "C"
 {
@@ -16,24 +15,60 @@ extern "C"
     void CounterInit();
 }
 
-__attribute__((section(".data.link"), used, aligned(64))) static FrameCounter g_Counter = { .Magic = FpsMagic, .Version = FpsVersion };
+// the magic comes with the first frame. until then nobody finds this, also not if another counter took the game's links from us
+__attribute__((section(".data.link"), used, aligned(64))) static FrameCounter g_Counter = { .Version = FpsVersion };
+
+// ---- other counters, like lite salt. two would confuse those who read them, and lite salt would call us forever if we called it
+
+// where the data of each module starts. they have their magic there
+static const u64* g_ModuleData[64];
+
+static void FindModuleData()
+{
+    int count = 0;
+    MemoryInfo region = {};
+    u32 page;
+    for (u64 address = 0; count < 64 && R_SUCCEEDED(svcQueryMemory(&region, &page, address)); address = region.addr + region.size)
+    {
+        if (region.type == MemType_CodeMutable && (region.perm & Perm_R) != 0)
+            g_ModuleData[count++] = (const u64*)region.addr;
+        if (region.addr + region.size <= address)
+            break;
+    }
+}
+
+static bool HasOtherCounter()
+{
+    for (const u64* data : g_ModuleData)
+        for (int i = 0; data != nullptr && i < 0x400 / 8; i++)
+            if (data + i != &g_Counter.Magic && __atomic_load_n(data + i, __ATOMIC_ACQUIRE) == FpsMagic)
+                return true;
+    return false;
+}
+
+// ----
 
 // only used by the thread that has the lock
 static struct
 {
-    const NvnWindow* Window; // that is counted
-    u64              SecondStart;
-    u32              SecondFrames;
+    u64  Window; // that is counted
+    u64  SecondStart;
+    u32  SecondFrames;
+    bool IsOff;
 } g_State;
 
-static void CountFrame(const NvnWindow* window, u64 now)
+static void CountFrame(u64 window, u64 now)
 {
     FrameCounter& c = g_Counter;
     auto& s = g_State;
     const u64 second = armGetSystemTickFreq(), passed = now - c.LastFrameAt;
     const bool is_first = c.FrameCount == 0, has_paused = is_first || passed >= second;
-    // a game with two would have twice as many. another one takes over when this one stops
-    if (window != s.Window && !has_paused)
+    // all modules have started by now, also those that come after this one
+    if (is_first && !s.IsOff)
+        s.IsOff = HasOtherCounter();
+    // a game with two windows would have twice as many, and one that draws with nvn shows each picture with two functions, which
+    // don't use the same window. another one takes over when this one stops
+    if (s.IsOff || (window != s.Window && !has_paused))
         return;
     s.Window = window;
 
@@ -55,32 +90,49 @@ static void CountFrame(const NvnWindow* window, u64 now)
         s.SecondStart = now;
         s.SecondFrames = 0;
     }
-    __atomic_fetch_or(&c.Status, FpsStatus_Counting, __ATOMIC_RELAXED);
+    c.Status = FpsStatus_Counting;
     c.WindowCount = 1;
     c.WindowFps[0] = c.Fps;
     c.FrameCount++;
     c.LastFrameAt = now;
     __atomic_store_n(&c.Sequence, c.Sequence + 1, __ATOMIC_RELEASE);
+    if (is_first)
+        __atomic_store_n(&c.Magic, FpsMagic, __ATOMIC_RELEASE);
+}
+
+// ---- the functions that show a picture
+
+enum PresentFunction
+{
+    Present_Buffer, // the sdk calls it for each picture, whatever the game draws with
+    Present_Texture,
+    Present_TextureSync,
+    Present_Count,
+};
+
+// more than any of them has, so that all arguments get to the real one
+typedef u64 (*Present)(u64, u64, u64, u64, u64, u64, u64, u64);
+static Present g_Presents[Present_Count]; // what the game would call without us
+
+static void TryCountFrame(u64 window)
+{
+    // two threads can only be here at the same time with two windows, and only one of those is counted
+    static bool lock;
+    if (__atomic_exchange_n(&lock, true, __ATOMIC_ACQUIRE))
+        return;
+    CountFrame(window, armGetSystemTick());
+    __atomic_store_n(&lock, false, __ATOMIC_RELEASE);
+}
+
+template<PresentFunction Function> static u64 OnPresent(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
+{
+    TryCountFrame(Function == Present_Buffer ? a : b);
+    return g_Presents[Function](a, b, c, d, e, f, g, h);
 }
 
 // ---- the game's nvn
 
-// what the game would call without us
 static void* (*g_DeviceGetProcAddress)(const NvnDevice*, const char* name);
-static void  (*g_QueuePresentTexture)(NvnQueue*, NvnWindow*, int index);
-
-static void OnQueuePresentTexture(NvnQueue* queue, NvnWindow* window, int index)
-{
-    // two threads can only be here at the same time with two windows, and only one of those is counted
-    static bool lock;
-    if (!__atomic_exchange_n(&lock, true, __ATOMIC_ACQUIRE))
-    {
-        CountFrame(window, armGetSystemTick());
-        __atomic_store_n(&lock, false, __ATOMIC_RELEASE);
-    }
-    g_QueuePresentTexture(queue, window, index);
-}
-
 static void* OnDeviceGetProcAddress(const NvnDevice* device, const char* name);
 
 // the game gets ours instead of these
@@ -95,9 +147,13 @@ static void* Replace(const char* name, void* function)
     }
     if (strcmp(name, "nvnQueuePresentTexture") == 0)
     {
-        g_QueuePresentTexture = (decltype(g_QueuePresentTexture))function;
-        __atomic_fetch_or(&g_Counter.Status, FpsStatus_Asked, __ATOMIC_RELAXED);
-        return (void*)OnQueuePresentTexture;
+        g_Presents[Present_Texture] = (Present)function;
+        return (void*)OnPresent<Present_Texture>;
+    }
+    if (strcmp(name, "nvnQueuePresentTextureSync") == 0)
+    {
+        g_Presents[Present_TextureSync] = (Present)function;
+        return (void*)OnPresent<Present_TextureSync>;
     }
     return function;
 }
@@ -105,13 +161,32 @@ static void* Replace(const char* name, void* function)
 static void* OnDeviceGetProcAddress(const NvnDevice* device, const char* name) { return Replace(name, g_DeviceGetProcAddress(device, name)); }
 
 static void* BootstrapLoader(const char* name);
-static Link g_Link = { "nvnBootstrapLoader", (void*)BootstrapLoader, nullptr };
-static void* BootstrapLoader(const char* name) { return Replace(name, ((decltype(&BootstrapLoader))g_Link.Original)(name)); }
+static Link g_Bootstrap = { "nvnBootstrapLoader", (void*)BootstrapLoader, nullptr };
+static void* BootstrapLoader(const char* name) { return Replace(name, ((decltype(&BootstrapLoader))g_Bootstrap.Original)(name)); }
+
+// ----
+
+static void ReplacePresentBuffer()
+{
+    // PresentNativeWindowBuffer in nn::gs, or LayerNativeWindow::PresentBuffer in nn::vi. the rest of the names isn't always the same
+    for (const char* part : { "PresentNativeWindowBuffer", "LayerNativeWindow13PresentBuffer" })
+        if (const char* name = Links_FindName(part))
+        {
+            Link link = { name, (void*)OnPresent<Present_Buffer>, nullptr };
+            Links_Replace(&link, 1, true);
+            g_Presents[Present_Buffer] = (Present)link.Original;
+            if (link.Original != nullptr)
+                return;
+        }
+}
 
 // runs before the game's main
 void CounterInit()
 {
-    Links_Replace(&g_Link, 1, true);
-    if (g_Link.Original != nullptr)
-        g_Counter.Status |= FpsStatus_Linked;
+    FindModuleData();
+    if (HasOtherCounter())
+        return;
+    // the sdk has locked the links to the first one in some games, and not all games use nvn
+    ReplacePresentBuffer();
+    Links_Replace(&g_Bootstrap, 1, true);
 }

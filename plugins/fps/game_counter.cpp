@@ -49,8 +49,8 @@ void GameCounter_Start(const CounterFile& file)
     const bool is_open = R_SUCCEEDED(rc);
     if (is_open)
     {
-        static constexpr HenModuleFolder folder = { FOLDER };
-        rc = serviceDispatchIn(&hen, HenCommand_AddGameModules, folder);
+        static constexpr HenGameModuleFolder folder = { FOLDER };
+        rc = henAddGameModules(&hen, &folder);
     }
     g_State = R_SUCCEEDED(rc) && Write(file) ? GameCounterState_Added : rc == HenResult_UnknownCommand ? GameCounterState_BuiltIn : GameCounterState_Failed;
     if (g_State == GameCounterState_Failed && R_FAILED(rc))

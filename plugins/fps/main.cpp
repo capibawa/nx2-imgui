@@ -67,7 +67,7 @@ static const char* GetCounterHelp()
     {
     case GameCounterState_Failed:  return "No counter. It can't be added to games, see\n/logs/nx2-imgui-fps.log";
     case GameCounterState_BuiltIn: return "No counter. This version of kaiHEN has none\nfor this game. Try a newer one.";
-    default:                       return "No counter. It's added when a game starts:\nclose this one and open it again.";
+    default:                       return "No counter yet. If it stays like this, close\nthe game and open it again.";
     }
 }
 

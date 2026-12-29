@@ -1,4 +1,4 @@
-// has kaihen add our frame counter to games. versions from before its pull request 86 count the frames themselves
+// has kaihen add our frame counter to games. versions before 1.0.0 count the frames themselves
 #pragma once
 #include <stddef.h>
 #include <switch.h>

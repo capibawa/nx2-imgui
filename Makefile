@@ -147,13 +147,14 @@ build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_li
 build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
 build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
-# the fps plugin contains this, and has kaihen add it to games
+# the fps plugin contains this, and has kaihen add it to games. it's called instead of functions that it doesn't know all of,
+# so it leaves the vector registers alone
 build/overlay/frame_counter.nso: build/overlay/frame_counter.elf
 	elf2nso $< $@
 
 build/overlay/frame_counter.elf: plugins/fps/counter/main.cpp src/mod/links.cpp plugins/fps/frame_counter.h include/nx2-imgui/links.h $(MODULE)
 	@mkdir -p $(@D)
-	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=CounterInit -Wl,--build-id \
+	$(CXX) $(MODULE_FLAGS) -mgeneral-regs-only $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=CounterInit -Wl,--build-id \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
 
 build/overlay/plugins/fps/counter_file.o: CPPFLAGS += --embed-dir=build/overlay

@@ -14,11 +14,7 @@ static std::string g_Folder, g_Log;
 
 Result Link_OpenHen(Service*) { g_Sessions += R_SUCCEEDED(g_OpenResult); return g_OpenResult; }
 void serviceClose(Service*) { g_Sessions--; }
-Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t in_size, void*, size_t, ServiceDispatchParams)
-{
-    g_Folder = id == 28 && in_size == 64 ? (const char*)in : "";
-    return g_AddResult;
-}
+Result henAddGameModules(Service*, const HenGameModuleFolder* folder) { g_Folder = folder->path; return g_AddResult; }
 bool Overlay_OpenSdCard() { return true; }
 bool Overlay_ReplaceFile(const char* path, const char*, const void* data, size_t size)
 {

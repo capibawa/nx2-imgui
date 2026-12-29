@@ -1,4 +1,4 @@
-// what a counter in the game keeps for others to read. ours in counter/, lite salt, and kaihen before its pull request 86 all use this
+// what a counter in the game keeps for others to read. ours in counter/, lite salt, and kaihen before 1.0.0 all use this
 #pragma once
 #include <stddef.h>
 #include <switch.h>
@@ -6,12 +6,7 @@
 static constexpr u64 FpsMagic = 0x3130305350464B48; // HKFPS001
 static constexpr u32 FpsVersion = 2;
 
-enum : u32
-{
-    FpsStatus_Linked   = 1 << 0, // the game's link to nvn leads to the counter
-    FpsStatus_Asked    = 1 << 1, // the game got the function to show a picture from it
-    FpsStatus_Counting = 1 << 2,
-};
+static constexpr u32 FpsStatus_Counting = 1 << 2; // others say more about how they count
 
 struct FrameCounter
 {

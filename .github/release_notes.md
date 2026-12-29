@@ -5,7 +5,7 @@ The FPS plugin works with newer versions of kaiHEN again, saved cheat codes can'
 ## What's new
 
 - **ZL + ZR + - always opens the list of plugins**, also if only one plugin has a menu. Before, there was no way to the settings, updates and logs then. Holding C still opens that plugin directly, or the one you chose in the settings.
-- **FPS with a newer kaiHEN:** kaiHEN doesn't count the frames of games anymore since [December 28, 2026](https://github.com/ouncebrew/kaihen/pull/86). Install [Lite Salt](https://github.com/ppkantorski/Lite-Salt) (if it has no release yet, build it from source), restart the console and start the game again. With an older kaiHEN, nothing changes.
+- **FPS with a newer kaiHEN:** kaiHEN doesn't count the frames of games anymore since [December 28, 2026](https://github.com/ouncebrew/kaihen/pull/86). Install [Lite Salt](https://github.com/ppkantorski/Lite-Salt) (if it has no release yet, build it from source), restart the console and start the game again. It then also works in 64-bit Switch games. With an older kaiHEN, nothing changes.
 - **FPS without a frame rate:** the GPU load, temperatures and battery stay on screen. The list of plugins shows what is missing, and the FPS menu what to do about it.
 - **Cheats:** if the file with your saved codes is damaged or can't be read, "Save" doesn't replace it anymore. The menu shows which line is wrong, and "Retry" reads it again.
 

@@ -1,14 +1,12 @@
 # Examples
 
-Small programs to learn from and to copy code from. [`make`](../README.md#building) builds all of them, and they aren't in the releases, except for the demo.
-
-The examples share the overlay's [theme and controls](../docs/theme.md).
+These are small programs that you can learn from and copy code from. Only the demo is in our releases, so build the others with [`make`](../README.md#building). They use the overlay's [theme and controls](../docs/theme.md).
 
 - [Apps](#apps) for hbmenu
 - [Plugins](#plugins) for kaiHEN, which draw on top of games
 - [Game mods](#game-mods), which run inside of a game
 
-The Dear ImGui demo exists as all three: [an app](app/demo/main.cpp), and [a plugin](plugin/demo/README.md) that is also a game mod.
+The Dear ImGui demo is there as [an app](app/demo/main.cpp), [a plugin](plugin/demo/README.md) and a game mod. The last two are built from the same code.
 
 ## Apps
 
@@ -34,7 +32,7 @@ Draws a 3D cube below the windows, with its own shaders.
 
 ### [Sound](app/sound/main.cpp)
 
-Plays WAV files with the console's audio renderer. [`wav.h`](app/sound/wav.h) and [`player.h`](app/sound/player.h) are there to copy.
+Plays WAV files with the console's audio renderer. For sound in your own app, copy [`wav.h`](app/sound/wav.h) and [`player.h`](app/sound/player.h).
 
 ![Playing a sound, jumping to another part and turning it down](../docs/examples/sound.webp)
 
@@ -46,13 +44,13 @@ Adds up the files of each folder in a thread, with progress and a cancel button.
 
 ### [File Picker](app/file-picker/main.cpp)
 
-A dialog to choose a file, in [one header](app/file-picker/file_picker.h) to copy.
+Shows a dialog to choose a file. It's all in [one header](app/file-picker/file_picker.h) that you can copy.
 
 ![Choosing a text file in a folder](../docs/examples/file-picker.webp)
 
 ### [Text Editor](app/text-editor/main.cpp)
 
-Changes text files line by line with the console's keyboard. [One header](app/text-editor/text_file.h) to copy saves them without losing the old file if the console is turned off.
+Changes text files line by line with the console's keyboard. If the console is turned off while it saves, the old file isn't lost. The code for that is in [one header](app/text-editor/text_file.h) that you can copy.
 
 ![Changing a line of a settings file, adding another one and saving it](../docs/examples/text-editor.webp)
 
@@ -86,7 +84,7 @@ Shows the IDs and modules of the running game, and reads its memory.
 
 ### [Stopwatch](plugin/stopwatch/main.cpp)
 
-L + R + d-pad down starts, stops and clears it, also during a game. The controller in the clip is Controller Display.
+Starts, stops and clears the time when you press L + R + d-pad down, also during a game. The controller you see in the clip is the Controller Display example.
 
 ![Stopping, clearing and starting the time with the buttons](../docs/examples/stopwatch.webp)
 
@@ -96,7 +94,11 @@ L + R + d-pad down starts, stops and clears it, also during a game. The controll
 
 ### [Game Speed](mod/game-speed/main.cpp)
 
-Slows a game down, speeds it up or pauses it, by replacing the SDK's and NVN's clocks. Many games move by a fixed step in each frame, so the frame rate changes too: 50% of a game with 60 fps has 30, and it only gets as fast as the console can draw it. That can be turned off for games that go by the clock. Pause keeps the game from making another frame, except for a few with each button press in the menu. Its music goes on.
+Slows a game down, speeds it up or pauses it, by replacing the SDK's and NVN's clocks.
+
+Many games move by a fixed step in each frame, so the frame rate has to change too. At 50%, a game with 60 fps has 30, and it can only get as fast as the console can draw it. For games that go by the clock, you can turn off "Change the frame rate too".
+
+Pause stops the game from making new frames. It only makes a few each time you press a button in the menu. Its music goes on.
 
 ![A moving floor that gets slower, stops and gets faster](../docs/examples/game-speed.webp)
 
@@ -120,7 +122,7 @@ Darkens the edges of the game's picture with its own shaders.
 
 ### [Memory Viewer](mod/memory-viewer/main.cpp)
 
-Opens the memory viewer at a struct of the mod.
+Opens our [memory viewer](../docs/game-mods.md#memory-viewer) at one of the mod's own structs.
 
 ![Changing a number in the memory](../docs/examples/memory-viewer.webp)
 

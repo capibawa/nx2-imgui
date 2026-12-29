@@ -1,8 +1,8 @@
 # Overlay theme and controls
 
-[`nx2-imgui/theme.h`](../include/nx2-imgui/theme.h) has the look and the controls of the bundled menus, for plugins, game mods and apps. It's header-only. If you copy it, keep the [`theme/`](../include/nx2-imgui/theme) directory beside it.
+With [`nx2-imgui/theme.h`](../include/nx2-imgui/theme.h), your windows look and work like the menus of our own plugins. You can use it in plugins, game mods and apps. It's header-only. If you copy it, keep the [`theme/`](../include/nx2-imgui/theme) directory beside it.
 
-Everything is in the namespace `Theme` and works like Dear ImGui: call it in each frame, and controls return true when they were pressed or changed. Labels work the same too, so `##` hides the rest of one. You can mix it with ImGui's own functions.
+Everything is in the namespace `Theme` and works like Dear ImGui. You call it in each frame, and controls return true when they were pressed or changed. Labels work the same too, so `##` hides the rest of one. You can mix all of it with ImGui's own functions.
 
 - [A first menu](#a-first-menu)
 - [Settings](#settings)
@@ -55,16 +55,16 @@ int main()
 ```
 
 - `BeginWindow` takes the parameters of `ImGui::Begin`. Call `EndWindow` even if it returns false.
-- The window is as large as its contents. For another size, call `ImGui::SetNextWindowSize` before it.
+- The window is as large as its contents. If you want another size, call `ImGui::SetNextWindowSize` before it.
 - `480` is the width of the rows, without the window's padding. The screen is 1280 x 720.
 
-For windows from `ImGui::Begin`, call `Theme::Push` before and `Theme::Pop` after them.
+If you open a window with `ImGui::Begin` instead, call `Theme::Push` before it, and `Theme::Pop` after `ImGui::End`.
 
 ## Settings
 
 ![One row of each kind, the switch with a hint below its name](theme/settings.png)
 
-`Theme::Settings` draws rows from the current position down. All of a row can be tapped, except for a slider, where only the track changes the value.
+`Theme::Settings` draws rows from the current position down. You can tap anywhere on a row, except for a slider, where only the track changes the value.
 
 | Row | Use it for |
 |---|---|
@@ -103,16 +103,18 @@ static void DrawSettings()
 }
 ```
 
-- `Choice` needs an index that is in range, also right after you loaded it from a file. If the names are only known at runtime, pass their number and a function: `rows.Choice("Profile", &index, count, [&](int i) { return profiles[i].Name; })`. It can return a `const char*` or a `std::string`. After the function, you can pass a hint, like for `Switch`. With `{ { ImGuiKey_GamepadL2, ImGuiKey_GamepadR2 }, "opens it" }`, it starts with the icons of the buttons.
-- `Slider` can also take a function instead of the format, like "Hide when idle". It's called for each step in each frame, so use it for small ranges.
+- `Choice` needs an index that is in range, also right after you loaded it from a file.
+- If you only know the names of a `Choice` at runtime, pass their number and a function: `rows.Choice("Profile", &index, count, [&](int i) { return profiles[i].Name; })`. It can return a `const char*` or a `std::string`.
+- After that function, you can pass a hint, like for `Switch`. It can start with the icons of buttons: `{ { ImGuiKey_GamepadL2, ImGuiKey_GamepadR2 }, "opens it" }`.
+- `Slider` can also take a function instead of the format, like "Hide when idle" does. It's called for each step in each frame, so only use it for small ranges.
 - `Field` passes the ID that the input has to use, and returns what your function returns.
 - `Controls` needs the width of all its controls together, with a `Theme::Gap` between two of them.
 
-After each row, its control is ImGui's last item, for functions like `ImGui::IsItemFocused`.
+After each row, its control is ImGui's last item, so functions like `ImGui::IsItemFocused` work.
 
 ### Saving
 
-A slider changes its value in each frame while a finger moves it. To write the file only once, wait until nothing is held:
+While a finger moves a slider, its value changes in each frame. To write the file only once, wait until nothing is held:
 
 ```cpp
 static bool g_HasChanged;
@@ -141,11 +143,11 @@ Use `|=` and not `||`, which would skip the rows after one that changed. Set `Sa
 
 Load the settings in `OnStart`, or in a mod after `Overlay_Run`. Check the values from the file before you use them. The [clock](../examples/plugin/clock/main.cpp) does that, and shows an error if its setting can't be loaded or saved.
 
-A slider can stay active for long with a controller. [FPS](../plugins/fps/main.cpp) and [FTP](../plugins/ftp/main.cpp) also save when nothing has changed for half a second.
+With a controller, a slider can stay active for a long time. That's why [FPS](../plugins/fps/main.cpp) and [FTP](../plugins/ftp/main.cpp) also save half a second after the last change, even if the slider is still active.
 
 ### Changes that can fail
 
-Pass a switch the state itself instead of a pointer. Then it only returns that it was pressed, and shows the new state once there is one. This also works for flags.
+If a change can fail, pass a switch the state itself instead of a pointer. It then only returns that it was pressed, and shows the new state once there is one. This also works for flags.
 
 ```cpp
 static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
@@ -165,8 +167,8 @@ static void DrawBootSwitch(bool starts_at_boot, bool (*set_boot)(bool))
 | Button | Use it for |
 |---|---|
 | `Button(label, size)` | Most actions. |
-| `MainButton(label, size)` | The most likely one. At most one in a window. |
-| `DangerButton(label, size)` | What can lose something. |
+| `MainButton(label, size)` | The action people most likely want. At most one in a window. |
+| `DangerButton(label, size)` | Actions that can lose something. |
 | `ConfirmButton(label, size)` | Only what deletes something, without a dialog. The first press only asks "Are you sure?", or "Sure?" if the button is too small for that. The second one returns true. Moving away cancels it. |
 | `ShortcutButton(label, key, size, flags)` | An action that a button of the controller does too, from anywhere in the window. |
 | `MainShortcutButton(label, key, size, flags)` | The blue version of that. |
@@ -196,19 +198,20 @@ static void DrawShortcuts(int* count)
 }
 ```
 
-- The size works like that of `ImGui::Button`: 0 fits the text, and a negative one goes up to that distance from the right side.
-- `ShortcutButton` sets the shortcut and shows the icon of the key. With `ImGuiInputFlags_Repeat` it repeats while the key is held.
-- ImGui names the buttons by their place. `ImGuiKey_GamepadFaceRight` is A, `FaceDown` is B, `FaceUp` is X and `FaceLeft` is Y. A and B already press and go back.
-- `Theme::IsBackPressed()` checks for B like `BackButton`, but without a button. It's false if B only closed a list or let go of a slider. Call it between `BeginWindow` and `EndWindow`, and only for the page that was open before this frame, as B doesn't count as used after the first call.
-- `Theme::KeyHint({ key, ... }, text)` shows keys in a line of text, and what they do. Several keys have a + between them. The [stopwatch](../examples/plugin/stopwatch/main.cpp) has one.
-- If the label of a button changes, end each of them with the same `###`, like `"Start###run"` and `"Stop###run"`. Otherwise the button loses the highlight.
+- The size works like that of `ImGui::Button`. 0 fits the text, and a negative one goes up to that distance from the right side.
+- `ShortcutButton` sets the shortcut and shows the icon of the key. With `ImGuiInputFlags_Repeat`, it repeats while the key is held.
+- ImGui names the buttons by their place: `ImGuiKey_GamepadFaceRight` is A, `FaceDown` is B, `FaceUp` is X and `FaceLeft` is Y. A already presses the selected button, and B goes back with a `BackButton`, so they need no shortcuts.
+- If you want B to go back without a button for it, use `Theme::IsBackPressed()` between `BeginWindow` and `EndWindow`. It's false if B only closed a list or let go of a slider.
+- `IsBackPressed()` is true for every call in the same frame. If B just closed a page, don't ask again for the page below it until the next frame, or both close.
+- `Theme::KeyHint({ key, ... }, text)` shows keys in a line of text, and what they do. If there are several, it puts a + between them. The [stopwatch](../examples/plugin/stopwatch/main.cpp) has one.
+- If the label of a button changes, end each version with the same `###`, like `"Start###run"` and `"Stop###run"`. Otherwise the button loses the highlight.
 - A finger can scroll the window or list from a button without pressing it.
 
 ## Controls outside of rows
 
 ![A switch, a choice and a slider in one line](theme/toolbar.png)
 
-`Switch`, `Choice` and `Slider` also exist without a row, for a toolbar or a table. `Checkbox` is for tables of small options.
+For a toolbar or a table, you can use `Switch`, `Choice` and `Slider` without a row. `Checkbox` is for tables of small options.
 
 ```cpp
 static void DrawToolbar(bool* is_on, int* mode, float* speed)
@@ -225,15 +228,15 @@ static void DrawToolbar(bool* is_on, int* mode, float* speed)
 ```
 
 - `ImGui::SetNextItemWidth` sets the width of a choice or a slider. The number and the label of a slider are next to that. A label that starts with `##` isn't shown.
-- In a table, pass a switch the width of its column: `Theme::Switch("##boot", &value, 120)`. It's in the middle of the column, and all of that can be tapped.
+- In a table, pass a switch the width of its column: `Theme::Switch("##boot", &value, 120)`. It's in the middle of the column then, and you can tap anywhere in it.
 
-See [Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp).
+[Textures](../examples/mod/textures/main.cpp) and [Live values](../examples/mod/live-values/main.cpp) use them like this.
 
 ### Progress
 
 ![A bar with its text next to it, and one with its text inside](theme/progress.png)
 
-`Theme::Progress` shows how much is done, from 0 to 1. While that isn't known, use `Theme::IndeterminateProgress`, where a part of the bar moves back and forth. For both, the text can be inside the bar or next to it:
+`Theme::Progress` shows how much is done, from 0 to 1. If you don't know that yet, use `Theme::IndeterminateProgress`, where a part of the bar moves back and forth. For both, the text can be inside the bar or next to it:
 
 ```cpp
 static void DrawProgress(int count, int all)
@@ -245,7 +248,7 @@ static void DrawProgress(int count, int all)
 }
 ```
 
-The last text is the longest one that can be there. It keeps the bar as long as it is while the text next to it changes. Inside the bar, it isn't needed.
+The last text is the longest one that can be there. With it, the bar keeps its length while the text next to it changes. If the text is inside the bar, you don't need it.
 
 The text next to the bar gets at most half of the width. A longer one ends with "...".
 
@@ -286,7 +289,9 @@ static void DrawBackups(std::vector<Backup>* backups)
 }
 ```
 
-`BeginList` takes the width and number of the rows, and how many of them are visible at once. A list with more can be scrolled, and is a bit wider than its rows then. A half visible row shows that there is more. Call `EndList` in any case.
+Each row has its own ID, which comes from its name. Buttons in different rows can have the same label.
+
+`BeginList` takes the width and number of the rows, and how many of them are visible at once. If there are more, the list can be scrolled, and is a bit wider than its rows. End on half a row, like the `3.5f` here, to show that there is more. Always call `EndList`.
 
 | Row | Use it for |
 |---|---|
@@ -307,13 +312,22 @@ The last three return true when the row was pressed, and leave the change to you
 
 In C++17, leave out the `.Name =` and keep the order of the fields: `{ name, text, color }`.
 
-For the parts around a list:
+### Around a list
 
-- `Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it, for a list with more than `Theme::SearchedRows`. Draw it right before the list, and only the rows for which `search.Matches(name)` is true. Pass their number to `BeginList`, and the number of the hidden ones as the last parameter, so that the window keeps its height. If no row is left, draw a `Placeholder` in the list. `search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
-- `Theme::EmptyList(name, width, text)` says that there are no rows, in place of the list. The smaller text below the name can be left out. See [FTP](../plugins/ftp/main.cpp).
+- `Theme::EmptyList(name, width, text)` takes the place of the list when there are no rows. You can leave out the smaller text below the name. See [FTP](../plugins/ftp/main.cpp).
 - `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. The last two are for buttons, and can be left out. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about all of the list. Draw it last. `Theme::FooterHint(text, width)` shows one or two lines of small text in it, to the left of the buttons. See [Mods](../plugins/mods/main.cpp).
+- `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about the whole list. Draw it last. `Theme::FooterHint(text, width)` shows one or two lines of small text in it, to the left of the buttons. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
+
+### Searching a list
+
+`Theme::SearchField(hint, &search, width)` is a text field with a cross to clear it. Use it for a list with more than `Theme::SearchedRows`:
+
+1. Draw it right before the list.
+2. Pass the number of matching rows to `BeginList`, and the number of hidden ones as the last parameter, so that the window keeps its height.
+3. Draw only the rows for which `search.Matches(name)` is true. If there are none, draw a `Placeholder` in the list.
+
+`search` is a `Theme::Search`, which also finds accented and large letters, or an `ImGuiTextFilter`. See [Mods](../plugins/mods/main.cpp) and [Textures](../examples/mod/textures/main.cpp).
 
 ## Tables
 
@@ -347,11 +361,11 @@ static void DrawSaves(std::vector<Backup>* backups)
 ```
 
 - `TableHeader` shows the names of the columns. The controller skips them.
-- For text without controls, add `ImGuiTableFlags_BordersInnerH`. It draws lines between the rows, and makes them as high as those with controls. See [Folder sizes](../examples/app/folder-sizes/main.cpp).
+- If the table only has text and no controls, add `ImGuiTableFlags_BordersInnerH`. It draws lines between the rows, and makes them as high as those with controls. See [Folder sizes](../examples/app/folder-sizes/main.cpp).
 
 ## Scrolling
 
-What is in `Theme` can be scrolled with a finger from anywhere in it, not only with the scrollbar. If two scrollbars are next to each other, the one that the controller scrolls is lighter.
+You can scroll everything in `Theme` with a finger from anywhere in it, not only with the scrollbar. If two scrollbars are next to each other, the one that the controller scrolls is lighter.
 
 For text, or a list whose rows don't come from here, there is a scroll area:
 
@@ -364,9 +378,9 @@ static void DrawNotes(const std::string& notes)
 }
 ```
 
-It's like `ImGui::BeginChild`, but its scrollbar is next to it, in the padding of the window. If its rows have a highlight that is wider than they are, add `Theme::GetScrollbarSpace(rows, shown_rows)` to the width of the area. See the results in [Cheats](../plugins/cheats/main.cpp).
+It's like `ImGui::BeginChild`, but its scrollbar is next to it, in the padding of the window. If its rows have a highlight that is wider than they are, add `Theme::GetScrollbarSpace(rows, shown_rows)` to the width of the area. The results in [Cheats](../plugins/cheats/main.cpp) do this.
 
-ImGui's own windows and lists only have the scrollbar. In those, call `Theme::DragList` after each item, and `Theme::DragWindow` last, for what is between the items:
+With a finger, ImGui's own windows and lists can only be scrolled by the scrollbar. To change that, call `Theme::DragList` after each item. Then call `Theme::DragWindow` last, for the space between the items:
 
 ```cpp
 static void DrawFiles(const std::vector<std::string>& files, std::string* opened)
@@ -389,7 +403,9 @@ static void DrawFiles(const std::vector<std::string>& files, std::string* opened
 
 ![A page with its title, a Back button and three colors](theme/page.png)
 
-`Theme::Page` draws a title and a Back button around your contents. It returns true when that button or B was pressed. While a list is open or a slider is changed with the controller, B only ends that. For more buttons next to Back, pass the name of that button, the width of yours together and a function that draws them: `Theme::Page(title, width, draw, "Back", 140, draw_buttons)`.
+`Theme::Page` draws a title and a Back button around your contents. The title can have a smaller text below it, and that can have a color: `{ title, text, color }`. It returns true when someone pressed that button or B. While a list is open or a slider is changed with the controller, B only ends that.
+
+You can have more buttons next to Back. Pass the name of the Back button, the width of yours together and a function that draws them: `Theme::Page(title, width, draw, "Back", 140, draw_buttons)`.
 
 ```cpp
 static Theme::Color g_Color = Theme::AccentColor;
@@ -440,7 +456,7 @@ static void DrawPages()
 
 ![A question with a red and a gray button](theme/dialog.png)
 
-A dialog is in the middle of the screen, and nothing behind it can be used until it's closed.
+A dialog is in the middle of the screen, and you can't use anything behind it until it's closed.
 
 ```cpp
 static void DrawDeleteAll(std::vector<Backup>* backups)
@@ -462,7 +478,7 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 ```
 
 - Call `ImGui::OpenPopup` and `Theme::BeginDialog` with the same title in the same window. Call `EndDialog` only if `BeginDialog` returned true.
-- B only closes it with a `BackButton` or `IsBackPressed` in it. A page behind the dialog stays open.
+- B only closes the dialog if it has a `BackButton` or `IsBackPressed` in it. A page behind the dialog stays open.
 
 ## Text, colors and sizes
 
@@ -473,7 +489,7 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 | `TextRight(text, width)` | Ends at the right side of the column or window, or that far from here. |
 | `Label(name, width)` | A name. What you draw next is its value, and starts that far from the name's left side. |
 | `Placeholder(text, color)` | In the middle of what is left of the window, if there is nothing else to show. |
-| `Message(name, width, text, color)` | Why there's nothing else in the window, or an error, with a smaller text below it that says what to do. See [Plugins](../plugins/plugins/main.cpp). |
+| `Message(name, width, text, color)` | Why the window is empty, or what went wrong, with a smaller text below it that says what to do. See [Plugins](../plugins/plugins/main.cpp). |
 | `SmallHint(text, width, color)` | A smaller explanation, dim without a color. Long ones get more lines. |
 | `AlignFirstText()` | Before a text at the top of a window, or the space above it looks too large. |
 | `GetSizeText(bytes)` | Like `1.5 MB`. |
@@ -492,8 +508,8 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 
 These colors are different in the dark and the light [menu theme](menu-settings.png). `Overlay_GetStatus().LightTheme` says which one is used.
 
-- Instead of `IM_COL32_WHITE` for text, use `TextColor`. White can't be read in a light window.
-- Keep a `Theme::Color` if the color should follow the theme. You can define your own with `static constexpr Theme::Color CarColor = { dark, light };`.
+- For text, use `TextColor` instead of `IM_COL32_WHITE`, because nobody can read white in a light window.
+- If a color should follow the theme, keep it as a `Theme::Color`. You can define your own with `static constexpr Theme::Color CarColor = { dark, light };`.
 - An `ImU32` stays the same when the theme changes, so only convert to it while drawing. Functions like `ImGui::Text` need that too: `ImGui::Text("%08X", ImU32(CarColor))`.
 - What is outside of these windows is always dark, like the HUD.
 - Game mods stay dark. Apps can call `Theme::SetLight(true)` before opening their windows.
@@ -510,13 +526,13 @@ These colors are different in the dark and the light [menu theme](menu-settings.
 
 ## Your own controls
 
-`FlatButton` handles touch, controller and highlight, and you draw the rest on top of it, like `DrawColor` [above](#pages). These help with that:
+`FlatButton` handles touch, controller and highlight, and you draw the rest on top of it, like `DrawColor` [above](#pages). These functions help with that:
 
 - `DrawText(pos, width, text, color)` draws one line of text, which ends with "..." if it's longer than the width.
 - `DrawStatusDot`, `DrawChevron`, `DrawSwitch`, `DrawKeyIcon` and `DrawLine` draw at a position on the screen. `Separator` is a line in the window.
 - `GetPixelSize` is the size of one pixel in ImGui's coordinates, 2/3 in the overlay. Lines that are a multiple of it stay sharp.
 
-What is in `Theme::Detail` is internal and can change in each version.
+Don't use what is in `Theme::Detail`. It's internal and can change in each version.
 
 ## On screen during a game
 
@@ -529,11 +545,11 @@ static void DrawHud()
 }
 ```
 
-Set it as `OnDrawHud`. The two numbers are the place on the screen: 0 is left or top, 1 is right or bottom, and 0.5 is the middle. It takes no input and stays behind the menu.
+Set this as `OnDrawHud`. The two numbers are the place on the screen: 0 is left or top, 1 is right or bottom, and 0.5 is the middle. The HUD takes no input and stays behind the menu.
 
 ## Names from v0.10.0
 
-The names from v0.10.0 still work. Windows with `PushTheme()` are always dark, because plugins may draw white text in them. For the theme of the menu, change the window and its colors to those in `Theme`.
+The names from v0.10.0 still work. Windows with `PushTheme()` are always dark, because plugins may draw white text in them. If you want them to follow the menu theme, change the window and its colors to those in `Theme`.
 
 These have another name there, or other parameters:
 

@@ -1,6 +1,6 @@
 # Mods
 
-Turns LayeredFS mods on and off, for Switch and Switch 2 games.
+With this plugin you can turn LayeredFS mods on and off, for Switch and Switch 2 games.
 
 ![Turning on mods and saving them as a set](../../docs/mods.webp)
 
@@ -8,46 +8,46 @@ To install it and open the menu, see [Installing](../../README.md#installing).
 
 ## Adding a mod
 
-1. Start the game and open the menu. It shows the folder for the game's mods, like `/kaihen/contents/0400f2c0115b6000/mods`. Create it if it isn't there yet. If the game has mods already, the folder is in "Details".
-2. Make a folder for the mod in there, and copy the mod's `romfs` and `exefs` folders into it.
+1. Start the game and open the menu. It shows the folder for the game's mods, like `/kaihen/contents/0400f2c0115b6000/mods`. If the game has mods already, open "Details" to see that folder. Create it if it isn't there yet.
+2. In that folder, make one for the mod, and copy the mod's `romfs` and `exefs` folders into it.
 3. Open the menu again and turn the mod on.
-4. Close the game, and open the menu to see if the mod is on. Then start the game again.
+4. Close the game, because the plugin can only move the mod's files then. Open the menu to see if the mod is on, and start the game again.
 
-Mods can also have `romfs.bin`, `romfs.replace`, `exefs.nsp`, `exefs_patches` and `nro_patches`. kaiHEN's [LayeredFS docs](https://github.com/ouncebrew/kaihen/blob/main/layeredfs/README.md) explain what each of them does. If the mod has a [`mod.ini`](../../docs/game-mods.md#packaging-a-mod), "Details" shows its version, author and summary.
+If the mod has a [`mod.ini`](../../docs/game-mods.md#packaging-a-mod), "Details" shows its version, author and summary. Mods can also have `romfs.bin`, `romfs.replace`, `exefs.nsp`, `exefs_patches` and `nro_patches`. kaiHEN's [LayeredFS docs](https://github.com/ouncebrew/kaihen/blob/main/layeredfs/README.md) explain what each of them does.
 
-The list can also have:
+You may see two more things in the list:
 
-- **Other files:** mods that you added without this plugin.
-- **Cheat Helper:** the module of the [cheats plugin](../cheats/README.md). Leave it on if you use cheats.
+- **Other files** are mods that you added without this plugin.
+- **Cheat Helper** is the module of the [cheats plugin](../cheats/README.md). Leave it on if you use cheats.
 
 ## How it works
 
-While a mod is on, its files are in the game's folder, where kaiHEN loads them. While it's off, they are in the mod's own folder. The plugin only moves them while the game is closed, because romfs files are opened again for each read.
+kaiHEN loads mods from the game's folder. So the plugin moves a mod's files there when you turn it on, and back into the mod's own folder when you turn it off. It only does that while the game is closed, because the game opens romfs files again for each read.
 
 Code patches (`.ips` files) are copied to `/kaihen/exefs_patches` or `/kaihen/nro_patches` instead.
 
 ## Mods that change the same file
 
-If two mods have the same file, only one of them is used, at first that of the mod you added earlier. Open "Details" to see which one that is, and press "Swap" to use the other one's.
+If two mods have the same file, the game only gets one of them. At first, that's the one from the mod you added earlier. "Details" shows which one it is, and you can press "Swap" there to use the other one.
 
 Code patches are different: kaiHEN uses those of all mods that are on.
 
 ## Sets
 
-A set turns on some mods and turns off all others. Turn on the mods you want, then open "Sets" and press "Save what's on now". Deleting a set doesn't delete its mods.
+With a set, you can turn on a group of mods at once. All other mods are turned off. To make one, turn on the mods you want, open "Sets" and press "Save what's on now". If you delete a set, its mods stay.
 
 ## Updating or deleting a mod
 
 Close the game and turn the mod off first. Then replace, rename or delete its folder.
 
-If you only copy a new version over the old one, files that it no longer has stay in the game.
+Don't just copy a new version over the old one. Files that the new version no longer has would stay in the game.
 
 ## If a mod doesn't work
 
 - If the game doesn't start anymore, press "Turn all off". "Turn back on" turns on the same mods again.
-- Code patches are for one build ID, so for one version of the game. The menu says if yours is a different one.
-- Don't use KaiMods for the same game, because it can delete your mods' files.
+- Code patches are for one build ID, so they only work with one version of the game. The menu says if yours is a different one.
+- Don't use [KaiMods](https://github.com/jasdhfafdsf-web/KaiMods) for the same game, because it can delete your mods' files.
 
 ## Removing it
 
-Close the game, turn off the mods you don't want anymore, then delete the plugin. Mods that are on keep working without it.
+Close the game and turn off the mods you don't want anymore, then delete the plugin. Mods that are on keep working without it.

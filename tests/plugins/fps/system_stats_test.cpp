@@ -13,7 +13,7 @@ static int         g_ThreadCount;
 static bool        g_HudShown = true;
 static bool        g_WantGpu = true, g_WantSensors = true;
 
-static Result      g_DriverResult, g_TempResult, g_InfoResult;
+static Result      g_DriverResult, g_TempResult, g_BoardResult, g_ChargeResult, g_InfoResult;
 static u32         g_NvError, g_Load = 500;
 static int         g_LoadReads, g_Opens, g_SensorReads, g_OpenSessions;
 static std::string g_Service, g_Device;
@@ -53,11 +53,19 @@ Result fakeServiceDispatchOut(Service*, u32 id, void* out, ServiceDispatchParams
 }
 
 Result tsInitialize() { return 0; }
-Result tsOpenSession(TsSession*, u32 code) { g_OpenSessions++; g_SensorReads++; g_Temp = code == TsDeviceCode_LocationExternal ? 61.4f : 53.6f; return 0; }
+Result tsOpenSession(TsSession*, u32 code)
+{
+    if (code == TsDeviceCode_LocationInternal && g_BoardResult != 0)
+        return g_BoardResult;
+    g_OpenSessions++;
+    g_SensorReads++;
+    g_Temp = code == TsDeviceCode_LocationExternal ? 61.4f : 53.6f;
+    return 0;
+}
 Result tsSessionGetTemperature(TsSession*, float* out) { *out = g_Temp; return g_TempResult; }
 void tsSessionClose(TsSession*) { g_OpenSessions--; }
 Result psmInitialize() { return 0; }
-Result psmGetBatteryChargePercentage(u32* out) { *out = g_Charge; return 0; }
+Result psmGetBatteryChargePercentage(u32* out) { *out = g_Charge; return g_ChargeResult; }
 Result psmGetChargerType(PsmChargerType* out) { *out = g_Charger; return 0; }
 Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields* out) { out->temperature_celcius = g_BatteryMilliCelsius; return g_InfoResult; }
 
@@ -103,6 +111,17 @@ static void TestSensors()
     stats = Peek();
     Check(stats.ChipTemp == UnknownStat && stats.TempError == 123 && stats.BatteryError == 45 && stats.BatteryCharge == 78 && g_OpenSessions == 0,
         "an error only affects what can't be read");
+
+    g_TempResult = g_InfoResult = 0;
+    g_BatteryMilliCelsius = 36800;
+    g_BoardResult = 67;
+    g_ChargeResult = 89;
+    Run(Thread_Sensors, 3000);
+    stats = Peek();
+    Check(stats.ChipTemp == 61 && stats.BoardTemp == UnknownStat && stats.TempError == 67 && stats.BatteryTemp == 37 && stats.BatteryCharge == UnknownStat && stats.BatteryError == 89 && g_OpenSessions == 0,
+        "also between those that are read in the same way");
+    g_BoardResult = g_ChargeResult = 0;
+    Run(Thread_Sensors, 3000);
 
     g_HudShown = false;
     Run(Thread_Sensors, 5000);

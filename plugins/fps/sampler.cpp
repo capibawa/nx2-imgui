@@ -21,6 +21,12 @@ static void Read()
     GameStats& stats = g_Sample.Stats;
     stats = GameStats_Read(g_Pid);
     g_ReadAt = NowMs();
+    // the counter is gone, or another one
+    if (stats.State == GameStatsState_NoData || (stats.State == GameStatsState_Ok && stats.FrameCount < g_FrameCount))
+    {
+        g_Sample.Times.Clear();
+        g_FrameCount = 0;
+    }
     if (stats.State != GameStatsState_Ok)
         return;
     // before the first one, it's not known which are new

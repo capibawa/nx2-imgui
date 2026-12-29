@@ -283,9 +283,45 @@ int main()
     g_Settings.Graph ^= 1;
     g_Info.OnCloseMenu();
     Check(IsSaved(), "what isn't saved yet is when the menu closes");
-    const bool is_on = strcmp(Describe(), "On") == 0 && g_Info.OnGetDot() == OverlayDot_Good;
+    const auto is_listed = [](const char* text, OverlayDot dot) { return strcmp(g_Info.OnDescribe(), text) == 0 && g_Info.OnGetDot() == dot; };
+    const bool is_on = is_listed("On", OverlayDot_Good);
     g_Settings.Shown = false;
-    Check(is_on && strcmp(Describe(), "Off") == 0 && g_Info.OnGetDot() == OverlayDot_None, "the list of plugins shows if it's on");
+    Check(is_on && is_listed("Off", OverlayDot_None), "the list of plugins shows if it's on");
+    g_Settings.Shown = true;
+
+    static constexpr struct { GameStatsState State; const char* Text; OverlayDot Dot; Theme::Color Color; } states[] =
+    {
+        { GameStatsState_NoFrames, "Waiting",    OverlayDot_Busy,  Theme::BusyColor },
+        { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor },
+        { GameStatsState_NoAccess, "No access",  OverlayDot_Error, Theme::ErrorColor },
+    };
+    bool is_shown = true, is_same = true, fits = true;
+    for (const auto& state : states)
+    {
+        g_Status.GamePid = 6;
+        g_Sample.Stats = { .State = state.State };
+        Frames(12);
+        is_shown &= is_listed(state.Text, state.Dot) && HasColor(state.Color.Dark);
+        is_same &= strncmp(GetStatus().Help, state.Text, strlen(state.Text)) == 0;
+        const char* second = strchr(GetStatus().Help, '\n') + 1;
+        ImGui::PushFont(nullptr, Theme::SmallTextSize);
+        fits &= ImGui::CalcTextSize(GetStatus().Help).x <= MenuWidth - 88 - Theme::Gap && strchr(second, '\n') == nullptr && GetMenu()->ScrollMax.y == 0;
+        ImGui::PopFont();
+    }
+    Check(is_shown && is_same, "the list and the menu say the same about a game without frames");
+    Check(fits, "and the menu has space for what to do about it");
+    g_Sample.Stats = { .Fps = 60 };
+    Frames(12);
+    Check(is_listed("On", OverlayDot_Good) && !HasColor(Theme::BusyColor.Dark) && !HasColor(Theme::ErrorColor.Dark), "that goes away with the first frames");
+    g_Sample.Stats = { .State = GameStatsState_NoAccess };
+    Frames(12);
+    g_Status.GamePid = 7;
+    Check(is_listed("On", OverlayDot_Good), "nothing is said about the next game before it's read");
+    g_Status.GamePid = 0;
+    Frames(12);
+    Check(is_listed("On", OverlayDot_Good), "or without one");
+    g_Settings.Shown = false;
+    Frames(2);
     g_File = "background = 300\ncorner = 2\n";
     g_Info.OnStart();
     TapName(Row_Graph);

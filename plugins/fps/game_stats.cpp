@@ -3,7 +3,8 @@
 #include "nx2-imgui/game.h"
 #include <stddef.h>
 
-// see attach/source/fps.h in kaihen. newer versions don't have the cpu load, and start with FpsMagic
+// see attach/source/fps.h in kaihen before its pull request 86. some versions don't have the cpu load, and start with FpsMagic.
+// so does lite salt, see its source/core/fps.h
 struct AttachData
 {
     u64 CpuMagic;
@@ -44,9 +45,10 @@ static GameStats Decode(const AttachData& data)
 
     if (data.FpsVersion != 2)
         stats.State = GameStatsState_NoData;
-    else if (data.Fps == 0) // until a second has passed
+    // it's 0 until a second has passed, and the old numbers stay there when a game stops drawing
+    else if (data.Fps == 0 || !is_recent(data.LastFrameAt, second))
         stats.State = GameStatsState_NoFrames;
-    else if (is_recent(data.LastFrameAt, second)) // the old numbers stay there when a game stops drawing
+    else
     {
         u64 sum = 0;
         int count = 0;

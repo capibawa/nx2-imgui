@@ -1,4 +1,4 @@
-// frame rate and cpu load of the game, from kaihen's attach module
+// frame rate and cpu load of the game, from a counter in it. older versions of kaihen have one, for newer ones there is lite salt
 #pragma once
 #include <switch.h>
 
@@ -6,16 +6,16 @@ enum GameStatsState
 {
     GameStatsState_Ok,
     GameStatsState_NoAccess, // attach is off, or this isn't a switch 2 game
-    GameStatsState_NoData,   // kaihen is too old to count frames
-    GameStatsState_NoFrames, // the game has only just started to draw, or not yet
+    GameStatsState_NoData,   // nothing in the game counts frames, or only in a way that isn't known here
+    GameStatsState_NoFrames, // the game has only just started to draw, or didn't in the last second
 };
 
 struct GameStats
 {
-    GameStatsState State;
+    GameStatsState State; // the numbers of frames are 0 if it isn't GameStatsState_Ok
     u32            Fps;
     float          FrameMs; // average of the last frames
-    int            CoreCount;
+    int            CoreCount; // can be known without frames too
     u8             CoreLoad[8]; // percent
     u64            FrameCount;  // since the game started
     int            FrameTimeCount;

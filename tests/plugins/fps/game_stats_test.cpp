@@ -162,6 +162,8 @@ static void TestLiteSalt()
     Check(stats.CoreCount == 0 && stats.CpuError != 0, "it has no cpu load");
     g_Console.ChangesDuringRead = true;
     Check(GameStats_Read(304).Fps == 59 && !g_Console.ChangesDuringRead, "it reads again if lite salt changed them at the same time");
+    g_Console.Ns += 2000000000;
+    Check(GameStats_Read(304).State == GameStatsState_NoFrames, "after two seconds without a frame, there are none");
 }
 
 int main()
@@ -201,7 +203,13 @@ int main()
 
     g_Console.Ns += 5000000000;
     stats = GameStats_Read(300);
-    Check(stats.State == GameStatsState_Ok && stats.Fps == 0 && stats.CoreCount == 0, "a game that stopped has no old numbers");
+    Check(stats.State == GameStatsState_NoFrames && stats.Fps == 0 && stats.FrameTimeCount == 0 && stats.CoreCount == 0, "a game that stopped has no old numbers, and isn't shown as 0 fps");
+    g_Console.Memory[0x300000] = AttachData(0);
+    stats = GameStats_Read(300);
+    Check(stats.State == GameStatsState_NoFrames && stats.CoreCount == 2 && stats.CoreLoad[0] == 75, "the load of the cores is known without frames too");
+    *((u32*)g_Console.Memory[0x300000].data() + 0x108 / 4) = 3;
+    stats = GameStats_Read(300);
+    Check(stats.State == GameStatsState_NoData && stats.Fps == 0 && stats.CoreCount == 2, "and with a frame counter of another version, which isn't used");
 
     g_Console.GamePid = 301;
     g_Console.Memory.clear();

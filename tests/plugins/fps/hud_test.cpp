@@ -74,9 +74,15 @@ static bool Overlap(const Box& a, const Box& b)
 
 static bool IsInside(const Box& a, const Box& b) { return a.X0 >= b.X0 && a.X1 <= b.X1 && a.Y0 >= b.Y0 && a.Y1 <= b.Y1; }
 
-static void Inspect(const Picture& picture, const Settings& settings, Problems* out)
+static void Inspect(const Picture& picture, const Settings& settings, const HudData& data, Problems* out)
 {
     const HudRect& rect = picture.Rect;
+    // there's nothing to show
+    if (rect.Width == 0)
+    {
+        out->Outside += !picture.Boxes.empty();
+        return;
+    }
     const float right = rect.X + rect.Width, bottom = rect.Y + rect.Height;
     out->OffScreen += rect.X < Margin || rect.Y < Margin || right > ScreenWidth - Margin || bottom > ScreenHeight - Margin;
     out->NotInCorner += (settings.Corner & 1 ? ScreenWidth - right : rect.X) != Margin || (settings.Corner & 2 ? ScreenHeight - bottom : rect.Y) != Margin;
@@ -98,9 +104,12 @@ static void Inspect(const Picture& picture, const Settings& settings, Problems* 
     out->Outside += space[0] < smallest || space[1] < smallest || space[2] < smallest || space[3] < smallest;
     // round letters are a pixel higher than others, and a p or y at the bottom is a bit lower. in the bar, the
     // frame rate is larger than the rest and stands on the same line
-    out->Uneven += space[3] > space[2] + (settings.Layout == Layout_Bar ? 4.01f : 1.01f) || space[3] < space[2] - 4.01f;
-    // some letters stand a bit further from the side. without the lows, there can be nothing on the right
-    out->Uneven += settings.Lows != Lows_Off && fabsf(space[0] - space[1]) > 3.01f;
+    // without it, that p can be all there is
+    const bool is_text_bar = settings.Layout == Layout_Bar && data.Game.Stats.State != GameStatsState_Ok;
+    out->Uneven += space[3] > space[2] + (settings.Layout == Layout_Bar ? 4.01f : 1.01f) || space[3] < space[2] - (is_text_bar ? 5.01f : 4.01f);
+    // some letters stand a bit further from the side. without the lows, there can be nothing on the right. the same
+    // without frames and the load of the gpu
+    out->Uneven += (data.Game.Stats.State == GameStatsState_Ok ? settings.Lows != Lows_Off : settings.GpuLoad) && fabsf(space[0] - space[1]) > 3.01f;
 
     for (const Box& a : picture.Boxes)
     {
@@ -172,12 +181,12 @@ static void TestAll(const HudData& data, const char* name)
         const Picture picture = Draw(settings, data);
         if (settings.Corner == 0)
         {
-            Inspect(picture, settings, &problems);
+            Inspect(picture, settings, data, &problems);
             first = picture;
             return;
         }
         Problems corner = {};
-        Inspect(picture, settings, &corner);
+        Inspect(picture, settings, data, &corner);
         problems.Blurry += corner.Blurry;
         problems.UnequalLetters += corner.UnequalLetters;
         problems.NotInCorner += corner.NotInCorner;
@@ -264,28 +273,51 @@ static void TestUnknown()
     Check(empty.Width == full.Width, "it's as wide before there are frame times");
 }
 
-static void TestMessages()
+static void TestWithoutFrames()
 {
-    Problems problems = {};
-    float heights[3] = {};
-    bool same = true;
-    for (const GameStatsState state : { GameStatsState_NoAccess, GameStatsState_NoData, GameStatsState_NoFrames })
-        for (int corner = 0; corner < 4; corner++)
-            for (int size = 0; size < 3; size++)
-            {
-                HudData data = {};
-                data.Game.Stats.State = state;
-                Settings settings;
-                settings.Corner = corner;
-                settings.TextSize = size;
-                const Picture picture = Draw(settings, data);
-                Inspect(picture, settings, &problems);
-                if (heights[size] == 0)
-                    heights[size] = picture.Rect.Height;
-                same &= picture.Rect.Height == heights[size];
-            }
-    Check(problems.Blurry + problems.UnequalLetters + problems.Outside + problems.OffScreen + problems.NotInCorner == 0, "messages are sharp and in their corner too");
-    Check(same, "a g or p in a message doesn't add space below it");
+    HudData data = GetData(6, 42, 60);
+    data.Game.Stats.State = GameStatsState_NoFrames;
+    TestAll(data, "without frames");
+    HudData no_cores = data;
+    no_cores.Game.Stats.CoreCount = 0;
+    TestAll(no_cores, "without frames and cores");
+
+    bool same = true, smaller = true, has_rest = true, is_empty = true;
+    for (int layout = 0; layout < 3; layout++)
+    {
+        Settings all;
+        all.Layout = layout;
+        all.Temperature = Temperature_All;
+        Settings no_frame_settings = all;
+        no_frame_settings.Lows = no_frame_settings.Graph = 0;
+        const Picture picture = Draw(all, data);
+        // the same as without anything to say about them, whatever the last numbers were
+        for (const GameStatsState state : { GameStatsState_NoAccess, GameStatsState_NoData, GameStatsState_NoFrames })
+        {
+            HudData zero = data;
+            zero.Game.Stats.State = state;
+            zero.Game.Stats.Fps = 0;
+            zero.Game.Times.Clear();
+            zero.Summary = {};
+            same &= AreSame(picture, Draw(all, zero)) && AreSame(picture, Draw(no_frame_settings, zero));
+        }
+        const HudRect full = Draw(all, GetData(6, 42, 60)).Rect;
+        smaller &= layout == Layout_Bar ? picture.Rect.Width < full.Width : picture.Rect.Height < full.Height && picture.Rect.Width == full.Width;
+        // each of the others is still there
+        for (int Settings::*part : { &Settings::CpuLoad, &Settings::GpuLoad, &Settings::Temperature, &Settings::Battery })
+        {
+            Settings without = all;
+            without.*part = 0;
+            has_rest &= Draw(without, data).Boxes.size() < picture.Boxes.size();
+        }
+        Settings none = all;
+        none.CpuLoad = none.GpuLoad = none.Temperature = none.Battery = 0;
+        const Picture empty = Draw(none, data);
+        is_empty &= empty.Rect.Width == 0 && empty.Boxes.empty();
+    }
+    Check(same && smaller, "without frames, there is nothing about them, not even a 0 or why");
+    Check(has_rest, "the load, temperatures and battery stay in each layout");
+    Check(is_empty, "without anything else, there isn't an empty box");
 }
 
 // the labels are the most transparent letters
@@ -316,7 +348,7 @@ int main()
     TestStaysInPlace();
     TestBatteryGap();
     TestUnknown();
-    TestMessages();
+    TestWithoutFrames();
     TestLabels();
     ImGui::DestroyContext();
     return CheckResult();

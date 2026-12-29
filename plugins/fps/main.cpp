@@ -11,6 +11,7 @@ static constexpr float MenuWidth = 520;
 static Settings g_Settings;
 static AutoSave<Settings> g_Save;
 static HudData  g_Data;
+static u64      g_DataPid; // the game that it's about
 static Result   g_SamplerError;
 
 static void LoadSettings()
@@ -28,13 +29,13 @@ static void LogError(const char* what, Result error, Result* last)
 
 static void UpdateData()
 {
-    static u64 known_pid, read_at;
+    static u64 read_at;
     const u64 pid = Overlay_GetStatus().GamePid;
     const u64 now = NowMs();
     // while the menu is open, the hud is drawn at 60 hz
-    if (pid == known_pid && now < read_at)
+    if (pid == g_DataPid && now < read_at)
         return;
-    known_pid = pid;
+    g_DataPid = pid;
     read_at = now + IntervalMs * 9 / 10;
 
     Sampler_Get(pid, &g_Data.Game);
@@ -56,6 +57,30 @@ static void DrawHud()
         return;
     UpdateData();
     Hud_Draw(g_Settings, g_Data);
+}
+
+struct FpsStatus
+{
+    const char* Text;
+    OverlayDot  Dot;
+    ImU32       Color; // of the help
+    const char* Help;  // starts with the text if something is wrong
+};
+
+// the same in the list of plugins and in the menu
+static FpsStatus GetStatus()
+{
+    if (!g_Settings.Shown)
+        return { "Off", OverlayDot_None, Theme::DimColor, "" };
+    const u64 pid = Overlay_GetStatus().GamePid;
+    // the game isn't read for this, it can be behind the home menu
+    switch (pid != 0 && pid == g_DataPid ? g_Data.Game.Stats.State : GameStatsState_Ok)
+    {
+    case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. The game hasn't drawn any frames\nin the last second." };
+    case GameStatsState_NoData:   return { "No counter", OverlayDot_Busy, Theme::BusyColor, "No counter. Newer kaiHEN needs Lite Salt:\ninstall it, then close and reopen the game." };
+    case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. It only works in Switch 2 games,\nwith kaiHEN's attach module turned on." };
+    default:                      return { "On", OverlayDot_Good, Theme::DimColor, pid == 0 ? "Start a game to see the HUD." : "" };
+    }
 }
 
 static void DrawSettings(Settings& s)
@@ -80,12 +105,13 @@ static void DrawFooter()
 {
     static constexpr float button_width = 88;
     static constexpr float width = MenuWidth - button_width - Theme::Gap;
+    const FpsStatus status = GetStatus();
     if (!g_Save.CanSave())
         Theme::FooterHint(g_Save.LoadError.c_str(), width, Theme::ErrorColor);
     else if (g_Save.Failed)
         Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-fps.log", width, Theme::ErrorColor);
     else
-        Theme::FooterHint(g_Settings.Shown && !Overlay_GetStatus().GamePid ? "Start a game to see the HUD." : "", width);
+        Theme::FooterHint(status.Help, width, status.Color);
     if (Theme::Button("Reset", ImVec2(button_width, 0)))
         g_Settings = Settings();
 }
@@ -107,14 +133,12 @@ static void DrawMenu()
     Bundled::EndWindow();
 }
 
-static const char* Describe() { return g_Settings.Shown ? "On" : "Off"; }
-
 int main()
 {
     OverlayInfo info = Bundled::Info("nx2-imgui-fps", "FPS", DrawMenu);
     info.OnDrawHud = DrawHud;
-    info.OnDescribe = Describe;
-    info.OnGetDot = [] { return g_Settings.Shown ? OverlayDot_Good : OverlayDot_None; };
+    info.OnDescribe = [] { return GetStatus().Text; };
+    info.OnGetDot = [] { return GetStatus().Dot; };
     info.HudIntervalMs = IntervalMs;
     info.OnStart = LoadSettings;
     info.OnCloseMenu = [] { g_Save.Save(g_Settings); };

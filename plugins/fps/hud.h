@@ -16,5 +16,5 @@ struct HudRect
     int X, Y, Width, Height; // in pixels of the screen
 };
 
-// what is unknown is left out. returns where it is
+// what is unknown is left out, and nothing is drawn without the rest. returns where it is
 HudRect Hud_Draw(const Settings& settings, const HudData& data);

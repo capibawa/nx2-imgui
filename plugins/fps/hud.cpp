@@ -226,7 +226,8 @@ static int DrawTemp(int x, int y, const char* name, int temp, ImU32 color) { ret
 // what is on, and known
 struct Shown
 {
-    bool Cpu, Gpu, Chip, Board, BatteryTemp, Battery;
+    bool Frames, Cpu, Gpu, Chip, Board, BatteryTemp, Battery;
+    bool operator==(const Shown&) const = default;
 };
 
 static Shown GetShown(const Settings& settings, const HudData& data)
@@ -234,6 +235,7 @@ static Shown GetShown(const Settings& settings, const HudData& data)
     const SystemStats& system = data.System;
     const bool all = settings.Temperature == Temperature_All;
     return {
+        data.Game.Stats.State == GameStatsState_Ok,
         settings.CpuLoad != CpuLoad_Off && data.Game.Stats.CoreCount > 0,
         settings.GpuLoad && system.GpuLoad != UnknownStat,
         settings.Temperature != Temperature_Off && system.ChipTemp != UnknownStat,
@@ -254,6 +256,9 @@ struct Point
 // with none too small
 static int EndLayout(int y) { return y + std::max(g_LowestLetter - y, 0) / 2 + g_Pad; }
 
+// the frame rate is in it. without that, what would come below it is at the top
+static int GetFirstRow(int top, const Shown& shown) { return top + g_Pad + (shown.Frames ? GetTextHeight(g_Size.Big) : -g_Gap); }
+
 static Point DrawPanel(int left, int top, const Settings& settings, const HudData& data)
 {
     const GameStats& stats = data.Game.Stats;
@@ -264,14 +269,16 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
     const int box = RoundUp(std::max((24 * g_Letter + gap) / cores - gap, 3 * g_Letter + 2 * gap), g_Column);
     const int width = name + cores * (box + gap) - gap;
     const int x = left + g_Pad, right = x + width;
-    int y = top + g_Pad + GetTextHeight(g_Size.Big);
+    int y = GetFirstRow(top, shown), end = x;
+    if (shown.Frames)
+    {
+        end = DrawBigNumber(x, y, stats.Fps);
+        end = DrawText(end + g_Unit, y, g_Size.Label, g_LabelColor, "FPS");
+        if (settings.Lows != Lows_Off)
+            DrawRight(right, [&](int start) { return DrawLows(start, y, settings, data); });
+    }
 
-    int end = DrawBigNumber(x, y, stats.Fps);
-    end = DrawText(end + g_Unit, y, g_Size.Label, g_LabelColor, "FPS");
-    if (settings.Lows != Lows_Off)
-        DrawRight(right, [&](int start) { return DrawLows(start, y, settings, data); });
-
-    if (settings.Graph)
+    if (shown.Frames && settings.Graph)
     {
         const int height = g_RowHeight * 2;
         DrawGraph(x, y + g_Gap, width, height, data);
@@ -318,7 +325,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
             DrawRight(right, [&](int start) { return DrawBattery(start, y, system); });
     }
     // alone, the frame rate doesn't need all of the width
-    const bool is_alone = settings.Lows == Lows_Off && y == top + g_Pad + GetTextHeight(g_Size.Big);
+    const bool is_alone = shown == Shown{ .Frames = true } && settings.Lows == Lows_Off && !settings.Graph;
     return { (is_alone ? end : right) + g_Pad, EndLayout(y) };
 }
 
@@ -332,15 +339,20 @@ static Point DrawBar(int left, int top, const Settings& settings, const HudData&
     int x = left + g_Pad;
     const auto separate = [&]
     {
+        if (x == left + g_Pad)
+            return; // it's the first one
         DrawRect(x + g_Unit, row, line, g_RowHeight, SeparatorColor);
         x += 2 * g_Unit + line;
     };
 
-    x = DrawText(x, y, g_Size.Label, TextColor, Text("%*u", GetFpsDigits(data), stats.Fps).Data);
-    x = DrawText(x + g_Unit, y, g_Size.Text, g_LabelColor, "FPS");
-    if (settings.Lows != Lows_Off)
-        x = DrawLows(x + 2 * g_Unit, y, settings, data);
-    if (settings.Graph)
+    if (shown.Frames)
+    {
+        x = DrawText(x, y, g_Size.Label, TextColor, Text("%*u", GetFpsDigits(data), stats.Fps).Data);
+        x = DrawText(x + g_Unit, y, g_Size.Text, g_LabelColor, "FPS");
+        if (settings.Lows != Lows_Off)
+            x = DrawLows(x + 2 * g_Unit, y, settings, data);
+    }
+    if (shown.Frames && settings.Graph)
     {
         separate();
         const int width = 12 * g_Unit;
@@ -398,7 +410,7 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
     const SystemStats& system = data.System;
     const Shown shown = GetShown(settings, data);
     const int width = RoundUp(13 * g_Letter, g_Column), x = left + g_Pad, right = x + width, text_height = GetTextHeight(g_Size.Text);
-    int y = top + g_Pad + GetTextHeight(g_Size.Big);
+    int y = GetFirstRow(top, shown);
     const auto add = [&](const char* name, ImU32 color, const Text& value)
     {
         y += g_Gap + text_height;
@@ -406,17 +418,20 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
         DrawTextRight(right, y, g_Size.Text, color, value.Data);
     };
 
-    DrawBigNumber(x, y, stats.Fps);
-    DrawTextRight(right, y, g_Size.Text, g_LabelColor, "FPS");
-    if (settings.Graph)
+    if (shown.Frames)
+    {
+        DrawBigNumber(x, y, stats.Fps);
+        DrawTextRight(right, y, g_Size.Text, g_LabelColor, "FPS");
+    }
+    if (shown.Frames && settings.Graph)
     {
         y += g_Gap;
         DrawGraph(x, y, width, g_RowHeight, data);
         y += g_RowHeight;
     }
-    if (settings.Lows == Lows_OnePercent)
+    if (shown.Frames && settings.Lows == Lows_OnePercent)
         add("1% low", TextColor, GetFpsText(data.Summary.LowFps, 1));
-    if (settings.Lows == Lows_MinMax)
+    if (shown.Frames && settings.Lows == Lows_MinMax)
     {
         add("Min", TextColor, GetFpsText(data.Summary.MinFps, 1));
         add("Max", TextColor, GetFpsText(data.Summary.MaxFps, 1));
@@ -452,23 +467,9 @@ static Point DrawCompact(int left, int top, const Settings& settings, const HudD
     return { right + g_Pad, EndLayout(y) };
 }
 
-static Point DrawMessage(int left, int top, const char* message)
-{
-    const int y = top + g_Pad + GetTextHeight(g_Size.Text);
-    // like in the bar, a single line is in the middle without its low letters
-    return { DrawText(left + g_Pad, y, g_Size.Text, TextColor, message) + g_Pad, y + g_Pad };
-}
-
 static Point Draw(int x, int y, const Settings& settings, const HudData& data)
 {
     g_LowestLetter = 0;
-    switch (data.Game.Stats.State)
-    {
-    case GameStatsState_Ok:       break;
-    case GameStatsState_NoAccess: return DrawMessage(x, y, "No FPS: kaiHEN's attach module isn't in this game");
-    case GameStatsState_NoData:   return DrawMessage(x, y, "No FPS: this kaiHEN doesn't count frames");
-    case GameStatsState_NoFrames: return DrawMessage(x, y, "Waiting for the game");
-    }
     switch (settings.Layout)
     {
     case Layout_Bar:     return DrawBar(x, y, settings, data);
@@ -490,6 +491,8 @@ static void SetSize(const HudSize& size)
 
 HudRect Hud_Draw(const Settings& settings, const HudData& data)
 {
+    if (GetShown(settings, data) == Shown{})
+        return {};
     const ImGuiIO& io = ImGui::GetIO();
     g_Scale = io.DisplayFramebufferScale.y;
     const int margin = ToPixels(Margin), screen_width = ToPixels(io.DisplaySize.x), screen_height = ToPixels(io.DisplaySize.y);

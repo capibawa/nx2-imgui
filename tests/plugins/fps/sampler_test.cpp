@@ -14,6 +14,7 @@ static std::vector<float>       g_Frames; // of the game
 static double                   g_DrawnMs;
 static std::function<float(u64)> g_GetFrameTime; // of the frame that starts then
 static int                      g_Reads;
+static GameStatsState           g_State;
 static u64                      g_EndMs;
 static bool                     g_HudShown;
 static Sample                   g_Unused;
@@ -40,6 +41,8 @@ GameStats GameStats_Read(u64)
 {
     g_Reads++;
     DrawFrames();
+    if (g_State != GameStatsState_Ok)
+        return { .State = g_State };
     GameStats stats = {};
     stats.FrameCount = g_Frames.size();
     const size_t start = g_Frames.size() > 10 ? g_Frames.size() - 10 : 0;
@@ -155,6 +158,23 @@ int main()
     Check(CountFrames(Get(1).Times) > 0, "and keeps the graph for a moment");
     hide(5000);
     Check(CountFrames(Get(1).Times) == 0, "and starts from the beginning after that");
-    Check(CountFrames(Run(2000, [](u64) { return 1000 / 60.0f; }).Times) > 0 && CountFrames(Get(2).Times) == 0, "and in another game");
+    const auto steady = [](u64) { return 1000 / 60.0f; };
+    Check(CountFrames(Run(2000, steady).Times) > 0 && CountFrames(Get(2).Times) == 0, "and in another game");
+
+    const auto run_as = [&](GameStatsState state)
+    {
+        g_State = state;
+        const int count = CountFrames(Run(1000, steady).Times);
+        g_State = GameStatsState_Ok;
+        return count;
+    };
+    Restart();
+    const int before = CountFrames(Run(5000, steady).Times);
+    Check(before > 0 && run_as(GameStatsState_NoFrames) == before && run_as(GameStatsState_NoAccess) == before, "the graph stays while the game doesn't draw or can't be read for a moment");
+    Check(run_as(GameStatsState_NoData) == 0, "but not without the counter");
+    Run(5000, steady);
+    g_Frames.clear();
+    const int after = CountFrames(Run(1000, steady).Times);
+    Check(after > 0 && after <= 61, "or with another one, that starts from the beginning");
     return CheckResult();
 }

@@ -1,6 +1,6 @@
 The FPS plugin works with newer versions of kaiHEN again, saved cheat codes can't get lost if their file is damaged, and ZL + ZR + - always opens the list of plugins.
 
-**If you have 0.10.0 or later, you can update in the menu.** Open "Settings" and then "Updates". In 0.10.0, choose the version at the bottom of the menu instead. Your settings, saved codes and the cheat helper in your games stay as they are. If you have an older version, replace all files in `kaihen/plugins` and read [the 0.10.0 notes](https://github.com/capibawa/nx2-imgui/releases/tag/v0.10.0) too.
+**If you have 0.10.0 or later, you can update in the menu.** Open "Settings" and then "Updates". In 0.10.0, choose the version at the bottom of the menu instead. If only one of your plugins has a menu, these versions can't get there: replace the files in `kaihen/plugins` with the ones from the zip this time, and restart kaiHEN. Your settings, saved codes and the cheat helper in your games stay as they are. If you have an older version, replace all files in `kaihen/plugins` and read [the 0.10.0 notes](https://github.com/capibawa/nx2-imgui/releases/tag/v0.10.0) too.
 
 ## What's new
 

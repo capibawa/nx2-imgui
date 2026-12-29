@@ -14,12 +14,12 @@ For an overlay menu with themes and packages, use [Ultrahand](https://github.com
 
 ## Installing
 
-1. Install kaiHEN from December 19, 2026 or later. If its last release is older, [build it from source](https://github.com/ouncebrew/kaihen).
+1. Install [kaiHEN 1.0.0](https://github.com/ouncebrew/kaihen/releases/latest) or later.
 2. Remove Ultrahand (`nx-ovlloader` or `ovll`) from `/kaihen/plugins`, unless you only want the app or game mods.
 3. Copy `kaihen` and `switch` from the [latest release](https://github.com/capibawa/nx2-imgui/releases/latest) to the SD card. You can leave out plugins you don't want.
 4. Restart kaiHEN.
 
-With a kaiHEN from after December 28, 2026, the FPS plugin needs [Lite Salt](plugins/fps/README.md#frame-rate-with-a-newer-kaihen) for the frame rate. Without it, it still shows the GPU load, temperatures and battery.
+The FPS plugin needs [Lite Salt](plugins/fps/README.md#frame-rate) for the frame rate. Without it, it still shows the GPU load, temperatures and battery.
 
 Press **ZL + ZR + -** to open the list of plugins, or hold **C** for half a second if your controller has it. Both also close the menu. **B** goes back, and closes the menu at the end. The menus also work with touch and the Joy-Con 2 as a mouse.
 
@@ -49,7 +49,7 @@ These are the files in `kaihen/plugins`:
 
 The demo is also in the zip as an app for hbmenu, `nx2-imgui-demo.nro`, and as [a game mod](docs/game-mods.md#installing-the-demo), `mods/ImGui Demo`.
 
-The cheat plugin only works in Switch 2 games, and so does the FPS plugin with a kaiHEN from before December 28, 2026. If something doesn't work, press "View log" in "Plugin details". The logs of plugins that aren't running are in `/logs` on the SD card.
+The cheat plugin only works in Switch 2 games. If something doesn't work, press "View log" in "Plugin details". The logs of plugins that aren't running are in `/logs` on the SD card.
 
 ### From others
 

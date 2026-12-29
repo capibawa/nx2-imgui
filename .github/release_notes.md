@@ -17,5 +17,5 @@ With Lite Salt installed, the FPS plugin works with newer versions of kaiHEN aga
 
 Extract the zip, copy `kaihen` and `switch` to the SD card and restart kaiHEN. The [README](https://github.com/capibawa/nx2-imgui/blob/v0.11.1/README.md#installing) says what each file does, so you can leave out what you don't need.
 
-- You need kaiHEN from December 19, 2026 or later. If its last release is older, [build it from source](https://github.com/ouncebrew/kaihen).
+- You need [kaiHEN 1.0.0](https://github.com/ouncebrew/kaihen/releases/latest) or later.
 - Remove Ultrahand first, unless you only want the app or game mods.

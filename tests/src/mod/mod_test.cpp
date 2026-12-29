@@ -859,6 +859,7 @@ struct Library
     {
         u32 Start, Header;
     } Code;
+    alignas(0x1000) char MoreCode[0x1000];
     alignas(0x1000) struct
     {
         char      NotAHeader[8]; // the same letters in other constants
@@ -1014,10 +1015,11 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
         { (u64)&g_Module.Data, 0x1000, MemType_CodeMutable, 0, Perm_Rw },
         { (u64)g_Module.NotAModule, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
         { (u64)&g_Module.OldLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_X },
+        { (u64)g_Module.OldLibrary.MoreCode, 0x1000, MemType_CodeStatic, 1, Perm_X },
         { (u64)&g_Module.OldLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
-        { (u64)&g_Module.NewLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)&g_Module.NewLibrary.Code, 0x2000, MemType_CodeStatic, 0, Perm_Rx },
         { (u64)&g_Module.NewLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
-        { (u64)&g_Module.Sdk.Code, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)&g_Module.Sdk.Code, 0x2000, MemType_CodeStatic, 0, Perm_Rx },
         { (u64)&g_Module.Sdk.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { base + sizeof(g_Module), -(base + sizeof(g_Module)), 0x10, 0, Perm_None },
     };

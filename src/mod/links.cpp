@@ -82,7 +82,11 @@ static bool NextModule(Module* module)
     u64 address = module->Address + module->Size;
     while (true)
     {
-        const MemoryInfo region = Query(address);
+        MemoryInfo region = Query(address);
+        // code that can't be read can have more than one part, and the module starts with the first one
+        if ((region.perm & Perm_Rx) == Perm_X)
+            for (MemoryInfo next = Query(region.addr + region.size); next.addr > region.addr && next.type == region.type && next.perm == Perm_X; next = Query(region.addr + region.size))
+                region.size += next.size;
         if ((region.type == MemType_CodeStatic || region.type == MemType_CodeMutable) && (region.perm & Perm_X) != 0)
             if (const Elf64_Dyn* dynamic = FindDynamic(region))
             {

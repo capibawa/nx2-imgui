@@ -53,6 +53,10 @@ Result Overlay_Run(const OverlayInfo& info)
     return 0;
 }
 Result Sampler_Start() { return 0x123; }
+const CounterFile FrameCounterFile = {};
+static GameCounterState g_Counter;
+void GameCounter_Start(const CounterFile&) { g_Counter = GameCounterState_Added; }
+GameCounterState GameCounter_GetState() { return g_Counter; }
 void Sampler_Get(u64, Sample* out) { *out = g_Sample; }
 void System_Start() {}
 SystemStats System_Get(bool gpu, bool sensors)
@@ -289,10 +293,12 @@ int main()
     Check(is_on && is_listed("Off", OverlayDot_None), "the list of plugins shows if it's on");
     g_Settings.Shown = true;
 
-    static constexpr struct { GameStatsState State; const char* Text; OverlayDot Dot; Theme::Color Color; } states[] =
+    static constexpr struct { GameStatsState State; const char* Text; OverlayDot Dot; Theme::Color Color; GameCounterState Counter = GameCounterState_Added; } states[] =
     {
         { GameStatsState_NoFrames, "Waiting",    OverlayDot_Busy,  Theme::BusyColor },
         { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor },
+        { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor, GameCounterState_BuiltIn },
+        { GameStatsState_NoData,   "No counter", OverlayDot_Busy,  Theme::BusyColor, GameCounterState_Failed },
         { GameStatsState_NoAccess, "No access",  OverlayDot_Error, Theme::ErrorColor },
     };
     bool is_shown = true, is_same = true, fits = true;
@@ -300,6 +306,7 @@ int main()
     {
         g_Status.GamePid = 6;
         g_Sample.Stats = { .State = state.State };
+        g_Counter = state.Counter;
         Frames(12);
         is_shown &= is_listed(state.Text, state.Dot) && HasColor(state.Color.Dark);
         is_same &= strncmp(GetStatus().Help, state.Text, strlen(state.Text)) == 0;

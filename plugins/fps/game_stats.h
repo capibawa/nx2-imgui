@@ -1,4 +1,4 @@
-// frame rate and cpu load of the game, from a counter in it. older versions of kaihen have one, for newer ones there is lite salt
+// frame rate and cpu load of the game, from a counter in it: ours, lite salt's, or the one that older versions of kaihen have
 #pragma once
 #include <switch.h>
 

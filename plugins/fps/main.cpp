@@ -2,6 +2,7 @@
 
 #include "autosave.h"
 #include "bundled.h"
+#include "game_counter.h"
 #include "hud.h"
 #include "nx2-imgui/theme/settings.h"
 
@@ -59,6 +60,17 @@ static void DrawHud()
     Hud_Draw(g_Settings, g_Data);
 }
 
+// if nothing in the game counts frames
+static const char* GetCounterHelp()
+{
+    switch (GameCounter_GetState())
+    {
+    case GameCounterState_Failed:  return "No counter. It can't be added to games, see\n/logs/nx2-imgui-fps.log";
+    case GameCounterState_BuiltIn: return "No counter. This version of kaiHEN has none\nfor this game. Try a newer one.";
+    default:                       return "No counter. It's added when a game starts:\nclose this one and open it again.";
+    }
+}
+
 struct FpsStatus
 {
     const char* Text;
@@ -77,7 +89,7 @@ static FpsStatus GetStatus()
     switch (pid != 0 && pid == g_DataPid ? g_Data.Game.Stats.State : GameStatsState_Ok)
     {
     case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. The game hasn't drawn any frames\nin the last second." };
-    case GameStatsState_NoData:   return { "No counter", OverlayDot_Busy, Theme::BusyColor, "No counter. Newer kaiHEN needs Lite Salt:\ninstall it, then close and reopen the game." };
+    case GameStatsState_NoData:   return { "No counter", OverlayDot_Busy, Theme::BusyColor, GetCounterHelp() };
     case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. Turn on kaiHEN's attach module.\nOlder kaiHEN only has it in Switch 2 games." };
     default:                      return { "On", OverlayDot_Good, Theme::DimColor, pid == 0 ? "Start a game to see the HUD." : "" };
     }
@@ -140,7 +152,11 @@ int main()
     info.OnDescribe = [] { return GetStatus().Text; };
     info.OnGetDot = [] { return GetStatus().Dot; };
     info.HudIntervalMs = IntervalMs;
-    info.OnStart = LoadSettings;
+    info.OnStart = []
+    {
+        LoadSettings();
+        GameCounter_Start(FrameCounterFile);
+    };
     info.OnCloseMenu = [] { g_Save.Save(g_Settings); };
     g_SamplerError = Sampler_Start(); // the log can't be used yet
     System_Start();

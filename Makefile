@@ -147,6 +147,18 @@ build/overlay/cheats_helper.elf: $(wildcard $(HELPER)/*) plugins/cheats/cheat_li
 build/overlay/plugins/cheats/helper_file.o: CPPFLAGS += --embed-dir=build/overlay
 build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 
+# the fps plugin contains this, and has kaihen add it to games
+build/overlay/frame_counter.nso: build/overlay/frame_counter.elf
+	elf2nso $< $@
+
+build/overlay/frame_counter.elf: plugins/fps/counter/main.cpp src/mod/links.cpp plugins/fps/frame_counter.h include/nx2-imgui/links.h $(MODULE)
+	@mkdir -p $(@D)
+	$(CXX) $(MODULE_FLAGS) $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=CounterInit -Wl,--build-id \
+		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
+
+build/overlay/plugins/fps/counter_file.o: CPPFLAGS += --embed-dir=build/overlay
+build/overlay/plugins/fps/counter_file.o: build/overlay/frame_counter.nso
+
 # smaller, all plugins share little memory
 build/overlay/plugins/%/main.o build/overlay/plugins/%/settings.o: CXXFLAGS += -Os
 $(patsubst %,build/overlay/src/overlay/%.o,menu menu_settings release updater): CXXFLAGS += -Os
@@ -170,6 +182,8 @@ build/check/tests/plugins/cheats/codes_test:     $(call objects,check,$(CHEATS))
 build/check/tests/plugins/cheats/install_test:   $(call objects,check,plugins/cheats/install.cpp src/plugin/log.cpp)
 build/check/tests/plugins/cheats/keys_test:      $(call objects,check,plugins/cheats/helper/keys.cpp)
 build/check/tests/plugins/cheats/menu_test:      $(call objects,check,$(CHEATS) $(UI))
+build/check/tests/plugins/fps/counter_test:      $(call objects,check,plugins/fps/game_stats.cpp src/plugin/game.cpp)
+build/check/tests/plugins/fps/game_counter_test: 
 build/check/tests/plugins/fps/game_stats_test:   $(call objects,check,plugins/fps/game_stats.cpp src/plugin/game.cpp)
 build/check/tests/plugins/fps/hud_test:          $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp $(UI))
 build/check/tests/plugins/fps/menu_test:         $(call objects,check,plugins/fps/frame_times.cpp plugins/fps/hud.cpp plugins/fps/settings.cpp $(UI))

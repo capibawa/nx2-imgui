@@ -1,10 +1,10 @@
 #include "game_stats.h"
 #include "clock.h"
+#include "frame_counter.h"
 #include "nx2-imgui/game.h"
 #include <stddef.h>
 
-// see attach/source/fps.h in kaihen before its pull request 86. some versions don't have the cpu load, and start with FpsMagic.
-// so does lite salt, see its source/core/fps.h
+// what older versions of kaihen have in games. some don't have the cpu load, and start with the frames like the other counters
 struct AttachData
 {
     u64 CpuMagic;
@@ -14,21 +14,11 @@ struct AttachData
     u32 CpuError;
     u64 IdleTicks[8], WindowTicks[8], UpdatedAt[8];
     u8  Reserved0[0x28];
-    u64 FpsMagic;
-    u32 FpsVersion;
-    u32 FpsStatus;
-    u32 FpsSequence; // odd while it's written
-    u32 Reserved1[2];
-    u32 Fps;
-    u64 FrameCount;
-    u64 LastFrameAt;
-    u32 FrameTicks[10]; // a ring
-    u32 NextFrameTick;  // in it
+    FrameCounter Frames;
 };
-static_assert(offsetof(AttachData, FpsMagic) == 0x100 && offsetof(AttachData, FrameTicks) == 0x130);
+static_assert(offsetof(AttachData, Frames) == 0x100);
 
 static constexpr u64 CpuMagic = 0x31444C5550434B48; // HKCPULD1
-static constexpr u64 FpsMagic = 0x3130305350464B48; // HKFPS001
 static constexpr u64 SearchIntervalNs = 3000000000;
 
 static GameStats Decode(const AttachData& data)
@@ -43,10 +33,11 @@ static GameStats Decode(const AttachData& data)
         if ((data.CoreMask >> i & 1) != 0 && is_recent(data.UpdatedAt[i], 2 * second) && data.WindowTicks[i] != 0 && data.IdleTicks[i] <= data.WindowTicks[i])
             stats.CoreLoad[stats.CoreCount++] = (u8)(100 - data.IdleTicks[i] * 100 / data.WindowTicks[i]);
 
-    if (data.FpsVersion != 2)
+    const FrameCounter& frames = data.Frames;
+    if (frames.Version != FpsVersion)
         stats.State = GameStatsState_NoData;
     // it's 0 until a second has passed, and the old numbers stay there when a game stops drawing
-    else if (data.Fps == 0 || !is_recent(data.LastFrameAt, second))
+    else if (frames.Fps == 0 || !is_recent(frames.LastFrameAt, second))
         stats.State = GameStatsState_NoFrames;
     else
     {
@@ -54,15 +45,15 @@ static GameStats Decode(const AttachData& data)
         int count = 0;
         for (int i = 0; i < 10; i++)
         {
-            const u32 ticks = data.FrameTicks[(data.NextFrameTick % 10 + i) % 10];
+            const u32 ticks = frames.FrameTicks[(frames.NextFrameTick % 10 + i) % 10];
             if (ticks == 0)
                 continue;
             sum += ticks;
             stats.FrameTimes[count++] = armTicksToNs(ticks) / 1e6f;
         }
         stats.FrameTimeCount = count;
-        stats.FrameCount = data.FrameCount;
-        stats.Fps = data.Fps;
+        stats.FrameCount = frames.FrameCount;
+        stats.Fps = frames.Fps;
         stats.FrameMs = count != 0 ? armTicksToNs(sum) / 1e6f / count : 0.0f;
     }
     return stats;
@@ -79,7 +70,7 @@ static GameStats ReadStats(Game& game, u64 pid)
     if (address == 0 && now >= search_at)
     {
         address = game.Find(FpsMagic);
-        skipped = offsetof(AttachData, FpsMagic);
+        skipped = offsetof(AttachData, Frames);
         u64 magic;
         if (address != 0 && game.Read(address - skipped, &magic, sizeof(magic)) && magic == CpuMagic)
         {
@@ -93,10 +84,10 @@ static GameStats ReadStats(Game& game, u64 pid)
     const auto read = [&](AttachData* out) { return game.Read(address, (u8*)out + skipped, sizeof(*out) - skipped); };
     for (int attempt = 0; attempt < 4 && address != 0; attempt++)
     {
-        if (!read(&data) || data.FpsMagic != FpsMagic || !read(&after))
+        if (!read(&data) || data.Frames.Magic != FpsMagic || !read(&after))
             address = 0;
         // or it changed while it was read
-        else if (((data.CpuSequence | data.FpsSequence) & 1) == 0 && data.CpuSequence == after.CpuSequence && data.FpsSequence == after.FpsSequence)
+        else if (((data.CpuSequence | data.Frames.Sequence) & 1) == 0 && data.CpuSequence == after.CpuSequence && data.Frames.Sequence == after.Frames.Sequence)
             break;
     }
     return address != 0 ? Decode(data) : GameStats{ .State = GameStatsState_NoData };

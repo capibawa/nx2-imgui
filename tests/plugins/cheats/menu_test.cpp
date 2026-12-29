@@ -611,6 +611,29 @@ int main()
     const bool is_kept = is_saved(valid);
     PressButton(HidNpadButton_X);
     Check(only_read && is_kept && CodeList_Get().Cheats[1].IsOn && !CodeList_Get().Cheats[2].IsOn, "after it's corrected, plus reads it again, and only then x loads it");
+    write_saved("0000000g\n");
+    CodeList_RetrySaved();
+    Frames(2);
+    // the list is too long to get to it with the d-pad here
+    ImGui::FocusWindow(ImGui::FindWindowByName("Cheats"));
+    ImGui::SetNavID(InMenu("Retry"), ImGuiNavLayer_Main, 0, ImRect(0, 0, 10, 10));
+    Frames(2);
+    const auto get_on = []
+    {
+        std::vector<u32> ids;
+        for (const ListedCheat& cheat : CodeList_Get().Cheats)
+            if (cheat.IsOn)
+                ids.push_back(cheat.Id);
+        return ids;
+    };
+    const auto on = get_on();
+    PressButton(HidNpadButton_A);
+    const bool stays = !CodeList_Get().CanUseSaved() && ImGui::GetCurrentContext()->NavId == InMenu("Retry");
+    write_saved(valid);
+    PressButton(HidNpadButton_A);
+    const bool is_read = CodeList_Get().CanUseSaved() && ImGui::GetCurrentContext()->NavId == InMenu("Cheat codes");
+    PressButton(HidNpadButton_A);
+    Check(stays && is_read && get_on() == on && g_Menu.ShowsCodes, "pressing retry twice with a doesn't change a cheat");
     PressCode(1);
     Check(was_open && !IsPadOpen() && At<float>(0x300) == 0.0f && g_Link.Command.Edits[0].Address == 0, "the pad of the last game doesn't come back in the next one");
     search_for(n, n);

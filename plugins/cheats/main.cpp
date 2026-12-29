@@ -12,6 +12,7 @@
 #include <cmath>
 #include <stdio.h>
 #include <string.h>
+#include <utility>
 
 static constexpr float Width = 548, MaxHeight = 692, PadWidth = 284, EnterWidth = 350;
 static constexpr float ButtonWidth = 96, FreezeWidth = 80, CodeHeight = Theme::Settings::Height;
@@ -42,6 +43,7 @@ static struct
     int  RemovedCount;
     u64  CodesDrawnAt;
     bool HasTooManyCodes, HasSaveFailed;
+    bool GoToTab; // the button with the focus is gone
     Theme::Search CodeSearch;
     int  NextEdit; // gets the focus of one that was removed. counts from 1
     // the page with the memory around a value
@@ -655,7 +657,11 @@ static void DrawRetry(const CodeList& codes)
     Theme::FooterHint(text, Width - size.x - Theme::Gap);
     // not the key of one of the others, or pressing it twice would do that too
     if (Theme::ShortcutButton("Retry", ImGuiKey_GamepadStart, size))
+    {
         CodeList_RetrySaved();
+        // or the focus goes to a cheat, and pressing it twice would turn that on
+        g_Menu.GoToTab = codes.CanUseSaved() && ImGui::IsItemFocused();
+    }
 }
 
 static void DrawSaveAndLoad(const CodeList& codes)
@@ -785,6 +791,8 @@ static void DrawTabs()
     const bool to_search = Tab("Memory search", !g_Menu.ShowsCodes);
     ImGui::SameLine(0, 0);
     const bool to_codes = Tab("Cheat codes", g_Menu.ShowsCodes);
+    if (std::exchange(g_Menu.GoToTab, false))
+        ImGui::FocusItem();
     ImGui::PopItemFlag();
     if (to_search || to_codes)
         g_Menu.ShowsCodes = to_codes;

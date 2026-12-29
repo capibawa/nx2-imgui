@@ -20,6 +20,7 @@ typedef u32      Handle;
 #define KERNELRESULT(d)    MAKERESULT(1, KernelError_##d)
 #define INVALID_HANDLE     0
 #define CUR_PROCESS_HANDLE 0xFFFF8001
+#define CUR_THREAD_HANDLE  0xFFFF8000
 #define JOYSTICK_MAX       0x7FFF
 
 enum { Module_Libnx = 345, Module_LibnxNvidia = 348, LibnxError_OutOfMemory = 2, LibnxError_NotFound = 9, LibnxError_BadInput = 11, LibnxError_HeapAllocFailed = 15, LibnxError_IncompatSysVer = 37 };
@@ -47,12 +48,15 @@ enum : u64
 enum { MemType_CodeStatic = 3, MemType_CodeMutable = 4, MemType_Heap = 5, MemType_SharedMem = 6, MemType_ModuleCodeMutable = 9, MemAttr_IsUncached = 8, Perm_None = 0, Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, Perm_Rx = 5 };
 enum
 {
+    InfoType_CoreMask           = 0,
+    InfoType_PriorityMask       = 1,
     InfoType_AliasRegionAddress = 2,
     InfoType_AliasRegionSize    = 3,
     InfoType_HeapRegionAddress  = 4,
     InfoType_HeapRegionSize     = 5,
     InfoType_TotalMemorySize    = 6,
     InfoType_UsedMemorySize     = 7,
+    InfoType_IdleTickCount      = 10,
     InfoType_AslrRegionAddress  = 12,
     InfoType_StackRegionAddress = 14,
     InfoType_StackRegionSize    = 15,
@@ -138,6 +142,8 @@ Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u6
 Result svcQueryMemory(MemoryInfo* out, u32* page, u64 address);
 Result svcGetProcessId(u64* out, Handle process);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
+Result svcSetThreadCoreMask(Handle thread, s32 core, u32 mask);
+Result svcSetThreadPriority(Handle thread, u32 priority);
 extern "C" u64 heapGetFreeSize();
 extern "C" Result svcSetHeapSize(void** out, u64 size);
 extern "C" [[noreturn]] void diagAbortWithResult(Result result);

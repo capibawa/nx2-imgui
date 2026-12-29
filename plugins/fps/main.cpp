@@ -5,9 +5,11 @@
 #include "game_counter.h"
 #include "hud.h"
 #include "nx2-imgui/theme/settings.h"
+#include <string.h>
 
 static constexpr u32   IntervalMs = 500;
 static constexpr float MenuWidth = 520;
+static constexpr u32   GameCores = 0x3F; // the console has the other two for itself
 
 static Settings g_Settings;
 static AutoSave<Settings> g_Save;
@@ -41,12 +43,23 @@ static void UpdateData()
 
     Sampler_Get(pid, &g_Data.Game);
     g_Data.Summary = g_Data.Game.Times.Summarize();
-    g_Data.System = System_Get(g_Settings.GpuLoad, g_Settings.Temperature != Temperature_Off || g_Settings.Battery);
+
+    // older versions of kaihen measure the cpu in the game, and don't let plugins do it
+    GameStats& game = g_Data.Game.Stats;
+    const bool needs_cpu = g_Settings.CpuLoad != CpuLoad_Off && R_FAILED(game.CpuError);
+    const u32 cores = game.CoreMask != 0 ? game.CoreMask : GameCores;
+    g_Data.System = System_Get(needs_cpu ? cores : 0, g_Settings.GpuLoad, g_Settings.Temperature != Temperature_Off || g_Settings.Battery);
+    if (needs_cpu)
+    {
+        game.CoreCount = g_Data.System.CoreCount;
+        memcpy(game.CoreLoad, g_Data.System.CoreLoad, sizeof(game.CoreLoad));
+        game.CpuError = g_Data.System.CpuError;
+    }
 
     static Result sampler_error, game_error, cpu_error, gpu_error, temp_error, battery_error;
     LogError("every frame", g_SamplerError, &sampler_error);
-    LogError("the game", g_Data.Game.Stats.Error, &game_error);
-    LogError("the load of the cpu", g_Settings.CpuLoad != CpuLoad_Off ? g_Data.Game.Stats.CpuError : 0, &cpu_error);
+    LogError("the game", game.Error, &game_error);
+    LogError("the load of the cpu", g_Settings.CpuLoad != CpuLoad_Off ? game.CpuError : 0, &cpu_error);
     LogError("the load of the gpu", g_Data.System.GpuError, &gpu_error);
     LogError("the temperatures", g_Data.System.TempError, &temp_error);
     LogError("the battery", g_Data.System.BatteryError, &battery_error);

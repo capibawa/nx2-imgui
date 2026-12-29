@@ -1,14 +1,18 @@
 #include "system_stats.h"
 #include "clock.h"
+#include <algorithm>
 #include <atomic>
 #include <math.h>
 #include <string.h>
 
 static constexpr u64 IdleMs = 2000; // without a call, the hud is off
+static constexpr u64 CpuIntervalMs = 500; // as often as the hud is drawn
 static constexpr u64 GpuIntervalMs = 50, SensorIntervalMs = 1000, IdleIntervalMs = 250, RetryMs = 1000;
 static constexpr int GpuSampleCount = 10;
 static constexpr size_t StackSize = 0x4000;
 static constexpr int    Priority = 0x2C;
+// games have 28 to 59, a lower number goes first. behind them, a core that is always busy would never be measured
+static constexpr int    CpuPriority = 27;
 
 // the gpu has its own thread, so that the others still work if its driver doesn't answer
 struct Worker
@@ -17,13 +21,15 @@ struct Worker
     std::atomic<u64> WantedAt;
     bool IsIdle() const;
 };
-static Worker g_Gpu, g_Sensors;
+static Worker g_Cpu, g_Gpu, g_Sensors;
 
 // while the hud is off the last values stay, or it would be smaller for a moment when it comes back
+static std::atomic<u32>    g_Cores; // that are wanted
+static std::atomic<int>    g_CoreLoads[8] = { UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat };
 static std::atomic<int>    g_GpuLoad = UnknownStat;
 static std::atomic<int>    g_ChipTemp = UnknownStat, g_BoardTemp = UnknownStat, g_BatteryTemp = UnknownStat, g_BatteryCharge = UnknownStat;
 static std::atomic<bool>   g_Charging;
-static std::atomic<Result> g_GpuError, g_TempError, g_BatteryError;
+static std::atomic<Result> g_CpuError, g_GpuError, g_TempError, g_BatteryError;
 
 static void SleepMs(u64 ms) { svcSleepThread(ms * 1000000); }
 
@@ -31,6 +37,81 @@ bool Worker::IsIdle() const
 {
     const u64 wanted_at = WantedAt;
     return wanted_at == 0 || NowMs() > wanted_at + IdleMs;
+}
+
+// ---- cpu
+
+struct CoreTime
+{
+    u64 Idle, Now; // 0 before the first time
+};
+
+// the kernel only tells how long a core did nothing to a thread on it
+static Result ReadCore(int core, CoreTime* out)
+{
+    Result rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
+    if (R_FAILED(rc))
+        return rc;
+    // the move can take a moment
+    for (int attempt = 0; attempt < 5 && R_FAILED(rc = svcGetInfo(&out->Idle, InfoType_IdleTickCount, INVALID_HANDLE, core)); attempt++)
+        SleepMs(1);
+    if (R_SUCCEEDED(rc))
+        out->Now = armGetSystemTick();
+    return rc;
+}
+
+static int GetLoad(const CoreTime& last, const CoreTime& time)
+{
+    const u64 passed = time.Now - last.Now, idle = std::min(time.Idle - last.Idle, passed);
+    return (int)(((passed - idle) * 100 + passed / 2) / passed);
+}
+
+static void RunCpu(void*)
+{
+    u64 allowed = 0, priorities = 0;
+    Result rc = svcGetInfo(&allowed, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
+    if (R_SUCCEEDED(rc))
+        rc = svcGetInfo(&priorities, InfoType_PriorityMask, CUR_PROCESS_HANDLE, 0);
+    // or the closest that kaihen allows
+    int priority = CpuPriority;
+    while (priority < Priority && (priorities >> priority & 1) == 0)
+        priority++;
+    if (R_SUCCEEDED(rc))
+        rc = svcSetThreadPriority(CUR_THREAD_HANDLE, priority);
+    if (R_FAILED(rc))
+    {
+        g_CpuError = rc;
+        return;
+    }
+    CoreTime last[8] = {};
+    while (true)
+    {
+        if (g_Cpu.IsIdle())
+        {
+            std::fill_n(last, 8, CoreTime());
+            SleepMs(IdleIntervalMs);
+            continue;
+        }
+        const u32 cores = g_Cores;
+        const bool is_allowed = (cores & ~allowed) == 0;
+        rc = is_allowed ? 0 : MAKERESULT(Module_Libnx, LibnxError_NotFound);
+        for (int core = 0; core < 8; core++)
+        {
+            CoreTime time = {};
+            if (is_allowed && (cores >> core & 1) != 0)
+                if (const Result core_rc = ReadCore(core, &time); R_FAILED(core_rc))
+                    rc = core_rc;
+            if (time.Now == 0)
+                g_CoreLoads[core] = UnknownStat;
+            else if (last[core].Now != 0 && time.Now > last[core].Now)
+                g_CoreLoads[core] = GetLoad(last[core], time);
+            last[core] = time;
+        }
+        g_CpuError = rc;
+        // back to the plugin's own core, so that waking up doesn't disturb the game
+        svcSetThreadCoreMask(CUR_THREAD_HANDLE, -2, 0);
+        SleepMs(CpuIntervalMs);
+    }
 }
 
 // ---- gpu
@@ -217,17 +298,28 @@ static Result Start(Worker& worker, ThreadFunc run)
 void System_Start()
 {
     // the threads may have an error of their own already
+    if (const Result rc = Start(g_Cpu, RunCpu); R_FAILED(rc))
+        g_CpuError = rc;
     if (const Result rc = Start(g_Gpu, RunGpu); R_FAILED(rc))
         g_GpuError = rc;
     if (const Result rc = Start(g_Sensors, RunSensors); R_FAILED(rc))
         g_TempError = g_BatteryError = rc;
 }
 
-SystemStats System_Get(bool gpu, bool sensors)
+SystemStats System_Get(u32 cores, bool gpu, bool sensors)
 {
+    if (cores != 0)
+    {
+        g_Cores = cores;
+        g_Cpu.WantedAt = NowMs();
+    }
     if (gpu)
         g_Gpu.WantedAt = NowMs();
     if (sensors)
         g_Sensors.WantedAt = NowMs();
-    return { g_GpuLoad, g_ChipTemp, g_BoardTemp, g_BatteryTemp, g_BatteryCharge, g_Charging, g_GpuError, g_TempError, g_BatteryError };
+    SystemStats stats = { g_GpuLoad, g_ChipTemp, g_BoardTemp, g_BatteryTemp, g_BatteryCharge, g_Charging, 0, {}, g_CpuError, g_GpuError, g_TempError, g_BatteryError };
+    for (int core = 0; core < 8; core++)
+        if (const int load = g_CoreLoads[core]; (cores >> core & 1) != 0 && load != UnknownStat)
+            stats.CoreLoad[stats.CoreCount++] = (u8)load;
+    return stats;
 }

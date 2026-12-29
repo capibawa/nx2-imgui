@@ -29,7 +29,7 @@ Result svcCloseHandle(Handle) { g_Console.OpenHandles--; return 0; }
 Result svcGetInfo(u64* out, u32 id, Handle, u64)
 {
     // the heap is at 0x100000
-    *out = id == InfoType_HeapRegionAddress ? 0x100000 : id == InfoType_HeapRegionSize ? 0x100000 : 0;
+    *out = id == InfoType_HeapRegionAddress ? 0x100000 : id == InfoType_HeapRegionSize ? 0x100000 : id == InfoType_CoreMask ? 0x30000003F : 0;
     return 0;
 }
 void serviceClose(Service*) { g_Console.Connections--; }
@@ -170,12 +170,14 @@ int main()
 {
     g_Console.Ns = 10000000000;
     g_Console.GamePid = 300;
-    Check(GameStats_Read(300).State == GameStatsState_NoAccess, "a game without the attach module is reported, not shown as 0 fps");
+    GameStats stats = GameStats_Read(300);
+    Check(stats.State == GameStatsState_NoAccess && stats.CpuError != 0 && stats.CoreMask == 0, "a game without the attach module is reported, not shown as 0 fps");
 
     g_Console.Attached = true;
     g_Console.Memory[0x1000] = std::vector<u64>(0x1000 / 8);
     g_Console.Memory[0x100000] = AttachData(); // a copy in the heap isn't the real one
-    Check(GameStats_Read(300).State == GameStatsState_NoData, "a game without counters is reported");
+    stats = GameStats_Read(300);
+    Check(stats.State == GameStatsState_NoData && stats.CpuError != 0 && stats.CoreMask == 0x3F, "a game without counters is reported, with the cores that it can use");
 
     g_Console.Memory[0x300000] = AttachData();
     Check(GameStats_Read(300).State == GameStatsState_NoData, "it doesn't search all the time");
@@ -183,7 +185,7 @@ int main()
     g_Console.Memory[0x300000] = AttachData(0);
     Check(GameStats_Read(300).State == GameStatsState_NoFrames, "the first second isn't shown as 0 fps");
     g_Console.Memory[0x300000] = AttachData();
-    GameStats stats = GameStats_Read(300);
+    stats = GameStats_Read(300);
     Check(stats.State == GameStatsState_Ok && stats.Fps == 60 && fabsf(stats.FrameMs - 16.6f) < 0.01f, "it finds the counters and reads the frame rate");
     Check(stats.CoreCount == 2 && stats.CoreLoad[0] == 75 && stats.CoreLoad[1] == 10 && stats.CpuError == 0, "it reads the load of the cores that were measured");
     u32* ticks = (u32*)((u8*)g_Console.Memory[0x300000].data() + 0x130);

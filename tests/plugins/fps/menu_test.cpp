@@ -59,11 +59,20 @@ void GameCounter_Start(const CounterFile&) { g_Counter = GameCounterState_Added;
 GameCounterState GameCounter_GetState() { return g_Counter; }
 void Sampler_Get(u64, Sample* out) { *out = g_Sample; }
 void System_Start() {}
-SystemStats System_Get(bool gpu, bool sensors)
+static u32    g_AskedCores;
+static Result g_CpuError;
+SystemStats System_Get(u32 cores, bool gpu, bool sensors)
 {
+    g_AskedCores = cores;
     g_AskedGpu = gpu;
     g_AskedSensors = sensors;
-    return { 50, 60, 50, 40, 80 };
+    SystemStats stats = { .GpuLoad = 50, .ChipTemp = 60, .BoardTemp = 50, .BatteryTemp = 40, .BatteryCharge = 80, .CpuError = g_CpuError };
+    if (cores != 0 && g_CpuError == 0)
+    {
+        stats.CoreCount = 2;
+        stats.CoreLoad[1] = 70;
+    }
+    return stats;
 }
 
 static void Frames(int count, const InputState& in = {})
@@ -251,16 +260,25 @@ int main()
     g_Sample.Stats = { .Fps = 60, .FrameMs = 16.7f, .CoreCount = 3, .CoreLoad = { 10, 50, 90 } };
     Frames(12);
     Check(g_AskedGpu && g_AskedSensors, "the console is asked for what is shown");
+    Check(g_AskedCores == 0 && g_Data.Game.Stats.CoreCount == 3, "but not for the cpu load if an older kaihen measures it in the game");
     Check(g_Log == "can't read every frame: 0x123\n", "it logs once that the thread doesn't run");
     g_Log.clear();
     g_Sample.Stats.CoreCount = 0;
-    g_Sample.Stats.CpuError = 0x456;
+    g_Sample.Stats.CpuError = 0x123;
+    g_Sample.Stats.CoreMask = 0b11;
+    Frames(12);
+    Check(g_AskedCores == 0b11 && g_Data.Game.Stats.CoreCount == 2 && g_Data.Game.Stats.CoreLoad[1] == 70 && g_Log.empty(), "otherwise the plugin measures the cores of the game");
+    g_Sample.Stats.CoreMask = 0;
+    Frames(12);
+    Check(g_AskedCores == 0x3F, "without access to the game, those that games have");
+    g_CpuError = 0x456;
     g_Settings.CpuLoad = CpuLoad_Off;
     Frames(12);
-    Check(g_Log.empty(), "a cpu load that is off isn't missed");
+    Check(g_Log.empty() && g_AskedCores == 0, "a cpu load that is off isn't missed");
     g_Settings.CpuLoad = CpuLoad_EachCore;
     Frames(24);
     Check(g_Log == "can't read the load of the cpu: 0x456\n", "otherwise it logs once why there's none");
+    g_CpuError = 0;
     g_Settings.GpuLoad = g_Settings.Temperature = 0;
     Frames(12);
     Check(!g_AskedGpu && g_AskedSensors, "the battery needs the sensors too");

@@ -19,6 +19,7 @@ struct AttachData
 static_assert(offsetof(AttachData, Frames) == 0x100);
 
 static constexpr u64 CpuMagic = 0x31444C5550434B48; // HKCPULD1
+static constexpr Result NoCpuLoad = MAKERESULT(Module_Libnx, LibnxError_NotFound);
 static constexpr u64 SearchIntervalNs = 3000000000;
 
 static GameStats Decode(const AttachData& data)
@@ -27,7 +28,7 @@ static GameStats Decode(const AttachData& data)
     const u64 now = armGetSystemTick(), second = armGetSystemTickFreq();
     const auto is_recent = [&](u64 tick, u64 max_age) { return tick != 0 && (tick > now || now - tick < max_age); };
 
-    stats.CpuError = data.CpuMagic == CpuMagic ? data.CpuError : MAKERESULT(Module_Libnx, LibnxError_NotFound);
+    stats.CpuError = data.CpuMagic == CpuMagic ? data.CpuError : NoCpuLoad;
     // each core is measured in turn
     for (int i = 0; i < 8 && data.CpuVersion == 1 && data.CpuError == 0; i++)
         if ((data.CoreMask >> i & 1) != 0 && is_recent(data.UpdatedAt[i], 2 * second) && data.WindowTicks[i] != 0 && data.IdleTicks[i] <= data.WindowTicks[i])
@@ -90,17 +91,20 @@ static GameStats ReadStats(Game& game, u64 pid)
         else if (((data.CpuSequence | data.Frames.Sequence) & 1) == 0 && data.CpuSequence == after.CpuSequence && data.Frames.Sequence == after.Frames.Sequence)
             break;
     }
-    return address != 0 ? Decode(data) : GameStats{ .State = GameStatsState_NoData };
+    return address != 0 ? Decode(data) : GameStats{ .State = GameStatsState_NoData, .CpuError = NoCpuLoad };
 }
 
 GameStats GameStats_Read(u64 pid)
 {
-    GameStats stats = { .State = GameStatsState_NoAccess };
+    GameStats stats = { .State = GameStatsState_NoAccess, .CpuError = NoCpuLoad };
     static Game game; // stays connected, this runs many times a second
     stats.Error = game.Open(pid);
     if (R_SUCCEEDED(stats.Error))
     {
         stats = ReadStats(game, pid);
+        u64 cores;
+        if (R_SUCCEEDED(svcGetInfo(&cores, InfoType_CoreMask, game.Process, 0)))
+            stats.CoreMask = (u32)cores & 0xFF;
         game.Close();
     }
     return stats;

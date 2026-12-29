@@ -235,6 +235,14 @@ static void TestCpu()
     Run(Thread_Cpu, 3000);
     Check(HasLoads({ 40, 100, 50, 25, 75, 10 }) && Peek().CpuError == 0, "until it can");
 
+    g_EndMs = UINT64_MAX;
+    svcSleepThread(1500000000);
+    Check(HasLoads({ 40, 100, 50, 25, 75, 10 }), "the thread can be a bit late");
+    svcSleepThread(1000000000);
+    Check(HasLoads({}) && System_Get(g_WantCores, false, false).CpuError != 0, "but if it's stuck, old loads aren't shown as new ones");
+    Run(Thread_Cpu, 1200);
+    Check(HasLoads({ 40, 100, 50, 25, 75, 10 }), "until it goes on");
+
     g_AllowedPriorities = 1ull << 30 | 1ull << 0x2C;
     Run(Thread_Cpu, 1000);
     Check(g_Priority == 30, "it uses the closest priority that it may have");

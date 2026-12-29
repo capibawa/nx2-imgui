@@ -7,6 +7,7 @@
 
 static constexpr u64 IdleMs = 2000; // without a call, the hud is off
 static constexpr u64 CpuIntervalMs = 500; // as often as the hud is drawn
+static constexpr u64 CpuLateMs = 2000;    // then the thread is stuck, for example on a core that's always busy
 static constexpr u64 GpuIntervalMs = 50, SensorIntervalMs = 1000, IdleIntervalMs = 250, RetryMs = 1000;
 static constexpr int GpuSampleCount = 10;
 static constexpr size_t StackSize = 0x4000;
@@ -25,6 +26,7 @@ static Worker g_Cpu, g_Gpu, g_Sensors;
 
 // while the hud is off the last values stay, or it would be smaller for a moment when it comes back
 static std::atomic<u32>    g_Cores; // that are wanted
+static std::atomic<u64>    g_CoresReadAt;
 static std::atomic<int>    g_CoreLoads[8] = { UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat, UnknownStat };
 static std::atomic<int>    g_GpuLoad = UnknownStat;
 static std::atomic<int>    g_ChipTemp = UnknownStat, g_BoardTemp = UnknownStat, g_BatteryTemp = UnknownStat, g_BatteryCharge = UnknownStat;
@@ -108,6 +110,7 @@ static void RunCpu(void*)
             last[core] = time;
         }
         g_CpuError = rc;
+        g_CoresReadAt = NowMs();
         // back to the plugin's own core, so that waking up doesn't disturb the game
         svcSetThreadCoreMask(CUR_THREAD_HANDLE, -2, 0);
         SleepMs(CpuIntervalMs);
@@ -308,8 +311,11 @@ void System_Start()
 
 SystemStats System_Get(u32 cores, bool gpu, bool sensors)
 {
+    static u64 cpu_since; // without a pause
     if (cores != 0)
     {
+        if (g_Cpu.IsIdle())
+            cpu_since = NowMs();
         g_Cores = cores;
         g_Cpu.WantedAt = NowMs();
     }
@@ -318,6 +324,11 @@ SystemStats System_Get(u32 cores, bool gpu, bool sensors)
     if (sensors)
         g_Sensors.WantedAt = NowMs();
     SystemStats stats = { g_GpuLoad, g_ChipTemp, g_BoardTemp, g_BatteryTemp, g_BatteryCharge, g_Charging, 0, {}, g_CpuError, g_GpuError, g_TempError, g_BatteryError };
+    if (cores != 0 && R_SUCCEEDED(stats.CpuError) && NowMs() > std::max(g_CoresReadAt.load(), cpu_since) + CpuLateMs)
+    {
+        stats.CpuError = KERNELRESULT(TimedOut);
+        return stats;
+    }
     for (int core = 0; core < 8; core++)
         if (const int load = g_CoreLoads[core]; (cores >> core & 1) != 0 && load != UnknownStat)
             stats.CoreLoad[stats.CoreCount++] = (u8)load;

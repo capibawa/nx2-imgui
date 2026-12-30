@@ -16,7 +16,7 @@ endif
 include $(DEVKITPRO)/libounce/switch2_rules
 
 APP_AUTHOR  := capibawa
-APP_VERSION := 0.11.1
+APP_VERSION := 0.12.0
 
 ifeq ($(strip $(RELEASE)),)
 DEBUG       := -debug

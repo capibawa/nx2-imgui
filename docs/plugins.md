@@ -87,9 +87,102 @@ Closing the menu:
 The game and the controllers:
 
 - `Overlay_GetStatus` says if the console is in handheld mode, which game is running, and if the menu has the light theme. Only call it in the functions of `OverlayInfo`. If another thread needs any of this, copy it in one of them.
-- [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap.
+- [`game.h`](../include/nx2-imgui/game.h) reads and writes the code and data of the running game, but not its heap. For more than that, you need [code in the game](#code-in-the-game).
 - To read controllers, call `hidInitialize` and `padConfigureInput(8, HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt)` from `OnStart`. kaiHEN and all plugins share this setting, so don't use less.
 - If you want a button combination that works without the menu, read the controllers in a thread, like the [stopwatch](../examples/plugin/stopwatch/main.cpp). The game gets the buttons too.
+
+### Code in the game
+
+Your plugin runs in its own process. From there it can read and write a game's code and data, but it can't reach the game's heap, or run code of your own in the game. For that you need a module, a small file that gets loaded into the game. It does the work there, while your plugin has the menu and tells it what to do. [Game Speed](../plugins/game-speed) is made like this, and so are our cheats and FPS plugins.
+
+You can get the module into a game in two ways. If your users have kaiHEN 1.0.0 or later, use the first one, because then they don't have to install anything into their games:
+
+- **kaiHEN adds it.** Call `GameModules_Add` from [`game_modules.h`](../src/plugin/game_modules.h) with a folder on the SD card. Each game that starts from then on gets `core.nso` from it, and the modules in `plugins/<title id>` are only for that game. kaiHEN's docs have [the details](https://github.com/ouncebrew/kaihen/blob/main/attach/README.md#plugins-modules-for-games). When your plugin ends, kaiHEN stops adding them, but games that are open keep theirs. It only takes four folders from all plugins together, so put all your modules in one.
+- **As a mod**, an exefs module in the game's folder, like [other game mods](game-mods.md).
+
+#### In the module
+
+Your plugin doesn't know where the module is in the game's memory. So put a struct at the start of the module's data, with a number that the plugin can search for:
+
+```cpp
+// in a header for both
+static constexpr u64 MyMagic = 0x314B4E494C594D58; // any number that nobody else uses
+static constexpr u32 MyVersion = 1;
+
+struct MyLink
+{
+    u64 Magic;
+    u32 Version;
+    u32 Speed; // in percent, from the plugin
+};
+```
+
+This module slows down the clock that the game gets from the SDK:
+
+```cpp
+#include "nx2-imgui/links.h"
+
+__attribute__((section(".data.link"), used, aligned(64)))
+static MyLink g_Link = { .Magic = MyMagic, .Version = MyVersion, .Speed = 100 };
+
+static u64 GetTick();
+static Link g_Tick = { "_ZN2nn2os13GetSystemTickEv", (void*)GetTick, nullptr };
+
+// the game calls this instead of nn::os::GetSystemTick. to keep it short, the time jumps when the speed changes
+static u64 GetTick()
+{
+    const u64 real = ((u64 (*)())g_Tick.Original)();
+    return real / 100 * __atomic_load_n(&g_Link.Speed, __ATOMIC_RELAXED);
+}
+
+// runs before the game's main
+extern "C" void MyInit() { Links_Replace(&g_Tick, 1, false); }
+```
+
+The module has no heap, and nothing calls its constructors. [Replacing the game's functions](game-mods.md#replacing-the-games-functions) says how to find other functions. For a whole module, look at [Game Speed's](../plugins/game-speed/module/main.cpp), and at the [Makefile](../Makefile) for how to build it. The linker needs `-init=MyInit` and our [`module.ld`](../src/startup/module.ld), which puts `.data.link` at the start of the data. That's where the plugin looks for it.
+
+#### In the plugin
+
+With [`game.h`](../include/nx2-imgui/game.h), the plugin finds the struct and writes to it:
+
+```cpp
+static u64 g_Pid, g_Address, g_FindAt;
+
+// false if the module isn't in the game, or not yet
+static bool SetSpeed(u32 speed)
+{
+    const u64 pid = Overlay_GetStatus().GamePid, now = armGetSystemTick();
+    if (pid != g_Pid)
+        g_Address = g_FindAt = 0; // another game
+    g_Pid = pid;
+    if (pid == 0 || (g_Address == 0 && now < g_FindAt))
+        return false;
+    Game game;
+    if (R_FAILED(game.Open(pid)))
+        return false;
+    if (g_Address == 0)
+    {
+        g_Address = game.Find(MyMagic);
+        g_FindAt = now + 2 * armGetSystemTickFreq(); // it's slow, so don't search all the time
+    }
+    u32 version;
+    const bool ok = g_Address != 0 && game.Read(g_Address + offsetof(MyLink, Version), &version, sizeof(version)) && version == MyVersion &&
+        game.Write(g_Address + offsetof(MyLink, Speed), &speed, sizeof(speed));
+    game.Close();
+    game.Disconnect(); // kaiHEN only has four connections for all plugins
+    return ok;
+}
+```
+
+Never keep the game open for longer than that. If someone closes the game while your plugin still has it open, the console can freeze.
+
+Change `MyVersion` each time you change the struct. When someone updates your plugin while a game is open, that game still has the old module.
+
+The game goes on running while you write. That's fine for a single `u32` if the module reads it like above. If several values belong together, add a counter that is odd while you write them, like the [cheats plugin](../plugins/cheats/cheat_link.h) does.
+
+Your changes stay in the game when your plugin ends, so undo them in `OnStop`. That isn't called after a crash, so when your plugin starts, read the struct to see what the game still has.
+
+If your module makes the game wait, for example to pause it, it has to let go when someone closes the game. [Game mods](game-mods.md#the-game) says more about that.
 
 ### Name and version
 

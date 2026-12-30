@@ -298,7 +298,10 @@ static const char* ShowLayer(Host& h, u64 now)
         h.OpenAfter = now + RetryMs;
         return "the screen stopped taking pictures";
     }
-    if (!h.HasPicture || now < h.CaptureUntil)
+    // the layer hides the console's own ui, like the volume, even if there is nothing on it. a hud can be on without
+    // anything to show
+    static constexpr RasterContent nothing = {};
+    if (!h.HasPicture || h.OnScreen == nothing || now < h.CaptureUntil)
     {
         Screen_Hide();
         return nullptr;

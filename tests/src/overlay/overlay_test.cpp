@@ -770,6 +770,36 @@ static void TestHud()
     Check(menu && run.Shown && !g_Console.Blocked && g_Console.Inits == 1, "the menu opens from the hud and goes back to it");
 }
 
+static bool g_HasHudText;
+static void DrawHudWithText()
+{
+    if (g_HasHudText)
+        DrawHud();
+}
+
+static void TestEmptyHud()
+{
+    bool empty = true, shown = false, empty_again = false, menu = false, closed = false;
+    Run({ { "test", DrawMenu, DrawHudWithText } }, [&](u64 ms)
+    {
+        g_HasHudText = ms > 5000 && ms < 7000;
+        g_Console.In.Buttons = (ms > 9000 && ms < 9100) || (ms > 10000 && ms < 10100) ? (u64)OpenCombo : 0;
+        if (ms < 5000)
+            empty &= !g_Console.Route;
+        if (ms > 6500 && ms < 7000)
+            shown = g_Console.Route;
+        if (ms > 8500 && ms < 9000)
+            empty_again = !g_Console.Route;
+        if (ms > 9500 && ms < 10000)
+            menu = g_Console.Route && g_Console.Blocked;
+        closed = !g_Console.Route && !g_Console.Blocked;
+        return ms < 14000;
+    });
+    Check(empty && Plugin0().HudShown && Plugin0().Requests > 5, "a hud without anything to show doesn't hide the console's own ui");
+    Check(shown && empty_again, "it shows once there is something, and hides again after that");
+    Check(menu && closed, "the menu still opens and closes over it");
+}
+
 static void TestChatButton()
 {
     bool opened = false, once = true, closed = false;
@@ -2108,6 +2138,7 @@ int main()
     TestTheme();
     TestThemeSettings();
     TestHud();
+    TestEmptyHud();
     TestChatButton();
     TestIdle();
     TestHoldSetting();

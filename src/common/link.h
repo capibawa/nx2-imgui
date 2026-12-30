@@ -56,7 +56,8 @@ struct LinkDone
     LinkProblem Problem; // not in LinkVersion_FixedMemory
     char        Summary[32]; // can be empty, and older plugins don't have it
     OverlayDot  Dot;          // next to the summary. plugins built for 0.10.0 or before don't have it
-    u8          Reserved[31]; // or the overlay couldn't tell if there is a dot
+    bool        HasMoreImages; // the next picture has more of them, so don't wait with it for the next hud
+    u8          Reserved[30]; // or the overlay couldn't tell if there is a dot
 };
 
 // DrawRequest up to LinkVersion_NoMouse
@@ -74,6 +75,9 @@ struct LinkMemory
 
 // hen knows all plugins, and ro knows hen
 Result Link_OpenHen(Service* out);
+
+// it was padding before, so older plugins get as much as they expect
+static_assert(sizeof(DrawRequest) == offsetof(DrawRequest, MissingImage) + sizeof(u32) && offsetof(DrawRequest, MissingImage) % 8 == 4);
 
 // what fits into a message
 static_assert(sizeof(LinkConnect) <= 0xC0 && sizeof(LinkDone) <= 0xC0 && sizeof(DrawRequest) <= 0xC0);

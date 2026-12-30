@@ -187,6 +187,8 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
     plugin.Problem = has_drawn && plugin.Info.Version != LinkVersion_FixedMemory ? done.Problem : LinkProblem_None;
     if (!has_drawn)
         return nullptr;
+    if (done.HasMoreImages)
+        plugin.DrawAt = 0;
     static constexpr PictureHeader nothing = {};
     if (done.PictureSize > plugin.Shared.size)
         return "its picture is too large";

@@ -523,6 +523,7 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
         request.Hud = plugin.Wanted.Hud;
         request.Opened = plugin.Opened;
         request.Describe = h.Shown == View_Menu && h.MenuPlugin == nullptr;
+        request.MissingImage = plugin.Wanted.IsEmpty() ? 0 : plugin.Picture.FindMemoryForImage();
         plugin.Opened = false;
         Plugins_Ask(plugin, request);
     }

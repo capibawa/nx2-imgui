@@ -128,13 +128,13 @@ How large they can be:
 
 - An image can have up to 512x512 pixels, or as many in another shape with up to 1024 on a side. A plugin can have 32 images, with 2 MB all together. If there's no space for one, `Overlay_CreateImage` returns null and the log says why.
 - The plugin keeps a copy too, so images also count for its heap. Destroy those you don't need, for example in `OnCloseMenu`.
-- If the overlay itself has no memory for an image, it isn't shown, and `/logs/nx2-imgui.log` says so.
+- If the overlay itself has no memory for an image, it isn't shown until there is some, and `/logs/nx2-imgui.log` says so.
 
 How they look:
 
 - For the sharpest result, use 1.5 times the size on screen, like 192 pixels for 128. ImGui's screen has 1280x720, but the overlay draws at 1920x1080. Images that are shown at less than half of their size look rough.
-- New images are sent in pieces of 64 KB or more per frame, and appear once they're complete. In the menu, 512x512 pixels take a fraction of a second. In a HUD they can take 8 seconds with the usual `HudIntervalMs`, so use small images there.
-- To change an image, create a new one and destroy the old one.
+- New images are sent in pieces of 64 KB or more per frame, and appear once they're complete. 512x512 pixels take a fraction of a second.
+- To change an image, create a new one and destroy the old one. Don't do that in each `OnDrawMenu`, or large ones are never complete.
 - Images don't repeat. With `uv` outside of 0 to 1, the pixels at the edges are stretched instead. Values past 4 disconnect the plugin from the overlay.
 
 ## Limits

@@ -93,6 +93,8 @@ static void TestTextures()
     ImGui::DestroyContext();
 }
 
+static bool g_HasMore;
+
 static ImTextureData* AddImage(int id, int width, int height)
 {
     ImTextureData* image = IM_NEW(ImTextureData)();
@@ -117,7 +119,7 @@ static std::vector<char> DrawImages(const std::vector<ImTextureData*>& images, s
         ImGui::GetForegroundDrawList()->AddImage(image->GetTexRef(), ImVec2(10, 10), ImVec2(20, 20));
     ImGui::Render();
     const size_t size = Picture_GetSize(capacity);
-    return { g_Memory.begin(), g_Memory.begin() + (Picture_Write(g_Memory.data(), capacity) == size ? size : 0) };
+    return { g_Memory.begin(), g_Memory.begin() + (Picture_Write(g_Memory.data(), capacity, &g_HasMore) == size ? size : 0) };
 }
 
 static int CountImages(const PluginPicture& picture, const std::vector<ImTextureData*>& images)
@@ -175,8 +177,41 @@ static void TestImages()
     g_HasMemory = true;
     Check(goes_on && picture.MissesImage() && send({ images[3], images[4] }, g_Memory.size()) > 0 && CountImages(picture, { images[3] }) == 1 && CountImages(picture, { images[4] }) == 0,
         "without memory for one, everything else is still shown");
-    images[4]->WantDestroyNextFrame = true;
-    Check(send({ images[3] }, g_Memory.size()) > 0 && !picture.MissesImage(), "until it's destroyed");
+    g_HasMemory = false;
+    const bool waits = picture.FindMemoryForImage() == 0;
+    g_HasMemory = true;
+    // 90 KB again, now all at once
+    const int shown = picture.GetScene().Count;
+    const uint32_t id = picture.FindMemoryForImage();
+    Check(waits && id != 0 && !picture.MissesImage() && picture.FindMemoryForImage() == 0, "it notices when there is memory again");
+    Check(shown > 0 && picture.GetScene().Count == shown, "and still shows the rest until then");
+    Picture_SendAgain(id);
+    Check(send({ images[3], images[4] }, 40000) > 0 && g_HasMore && CountImages(picture, { images[4] }) == 0 &&
+          send({ images[3], images[4] }, g_Memory.size()) > 0 && !g_HasMore && CountImages(picture, { images[3], images[4] }) == 2, "then the image comes after all");
+
+    // not even for one row
+    ImTextureData* stuck = AddImage(7, 200, 100);
+    const size_t full = send({ stuck }, 0) + Picture_GetSize(0) + 100;
+    Check(send({ stuck }, full) > 0 && !g_HasMore, "it doesn't ask for another picture if that wouldn't help");
+    stuck->WantDestroyNextFrame = true;
+    stuck->DestroyPixels();
+    images.push_back(AddImage(5, 8, 8));
+    g_HasMemory = false;
+    const std::vector<char> last = DrawImages({ images[5] }, g_Memory.size());
+    picture.Read(last.data(), last.size());
+    g_HasMemory = true;
+    Picture_SendAgain(picture.FindMemoryForImage());
+    const std::vector<char> next = DrawImages({ images[5] }, g_Memory.size());
+    Check(next == last && !picture.IsSame(next.data(), next.size()), "a picture with the same image again isn't skipped");
+    picture.Read(next.data(), next.size());
+    Check(CountImages(picture, { images[5] }) == 1, "and shows it");
+    g_HasMemory = false;
+    images.push_back(AddImage(6, 8, 8));
+    send({ images[6] }, g_Memory.size());
+    g_HasMemory = true;
+    images[6]->WantDestroyNextFrame = true;
+    images.push_back(stuck);
+    Check(send({ images[3] }, g_Memory.size()) > 0 && !picture.MissesImage() && picture.FindMemoryForImage() == 0, "a destroyed one isn't missed anymore");
     for (ImTextureData* image : images)
         RemoveImage(image);
     picture.Clear();

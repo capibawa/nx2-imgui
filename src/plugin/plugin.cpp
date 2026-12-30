@@ -154,6 +154,8 @@ static bool CanOpen()
     return has_room;
 }
 
+static bool g_HudHasMoreImages; // the last picture was only of the hud, and not all of its images were sent
+
 static LinkDone Draw(DrawRequest request)
 {
     static bool is_hud_refused, is_menu_refused; // a hud goes on if only the menu can't open
@@ -161,8 +163,14 @@ static LinkDone Draw(DrawRequest request)
     static Result last_error;
     g_Overlay.Status = request.Status;
     Overlay_CheckClosed(request);
-    Images_FreeDestroyed();
+    // sends the same picture with more of the images. OnDrawHud keeps its interval, and can make new images each time
+    const bool goes_on = std::exchange(g_HudHasMoreImages, false) && request.Hud && !request.Menu && !request.Opened && request.MissingImage == 0;
+    if (!goes_on)
+        Images_FreeDestroyed(); // the picture can still have them
+    if (request.MissingImage != 0)
+        Picture_SendAgain(request.MissingImage);
     size_t size = 0;
+    bool has_more = false;
     if (request.Menu || request.Hud)
     {
         bool& is_refused = request.Menu ? is_menu_refused : is_hud_refused;
@@ -172,7 +180,8 @@ static LinkDone Draw(DrawRequest request)
             return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
         if (request.Opened)
             SystemFonts_Add();
-        Overlay_Draw(request);
+        if (!goes_on)
+            Overlay_Draw(request);
         const size_t windows = Picture_GetSize(0);
         const bool too_large = windows > LinkMaxMemorySize;
         if (too_large && !was_too_large)
@@ -181,18 +190,23 @@ static LinkDone Draw(DrawRequest request)
         if (too_large)
             return { 0, !g_Overlay.HudOff, LinkProblem_TooLarge };
         const size_t needed = Picture_GetSize(std::min(windows + PictureImageSpace, LinkMaxMemorySize));
-        const Result rc = needed > g_Shared.Handle.size ? ShareMore(needed) : 0;
+        Result rc = needed > g_Shared.Handle.size ? ShareMore(needed) : 0;
+        if (R_FAILED(rc) && windows > g_Shared.Handle.size)
+            rc = ShareMore(windows);
         if (R_FAILED(rc) && rc != last_error)
             Overlay_Log("can't share enough memory for the windows: 0x%x", rc);
         last_error = rc;
         // it can still be enough if only images needed more
-        size = Picture_Write(g_Shared.Data, g_Shared.Handle.size);
+        size = Picture_Write(g_Shared.Data, g_Shared.Handle.size, &has_more);
         if (size == 0)
             return { 0, !g_Overlay.HudOff, LinkProblem_NoMemory };
+        g_HudHasMoreImages = has_more && !request.Menu;
     }
     else
         size = Picture_WriteDestroyed(g_Shared.Data);
-    return { (u32)size, !g_Overlay.HudOff };
+    LinkDone done = { (u32)size, !g_Overlay.HudOff };
+    done.HasMoreImages = has_more;
+    return done;
 }
 
 // is_needed if one of the other functions is called next
@@ -213,6 +227,7 @@ static Result RunConnected()
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
     Picture_ResetTextures();
+    g_HudHasMoreImages = false;
     LinkDone done = { 0, !g_Overlay.HudOff };
     while (!IsStopping()) // the overlay answers within a second
     {

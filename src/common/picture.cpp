@@ -98,7 +98,9 @@ static uint32_t GetTextureOf(const ImDrawCmd& cmd)
     return tex != nullptr && tex->Status == ImTextureStatus_OK ? GetId(tex) : 0;
 }
 
-size_t Picture_Write(void* out, size_t capacity)
+static bool IsNewImage(const ImTextureData* tex) { return IsImage(tex) && tex->Status == ImTextureStatus_WantCreate && tex->Pixels != nullptr; }
+
+size_t Picture_Write(void* out, size_t capacity, bool* has_more_images)
 {
     const ImDrawData* draw_data = ImGui::GetDrawData();
     PictureHeader header;
@@ -115,8 +117,10 @@ size_t Picture_Write(void* out, size_t capacity)
     for (const ImDrawList* list : draw_data->CmdLists)
         add(list->IdxBuffer.Data, list->IdxBuffer.size_in_bytes());
     p = (char*)out + Picture_Align(p - (char*)out);
+    bool has_new = false;
     ForEachChange(p - (char*)out, capacity, [&](ImTextureData* tex, const PictureTexture& change)
     {
+        has_new |= IsNewImage(tex);
         char* next = p + SizeOf(change);
         add(&change, sizeof(change));
         for (int y = 0; y < change.H; y++)
@@ -124,6 +128,11 @@ size_t Picture_Write(void* out, size_t capacity)
         p = next;
         SetSent(tex, change);
     });
+    if (has_more_images != nullptr)
+    {
+        const auto& textures = ImGui::GetPlatformIO().Textures;
+        *has_more_images = has_new && std::any_of(textures.begin(), textures.end(), IsNewImage);
+    }
 
     // now it's known which images are complete
     p = cmds;
@@ -141,6 +150,17 @@ size_t Picture_Write(void* out, size_t capacity)
         idx_offset += list->IdxBuffer.Size;
     }
     return size;
+}
+
+void Picture_SendAgain(uint32_t image_id)
+{
+    for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+        if (GetId(tex) == image_id && !tex->WantDestroyNextFrame)
+        {
+            // it keeps its id, or the overlay wouldn't be told when it's destroyed
+            SetSentRows(tex, 0);
+            tex->SetStatus(ImTextureStatus_WantCreate);
+        }
 }
 
 size_t Picture_WriteDestroyed(void* out)

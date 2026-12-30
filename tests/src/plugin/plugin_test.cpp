@@ -140,9 +140,10 @@ Result henOpenPlugin(Service*, const HenPluginName* name, Service*)
     return 0;
 }
 static bool g_HasRoom = true, g_CanShareMore = true;
+static size_t g_LargestShare = SIZE_MAX;
 Result tmemCreateFromMemory(TransferMemory* t, void* memory, size_t size, u32 perm)
 {
-    if (size > LinkFirstMemorySize && !g_CanShareMore)
+    if ((size > LinkFirstMemorySize && !g_CanShareMore) || size > g_LargestShare)
         return 1;
     g_Host.OpenMemory++;
     *t = { (Handle)(g_Host.Shared[1] == nullptr ? 1 : 2), size, perm };
@@ -1791,7 +1792,7 @@ static void TestImages()
     Check(comes, "it doesn't need more memory to share");
     Check(gone && freed, "after it's destroyed, its memory is free");
 
-    bool turned = false, kept = false, left = false, quiet = false;
+    bool turned = false, kept = false, left = false, quiet = false, asks = true, was_missing = false;
     g_Host.Requests = waited = 0;
     g_Overlay.StopRequested = false;
     g_Host.Next = [&](int count, DrawRequest* out)
@@ -1810,10 +1811,18 @@ static void TestImages()
             break;
         case 4:
             turned = g_Images.size() == 2;
+            asks &= g_Host.Done.HasMoreImages == (CountImages() < 2);
             if (CountImages() < 2 && waited++ < 60)
                 g_Host.Requests--;
+            else if (!was_missing)
+            {
+                was_missing = true;
+                out->MissingImage = PictureImageBit | (g_Images[0]->UniqueID + 1);
+                g_Host.Requests--;
+                waited = 0;
+            }
             else
-                kept = CountImages() == 2 && g_Host.PictureError == nullptr;
+                kept = waited > 0 && CountImages() == 2 && g_Host.PictureError == nullptr;
             break;
         case 5: // the menu was closed
             DestroyImages();
@@ -1833,8 +1842,94 @@ static void TestImages()
         return 0u;
     };
     (void)Overlay_Run({ .Name = "images", .OnDrawMenu = DrawImages });
-    Check(turned && kept, "large images can be replaced while they are being sent");
+    Check(turned && kept, "large images can be replaced while they are being sent, and are sent again if the overlay misses one");
+    Check(asks, "it asks for another picture until all of them are sent");
     Check(left && quiet, "the overlay doesn't keep them after the menu was closed");
+}
+
+static int g_ImageHuds;
+static void DrawNewImageHud()
+{
+    g_ImageHuds++;
+    DestroyImages();
+    CreateImage(512, 256);
+    DrawImages();
+}
+
+static void TestImageHud()
+{
+    int shown = 0, pictures = 0;
+    bool is_fine = true;
+    g_ImageHuds = g_Host.Requests = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Hud = true;
+        out->Opened = count == 0;
+        if (count > 0)
+        {
+            is_fine &= g_Host.PictureError == nullptr && g_Host.Done.PictureSize != 0;
+            pictures += g_Host.Done.HasMoreImages;
+            // each one is complete before the next one is drawn
+            if (!g_Host.Done.HasMoreImages)
+                shown += CountImages();
+        }
+        // it still draws the one that it was just asked for
+        if (g_ImageHuds == 3 && !g_Host.Done.HasMoreImages)
+            Overlay_Stop();
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "image hud", .OnDrawHud = DrawNewImageHud });
+    Check(is_fine && pictures > 3 && shown == 3 && g_ImageHuds == 4, "a hud that makes a new image each time is only drawn again once that is complete");
+    DestroyImages();
+}
+
+static int g_FullMenuRects;
+static size_t g_FullMenuSize; // of its first picture, without images
+static void DrawFullMenu()
+{
+    for (int i = 0; i < g_FullMenuRects; i++)
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(10, 10), ImVec2(11, 11), IM_COL32_WHITE);
+    DrawImages();
+}
+
+// if it can share 256 KB, after the 128 KB that it has at first
+static bool OpenFullMenu(bool has_image)
+{
+    bool opens = false;
+    if (has_image)
+        CreateImage(512, 512);
+    g_LargestShare = 0x40000;
+    g_Host.Requests = 0;
+    g_Overlay.StopRequested = false;
+    g_Host.Next = [&](int count, DrawRequest* out)
+    {
+        out->Status.Height = 1080;
+        out->Menu = true;
+        out->Opened = count == 0;
+        if (count == 1)
+        {
+            g_FullMenuSize = has_image ? g_FullMenuSize : g_Host.Done.PictureSize;
+            opens = g_Host.Done.Problem == LinkProblem_None && g_Host.Done.PictureSize != 0 && g_Host.PictureError == nullptr;
+            Overlay_Stop();
+        }
+        return 0u;
+    };
+    (void)Overlay_Run({ .Name = "image", .OnDrawMenu = DrawFullMenu });
+    g_LargestShare = SIZE_MAX;
+    DestroyImages();
+    return opens;
+}
+
+static void TestImageWithoutMemory()
+{
+    // so that it fits, but not with the space for images
+    g_FullMenuRects = 0;
+    do
+        g_FullMenuRects += 50;
+    while (OpenFullMenu(false) && g_FullMenuSize + PictureImageSpace <= 0x40000 + 0x4000); // some of it can stay empty
+    Check(g_FullMenuSize < 0x40000 && OpenFullMenu(true), "a menu still opens if there's only enough memory to share without its image");
 }
 
 static int g_Described;
@@ -2203,6 +2298,8 @@ int main()
     Check(R_SUCCEEDED(rc) && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "it stops and leaves nothing open");
     TestTitleBar();
     TestDescribe();
+    TestImageHud();
+    TestImageWithoutMemory();
     TestCloseMenu();
     TestStart();
     TestLostConnection();

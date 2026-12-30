@@ -26,7 +26,8 @@
 // ---- fake console
 
 static constexpr u64 HomePid = 9;
-bool Heap_HasRoom(size_t) { return true; }
+static bool g_HasRoom = true;
+bool Heap_HasRoom(size_t) { return g_HasRoom; }
 static constexpr Handle ControlSession = 1;
 enum : u32 { Hen_CreateSession, Hen_RequestExit, Hen_Application };
 
@@ -44,6 +45,7 @@ struct FakePlugin
     OverlayDot            Dot = OverlayDot_None; // next to the summary
     size_t                InfoSize = 0, DoneSize = 0; // of an older LinkConnect and LinkDone
     u32                   HudIntervalMs = 500;
+    size_t                ImageSpace = LinkMaxMemorySize; // for each picture
 
     ImGuiContext*         Context = nullptr;
     Handle                Session = INVALID_HANDLE;
@@ -276,7 +278,11 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
     size_t size = plugin.MemorySize;
     while (size < Picture_GetSize(LinkMaxMemorySize) && plugin.Version > LinkVersion_NoMouse)
         size *= 2;
-    LinkDone done = { (u32)Picture_Write(plugin.Memory.data(), plugin.Memory.size()), plugin.HudShown };
+    if (request.MissingImage != 0)
+        Picture_SendAgain(request.MissingImage);
+    bool has_more = false;
+    LinkDone done = { (u32)Picture_Write(plugin.Memory.data(), std::min(plugin.Memory.size(), Picture_GetSize(0) + plugin.ImageSpace), &has_more), plugin.HudShown };
+    done.HasMoreImages = has_more;
     ImGui::SetCurrentContext(before);
     if (plugin.Damage)
         plugin.Damage(plugin.Memory.data(), &done);
@@ -1914,6 +1920,49 @@ static void DrawTextMenu()
     ImGui::GetForegroundDrawList()->AddText(ImVec2(100, 200), IM_COL32_WHITE, "some text");
 }
 
+static void DrawImageHud()
+{
+    static ImTextureData image;
+    if (ImGui::GetCurrentContext()->UserTextures.empty())
+    {
+        image.~ImTextureData();
+        new (&image) ImTextureData();
+        image.Create(ImTextureFormat_RGBA32, 200, 200);
+        for (int i = 0; i < 200 * 200; i++)
+            ((ImU32*)image.Pixels)[i] = IM_COL32(1, 2, 3, 255);
+        ImGui::RegisterUserTexture(&image);
+    }
+    ImGui::GetForegroundDrawList()->AddImage(image.GetTexRef(), ImVec2(400, 400), ImVec2(500, 500));
+}
+
+static void TestImages()
+{
+    const auto run = [](u64 room_at)
+    {
+        FakePlugin plugin = { "image", nullptr, DrawImageHud };
+        plugin.HudIntervalMs = 1000;
+        plugin.ImageSpace = 40000; // the image has 160 KB
+        u64 shown_at = 0, asked_at = 0;
+        Run({ plugin }, [&](u64 ms)
+        {
+            g_HasRoom = ms >= room_at;
+            if (asked_at == 0 && Plugin0().Last.Hud)
+                asked_at = ms;
+            if (shown_at == 0 && g_Console.Route && PixelAt(450, 450) == IM_COL32(1, 2, 3, 255))
+                shown_at = ms;
+            return ms < 9000;
+        });
+        g_HasRoom = true;
+        return std::tuple(asked_at, shown_at, Plugin0().Requests);
+    };
+    const auto [asked, early, requests] = run(0);
+    Check(asked > 0 && early >= asked && early < asked + 500, "a hud doesn't wait for its interval until its images are there");
+    Check(requests < 20, "but then it does again");
+    const auto [first, late, more] = run(5000);
+    Check(late >= 5000 && late < 7000 && more < 25, "an image comes once the overlay has memory for it");
+    Check(g_Console.Log.find("can't show an image of image") != std::string::npos, "and the log says that there was none");
+}
+
 static void TestTiming()
 {
     int pixels[2] = {};
@@ -2056,6 +2105,7 @@ int main()
     TestWindowPosition();
     TestTouchingList();
     TestBrokenPlugins();
+    TestImages();
     TestTiming();
     TestKaihen();
     Check(g_IsUpToDate, "every picture had all changes");

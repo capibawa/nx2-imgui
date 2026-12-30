@@ -9,6 +9,8 @@ struct PluginPicture
     // copies it first, so that the plugin can't change it anymore. returns what is wrong, or null
     const char* Read(const void* picture, size_t size);
     bool        MissesImage() const; // there was no memory for it. everything else is still shown
+    // tries again to get memory for one. returns its id, the plugin has to send it again, or 0
+    uint32_t    FindMemoryForImage();
     bool        IsSame(const void* picture, size_t size) const { return size == Size && memcmp(Data, picture, size) == 0; }
     void        Clear();
     RasterScene GetScene() const { return { Batches, BatchCount }; }

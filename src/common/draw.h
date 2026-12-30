@@ -11,6 +11,7 @@ struct DrawRequest
     bool          Menu, Hud;  // what to draw. can be nothing, to see if something else changed
     bool          Opened;     // the menu, or the hud after nothing was on screen
     bool          Describe;   // the list of plugins is open
+    u32           MissingImage; // there was no memory for it, but now there is. 0 for none. older plugins don't look at it
 };
 
 // how a menu asked to be closed

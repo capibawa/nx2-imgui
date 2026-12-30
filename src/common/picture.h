@@ -38,8 +38,11 @@ static constexpr size_t Picture_Align(size_t size) { return (size + 3) & ~(size_
 // call them after ImGui::Render(). new images only fill what the rest leaves of the capacity, and go on in the next picture.
 // they are shown once all of them was sent
 size_t Picture_GetSize(size_t capacity);
-// returns the size, or 0 if the rest doesn't fit
-size_t Picture_Write(void* out, size_t capacity);
+// returns the size, or 0 if the rest doesn't fit. has_more_images if another one gets further with them
+size_t Picture_Write(void* out, size_t capacity, bool* has_more_images = nullptr);
+
+// the overlay had no memory for this one
+void Picture_SendAgain(uint32_t image_id);
 
 // instead of a whole one while nothing is shown, so that destroyed images don't stay in the overlay's memory. returns the
 // size, or 0 if there are none. it always fits

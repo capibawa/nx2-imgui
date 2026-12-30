@@ -65,6 +65,38 @@ bool PluginPicture::MissesImage() const
 
 static size_t SizeOf(uint32_t plugin_id, int width, int height) { return (size_t)width * height * Picture_GetPixelSize(plugin_id); }
 
+static unsigned char* AllocateImage(size_t size)
+{
+    if (!Heap_HasRoom(size + MemoryWithoutImages))
+        return nullptr;
+    void* pixels = calloc(size, 1);
+    // a picture needs it in one part. volatile, or the compiler leaves this out
+    void* volatile rest = malloc(MemoryWithoutImages);
+    if (rest == nullptr)
+    {
+        free(pixels);
+        return nullptr;
+    }
+    free(rest);
+    return (unsigned char*)pixels;
+}
+
+uint32_t PluginPicture::FindMemoryForImage()
+{
+    for (Texture& tex : Textures)
+    {
+        if (tex.PluginId == 0 || tex.Raster.Pixels != nullptr)
+            continue;
+        tex.Raster.Pixels = AllocateImage(SizeOf(tex.PluginId, tex.Raster.Width, tex.Raster.Height));
+        if (tex.Raster.Pixels == nullptr)
+            continue;
+        // the next picture can be the same as the last one, but has to be read
+        Size = 0;
+        return tex.PluginId;
+    }
+    return 0;
+}
+
 size_t PluginPicture::GetTexturesSize() const
 {
     size_t size = 0;
@@ -108,8 +140,8 @@ const char* PluginPicture::ReadTextures(const char* p, const char* end, uint32_t
             const size_t size = SizeOf(change.Id, change.Width, change.Height);
             if (tex == nullptr || GetTexturesSize() + size > MaxTexturesSize)
                 return "it has too many textures";
-            const bool is_image = (change.Id & PictureImageBit) != 0, has_room = !is_image || Heap_HasRoom(size + MemoryWithoutImages);
-            unsigned char* pixels = has_room ? (unsigned char*)calloc(size, 1) : nullptr;
+            const bool is_image = (change.Id & PictureImageBit) != 0;
+            unsigned char* pixels = is_image ? AllocateImage(size) : (unsigned char*)calloc(size, 1);
             if (pixels == nullptr && !is_image)
                 return NoMemory;
             tex->Raster = { Raster_NewTextureId(), change.Width, change.Height, pixels, is_image };

@@ -80,7 +80,9 @@ static struct
     u64        Ns;
     InputState In;
     bool       Handheld, LightTheme, GameInFront, Locked;
+    bool       HasLooked, HasMissedUnlock; // for the lock screen
     u64        GamePid;
+    int        FailedLooks; // the next ones for the game
     bool       Blocked;
     Result     InitResult, PresentResult, ThemeResult;
     bool       RouteBroken, BufferBusy;
@@ -107,6 +109,9 @@ static struct
     int        Mapped;
     bool       HandleError;
     ThreadFunc ControlThread;
+
+    std::deque<FakeMessage>   ToSend; // from programs that aren't plugins. they get their session from hen later
+    std::map<Handle, Result>  Answers;
 } g_Console;
 
 static Handle NewHandle()
@@ -171,7 +176,12 @@ void Overlay_Log(const char* fmt, ...)
 
 void Log_SetName(const char*) {}
 void Log_Exit() {}
-RunningPrograms System_FindPrograms() { return { g_Console.GamePid, HomePid }; }
+RunningPrograms System_FindPrograms()
+{
+    if (g_Console.FailedLooks > 0)
+        return g_Console.FailedLooks--, RunningPrograms{};
+    return { g_Console.GamePid, HomePid };
+}
 Result System_IsHandheld(bool* out) { *out = g_Console.Handheld; return 0; }
 Result System_IsLight(bool* out)
 {
@@ -179,7 +189,12 @@ Result System_IsLight(bool* out)
         *out = g_Console.LightTheme;
     return g_Console.ThemeResult;
 }
-SystemFocus System_FindFocus() { return { g_Console.GameInFront && !g_Console.Locked, !g_Console.Locked }; }
+// the real one only notices that the console was unlocked if it was asked before
+SystemFocus System_FindFocus()
+{
+    g_Console.HasLooked = true;
+    return { g_Console.GameInFront && !g_Console.Locked, !g_Console.Locked && !g_Console.HasMissedUnlock };
+}
 Result Input_Init() { return 0; }
 void Input_Exit() {}
 void Input_Block(bool block) { g_Console.Blocked = block; }
@@ -353,6 +368,14 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
 {
     if (session == ControlSession)
     {
+        if (attached != INVALID_HANDLE && !g_Console.ToSend.empty())
+        {
+            FakeMessage message = g_Console.ToSend.front();
+            g_Console.ToSend.pop_front();
+            message.Session = attached - 1;
+            g_Console.Messages.push_back(message);
+            return 0;
+        }
         // hen gives the session to the next plugin that has none
         FakePlugin* plugin = attached != INVALID_HANDLE ? FindPlugin(INVALID_HANDLE) : nullptr;
         if (plugin == nullptr)
@@ -369,7 +392,9 @@ Result Session_Reply(Handle session, Result result, const void* data, size_t siz
         return 0;
     }
     FakePlugin* plugin = FindPlugin(session);
-    if (R_FAILED(result))
+    if (plugin == nullptr)
+        g_Console.Answers[session] = result;
+    else if (R_FAILED(result))
         plugin->IsRefused = true;
     else if (size == 0)
         SendDone(*plugin, std::exchange(plugin->Pending, std::nullopt).value_or(LinkDone{ 0, plugin->HudShown }));
@@ -426,6 +451,7 @@ InputState Input_Read()
         g_Console.Script = nullptr;
         SendControl(Hen_RequestExit);
     }
+    g_Console.HasMissedUnlock |= !g_Console.HasLooked;
     g_Console.ControlThread(nullptr);
     return g_Console.In;
 }
@@ -2190,6 +2216,177 @@ static void TestTiming()
     Check(g_Console.HiddenAt >= pressed_at && g_Console.HiddenAt - pressed_at < 5000000, "it hides for screenshots right away");
 }
 
+// ---- notifications
+
+static void SendNotification(LinkNotification notification, size_t size = sizeof(LinkNotification))
+{
+    FakeMessage message = { INVALID_HANDLE, 0, { MessageType_Request, LinkCommand_Notify } };
+    memcpy(message.Content.Data, &notification, sizeof(notification));
+    message.Content.Size = size;
+    g_Console.ToSend.push_back(message);
+    SendControl(Hen_CreateSession);
+}
+
+static int CountAnswers(bool succeeded)
+{
+    return std::count_if(g_Console.Answers.begin(), g_Console.Answers.end(), [&](const auto& answer) { return R_SUCCEEDED(answer.second) == succeeded; });
+}
+
+// the first one starts at 16. between the letters and the top edge
+static bool IsNotificationShown(int y = 20) { return g_Console.Route && PixelAt(640, y) != 0; }
+
+struct Seen
+{
+    u64  From, To, Ms; // when it was on screen, and for how long
+    u64  LastMs, FirstMs; // of the first picture
+    void Add(u64 ms, bool is_shown)
+    {
+        if (is_shown && From == 0)
+            From = ms, FirstMs = ms - LastMs;
+        if (is_shown)
+        {
+            To = ms;
+            Ms += ms - LastMs;
+        }
+        LastMs = ms;
+    }
+};
+
+// sends one after 5 seconds, and does something else in each picture
+static Seen SeeNotification(LinkNotification notification, std::function<void(u64 ms)> action, std::vector<FakePlugin> plugins = {})
+{
+    Seen seen = {};
+    bool was_sent = false;
+    Run(std::move(plugins), [&](u64 ms)
+    {
+        g_Console.In = {};
+        action(ms);
+        if (ms >= 5000 && !std::exchange(was_sent, true))
+            SendNotification(notification);
+        seen.Add(ms, IsNotificationShown());
+        return ms < 20000;
+    });
+    return seen;
+}
+
+static void TestNotifications()
+{
+    static constexpr LinkNotification note = { .Type = OverlayNotification_Good, .Title = "Save backed up", .Text = "Pepper Rally" };
+    const auto is_near = [](u64 ms, u64 wanted) { return ms + 150 > wanted && ms < wanted + 150; };
+
+    // the game runs for long, but there was no reason to look for it before
+    bool blocked = false, answered = false, was_open = false;
+    Seen seen = SeeNotification(note, [&](u64 ms)
+    {
+        blocked |= g_Console.Blocked;
+        was_open |= ms < 5000 && g_Console.Inits != 0;
+        if (ms > 5000 && ms < 5080)
+            answered = CountAnswers(true) == 1;
+    });
+    Check(is_near(seen.From, 5000) && is_near(seen.Ms, 4000), "a notification is on screen right away, for 4 seconds, without any plugin");
+    Check(answered && !blocked, "its sender doesn't wait for that, and the game keeps its input");
+    Check(!was_open && !g_Console.ScreenOpen && g_Console.Inits == 1 && g_Console.Presents == 2, "the layer is only open for that time, and it's only drawn when it appears and disappears");
+
+    seen = SeeNotification({ .Type = OverlayNotification_Error, .Title = "Can't save" }, [](u64) {});
+    Check(is_near(seen.Ms, 8000), "an error stays for longer");
+    seen = SeeNotification({ .DurationMs = 1500, .Title = "Short" }, [](u64) {});
+    Check(is_near(seen.Ms, 1500), "the sender can choose how long");
+
+    seen = SeeNotification(note, [](u64 ms) { g_Console.GamePid = 0; g_Console.Locked = ms < 9000; });
+    Check(seen.From >= 9000 && seen.From < 10500 && is_near(seen.Ms, 4000), "over the home menu too, but not before the console is unlocked");
+    seen = SeeNotification(note, [](u64 ms) { g_Console.In.Home = ms > 6000 && ms < 6100; });
+    Check(seen.To > 11000 && is_near(seen.Ms, 4000), "if home hides it, it comes back for the rest of its time");
+    bool was_told = false;
+    seen = SeeNotification(note, [&](u64 ms)
+    {
+        g_Console.GamePid = ms < 4000 ? 0 : 100;
+        if (ms >= 4000 && !std::exchange(was_told, true))
+            SendControl(Hen_Application);
+    });
+    Check(is_near(seen.From, 7000) && is_near(seen.Ms, 4000), "a game that just started gets a moment first");
+
+    seen = SeeNotification(note, [](u64 ms) { if (ms < 5000) g_Console.FailedLooks = 1; });
+    Check(is_near(seen.From, 5000) && is_near(seen.To, 9000) && is_near(seen.Ms, 4000), "a failed check for the game doesn't hide it again");
+
+    int sent_twice = 0;
+    seen = {};
+    Run({}, [&](u64 ms)
+    {
+        if ((ms >= 5000 && sent_twice == 0) || (ms >= 6500 && sent_twice == 1))
+        {
+            sent_twice++;
+            SendNotification({ .DurationMs = 1000, .Title = "one after another" });
+        }
+        seen.Add(ms, IsNotificationShown());
+        return ms < 12000;
+    });
+    Check(is_near(seen.From, 5000) && is_near(seen.To, 7500) && is_near(seen.Ms, 2000), "the next one doesn't wait because the last one is gone");
+
+    // over a plugin's menu and hud, and over the list
+    bool over_menu = false, over_list = false;
+    seen = SeeNotification(note, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1500, HidNpadButton_A) | Press(ms, 6000, OpenCombo) | Press(ms, 6500, OpenCombo);
+        if (ms > 5200 && ms < 6000)
+            over_menu = IsNotificationShown() && IsMenuShown(100) && !IsOwnMenuShown() && IsHudShown(200);
+        if (ms > 7000 && ms < 8000)
+            over_list = IsNotificationShown() && IsOwnMenuShown() && !IsMenuShown(100);
+    }, { First(), Second() });
+    Check(over_menu && over_list && is_near(seen.Ms, 4000), "it's on top of menus and huds, and they stay as they are");
+    Check(IsOwnMenuShown() && !IsNotificationShown(), "and the list is still there after it");
+
+    for (const u64 draw_ms : { 0, 5, 700 })
+    {
+        FakePlugin slow = First();
+        slow.DrawMs = draw_ms;
+        bool was_menu = false;
+        seen = SeeNotification(note, [&](u64 ms)
+        {
+            g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 6000, HidNpadButton_A);
+            was_menu |= ms > 6000 && ms < 8000 && IsMenuShown(100) && !IsOwnMenuShown();
+        }, { slow, Second() });
+        Check(was_menu && is_near(seen.Ms, 4000) && seen.To - seen.From == seen.Ms - seen.FirstMs, "it doesn't blink when a menu replaces the list");
+    }
+
+    // three at a time
+    int sent = 0, answers = 0, refused = 0, most = 0;
+    u64 end = 0;
+    Run({}, [&](u64 ms)
+    {
+        // hen asks for one session after another
+        for (int i = 0; ms >= 5000 && sent < 17 && i < 9; i++, sent++)
+            SendNotification({ .DurationMs = 500, .Title = "one of many" });
+        answers = CountAnswers(true);
+        refused = CountAnswers(false);
+        int shown = 0;
+        for (const int y : { 20, 68, 116, 164 })
+            shown += IsNotificationShown(y);
+        most = std::max(most, shown);
+        if (shown != 0)
+            end = ms;
+        return ms < 12000;
+    });
+    Check(answers == 16 && refused == 1, "16 can wait, the next one is refused");
+    Check(most == 3 && is_near(end, 8000), "three are shown at once, and then the next ones");
+
+    bool is_wrong_sent = false, is_hud_shown = false;
+    Run({ First() }, [&](u64 ms)
+    {
+        if (ms >= 5000 && !std::exchange(is_wrong_sent, true))
+        {
+            SendNotification({ .Text = "without a title" });
+            SendNotification(note, 60);
+            // gone before it said anything
+            g_Console.ToSend.push_back({ INVALID_HANDLE, KERNELRESULT(ConnectionClosed), {} });
+            SendControl(Hen_CreateSession);
+        }
+        is_hud_shown = IsHudShown(100);
+        return ms < 6000;
+    });
+    Check(CountAnswers(false) == 2 && CountAnswers(true) == 0 && Notifications_IsEmpty(), "wrong messages are refused");
+    Check(is_hud_shown, "and nobody else notices");
+}
+
 static void TestKaihen()
 {
     bool blocked = false;
@@ -2299,6 +2496,7 @@ int main()
     TestBrokenPlugins();
     TestImages();
     TestTiming();
+    TestNotifications();
     TestKaihen();
     Check(g_IsUpToDate, "every picture had all changes");
     Check(g_HasStack, "and was drawn with a stack that is large enough for imgui");

@@ -3,7 +3,9 @@
 // larger memory first
 #pragma once
 #include "draw.h"
+#include "nx2-imgui/notify.h"
 #include <stddef.h>
+#include <string.h>
 
 static constexpr char   LinkPluginName[] = "nx2-imgui"; // its folder in /kaihen/plugins
 // change it with anything here, in picture.h or in DrawRequest. older plugins don't have the last fields of LinkConnect and
@@ -23,6 +25,8 @@ enum : u32
     // the overlay of 0.10.0 doesn't know these and disconnects the plugin, which closes the menu too
     LinkCommand_CloseMenu,
     LinkCommand_GoBack,      // closes it too, unless it was opened from the list
+    // LinkNotification, instead of LinkCommand_Connect. then the session is over. up to 0.12.0, the overlay doesn't know it
+    LinkCommand_Notify,
 };
 
 // an overlay that is too old for a plugin still reads who it is, so add new fields only at the end
@@ -74,11 +78,34 @@ struct LinkMemory
     u32 Size; // the console can only map all of it
 };
 
-// hen knows all plugins, and ro knows hen
+struct LinkNotification
+{
+    u32                     DurationMs; // 0 for the usual time
+    OverlayNotificationType Type;
+    u8                      Reserved[3];
+    char                    Title[64];
+    char                    Text[112]; // can be empty
+};
+
+// doesn't cut a letter in half
+template<size_t Size> void Link_CopyText(char (&out)[Size], const char* text)
+{
+    if (!text)
+        return;
+    size_t end = strnlen(text, Size - 1);
+    while (end && (text[end] & 0xC0) == 0x80)
+        --end;
+    memcpy(out, text, end);
+    out[end] = 0;
+}
+
+// hen knows all plugins, and ro knows hen. how a program gets to ro is different in plugins, mods and apps
 Result Link_OpenHen(Service* out);
+// a new session with the overlay
+Result Link_Open(Service* out);
 
 // it was padding before, so older plugins get as much as they expect
 static_assert(sizeof(DrawRequest) == offsetof(DrawRequest, MissingImage) + sizeof(u32) && offsetof(DrawRequest, MissingImage) % 8 == 4);
 
 // what fits into a message
-static_assert(sizeof(LinkConnect) <= 0xC0 && sizeof(LinkDone) <= 0xC0 && sizeof(DrawRequest) <= 0xC0);
+static_assert(sizeof(LinkConnect) <= 0xC0 && sizeof(LinkDone) <= 0xC0 && sizeof(DrawRequest) <= 0xC0 && sizeof(LinkNotification) <= 0xC0);

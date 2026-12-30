@@ -13,6 +13,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "menu.h"
+#include "notifications.h"
 #include "plugins.h"
 #include "screen.h"
 #include "strips.h"
@@ -86,12 +87,15 @@ struct GameWatch
         }
         WasHome = home;
     }
-    void Update(u64 now)
+    void Update(u64 now, bool is_first)
     {
         if (now >= CheckAt)
         {
             CheckAt = now + GameCheckMs;
-            const RunningPrograms found = System_FindPrograms();
+            RunningPrograms found = System_FindPrograms();
+            // nobody saw the game a moment ago, so one failed check would be enough to miss it
+            if (is_first && found.Game == 0)
+                found = System_FindPrograms();
             if (found.Game != 0)
                 SeenAt = now;
             if (found.Game != 0 || now - SeenAt >= GameGoneMs)
@@ -145,9 +149,11 @@ struct Host
     Plugin*       MenuPlugin; // the one whose menu is open, null for the list
     bool          IsFromList; // it was chosen there
     u64           MenuAt;     // when it was chosen
-    RasterScene   Own;        // the list, or that it waits for the plugin
-    bool          IsOwnShown;
+    RasterScene   Own;        // the list, or that it waits for the plugin. and notifications
+    bool          IsOwnShown; // the list or that message
+    bool          HasNotifications; // on screen
     HudGate       Hud;
+    bool          WasWatching; // what runs below. nothing needed to know it otherwise
     View          Shown;
     bool          GameBlocked;
     u64           BlockAt;
@@ -171,11 +177,11 @@ static Host g_Host;
 
 static bool IsHudOn(const Plugin& plugin) { return plugin.IsConnected() && plugin.Info.HasHud && plugin.HudShown; }
 
-// it belongs on top of what is in front now
-static bool FitsHud(const Host& h, const Plugin& plugin)
-{
-    return IsHudOn(plugin) && (h.Game.IsPlaying() || (plugin.Info.HudOutsideGames && h.Game.Focus.Unlocked));
-}
+// something can be on top of what is in front now
+static bool CanShow(const Host& h, bool outside_games) { return h.Game.IsPlaying() || (outside_games && h.Game.Focus.Unlocked); }
+static bool FitsHud(const Host& h, const Plugin& plugin) { return IsHudOn(plugin) && CanShow(h, plugin.Info.HudOutsideGames); }
+// even if it doesn't fit now
+static bool HasHud() { return !Notifications_IsEmpty() || std::any_of(g_Plugins, g_Plugins + MaxPlugins, IsHudOn); }
 
 // only if they are other ones than the last time, the layer opens and closes a lot
 static void LogHuds()
@@ -260,6 +266,7 @@ static void Close(Host& h, const char* reason)
     const float took = (NowNs() - start) / 1e6f;
     h.BufferWaitSince = 0;
     h.Shown = View_None;
+    h.HasNotifications = false;
     SetWanted(h);
 
     const Timing average = h.Session.Average(), max = h.Session.Max;
@@ -281,9 +288,10 @@ static RasterScene GetScene(const Host& h)
     for (const Plugin& plugin : g_Plugins)
         if (plugin.IsShown() && !plugin.Wanted.Menu)
             add(plugin.Picture.GetScene());
-    if (h.MenuPlugin != nullptr && h.MenuPlugin->Wanted.Menu && h.MenuPlugin->IsShown())
+    const bool has_menu = h.MenuPlugin != nullptr && h.MenuPlugin->Wanted.Menu && h.MenuPlugin->IsShown();
+    if (has_menu)
         add(h.MenuPlugin->Picture.GetScene());
-    else if (h.IsOwnShown)
+    if (h.IsOwnShown || h.HasNotifications)
         add(h.Own);
     return { batches.Data, batches.Size };
 }
@@ -424,18 +432,19 @@ static View FindView(Host& h, const InputState& in, u64 now)
             LeaveMenu(h, leave);
     }
     h.Game.UpdateHome(in.Home, now);
-    if (std::any_of(g_Plugins, g_Plugins + MaxPlugins, IsHudOn) || h.Menu.Open || h.Shown != View_None)
+    const bool was_watching = std::exchange(h.WasWatching, HasHud() || h.Menu.Open || h.Shown != View_None);
+    if (h.WasWatching)
     {
         const u64 last_game = h.Game.Programs.Game;
-        h.Game.Update(now);
-        // a new game needs a moment until it has something to show
+        h.Game.Update(now, !was_watching);
+        // a new game needs a moment until it has something to show. it can run for long already if nobody has looked before
         if (h.Game.Programs.Game != last_game)
-            h.Hud.Hide(now);
+            h.Hud.Hide(was_watching ? now : Control_GetLastGameChange());
     }
     h.Hud.Update(now, in.Home || in.Power);
     if (h.Menu.Open)
         return View_Menu;
-    const bool has_hud = std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return FitsHud(h, plugin); });
+    const bool has_hud = (!Notifications_IsEmpty() && CanShow(h, true)) || std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return FitsHud(h, plugin); });
     return has_hud && h.Hud.Visible ? View_Hud : View_None;
 }
 
@@ -512,7 +521,11 @@ static void UpdateView(Host& h, View view, u64 now)
     }
     if (close_reason != nullptr)
     {
-        CloseAll(h, close_reason, now);
+        // if there's just nothing left to show, the next hud or notification doesn't have to wait
+        if (view == View_None && !HasHud())
+            Close(h, close_reason);
+        else
+            CloseAll(h, close_reason, now);
         return;
     }
     if (view == View_Menu && h.Shown != View_Menu)
@@ -528,7 +541,7 @@ static void UpdateView(Host& h, View view, u64 now)
     h.Shown = view;
 }
 
-static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
+static void DrawOwn(Host& h, const InputState& in, u64 now)
 {
     if (ImGui::GetCurrentContext() == nullptr)
         Ui_Init();
@@ -536,6 +549,10 @@ static void DrawOwnMenu(Host& h, const InputState& in, u64 now)
     bool goes_back = false;
     Ui_Draw(in, h.Status, [&]
     {
+        if (h.HasNotifications)
+            Notifications_Draw();
+        if (!h.IsOwnShown)
+            return;
         const MenuTheme theme = h.Settings.Theme;
         Plugin* const chosen = Menu_Draw(h.MenuPlugin, h.Settings, &goes_back);
         if (theme != h.Settings.Theme)
@@ -575,16 +592,20 @@ static InputState TakeInput(Plugin& plugin)
 static void AskPlugins(Host& h, const InputState& in, u64 now)
 {
     h.AskedAtNs = NowNs();
-    const bool was_own_shown = h.IsOwnShown;
+    const bool was_own_shown = h.IsOwnShown, had_notifications = h.HasNotifications;
+    const bool has_new_notifications = h.Shown != View_None && Notifications_Update(now, had_notifications);
+    h.HasNotifications = h.Shown != View_None && !Notifications_IsEmpty();
     h.IsOwnShown = h.Shown == View_Menu && (h.MenuPlugin == nullptr || (!h.MenuPlugin->IsShown() && now - h.MenuAt >= MenuWaitMs));
-    h.NeedsDraw |= h.IsOwnShown != was_own_shown;
+    h.NeedsDraw |= h.IsOwnShown != was_own_shown || h.HasNotifications != had_notifications;
     // or buttons would press something in a menu that nobody sees
     const bool has_problem = h.MenuPlugin != nullptr && h.MenuPlugin->Problem != LinkProblem_None;
     if (has_problem)
         h.Menu.HoldInput();
-    // the message about that still needs b
+    // the message about that still needs b. without a menu, notifications stay as they are until there are other ones
     if (h.IsOwnShown)
-        DrawOwnMenu(h, h.Menu.PassInput || has_problem ? in : InputState{}, now);
+        DrawOwn(h, h.Menu.PassInput || has_problem ? in : InputState{}, now);
+    else if (h.HasNotifications && (has_new_notifications || was_own_shown || !had_notifications))
+        DrawOwn(h, {}, now);
     SetWanted(h);
     for (Plugin& plugin : g_Plugins)
     {
@@ -617,6 +638,16 @@ static void UpdateBlocking(Host& h, bool has_menu, u64 now)
     h.GameBlocked = block;
 }
 
+// once the menu's first picture is there, the list or the message that it waits for it has to go in the same picture
+static void ReplaceOwnMenu(Host& h)
+{
+    if (!h.IsOwnShown || h.MenuPlugin == nullptr || !h.MenuPlugin->Wanted.Menu || !h.MenuPlugin->IsShown())
+        return;
+    h.IsOwnShown = false;
+    if (h.HasNotifications)
+        DrawOwn(h, {}, NowMs());
+}
+
 static void WaitAndDraw(Host& h, u64 deadline)
 {
     bool drawn = h.Shown == View_None;
@@ -624,13 +655,19 @@ static void WaitAndDraw(Host& h, u64 deadline)
     {
         // a plugin that takes longer keeps its last picture
         if (!drawn && !Plugins_AreDrawing())
+        {
+            ReplaceOwnMenu(h);
             drawn = Draw(h);
+        }
         const u64 now = NowNs();
         const u64 left = now + MinWaitNs < deadline ? deadline - now : MinWaitNs;
         Plugins_Wait(h.BufferWaitSince != 0 ? ImMin(left, BufferPollNs) : left);
     } while (NowNs() < deadline);
     if (!drawn)
+    {
+        ReplaceOwnMenu(h);
         Draw(h);
+    }
 }
 
 static void RunLoop(Host& h)
@@ -693,6 +730,8 @@ static int Run(void*)
     if (R_SUCCEEDED(rc))
     {
         g_Host.HelperResult = Strips_Init();
+        // it only knows that the console was unlocked if it has looked before that. later, nobody may ask until there's a notification
+        (void)System_FindFocus();
         RunLoop(g_Host);
         Input_Exit();
         Overlay_Log("stopped");

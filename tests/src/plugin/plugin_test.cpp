@@ -1,5 +1,6 @@
 // runs a plugin on a pc, with a fake overlay
 
+#include "nx2-imgui/notify.h"
 #include "nx2-imgui/overlay.h"
 #include "nx2-imgui/theme.h"
 #include "../../check.h"
@@ -38,6 +39,8 @@ static struct
     void*       Shared[3]; // by handle
     LinkConnect Info;
     LinkDone    Done;
+    LinkNotification Notification;
+    Result      NotifyResult;
     std::string Log;
     PluginPicture Picture;
     const char* PictureError;
@@ -71,6 +74,7 @@ static int  g_ReadyCalls;
 Result svcSignalEvent(Handle) { g_IsReady = true; return 0; }
 void Plugin_OnReady() { g_ReadyCalls += g_IsReady && g_Hen.OpenRuntimes == 1; }
 Result svcCloseHandle(Handle) { return 0; }
+Result svcCreateSession(Handle*, Handle*, u32, u64) { return 1; } // nobody can connect to a plugin
 Result pluginRuntimeInitialize(Handle*) { g_Hen.HasService = false; g_Hen.OpenRuntimes++; return 0; }
 Result pluginRuntimeInitializeWithService(Handle*, Handle* control)
 {
@@ -184,6 +188,11 @@ Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t, void* out, 
         g_Host.Memory = g_Host.Shared[params.in_handles[0]];
         g_Host.MemorySize = memory.Size;
         return is_other && g_Host.Memory != nullptr ? 0 : 1;
+    }
+    if (id == LinkCommand_Notify)
+    {
+        memcpy(&g_Host.Notification, in, sizeof(g_Host.Notification));
+        return g_Host.NotifyResult;
     }
     if (id == LinkCommand_CloseMenu)
     {
@@ -2224,6 +2233,27 @@ static void TestStop()
     Check(g_Hen.OpenThreads == 0 && g_Hen.OpenRuntimes == 0 && g_Host.OpenServices == 0 && g_Host.OpenMemory == 0, "nothing stays open");
 }
 
+static void TestNotify()
+{
+    const LinkNotification& sent = g_Host.Notification;
+    const Result rc = Overlay_Notify({ .Title = "Save backed up", .Text = "Pepper Rally", .Type = OverlayNotification_Good, .DurationMs = 2000 });
+    Check(R_SUCCEEDED(rc) && strcmp(sent.Title, "Save backed up") == 0 && strcmp(sent.Text, "Pepper Rally") == 0 && sent.Type == OverlayNotification_Good && sent.DurationMs == 2000, "a notification can be sent without Overlay_Run");
+    // 62 letters and then one that takes 3 bytes
+    const std::string long_title = std::string(62, 'a') + "\u3042", long_text(200, 'b');
+    Overlay_Notify({ .Title = long_title.c_str(), .Text = long_text.c_str() });
+    Check(sent.Title == std::string(62, 'a') && sent.Text == std::string(111, 'b'), "long texts are cut off, but not in the middle of a letter");
+    Overlay_Notify({ .Title = "only a title" });
+    Check(sent.Text[0] == 0 && sent.Type == OverlayNotification_Info && sent.DurationMs == 0, "it only needs a title");
+    g_Host.NotifyResult = 0x77;
+    const Result refused = Overlay_Notify({ .Title = "refused" });
+    g_Host.NotifyResult = 0;
+    g_Host.HostStartsAt = g_Host.Attempts + 1;
+    const Result gone = Overlay_Notify({ .Title = "nobody is there" });
+    g_Host.HostStartsAt = 0;
+    Check(refused == 0x77 && gone == HostGone, "the sender is told if it doesn't work");
+    Check(g_Host.OpenServices == 0, "and no connection stays open");
+}
+
 int main()
 {
     ImGui::SetAllocatorFunctions(Allocate, Free);
@@ -2331,6 +2361,7 @@ int main()
     TestLargePictures();
     TestNoMemory();
     TestStop();
+    TestNotify();
     g_Host.Picture.Clear();
     ImGui::DestroyContext();
     return CheckResult();

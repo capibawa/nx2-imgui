@@ -2,6 +2,7 @@
 
 #include "nx2-imgui/hooks.h"
 #include "../../check.h"
+#include "link.h"
 #include "nx2-imgui/links.h"
 #include "nx2-imgui/overlay.h"
 #include <kaihen.h>
@@ -47,6 +48,22 @@ void* Links_Find(const char* name) { return !g_HasSdk ? nullptr : strstr(name, "
 void serviceCreate(Service*, Handle) {}
 void serviceClose(Service*) { g_Closed++; }
 Result kaihenAttachProcess(Service*) { return 0; }
+static Result g_HenError;
+static LinkNotification g_Notification;
+Result kaihenOpenHomebrewSession(Service*, Service*) { g_Opened += g_HenError == 0; return g_HenError; }
+Result henOpenPlugin(Service*, const HenPluginName* name, Service*)
+{
+    const bool is_ours = strcmp(name->name, "nx2-imgui") == 0;
+    g_Opened += is_ours;
+    return is_ours ? 0 : 1;
+}
+Result serviceDispatchImpl(Service*, u32 id, const void* in, size_t size, void*, size_t, ServiceDispatchParams)
+{
+    if (id != LinkCommand_Notify || size != sizeof(g_Notification))
+        return 1;
+    memcpy(&g_Notification, in, size);
+    return 0;
+}
 
 Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 {
@@ -278,6 +295,20 @@ static void TestFind()
     Check(Code_Find(longest.c_str()) == nullptr && g_Log.find("0 places") == 0, "takes long ones");
 }
 
+static void TestNotify()
+{
+    const int opened = g_Opened;
+    Check(R_SUCCEEDED(Overlay_Notify({ .Title = "Item found", .Text = "Lantern" })) && strcmp(g_Notification.Title, "Item found") == 0, "a game can send notifications");
+    Check(g_Opened == opened + 3, "through kaihen");
+    g_HenError = 0x55;
+    const Result no_hen = Overlay_Notify({ .Title = "x" });
+    g_HenError = 0;
+    g_HasSdk = false;
+    const Result no_sdk = Overlay_Notify({ .Title = "x" });
+    g_HasSdk = true;
+    Check(no_hen == 0x55 && R_FAILED(no_sdk), "and is told if it can't");
+}
+
 int main()
 {
     TestInstructions();
@@ -293,6 +324,7 @@ int main()
     TestTwice();
     Hook hook = { g_Game + 0x500, (void*)Replacement };
     Check(R_FAILED(Hooks_Install(&hook, 1)) && g_Log.find("no space") != g_Log.npos, "says if there is no space left");
-    Check(g_Opened == g_Closed, "closes the service");
+    TestNotify();
+    Check(g_Opened == g_Closed, "closes the services");
     return CheckResult();
 }

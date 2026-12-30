@@ -13,7 +13,6 @@
 #include "refresh_rate.h"
 #include "system_fonts.h"
 #include <algorithm>
-#include <kaihen.h>
 #include <kaihen/plugin.h>
 #include <malloc.h>
 #include <new>
@@ -48,19 +47,6 @@ static bool         g_WasStarted;
 static bool         g_Asks120Hz;
 
 void Plugin_Ask120Hz(bool ask) { g_Asks120Hz = ask; }
-
-static Result OpenLink(Service* out)
-{
-    Service hen;
-    Result rc = Link_OpenHen(&hen);
-    if (R_FAILED(rc))
-        return rc;
-    HenPluginName name = {};
-    memcpy(name.name, LinkPluginName, sizeof(LinkPluginName));
-    rc = henOpenPlugin(&hen, &name, out);
-    serviceClose(&hen);
-    return rc;
-}
 
 static Result Share(PictureMemory* out, size_t size)
 {
@@ -100,22 +86,10 @@ static Result ShareMore(size_t picture_size)
     return rc;
 }
 
-// doesn't cut a letter in half
-template<size_t Size> static void CopyText(char (&out)[Size], const char* text)
-{
-    if (!text)
-        return;
-    size_t end = strnlen(text, Size - 1);
-    while (end && (text[end] & 0xC0) == 0x80)
-        --end;
-    memcpy(out, text, end);
-    out[end] = 0;
-}
-
 static Result Connect()
 {
     const OverlayInfo& info = g_Overlay.Info;
-    Result rc = OpenLink(&g_Link);
+    Result rc = Link_Open(&g_Link);
     if (R_FAILED(rc))
         return rc;
     rc = Share(&g_Shared, LinkFirstMemorySize);
@@ -127,11 +101,11 @@ static Result Connect()
         in.HasMenu = info.OnDrawMenu != nullptr;
         in.HasHud = info.OnDrawHud != nullptr;
         in.HudOutsideGames = info.HudOutsideGames;
-        CopyText(in.Name, info.Name);
-        CopyText(in.Title, info.Title);
-        CopyText(in.PluginVersion, info.Version);
-        CopyText(in.Author, info.Author);
-        CopyText(in.Repository, info.Repository);
+        Link_CopyText(in.Name, info.Name);
+        Link_CopyText(in.Title, info.Title);
+        Link_CopyText(in.PluginVersion, info.Version);
+        Link_CopyText(in.Author, info.Author);
+        Link_CopyText(in.Repository, info.Repository);
         rc = serviceDispatchIn(&g_Link, LinkCommand_Connect, in, .in_num_handles = 1, .in_handles = { g_Shared.Handle.handle });
         if (R_FAILED(rc))
             Unshare(&g_Shared);
@@ -249,7 +223,7 @@ static Result RunConnected()
             return rc;
         if (request.Describe && g_Overlay.Info.OnDescribe != nullptr)
         {
-            CopyText(done.Summary, g_Overlay.Info.OnDescribe());
+            Link_CopyText(done.Summary, g_Overlay.Info.OnDescribe());
             if (g_Overlay.Info.OnGetDot != nullptr)
                 done.Dot = g_Overlay.Info.OnGetDot();
         }

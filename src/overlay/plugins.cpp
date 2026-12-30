@@ -1,10 +1,12 @@
 #include "plugins.h"
 #include "../plugin/control.h"
 #include "../plugin/log.h"
-#include "../plugin/session.h"
+#include "notifications.h"
 #include <algorithm>
 #include <initializer_list>
 #include <string.h>
+#include <utility>
+#include <vector>
 
 static constexpr Result BadInput = MAKERESULT(Module_Libnx, LibnxError_BadInput);
 
@@ -12,9 +14,15 @@ Plugin g_Plugins[MaxPlugins];
 RefusedPlugin g_RefusedPlugins[MaxPlugins];
 
 // from the thread that answers hen, for the main thread
-static Mutex  g_NewSessionsLock;
-static Handle g_NewSessions[MaxPlugins];
-static bool   g_Changed;
+struct NewSession
+{
+    Handle  Session;
+    Message First;
+};
+static Mutex                   g_NewSessionsLock;
+static std::vector<NewSession> g_NewSessions;
+
+static bool g_Changed;
 
 static struct
 {
@@ -39,66 +47,6 @@ static void Remove(Plugin& plugin)
     svcCloseHandle(plugin.Session);
     plugin.Picture.Clear();
     plugin = {};
-}
-
-static Result CreateSession(Handle* out_client)
-{
-    Result rc = MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
-    mutexLock(&g_NewSessionsLock);
-    for (Handle& session : g_NewSessions)
-        if (session == INVALID_HANDLE)
-        {
-            Handle server, client;
-            rc = svcCreateSession(&server, &client, false, 0);
-            if (R_SUCCEEDED(rc))
-            {
-                session = server;
-                *out_client = client;
-            }
-            break;
-        }
-    mutexUnlock(&g_NewSessionsLock);
-    return rc;
-}
-
-Result Plugins_Init(Handle control)
-{
-    g_Changed = false;
-    g_LoggedErrorCount = 0;
-    std::fill_n(g_RefusedPlugins, MaxPlugins, RefusedPlugin{});
-    mutexInit(&g_NewSessionsLock);
-    return Control_Start(control, CreateSession);
-}
-
-static void AddNewSessions()
-{
-    mutexLock(&g_NewSessionsLock);
-    for (Handle& session : g_NewSessions)
-    {
-        if (session == INVALID_HANDLE)
-            continue;
-        for (Plugin& plugin : g_Plugins)
-            if (plugin.Session == INVALID_HANDLE)
-            {
-                plugin.Session = session;
-                session = INVALID_HANDLE;
-                break;
-            }
-        // there are too many, so it has to try again later
-        if (session != INVALID_HANDLE)
-            svcCloseHandle(session);
-        session = INVALID_HANDLE;
-    }
-    mutexUnlock(&g_NewSessionsLock);
-}
-
-void Plugins_Exit()
-{
-    Control_Stop();
-    AddNewSessions();
-    for (Plugin& plugin : g_Plugins)
-        if (plugin.Session != INVALID_HANDLE)
-            Remove(plugin);
 }
 
 static Result OpenMemory(Plugin& plugin, Message& message, size_t size)
@@ -249,6 +197,74 @@ static void HandlePlugin(Plugin& plugin, Message& message)
         Remove(plugin);
 }
 
+static void CloseAttached(const Message& message)
+{
+    if (message.Attached != INVALID_HANDLE)
+        svcCloseHandle(message.Attached);
+}
+
+static Result AddNotification(const Message& message)
+{
+    LinkNotification notification;
+    if (!ReadOlder(message, {}, &notification))
+        return BadInput;
+    EndText(notification.Title);
+    EndText(notification.Text);
+    return notification.Title[0] != 0 ? Notifications_Add(notification) : BadInput;
+}
+
+// on the thread that answers hen. notifications are answered right here, as a game can wait for that. the main thread only
+// looks for new sessions between two pictures
+static void HandleFirstMessage(Handle session, const Message& message)
+{
+    if (message.Command == LinkCommand_Notify)
+    {
+        (void)Session_Reply(session, AddNotification(message), nullptr, 0, INVALID_HANDLE);
+        CloseAttached(message);
+        svcCloseHandle(session);
+        return;
+    }
+    mutexLock(&g_NewSessionsLock);
+    g_NewSessions.push_back({ session, message });
+    mutexUnlock(&g_NewSessionsLock);
+}
+
+Result Plugins_Init(Handle control)
+{
+    g_Changed = false;
+    g_LoggedErrorCount = 0;
+    std::fill_n(g_RefusedPlugins, MaxPlugins, RefusedPlugin{});
+    return Control_Start(control, HandleFirstMessage);
+}
+
+static void AddNewSessions()
+{
+    mutexLock(&g_NewSessionsLock);
+    std::vector<NewSession> added = std::exchange(g_NewSessions, {});
+    mutexUnlock(&g_NewSessionsLock);
+    for (NewSession& session : added)
+    {
+        Plugin* const slot = std::find_if(g_Plugins, g_Plugins + MaxPlugins, [](const Plugin& plugin) { return plugin.Session == INVALID_HANDLE; });
+        if (slot != g_Plugins + MaxPlugins)
+        {
+            slot->Session = session.Session;
+            HandlePlugin(*slot, session.First);
+        }
+        else // there are too many, so it has to try again later
+            svcCloseHandle(session.Session);
+        CloseAttached(session.First);
+    }
+}
+
+void Plugins_Exit()
+{
+    Control_Stop();
+    AddNewSessions();
+    for (Plugin& plugin : g_Plugins)
+        if (plugin.Session != INVALID_HANDLE)
+            Remove(plugin);
+}
+
 void Plugins_Wait(u64 timeout_ns)
 {
     AddNewSessions();
@@ -284,8 +300,7 @@ void Plugins_Wait(u64 timeout_ns)
     }
     if (message.Type == MessageType_Request)
         HandlePlugin(*plugins[index], message);
-    if (message.Attached != INVALID_HANDLE)
-        svcCloseHandle(message.Attached);
+    CloseAttached(message);
 }
 
 void Plugins_Ask(Plugin& plugin, const DrawRequest& request)

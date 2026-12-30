@@ -58,6 +58,9 @@ mods: $(MODS:%=dist/mod-%.nso)
 
 # ---- apps
 
+# for Overlay_Notify
+NOTIFY      := src/app/link.cpp src/common/link.cpp src/common/notify.cpp
+
 # imgui opens links with fork and execvp, which don't exist here. include/nx2-imgui/imgui_config.h has it for plugins and mods
 NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 
@@ -72,7 +75,7 @@ build/app/%.nacp: Makefile
 	@mkdir -p $(@D)
 	nacptool --create "Dear ImGui $$(echo $* | sed 's/-/ /g; s/\<./\u&/g')" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
-$(APPS:%=build/app$(DEBUG)/%.elf): build/app$(DEBUG)/%.elf: $$(call objects,app$(DEBUG),$$(wildcard examples/app/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(EXAMPLE_UI))
+$(APPS:%=build/app$(DEBUG)/%.elf): build/app$(DEBUG)/%.elf: $$(call objects,app$(DEBUG),$$(wildcard examples/app/$$*/*.cpp) backends/imgui_impl_drako3d.cpp backends/imgui_impl_ounce.cpp $(NOTIFY) $(EXAMPLE_UI))
 	$(CXX) $(LDFLAGS) $^ $(DRAKO3D) -lnx -o $@
 
 # the dockerfile has the versions of the toolchain
@@ -227,7 +230,7 @@ build/check/tests/plugins/save-backups/backups_test: $(call objects,check,$(BACK
 build/check/tests/plugins/save-backups/menu_test: $(call objects,check,$(BACKUPS) $(UI))
 build/check/tests/src/common/keyboard_test:      $(call objects,check,$(UI))
 build/check/tests/src/common/raster_test:        $(call objects,check,src/common/raster.cpp $(EXAMPLE_UI))
-build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/plugins.cpp src/overlay/menu_settings.cpp src/overlay/strips.cpp src/plugin/control.cpp $(PICTURE) $(UI) imgui_demo.cpp)
+build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/notifications.cpp src/overlay/plugins.cpp src/overlay/menu_settings.cpp src/overlay/strips.cpp src/plugin/control.cpp $(PICTURE) $(UI) imgui_demo.cpp)
 build/check/tests/src/overlay/mouse_test:        $(call objects,check,src/overlay/mouse.cpp)
 build/check/tests/src/overlay/picture_test:      $(call objects,check,$(PICTURE) $(EXAMPLE_UI))
 build/check/tests/src/overlay/release_test:      $(call objects,check,src/overlay/release.cpp src/common/inflate.cpp)
@@ -236,14 +239,14 @@ build/check/tests/src/overlay/strips_test:       $(call objects,check,src/overla
 build/check/tests/src/overlay/system_test:       $(call objects,check,src/overlay/system.cpp)
 build/check/tests/src/overlay/updater_test:      $(call objects,check,$(patsubst %,src/overlay/%.cpp,release updater menu_settings) src/common/inflate.cpp src/plugin/log.cpp src/plugin/settings.cpp)
 build/check/tests/src/session/session_test:      $(call objects,check,src/plugin/session.cpp)
-build/check/tests/src/mod/hooks_test:            $(call objects,check,src/mod/hooks.cpp src/mod/service.cpp)
+build/check/tests/src/mod/hooks_test:            $(call objects,check,src/mod/hooks.cpp src/mod/link.cpp src/mod/service.cpp src/common/link.cpp src/common/notify.cpp)
 build/check/tests/src/mod/log_test:              $(call objects,check,src/mod/log.cpp src/mod/log_window.cpp $(UI))
 build/check/tests/src/mod/memory_viewer_test:    $(call objects,check,src/mod/memory_viewer.cpp $(UI))
 build/check/tests/src/mod/mod_test:              $(call objects,check,src/mod/fonts.cpp src/mod/input.cpp src/mod/links.cpp src/mod/log.cpp src/mod/mod.cpp src/mod/mouse.cpp src/mod/service.cpp src/mod/touch.cpp backends/imgui_impl_nvn.cpp src/common/draw.cpp src/common/raster.cpp $(UI))
 build/check/tests/src/files/files_test:          $(call objects,check,src/mod/files.cpp src/mod/log.cpp src/mod/log_file.cpp src/mod/settings.cpp)
 build/check/tests/src/plugin/game_names_test:    $(call objects,check,src/plugin/game_names.cpp src/common/inflate.cpp)
 build/check/tests/src/plugin/heap_test:          $(call objects,check,src/plugin/heap.cpp)
-build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/image.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp $(PICTURE) $(UI))
+build/check/tests/src/plugin/plugin_test:        $(call objects,check,src/plugin/control.cpp src/plugin/image.cpp src/plugin/link.cpp src/plugin/plugin.cpp src/plugin/system_fonts.cpp src/common/draw.cpp src/common/link.cpp src/common/notify.cpp $(PICTURE) $(UI))
 
 check: $(TESTS:%=%.run)
 

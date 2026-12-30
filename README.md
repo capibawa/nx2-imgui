@@ -2,7 +2,7 @@
 
 nx2-imgui is [Dear ImGui](https://github.com/ocornut/imgui) for Switch 2 homebrew. You can use it in [your own apps, plugins and game mods](#using-it-in-your-code).
 
-It also comes with [kaiHEN](https://github.com/ouncebrew/kaihen) plugins that are ready to install. They show the frame rate while you play, run cheats, change the speed and frame rate of games, turn mods on and off and more, with menus that open on top of games and the HOME menu.
+It also comes with [kaiHEN](https://github.com/ouncebrew/kaihen) plugins that are ready to install. They show the frame rate while you play, run cheats, change the speed and frame rate of games, turn mods on and off, back up your saves and more, with menus that open on top of games and the HOME menu.
 
 ![Using the Dear ImGui demo app with the Joy-Con 2 mouse](docs/demo-app.webp)
 
@@ -46,6 +46,7 @@ These are the files in `kaihen/plugins`. You always need the first one, because 
 | [`nx2-imgui-cheats.nso`](plugins/cheats/README.md) | Finds, changes and freezes values in a game's memory, and runs cheat codes (only in Switch 2 games) |
 | [`nx2-imgui-game-tuner.nso`](plugins/game-tuner/README.md) | Changes the speed and frame rate of games, or pauses them |
 | [`nx2-imgui-mods.nso`](plugins/mods/README.md) | Turns LayeredFS mods on and off |
+| [`nx2-imgui-save-backups.nso`](plugins/save-backups/README.md) | Backs up your saves when you close a game, and restores them |
 | [`nx2-imgui-ftp.nso`](plugins/ftp/README.md) | Runs an FTP server for the SD card |
 | [`nx2-imgui-plugins.nso`](plugins/plugins/README.md) | Starts and stops plugins |
 | [`nx2-imgui-demo.nso`](examples/plugin/demo/README.md) | Shows the Dear ImGui demo |

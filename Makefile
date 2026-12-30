@@ -195,6 +195,7 @@ TESTS       := $(patsubst %.cpp,build/check/%,$(wildcard tests/*/*_test.cpp test
 UI          := src/common/keyboard.cpp src/common/ui.cpp $(IMGUI)
 CHEATS      := plugins/cheats/cheats.cpp plugins/cheats/code_file.cpp plugins/cheats/code_list.cpp $(patsubst %,plugins/cheats/helper/%.cpp,codes patches search)
 FTP         := $(patsubst %,plugins/ftp/%.cpp,files ring server session)
+BACKUPS     := $(patsubst %,plugins/save-backups/%.cpp,backups files saves settings)
 PICTURE     := src/overlay/plugin_picture.cpp src/common/picture.cpp src/common/raster.cpp
 build/check/tests/backends/ounce_test:           $(call objects,check,backends/imgui_impl_ounce.cpp $(IMGUI))
 build/check/tests/include/theme_test:            $(call objects,check,$(UI))
@@ -222,6 +223,8 @@ build/check/tests/plugins/mods/menu_test:        $(call objects,check,plugins/mo
 build/check/tests/plugins/mods/mods_test:        $(call objects,check,plugins/cheats/install.cpp)
 build/check/tests/plugins/mods/patches_test:     $(call objects,check,plugins/mods/patches.cpp src/plugin/game.cpp)
 build/check/tests/plugins/plugins/menu_test:     $(call objects,check,plugins/plugins/manager.cpp src/plugin/log.cpp $(UI))
+build/check/tests/plugins/save-backups/backups_test: $(call objects,check,$(BACKUPS))
+build/check/tests/plugins/save-backups/menu_test: $(call objects,check,$(BACKUPS) $(UI))
 build/check/tests/src/common/keyboard_test:      $(call objects,check,$(UI))
 build/check/tests/src/common/raster_test:        $(call objects,check,src/common/raster.cpp $(EXAMPLE_UI))
 build/check/tests/src/overlay/overlay_test:      $(call objects,check,src/overlay/plugins.cpp src/overlay/menu_settings.cpp src/overlay/strips.cpp src/plugin/control.cpp $(PICTURE) $(UI) imgui_demo.cpp)

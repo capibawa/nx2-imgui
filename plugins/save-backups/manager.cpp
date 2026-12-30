@@ -1,0 +1,435 @@
+#include "manager.h"
+#include "clock.h"
+#include "game_names.h"
+#include "nx2-imgui/overlay.h"
+#include <algorithm>
+#include <atomic>
+#include <iterator>
+#include <utility>
+
+static constexpr u64    AskMs = 500, AskOftenMs = 100; // which game runs, also while files are read
+static constexpr u64    OpenPollMs = 50, ClosedPollMs = 500;
+static constexpr int    InUseTries = 20;
+static constexpr s64    InUseAgainNs = 250000000;
+static constexpr int    Priority = 59;         // the lowest one, so that copying doesn't slow down the menu
+static constexpr size_t StackSize = 0x20000;   // it goes into folders in folders
+
+struct Seen
+{
+    u64 Id, At;
+};
+
+struct Task
+{
+    TaskType    Type;
+    u64         Id;
+    u32         Minutes;
+    BackupPlace Place;
+    std::string Label;
+    bool        IsKept;
+};
+
+static Thread            g_Thread;
+static bool              g_IsStarted;
+static std::atomic<bool> g_IsStopping;
+static Mutex             g_Lock;
+// these need the lock
+static Manager           g_Manager;
+static std::vector<Task> g_Tasks;
+static Settings          g_WantedSettings;
+static bool              g_IsOpen; // the menu
+static bool              g_NeedsRead;
+
+// only for the thread
+static Library g_Library;
+static bool    g_HasStarted;
+static u64     g_Playing, g_PlayingSince, g_Running, g_AskedAt;
+static std::vector<Seen> g_Seen; // which games ran after g_Playing, or 0 for none. they can come and go while files are copied
+
+static u64 AskForGame(u64 max_age_ms)
+{
+    if (g_AskedAt == 0 || NowMs() >= g_AskedAt + max_age_ms)
+    {
+        g_Running = FindRunningGame();
+        g_AskedAt = NowMs();
+        if (g_Running != UnknownGame && g_Running != (g_Seen.empty() ? g_Playing : g_Seen.back().Id))
+            g_Seen.push_back({ g_Running, g_AskedAt });
+    }
+    return g_Running;
+}
+
+// some games have theirs in two lines
+static std::string GetName(u64 id)
+{
+    std::string name = GetGameName(id);
+    std::replace_if(name.begin(), name.end(), [](char c) { return c == '\n' || c == '\r'; }, ' ');
+    return name;
+}
+
+static CanGoOn WhileClosed(u64 id)
+{
+    return [id]
+    {
+        const u64 running = AskForGame(AskOftenMs);
+        return !g_IsStopping && running != UnknownGame && !IsSameGame(running, id);
+    };
+}
+
+static Settings GetSettings()
+{
+    mutexLock(&g_Lock);
+    const Settings settings = g_WantedSettings;
+    mutexUnlock(&g_Lock);
+    return settings;
+}
+
+static void SetWorking(TaskType type, const std::string& game = "", int step = 0, int step_count = 0)
+{
+    mutexLock(&g_Lock);
+    g_Manager.Working = type;
+    g_Manager.WorkingOn = game;
+    g_Manager.Step = step;
+    g_Manager.StepCount = step_count;
+    mutexUnlock(&g_Lock);
+}
+
+// if it isn't known what runs, it wasn't stopped by a game
+static Outcome Explain(Outcome outcome) { return outcome == Outcome_Stopped && g_Running == UnknownGame ? Outcome_Failed : outcome; }
+
+// the console still has the save for a moment after a game was closed
+template<typename F> static Outcome Try(F&& run)
+{
+    Outcome outcome = run();
+    const auto is_worth_trying = [&] { return outcome == Outcome_InUse || Explain(outcome) != outcome; };
+    for (int i = 0; i < InUseTries && is_worth_trying() && !g_IsStopping; i++)
+    {
+        svcSleepThread(InUseAgainNs);
+        outcome = run();
+    }
+    return Explain(outcome);
+}
+
+// the user can have changed it while the new one was made. if the plugin stops, the next backup deletes it
+static bool WillKeep(const BackupPlace& place)
+{
+    if (g_IsStopping)
+        return true;
+    mutexLock(&g_Lock);
+    const bool will_keep = std::any_of(g_Tasks.begin(), g_Tasks.end(), [&](const Task& task) { return task.Type == Task_Edit && task.IsKept && task.Place == place; });
+    mutexUnlock(&g_Lock);
+    return will_keep;
+}
+
+static Outcome MakeOne(const Save& save, const std::string& name, Reason reason, u32 minutes, int count)
+{
+    Backup made;
+    const Outcome outcome = Try([&] { return Backups_Make(&g_Library, save, name, reason, minutes, WhileClosed(save.Id), &made); });
+    if (outcome == Outcome_Done && count != 0)
+        Backups_DeleteOld(&g_Library, { save.Id, save.Key, made.Name }, count, WillKeep);
+    return outcome;
+}
+
+static bool HasFailed(Outcome outcome) { return outcome != Outcome_Done && outcome != Outcome_Same && outcome != Outcome_NoSave && outcome != Outcome_Stopped; }
+
+// a game can have a save for each user
+static void MakeForGame(const std::vector<Save>& saves, const Task& task, Report* report)
+{
+    const Reason reason = task.Type == Task_Closed ? Reason_Closed : Reason_Asked;
+    const int count = GetSettings().Count;
+    report->Result = Outcome_NoSave;
+    for (const Save& save : saves)
+    {
+        if (!IsSameGame(save.Id, task.Id))
+            continue;
+        if (report->Game.empty())
+        {
+            report->Game = GetName(save.Id);
+            SetWorking(task.Type, report->Game);
+        }
+        const Outcome outcome = MakeOne(save, report->Game, reason, task.Minutes, count);
+        // what failed is more important than what didn't
+        const auto get_rank = [](Outcome outcome) { return HasFailed(outcome) ? 4 : outcome == Outcome_Stopped ? 3 : outcome == Outcome_Done ? 2 : outcome == Outcome_Same ? 1 : 0; };
+        if (get_rank(outcome) > get_rank(report->Result))
+            report->Result = outcome;
+    }
+}
+
+static void MakeForAll(const std::vector<Save>& saves, Report* report)
+{
+    const Settings settings = GetSettings();
+    std::vector<Save> wanted;
+    std::copy_if(saves.begin(), saves.end(), std::back_inserter(wanted), [&](const Save& save) { return !settings.IsLeftOut(save.Id); });
+    for (size_t i = 0; i < wanted.size() && !g_IsStopping; i++)
+    {
+        const Save& save = wanted[i];
+        if (IsSameGame(AskForGame(AskMs), save.Id))
+        {
+            report->Skipped++;
+            continue;
+        }
+        const std::string name = GetName(save.Id);
+        SetWorking(Task_MakeAll, name, i + 1, wanted.size());
+        const Outcome outcome = MakeOne(save, name, Reason_Asked, 0, settings.Count);
+        report->Done += outcome == Outcome_Done;
+        report->Failed += HasFailed(outcome);
+        report->Skipped += outcome == Outcome_Stopped;
+        // no other one would fit either
+        if (outcome == Outcome_CardFull)
+        {
+            report->Result = outcome;
+            break;
+        }
+    }
+}
+
+// the menu doesn't show all of it, so this is how to find out what happened
+static void LogResult(const Task& task, const Report& report)
+{
+    static constexpr const char* texts[] = { "done", "nothing has changed", "no save", "the game was started", "the save stays in use", "the sd card is full",
+        "the files of the backup were changed", "the save is incomplete", "failed" };
+    static_assert(Outcome_Failed + 1 == std::size(texts));
+    const std::string name = GetName(report.Id);
+    if (task.Type == Task_Closed)
+        Overlay_Log("%s was closed after %u min, backing up: %s", name.c_str(), task.Minutes, texts[report.Result]);
+    else
+        Overlay_Log("%s, restoring %s: %s%s%s", name.c_str(), task.Place.Name.c_str(), texts[report.Result],
+            report.OldSave.empty() ? "" : ", the save from before is in ", report.OldSave.c_str());
+}
+
+static Report Run(const Task& task)
+{
+    Report report = { .Type = task.Type, .Result = Outcome_Done, .Id = task.Id != 0 ? task.Id : task.Place.Id };
+    SetWorking(task.Type);
+    std::vector<Save> saves;
+    switch (task.Type)
+    {
+    case Task_Closed:
+    case Task_Make:
+    case Task_MakeAll:
+        if (const Result rc = Saves_List(&saves); R_FAILED(rc))
+        {
+            Overlay_Log("can't list the saves: 0x%x", rc);
+            report.Result = Outcome_Failed;
+        }
+        else if (task.Type == Task_MakeAll)
+            MakeForAll(saves, &report);
+        else
+            MakeForGame(saves, task, &report);
+        if (task.Type == Task_Closed)
+            LogResult(task, report);
+        break;
+    case Task_Restore:
+        report.Game = GetName(task.Place.Id);
+        SetWorking(task.Type, report.Game);
+        report.Result = Try([&] { return Backups_Restore(&g_Library, task.Place, report.Game, WhileClosed(task.Place.Id), &report.OldSave); });
+        LogResult(task, report);
+        break;
+    case Task_Edit:   report.Result = Backups_Edit(&g_Library, task.Place, task.Label, task.IsKept) ? Outcome_Done : Outcome_Failed; break;
+    case Task_Delete: report.Result = Backups_Delete(&g_Library, task.Place) ? Outcome_Done : Outcome_Failed; break;
+    case Task_None:   break;
+    }
+    return report;
+}
+
+static void Finish(const Report& report, bool was_asked)
+{
+    mutexLock(&g_Lock);
+    g_Manager.Working = Task_None;
+    const bool restores = report.Type == Task_Restore, is_change = report.Type == Task_Edit || report.Type == Task_Delete;
+    // changes that show themselves
+    if (!is_change || report.Result != Outcome_Done)
+        g_Manager.Last = report;
+    // the menu shows it, or the user has closed it since
+    const bool is_news = !is_change && (!was_asked || !g_IsOpen);
+    const bool is_important = HasFailed(report.Result) || report.Failed != 0 || (restores && report.Result != Outcome_Same);
+    const bool shows = (restores && report.Result == Outcome_Incomplete) || (is_news && (is_important || (report.Result == Outcome_Done && g_WantedSettings.ShowsMessages)));
+    if (shows)
+        g_Manager.Shown = report;
+    // or the menu has changed its own list already, and the next tasks aren't done yet
+    if (g_Tasks.empty())
+        g_Manager.Games = g_Library;
+    mutexUnlock(&g_Lock);
+    if (shows)
+        Overlay_SetHudShown(true);
+}
+
+// restoring was cut off. it isn't finished without asking, as the game can have been played without the plugin since
+static void ShowIncomplete()
+{
+    for (const GameBackups& game : g_Library)
+        for (const SaveBackups& save : game.Saves)
+            if (save.IsIncomplete)
+            {
+                const std::string name = Manager_GetName(game);
+                Overlay_Log("the save of %s is incomplete, as restoring it was cut off", name.c_str());
+                Finish({ .Type = Task_Restore, .Result = Outcome_Incomplete, .Id = game.Id, .Game = name }, false);
+            }
+}
+
+static void FindClosedGames()
+{
+    AskForGame(AskMs);
+    for (const Seen& seen : std::exchange(g_Seen, {}))
+    {
+        const u64 closed = std::exchange(g_Playing, seen.Id), since = std::exchange(g_PlayingSince, seen.At);
+        const bool was_incomplete = seen.Id != 0 && Backups_Played(&g_Library, seen.Id);
+        const std::string name = seen.Id != 0 ? GetName(seen.Id) : "";
+        mutexLock(&g_Lock);
+        g_Manager.Running = seen.Id;
+        g_Manager.RunningName = name;
+        g_NeedsRead |= was_incomplete;
+        if (closed != 0 && g_WantedSettings.BacksUp && !g_WantedSettings.IsLeftOut(closed))
+            g_Tasks.push_back({ .Type = Task_Closed, .Id = closed, .Minutes = (u32)((seen.At - since) / 60000) });
+        mutexUnlock(&g_Lock);
+    }
+}
+
+static void Read()
+{
+    const bool can_read = Backups_Read(&g_Library, [] { return !g_IsStopping; });
+    const std::string now = Backups_GetTime();
+    mutexLock(&g_Lock);
+    if (g_Tasks.empty())
+        g_Manager.Games = g_Library;
+    g_Manager.IsRead = true;
+    g_Manager.CanRead = can_read;
+    g_Manager.Now = now;
+    mutexUnlock(&g_Lock);
+}
+
+// returns how long to wait
+static u64 RunOnce()
+{
+    const bool has_started = std::exchange(g_HasStarted, true);
+    if (!has_started)
+        Read(); // removes backups that aren't complete, too
+    FindClosedGames();
+    if (!has_started)
+        ShowIncomplete();
+    mutexLock(&g_Lock);
+    const bool is_open = g_IsOpen;
+    const bool has_task = !g_Tasks.empty();
+    Task task = {};
+    if (has_task)
+    {
+        task = g_Tasks.front();
+        g_Tasks.erase(g_Tasks.begin());
+    }
+    const bool needs_read = !has_task && std::exchange(g_NeedsRead, false);
+    mutexUnlock(&g_Lock);
+    if (has_task)
+        Finish(Run(task), task.Type != Task_Closed);
+    else if (needs_read)
+        Read();
+    return has_task ? 0 : is_open ? OpenPollMs : ClosedPollMs;
+}
+
+static void RunThread(void*)
+{
+    while (!g_IsStopping)
+        svcSleepThread(RunOnce() * 1000000);
+}
+
+Result Manager_Start()
+{
+    Result rc = threadCreate(&g_Thread, RunThread, nullptr, nullptr, StackSize, Priority, -2);
+    if (R_FAILED(rc))
+        return rc;
+    rc = threadStart(&g_Thread);
+    if (R_FAILED(rc))
+        threadClose(&g_Thread);
+    g_IsStarted = R_SUCCEEDED(rc);
+    return rc;
+}
+
+void Manager_Stop()
+{
+    g_IsStopping = true;
+    if (g_IsStarted)
+        (void)svcWaitSynchronizationSingle(g_Thread.handle, UINT64_MAX);
+}
+
+void Manager_Set(const Settings& settings)
+{
+    mutexLock(&g_Lock);
+    g_WantedSettings = settings;
+    mutexUnlock(&g_Lock);
+}
+
+void Manager_Open()
+{
+    mutexLock(&g_Lock);
+    g_Manager.Last = {};
+    g_NeedsRead = g_IsOpen = true;
+    mutexUnlock(&g_Lock);
+}
+
+void Manager_Close()
+{
+    mutexLock(&g_Lock);
+    g_IsOpen = false;
+    mutexUnlock(&g_Lock);
+}
+
+Manager& Manager_Lock()
+{
+    mutexLock(&g_Lock);
+    return g_Manager;
+}
+
+void Manager_Unlock() { mutexUnlock(&g_Lock); }
+
+static void Add(Task task)
+{
+    g_Manager.Last = {};
+    g_Tasks.push_back(std::move(task));
+}
+
+void Manager_Dismiss() { g_Manager.Last = {}; }
+void Manager_Make(u64 id) { Add({ .Type = Task_Make, .Id = id }); }
+void Manager_MakeAll() { Add({ .Type = Task_MakeAll }); }
+void Manager_Restore(const BackupPlace& place) { Add({ .Type = Task_Restore, .Place = place }); }
+
+// calls change with the list that has it
+template<typename F> static void Change(const BackupPlace& place, F&& change)
+{
+    for (GameBackups& game : g_Manager.Games)
+        for (SaveBackups& save : game.Saves)
+            if (game.Id == place.Id && save.Key == place.Key)
+                change(save.Backups);
+}
+
+void Manager_Edit(const BackupPlace& place, const std::string& label, bool is_kept)
+{
+    Change(place, [&](std::vector<Backup>& backups)
+    {
+        for (Backup& backup : backups)
+            if (backup.Name == place.Name)
+            {
+                backup.Label = label;
+                backup.IsKept = is_kept;
+            }
+    });
+    Add({ .Type = Task_Edit, .Place = place, .Label = label, .IsKept = is_kept });
+}
+
+void Manager_Delete(const BackupPlace& place)
+{
+    Change(place, [&](std::vector<Backup>& backups) { std::erase_if(backups, [&](const Backup& backup) { return backup.Name == place.Name; }); });
+    std::erase_if(g_Manager.Games, [](const GameBackups& game)
+    {
+        return std::all_of(game.Saves.begin(), game.Saves.end(), [](const SaveBackups& save) { return save.Backups.empty(); });
+    });
+    Add({ .Type = Task_Delete, .Place = place });
+}
+
+std::string Manager_GetName(const GameBackups& game)
+{
+    const Backup* newest = nullptr;
+    for (const SaveBackups& save : game.Saves)
+        if (!save.Backups.empty() && (newest == nullptr || newest->Name < save.Backups.front().Name))
+            newest = &save.Backups.front();
+    return newest != nullptr ? newest->Game : "";
+}
+
+bool Manager_IsRunning(u64 id) { return IsSameGame(g_Manager.Running, id); }

@@ -182,7 +182,7 @@ Result fsdevGetLastResult();
 Result fsdevCommitDevice(const char* name);
 Result fsdevUnmountAll();
 #define FS_MAX_PATH 0x301
-struct FsFileSystem { Service s; };
+struct FsFileSystem { Service s; void* Fake; };
 struct FsDir { void* handle; };
 struct FsDirectoryEntry { char name[FS_MAX_PATH]; s8 type; s64 file_size; };
 enum FsDirEntryType { FsDirEntryType_Dir = 0, FsDirEntryType_File = 1 };
@@ -191,6 +191,58 @@ int    fsdevTranslatePath(const char* path, FsFileSystem** device, char* outpath
 Result fsFsOpenDirectory(FsFileSystem* fs, const char* path, u32 mode, FsDir* out);
 Result fsDirRead(FsDir* d, s64* total_entries, size_t max_entries, FsDirectoryEntry* buf);
 void   fsDirClose(FsDir* d);
+struct FsFile { void* Fake; };
+enum { FsOpenMode_Read = 1 << 0, FsOpenMode_Write = 1 << 1 };
+enum { FsReadOption_None = 0, FsWriteOption_None = 0 };
+FsFileSystem* fsdevGetDeviceFileSystem(const char* name);
+Result fsFsCreateFile(FsFileSystem* fs, const char* path, s64 size, u32 option);
+Result fsFsDeleteFile(FsFileSystem* fs, const char* path);
+Result fsFsCreateDirectory(FsFileSystem* fs, const char* path);
+Result fsFsDeleteDirectoryRecursively(FsFileSystem* fs, const char* path);
+Result fsFsCleanDirectoryRecursively(FsFileSystem* fs, const char* path);
+Result fsFsRenameDirectory(FsFileSystem* fs, const char* from, const char* to);
+Result fsFsOpenFile(FsFileSystem* fs, const char* path, u32 mode, FsFile* out);
+Result fsFsCommit(FsFileSystem* fs);
+void   fsFsClose(FsFileSystem* fs);
+Result fsFileRead(FsFile* f, s64 offset, void* out, u64 size, u32 option, u64* out_read);
+Result fsFileWrite(FsFile* f, s64 offset, const void* data, u64 size, u32 option);
+Result fsFileFlush(FsFile* f);
+void   fsFileClose(FsFile* f);
+
+struct AccountUid { u64 uid[2]; };
+struct AccountProfile {};
+struct AccountProfileBase { AccountUid uid; u64 lastEditTimestamp; char nickname[0x20]; };
+struct AccountUserData;
+enum AccountServiceType { AccountServiceType_System = 1 };
+inline bool accountUidIsValid(const AccountUid* uid) { return uid->uid[0] != 0 || uid->uid[1] != 0; }
+Result accountInitialize(AccountServiceType type);
+void   accountExit();
+Result accountGetProfile(AccountProfile* out, AccountUid uid);
+Result accountProfileGet(AccountProfile* profile, AccountUserData* data, AccountProfileBase* base);
+void   accountProfileClose(AccountProfile* profile);
+
+enum FsSaveDataSpaceId { FsSaveDataSpaceId_User = 1 };
+enum { FsSaveDataType_Account = 1, FsSaveDataType_Bcat = 2, FsSaveDataType_Device = 3, FsSaveDataType_Cache = 5 };
+enum { FsSaveDataRank_Primary = 0 };
+struct FsSaveDataAttribute { u64 application_id; AccountUid uid; u64 system_save_data_id; u8 save_data_type, save_data_rank; u16 save_data_index; };
+struct FsSaveDataExtraData { FsSaveDataAttribute attr; s64 data_size, journal_size; };
+struct FsSaveDataInfo { u64 save_data_id; u8 save_data_space_id, save_data_type; AccountUid uid; u64 application_id; u16 save_data_index; u8 save_data_rank; };
+struct FsSaveDataInfoReader { size_t Next; };
+Result fsOpenSaveDataInfoReader(FsSaveDataInfoReader* out, FsSaveDataSpaceId space);
+Result fsSaveDataInfoReaderRead(FsSaveDataInfoReader* reader, FsSaveDataInfo* out, size_t max_entries, s64* out_count);
+void   fsSaveDataInfoReaderClose(FsSaveDataInfoReader* reader);
+Result fsOpenSaveDataFileSystem(FsFileSystem* out, FsSaveDataSpaceId space, const FsSaveDataAttribute* attribute);
+Result fsOpenReadOnlySaveDataFileSystem(FsFileSystem* out, FsSaveDataSpaceId space, const FsSaveDataAttribute* attribute);
+Result fsReadSaveDataFileSystemExtraDataBySaveDataSpaceId(void* out, size_t size, FsSaveDataSpaceId space, u64 id);
+Result fsExtendSaveDataFileSystem(FsSaveDataSpaceId space, u64 id, s64 data_size, s64 journal_size);
+
+enum TimeType { TimeType_UserSystemClock };
+struct TimeCalendarTime { u16 year; u8 month, day, hour, minute, second, pad; };
+struct TimeCalendarAdditionalInfo { u32 wday, yday; };
+Result timeInitialize();
+void   timeExit();
+Result timeGetCurrentTime(TimeType type, u64* out);
+Result timeToCalendarTimeWithMyRule(u64 time, TimeCalendarTime* out, TimeCalendarAdditionalInfo* info);
 
 enum PlServiceType { PlServiceType_User = 0 };
 enum PlSharedFontType

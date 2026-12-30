@@ -1,0 +1,67 @@
+# Save Backups
+
+This plugin backs up your save each time you close a game. If a save breaks, or you want to go back to an earlier point, you can restore an older one from the menu.
+
+![The backups of a game, with the time of each one and why it was made](../../docs/save-backups.png)
+
+The backups are on the SD card. If you also want to be safe when the card breaks, [copy them to your PC](#copying-the-backups-to-a-pc) from time to time.
+
+To install it and open the menu, see [Installing](../../README.md#installing).
+
+## Backing up
+
+You don't have to do anything for this. Close a game like you always do, and a moment later you see "Save backed up" at the top of the screen. If the save is still the same as in one of your backups, there's no new one and no message.
+
+Sleep mode doesn't close a game, so there's no backup until you close it yourself. Do that before you turn the console off too, or the save isn't backed up.
+
+You can also make a backup yourself:
+
+- **Back up all:** this button is on the first page and backs up all your games at once, except the one you're playing and the ones you turned off in the settings. Press it after you install the plugin, so that you have a backup of every game.
+- **Back up now:** this one is on the page of a game and only backs up that game. Close the game first, because the plugin never opens the save of a game that's running.
+
+If several people use your console, the saves of all of them are backed up. The menu shows who each one belongs to.
+
+## Going back to a backup
+
+1. Close the game.
+2. In the menu, choose the game and the backup you want, and press "Restore".
+3. Wait until the menu says "Backup restored", then start the game. Don't turn the console off before that. A large save can take a while.
+
+Before your save is replaced, the plugin backs it up, so you can undo this if you change your mind. If you already have a backup of that save, it doesn't make a second one. The menu tells you which backup it is.
+
+If you deleted your save, the plugin has nothing to replace. Start the game once so that it makes a new save, then close it and restore the backup.
+
+A backup always goes back to the user it was made from. You can't use it for someone else, or for a user you added again after a reset or on another console.
+
+Be careful with games you play online. If your save suddenly goes back to an earlier point, the game may take that for cheating.
+
+## How many backups are kept
+
+The last 20 backups of each save are kept, and older ones are deleted. You can change the number in the settings, or keep all of them.
+
+If there's one you don't want to lose, open it and turn on "Keep this backup". It stays until you delete it yourself, and doesn't count toward the 20.
+
+You can give it a name there too, like "Before the last boss", so that it's easier to find in the list. If you name a backup, "Keep this backup" is turned on for it as well.
+
+In the settings, you can also choose which games are backed up, and see how much space the backups use.
+
+## Copying the backups to a PC
+
+Copy the folder `/config/nx2-imgui-save-backups/backups`, for example with the [FTP Server](../ftp/README.md). To use the backups again, copy it back to the same place and restart the console.
+
+## If something doesn't work
+
+- **Save not backed up:** something went wrong after you closed the game. The SD card may be full. To find out what it is, open the menu, choose the game and press "Back up now".
+- **Save incomplete:** a restore was cut off, for example because the power went out, so only a part of the save was replaced. Restore a backup before you start the game. The save you had before is in the list too. If you've already played the game with the plugin turned off and your save was fine, you can ignore this. The message goes away when you start the game.
+
+For anything else, look at the log, `/logs/nx2-imgui-save-backups.log`.
+
+## Editing a save
+
+Each game has a folder in `backups`, named after its title ID. In it, there's one for each user, and in there one for each backup, with the save in `files`.
+
+You can edit those files and then restore the backup. Also delete the line that starts with `hash` in its `info.ini`, because the plugin uses it to check that a backup isn't damaged, and wouldn't restore yours.
+
+## Removing it
+
+Delete the plugin and restart kaiHEN. Your saves don't change, and the backups stay on the SD card. If you don't need them anymore, delete `/config/nx2-imgui-save-backups` too.

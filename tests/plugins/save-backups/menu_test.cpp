@@ -1,0 +1,405 @@
+// presses the buttons of the save backups menu, with a fake console. the thread runs once for each picture
+
+#include "../../check.h"
+#include <algorithm>
+#define main RunPlugin
+#include "../../../plugins/save-backups/main.cpp"
+#undef main
+#include "../../../plugins/save-backups/manager.cpp"
+#include "fake_console.h"
+#include "imgui_internal.h"
+#include "ui.h"
+
+static constexpr u64 Rally = 0x0100000000010000, Umberfall = 0x0100000000020000, Bay = 0x0100000000030000;
+
+void Overlay_Log(const char*, ...) {}
+Result Overlay_Run(const OverlayInfo&) { return 0; }
+static int g_Backs;
+void Overlay_GoBack() { g_Backs++; }
+static bool g_IsHudShown;
+void Overlay_SetHudShown(bool shown) { g_IsHudShown = shown; }
+static std::string g_Config;
+bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_Config.c_str()); return true; }
+bool Overlay_SaveSettings(const char* text) { g_Config = text; return true; }
+
+static ImGuiWindow* GetWindow(const char* name)
+{
+    for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        if (window->Active && strncmp(window->Name, name, strlen(name)) == 0)
+            return window;
+    return nullptr;
+}
+
+static void (*g_Draw)() = DrawMenu;
+static bool g_IsThreadStuck;
+static void Frame(const InputState& in)
+{
+    g_Ns += 50000000;
+    if (!g_IsThreadStuck)
+        RunOnce();
+    Ui_Draw(in, { .Width = 1920, .Height = 1080 }, g_Draw);
+    for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
+        texture->SetStatus(ImTextureStatus_OK);
+}
+static void Frames(int count)
+{
+    while (count-- > 0)
+        Frame({});
+}
+static void PressButton(u64 button)
+{
+    Frame({ .Buttons = button });
+    Frames(4);
+}
+static void Press(ImGuiID id)
+{
+    ImGui::ActivateItemByID(id);
+    Frames(4);
+}
+static void Press(const char* label) { Press(ImHashStr(label, 0, GetWindow(Title)->ID)); }
+static void PressInDialog(const char* label) { Press(ImHashStr(label, 0, GetWindow("Restore this backup?")->ID)); }
+static ImGuiWindow* GetList() { return GetWindow("Save Backups/"); }
+static ImGuiID GetGameRow(u64 id)
+{
+    const void* pointer = (const void*)id;
+    return ImHashStr("row", 0, ImHashData("", 0, ImHashData(&pointer, sizeof(pointer), GetList()->ID)));
+}
+static ImGuiID GetBackupRow(const BackupPlace& place)
+{
+    const std::string id = place.Key + place.Name;
+    return ImHashStr("row", 0, ImHashData(id.c_str(), id.size(), GetList()->ID));
+}
+static void Open()
+{
+    g_Ns += 5000000000;
+    OpenMenu();
+    Frames(4);
+}
+static std::string GetFooter() { return GetFooterText(g_Manager, g_Page == Page_Games ? 0 : g_Game, {}).Text; }
+static BackupPlace GetPlace(size_t index)
+{
+    const std::vector<Row> rows = GetRows(FindGame(g_Manager, Rally));
+    return index < rows.size() ? rows[index].Place : BackupPlace();
+}
+static void SetSave(const char* text) { g_Saves[0].Now = g_Saves[0].Committed = { { "/save", text } }; }
+
+static void TestTexts()
+{
+    const std::string now = "2026-03-01 19.05.12";
+    Check(GetTimeText("2026-03-01 09.05.00", now) == "Today, 09:05" && GetTimeText("2026-02-28 22.41.00", now) == "Yesterday, 22:41", "today and yesterday");
+    Check(GetTimeText("2026-02-27 21.15.00-2", now) == "Feb 27, 21:15" && GetTimeText("2025-12-27 21.15.00", now) == "Dec 27 2025, 21:15", "other days");
+    Check(GetTimeText("2026-03-01 09.05.00", now, true) == "today at 09:05" && GetTimeText("mine", now) == "mine", "in a sentence, and other names");
+    Check(GetTimeText("2026-03-01 09.05.00", "") == "Mar 1 2026, 09:05", "without the clock");
+    Check(GetMinutesText(25) == "25 min" && GetMinutesText(60) == "1 h" && GetMinutesText(150) == "2 h 30 min", "how long");
+}
+
+static void TestPages()
+{
+    g_IsThreadStuck = true;
+    Open();
+    Check(!g_Manager.IsRead && g_Page == Page_Games, "it can open before the sd card was read");
+    g_IsThreadStuck = false;
+    Frames(4);
+    Check(g_Manager.IsRead && g_Manager.Games.empty(), "there are no backups yet");
+    Press("Back up all");
+    Check(g_Manager.Games.size() == 3 && GetFooter() == "3 saves backed up.", "all games are backed up");
+    Press("Back up all");
+    Check(GetFooter() == "Nothing new to back up.", "and not again");
+    Press(GetGameRow(Rally));
+    Check(g_Page == Page_Backups && g_Game == Rally, "a game opens its backups");
+    SetSave("second");
+    g_Clock += 3600;
+    Press("Back up now");
+    Check(GetFooter() == "Save backed up." && GetRows(FindGame(g_Manager, Rally)).size() == 2, "it can be backed up there");
+    Press("Back");
+    Press(GetGameRow(Umberfall));
+    Check(GetFooter().empty(), "the message is gone at another game");
+    g_Manager.Last = { .Type = Task_Closed, .Result = Outcome_Done, .Id = Rally, .Game = "Pepper Rally" };
+    Check(GetFooter().empty(), "and a new one isn't shown there");
+    g_Manager.Last = {};
+    Press("Back");
+    Press(GetGameRow(Rally));
+    const BackupPlace first = GetPlace(1);
+    Press(GetBackupRow(first));
+    Check(g_Page == Page_Backup && g_Backup == first, "a backup opens");
+    Check(g_Manager.Last.Type == Task_None, "without a message about another one");
+    const int backs = g_Backs;
+    PressButton(HidNpadButton_B);
+    Check(g_Page == Page_Backups && ImGui::GetFocusID() == GetBackupRow(first), "b goes back to it");
+    PressButton(HidNpadButton_B);
+    Check(g_Page == Page_Games && ImGui::GetFocusID() == GetGameRow(Rally) && g_Backs == backs, "and to its game");
+    PressButton(HidNpadButton_B);
+    Check(g_Backs == backs + 1, "and then out of the menu");
+}
+
+static void TestRestore()
+{
+    Open();
+    Check(GetFooter().empty(), "the last message is gone");
+    Press(GetGameRow(Rally));
+    const BackupPlace first = GetPlace(1);
+    Press(GetBackupRow(first));
+    Press("Restore");
+    Check(GetWindow("Restore this backup?") != nullptr, "it asks before restoring");
+    PressButton(HidNpadButton_B);
+    Check(GetWindow("Restore this backup?") == nullptr && g_Page == Page_Backup && *g_Saves[0].Committed["/save"] == "second", "b only closes the question");
+    Press("Restore");
+    PressButton(HidNpadButton_A);
+    Check(*g_Saves[0].Committed["/save"] == "second", "and a does too, as cancel has the focus");
+    Press("Restore");
+    PressInDialog("Restore");
+    Check(g_Page == Page_Backups && *g_Saves[0].Committed["/save"] == "first" && GetFooter().starts_with("Backup restored. Your old save is in\nthe backup from today at "), "then it's restored, and says where the old save is");
+
+    Press(GetBackupRow(first));
+    Press("Restore");
+    g_Program = Rally;
+    Frames(20);
+    PressInDialog("Restore");
+    Check(g_Manager.Last.Type == Task_None && g_Page == Page_Backup, "not if the game was started meanwhile");
+    PressInDialog("Cancel");
+    Press("Restore");
+    Check(GetWindow("Restore this backup?") == nullptr, "or while it runs");
+    g_Program = 0;
+    Frames(20);
+}
+
+static void TestBackup()
+{
+    Open();
+    Press(GetGameRow(Rally));
+    const BackupPlace first = GetPlace(1);
+    Press(GetBackupRow(first));
+    Press("Keep this backup");
+    Check(Backups_Find(g_Manager.Games, first)->IsKept && Backups_Find(g_Library, first)->IsKept && g_Page == Page_Backup, "a backup is kept");
+    Press("###Delete");
+    Check(Backups_Find(g_Manager.Games, first) != nullptr, "deleting asks first");
+    Press("###Delete");
+    Check(Backups_Find(g_Manager.Games, first) == nullptr && Backups_Find(g_Library, first) == nullptr && g_Page == Page_Backups, "then it's gone");
+    Check(FindGame(g_Manager, Rally) != nullptr, "the game has another one");
+    Press(GetBackupRow(GetPlace(0)));
+    strcpy(g_Search.Text, "rally");
+    Press("###Delete");
+    Press("###Delete");
+    Check(g_Page == Page_Games && FindGame(g_Manager, Rally) == nullptr && g_Search.Text[0] == 0, "after the last one, the list of games is shown");
+    Press("Back up all");
+    Check(GetRows(FindGame(g_Manager, Rally)).size() == 1, "and another one can be made from there");
+}
+
+static void Tap(float x, float y)
+{
+    Frame({ .Touching = true, .TouchX = x, .TouchY = y });
+    Frames(4);
+}
+static void TapKey(int x, int y) { Tap(138 + x * 92 + 42, 364 + y * 68 + 30); }
+static void PressOk() { TapKey(9, 4); }
+
+static void TestNames()
+{
+    Open();
+    Press(GetGameRow(Rally));
+    const BackupPlace place = GetPlace(0);
+    const auto get = [&] { return *Backups_Find(g_Library, place); };
+    const std::string time = GetTimeText(place.Name, g_Manager.Now);
+    Press(GetBackupRow(place));
+    Press("##Name");
+    TapKey(3, 0);
+    Check(get().Label.empty(), "a name isn't used before all of it was typed");
+    TapKey(6, 0);
+    PressOk();
+    Check(get().Label == "47" && get().IsKept && g_Page == Page_Backup, "a backup can have a name, and is kept then");
+    Press("Keep this backup");
+    Check(get().Label == "47" && !get().IsKept, "it doesn't have to be");
+    Press("##Name");
+    TapKey(0, 0);
+    PressOk();
+    Check(get().Label == "471" && !get().IsKept, "changing the name doesn't change that");
+    Press("##Name");
+    for (int i = 0; i < 3; i++)
+        TapKey(10, 0);
+    PressOk();
+    Check(get().Label.empty() && GetTimeText(place.Name, g_Manager.Now) == time, "it can be removed");
+}
+
+static void TestGames()
+{
+    g_Program = Umberfall;
+    Open();
+    Frames(20);
+    std::vector<ListedGame> games = GetGames(g_Manager);
+    SortGames(g_Manager, &games);
+    Check(games.size() == 3 && games[0].Id == Umberfall && games[1].Id == Bay, "the running game is first, then the others by name");
+    g_Program = Bay;
+    Frames(20);
+    g_Manager.Games.back().Saves[0].Backups[0].Made = Reason_Closed;
+    const u64 last = g_Manager.Games.back().Id;
+    g_Manager.Running = 0;
+    games = GetGames(g_Manager);
+    SortGames(g_Manager, &games);
+    Check(last != Rally && games[0].Id == last, "or the one that was played last");
+    g_Manager.Running = Bay;
+    Open();
+    Press(GetGameRow(Bay));
+    const int tasks = g_Manager.Last.Type;
+    Press("Back up now");
+    Check(tasks == Task_None && g_Manager.Last.Type == Task_None, "it can't be backed up while it runs");
+    Press("Back");
+    Press("Back up all");
+    Check(GetFooter() == "Nothing new to back up.\nClose your game to back it up too.", "backing up all says that it's left out");
+    g_Program = 0x0100000000040000;
+    Open();
+    Frames(20);
+    Check(GetGames(g_Manager).size() == 4 && GetGames(g_Manager).back().Count == 0 && !GetGames(g_Manager).back().Name.empty(), "a running game is listed without backups too");
+    Press(GetGameRow(0x0100000000040000));
+    Check(g_Page == Page_Backups && GetName(g_Manager, g_Game) == "Lantern Bay", "and opens");
+    g_Program = 0;
+    Frames(20);
+}
+
+static void TestSettings()
+{
+    Open();
+    Press("Settings");
+    Check(g_Page == Page_Settings, "the settings open");
+    Press("Back up when a game closes");
+    Check(!g_Settings.BacksUp && !g_WantedSettings.BacksUp && g_Config.find("on_close = 0") != std::string::npos, "a change is used and saved");
+    Press("Back up when a game closes");
+    Press("Games to back up");
+    Check(g_Page == Page_Chosen, "the games open");
+    Press(GetGameRow(Umberfall));
+    Check(g_WantedSettings.IsLeftOut(Umberfall) && g_Config.find("leave_out = 0100000000020000") != std::string::npos, "one is left out");
+    PressButton(HidNpadButton_B);
+    Check(g_Page == Page_Settings, "b goes back to the settings");
+    g_Settings.Count = 7;
+    Frames(2);
+    Check(g_Settings.Count == 7, "another count from the file stays");
+    g_Settings.Count = 20;
+}
+
+static void TestIncomplete()
+{
+    Open();
+    Press(GetGameRow(Rally));
+    SetSave("half");
+    g_Clock += 3600;
+    g_LosesWrites = true;
+    Press(GetBackupRow(GetPlace(0)));
+    Press("Restore");
+    PressInDialog("Restore");
+    g_LosesWrites = false;
+    Check(GetFooter() == IncompleteText, "it says that a save is incomplete");
+    Open();
+    const auto is_incomplete = [] { return IsIncomplete(*FindGame(g_Manager, Rally)); };
+    Check(is_incomplete(), "also when the menu is opened again");
+    g_Program = Rally;
+    Frames(20);
+    g_Program = 0;
+    Frames(20);
+    Check(!is_incomplete(), "until the game was played");
+}
+
+// the space in the list of games, where all of them can be shown
+static void TestWidths()
+{
+    static constexpr size_t max = 39;
+    bool ok = true;
+    for (const TaskType type : { Task_Make, Task_MakeAll, Task_Restore, Task_Edit, Task_Delete })
+        for (int result = 0; result <= Outcome_Failed; result++)
+            for (const int count : { 0, 1, 2, 100, 101 })
+            {
+                const std::string text = GetReportText({ .Type = type, .Result = (Outcome)result, .Game = "Game", .OldSave = "2025-12-27 21.15.00", .Done = count, .Failed = count / 2, .Skipped = count }, "2026-01-01 00.00.00").Text;
+                const size_t end = text.find('\n');
+                const bool fits = std::min(end, text.size()) <= max && (end == std::string::npos || (text.size() - end - 1 <= max && text.find('\n', end + 1) == std::string::npos));
+                if (!fits)
+                    printf("     %s\n", text.c_str());
+                ok = ok && fits;
+            }
+    Check(ok, "all messages fit");
+}
+
+static void TestSearch()
+{
+    g_Draw = DrawMenu;
+    Open();
+    Check(GetList()->ContentSize.y < 4 * Theme::RowHeight, "a few games");
+    g_IsThreadStuck = true;
+    for (u64 i = 0; i < 80; i++)
+        g_Manager.Games.push_back({ 0x0100000001000000 + (i << 16), { { "a", { { .Name = "2026-01-01 00.00.00", .Game = "Game " + std::to_string(i) } } } } });
+    Frames(2);
+    const float height = GetWindow(Title)->Size.y, all = GetList()->ContentSize.y;
+    strcpy(g_Search.Text, "game 42");
+    Frames(2);
+    Check(GetWindow(Title)->Size.y == height && all > 80 * Theme::RowHeight && GetList()->ContentSize.y < 2 * Theme::RowHeight, "many can be searched, and the window stays as high");
+    Press(GetGameRow(0x0100000001000000 + (42ul << 16)));
+    Check(g_Page == Page_Backups && GetName(g_Manager, g_Game) == "Game 42", "what was found opens");
+    PressButton(HidNpadButton_B);
+    Check(g_Search.Text[0] != 0, "the search is still there after going back");
+    g_IsThreadStuck = false;
+    Open();
+    Check(g_Search.Text[0] == 0, "but not when the menu is opened again");
+}
+
+static void TestWrongSettings()
+{
+    g_Config = "count = 1000\n";
+    Start();
+    Check(g_WantedSettings.Count == 0, "with a mistake in the settings, no backup is deleted");
+}
+
+static void TestHud()
+{
+    g_IsHudShown = false;
+    SetSave("third");
+    g_Clock += 3600;
+    g_Program = Rally;
+    Frames(20);
+    g_Program = 0;
+    Frames(20);
+    g_Page = Page_Games;
+    Check(GetFooter() == "Save backed up\nPepper Rally", "the list of games says which one was backed up");
+    Check(g_IsHudShown && std::string(Describe()) == "On", "a message is shown after a game was closed");
+    g_Draw = DrawHud;
+    Frames(5);
+    Check(GetWindow("Save hud") != nullptr && g_IsHudShown, "over the home menu");
+    g_Ns += MessageMs * 1000000;
+    Frames(3);
+    Check(GetWindow("Save hud") == nullptr && !g_IsHudShown, "and gone after a few seconds");
+    g_WantedSettings.ShowsMessages = false;
+    SetSave("fourth");
+    g_Clock += 3600;
+    g_Program = Rally;
+    Frames(20);
+    g_Program = 0;
+    Frames(20);
+    Check(!g_IsHudShown && GetRows(FindGame(g_Manager, Rally)).front().What->Made == Reason_Closed, "it can be turned off");
+    // the menu can be closed before it's done
+    Report report = { .Type = Task_MakeAll, .Result = Outcome_Done, .Done = 2 };
+    Check(!HasFailed(report) && std::string(GetShortText(report)) == "All saves backed up", "backing up all has a message too");
+    report.Failed = 1;
+    Check(HasFailed(report) && std::string(GetShortText(report)) == "Not all saves backed up", "also if some failed");
+    CloseMenu();
+    Check(!g_IsOpen && !g_Config.empty(), "closing the menu saves the settings");
+}
+
+int main()
+{
+    g_Sd.Now["/config"] = std::nullopt;
+    AddSave(Rally, 1, { { "/save", "first" } });
+    AddSave(Umberfall, 1, { { "/save", "a" } });
+    AddSave(Bay, 1, { { "/save", "b" } });
+    Ui_Init();
+    g_Save.Load<4096>(g_Settings);
+    Manager_Set(g_Settings);
+    TestTexts();
+    TestPages();
+    TestRestore();
+    TestBackup();
+    TestNames();
+    TestGames();
+    TestSettings();
+    TestIncomplete();
+    TestHud();
+    TestWidths();
+    TestSearch();
+    TestWrongSettings();
+    return CheckResult();
+}

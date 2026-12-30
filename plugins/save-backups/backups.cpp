@@ -1,0 +1,588 @@
+#include "backups.h"
+#include "config.h"
+#include "nx2-imgui/overlay.h"
+#include <algorithm>
+#include <stdio.h>
+
+#define FOLDER "/config/nx2-imgui-save-backups"
+static constexpr char Root[] = FOLDER "/backups", Marker[] = "restoring.txt"; // in the folder of a save
+static constexpr char Unfinished[] = ".tmp";
+static constexpr int  ClockTries = 10;
+static constexpr s64  ClockAgainNs = 100000000;
+
+static FsFileSystem* GetSdCard() { return Overlay_OpenSdCard() ? fsdevGetDeviceFileSystem("sdmc") : nullptr; }
+
+static bool LogFailure(const char* what, const std::string& path, Result rc)
+{
+    Overlay_Log("can't %s %s: 0x%x", what, path.c_str(), rc);
+    return false;
+}
+
+static void Commit(FsFileSystem* sd)
+{
+    if (const Result rc = fsFsCommit(sd); R_FAILED(rc))
+        LogFailure("save to", "the sd card", rc);
+}
+
+static std::string GetIdText(u64 id)
+{
+    char text[17];
+    snprintf(text, sizeof(text), "%016lx", (unsigned long)id);
+    return text;
+}
+
+static std::string GetPath(u64 id) { return Root + ("/" + GetIdText(id)); }
+static std::string GetPath(u64 id, const std::string& key) { return GetPath(id) + "/" + key; }
+static std::string GetPath(const BackupPlace& place) { return GetPath(place.Id, place.Key) + "/" + place.Name; }
+
+static bool ReplaceFile(const std::string& path, const std::string& text)
+{
+    return Overlay_ReplaceFile(("sdmc:" + path).c_str(), ("sdmc:" + path + Unfinished).c_str(), text.data(), text.size());
+}
+
+// the other one is still there if writing was cut off
+static Result ReadText(FsFileSystem* sd, const std::string& path, std::string* out)
+{
+    const Result rc = Files_ReadText(sd, path, out);
+    return rc == FsNotFound ? Files_ReadText(sd, path + Unfinished, out) : rc;
+}
+
+std::string Backups_GetTime()
+{
+    // never keep the clock open: hbmenu couldn't open it when two plugins did
+    Result rc = timeInitialize();
+    for (int i = 0; i < ClockTries && R_FAILED(rc); i++)
+    {
+        svcSleepThread(ClockAgainNs);
+        rc = timeInitialize();
+    }
+    TimeCalendarTime time = {};
+    if (R_SUCCEEDED(rc))
+    {
+        u64 now = 0;
+        TimeCalendarAdditionalInfo info;
+        rc = timeGetCurrentTime(TimeType_UserSystemClock, &now);
+        if (R_SUCCEEDED(rc))
+            rc = timeToCalendarTimeWithMyRule(now, &time, &info);
+        timeExit();
+    }
+    if (R_FAILED(rc))
+    {
+        LogFailure("read", "the clock", rc);
+        return "";
+    }
+    char text[48];
+    snprintf(text, sizeof(text), "%04u-%02u-%02u %02u.%02u.%02u", time.year, time.month, time.day, time.hour, time.minute, time.second);
+    return text;
+}
+
+// ---- info.ini
+
+static constexpr const char* ReasonNames[] = { "closed", "asked", "restoring", "incomplete" };
+
+static std::string FormatInfo(const Backup& backup)
+{
+    std::string text;
+    Config::Add(text, "name", backup.Label);
+    Config::Add(text, "game", backup.Game);
+    Config::Add(text, "user", backup.User);
+    Config::Add(text, "made", ReasonNames[backup.Made]);
+    Config::Add(text, "minutes", (int)backup.Minutes);
+    Config::Add(text, "keep", backup.IsKept);
+    Config::Add(text, "files", (int)backup.What.Files);
+    Config::Add(text, "size", std::to_string(backup.What.Size));
+    if (backup.HasHash)
+        Config::Add(text, "hash", GetIdText(backup.What.Hash));
+    Config::Add(text, "save_size", std::to_string(backup.Space.Data));
+    Config::Add(text, "journal_size", std::to_string(backup.Space.Journal));
+    return text;
+}
+
+template<typename T> static bool ParseLarge(std::string_view text, T* out, int base = 10)
+{
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, base);
+    return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+}
+
+// returns the first wrong name, or an empty one
+static std::string ParseInfo(const std::string& text, Backup* out)
+{
+    return std::string(Config::Read(text.c_str(), [&](std::string_view name, std::string_view raw)
+    {
+        const std::string_view value = Config::Trim(raw);
+        if (name == "name" || name == "game" || name == "user")
+        {
+            (name == "name" ? out->Label : name == "game" ? out->Game : out->User) = value;
+            return true;
+        }
+        if (name == "made")
+        {
+            const auto reason = std::find(std::begin(ReasonNames), std::end(ReasonNames), value);
+            if (reason == std::end(ReasonNames))
+                return false;
+            out->Made = (Reason)(reason - std::begin(ReasonNames));
+            return true;
+        }
+        if (name == "minutes")
+            return ParseLarge(value, &out->Minutes);
+        if (name == "keep")
+            return Config::ParseNumber(value, 0, 1, &out->IsKept);
+        if (name == "files")
+            return ParseLarge(value, &out->What.Files);
+        if (name == "size")
+            return ParseLarge(value, &out->What.Size);
+        if (name == "hash")
+            return out->HasHash = ParseLarge(value, &out->What.Hash, 16);
+        if (name == "save_size")
+            return ParseLarge(value, &out->Space.Data);
+        if (name == "journal_size")
+            return ParseLarge(value, &out->Space.Journal);
+        return true;
+    }));
+}
+
+// ---- the library
+
+static SaveBackups* FindSave(Library* library, u64 id, const std::string& key)
+{
+    for (GameBackups& game : *library)
+        for (SaveBackups& save : game.Saves)
+            if (game.Id == id && save.Key == key)
+                return &save;
+    return nullptr;
+}
+
+static Backup* Find(Library* library, const BackupPlace& place)
+{
+    SaveBackups* save = FindSave(library, place.Id, place.Key);
+    if (save == nullptr)
+        return nullptr;
+    const auto backup = std::find_if(save->Backups.begin(), save->Backups.end(), [&](const Backup& backup) { return backup.Name == place.Name; });
+    return backup != save->Backups.end() ? &*backup : nullptr;
+}
+
+const Backup* Backups_Find(const Library& library, const BackupPlace& place) { return Find(const_cast<Library*>(&library), place); }
+
+// newest first
+static void Add(Library* library, u64 id, const std::string& key, const Backup& backup)
+{
+    SaveBackups* save = FindSave(library, id, key);
+    if (save == nullptr)
+    {
+        auto game = std::find_if(library->begin(), library->end(), [&](const GameBackups& game) { return game.Id == id; });
+        if (game == library->end())
+            game = library->insert(game, GameBackups{ id, {} });
+        save = &game->Saves.emplace_back(SaveBackups{ key, {}, false });
+    }
+    const auto place = std::find_if(save->Backups.begin(), save->Backups.end(), [&](const Backup& other) { return other.Name < backup.Name; });
+    save->Backups.insert(place, backup);
+}
+
+static void Remove(Library* library, const BackupPlace& place)
+{
+    for (GameBackups& game : *library)
+    {
+        if (game.Id != place.Id)
+            continue;
+        for (SaveBackups& save : game.Saves)
+            if (save.Key == place.Key)
+                std::erase_if(save.Backups, [&](const Backup& backup) { return backup.Name == place.Name; });
+        std::erase_if(game.Saves, [](const SaveBackups& save) { return save.Backups.empty(); });
+    }
+    std::erase_if(*library, [](const GameBackups& game) { return game.Saves.empty(); });
+}
+
+static bool RemoveMarker(FsFileSystem* sd, u64 id, const std::string& key)
+{
+    bool ok = true;
+    const std::string path = GetPath(id, key) + "/" + Marker;
+    for (const std::string& file : { path, path + Unfinished })
+        if (const Result rc = Files_RemoveFile(sd, file); R_FAILED(rc) && rc != FsNotFound)
+            ok = LogFailure("remove", file, rc);
+    Commit(sd);
+    return ok;
+}
+
+// calls use for each folder in it. one that isn't there is empty
+template<typename F> static bool ForEachFolder(FsFileSystem* sd, const std::string& path, const CanGoOn& can_go_on, F&& use, bool* out_has_marker = nullptr)
+{
+    std::vector<FileEntry> entries;
+    const Result rc = Files_List(sd, path, &entries);
+    if (R_FAILED(rc))
+        return rc == FsNotFound || LogFailure("read", path, rc);
+    bool ok = true;
+    for (const FileEntry& entry : entries)
+    {
+        if (!can_go_on())
+            return false;
+        if (entry.IsFolder)
+            ok = use(entry.Name) && ok;
+        else if (out_has_marker != nullptr && entry.Name == Marker)
+            *out_has_marker = true;
+    }
+    return ok;
+}
+
+static bool ReadInfo(FsFileSystem* sd, const BackupPlace& place, Backup* out)
+{
+    const std::string path = GetPath(place) + "/info.ini";
+    std::string text;
+    if (const Result rc = ReadText(sd, path, &text); R_FAILED(rc))
+        return LogFailure("read", path, rc);
+    *out = { .Name = place.Name };
+    const std::string wrong = ParseInfo(text, out);
+    if (!wrong.empty())
+        Overlay_Log("wrong '%s' in %s", wrong.c_str(), path.c_str());
+    return wrong.empty();
+}
+
+static bool ReadBackup(FsFileSystem* sd, const BackupPlace& place, const Library& known, Library* out)
+{
+    const std::string path = GetPath(place);
+    // it was cut off
+    if (path.ends_with(Unfinished))
+    {
+        const Result rc = Files_RemoveFolder(sd, path);
+        return R_SUCCEEDED(rc) || LogFailure("remove", path, rc);
+    }
+    if (const Backup* backup = Backups_Find(known, place); backup != nullptr)
+    {
+        Add(out, place.Id, place.Key, *backup);
+        return true;
+    }
+    Backup backup;
+    if (!ReadInfo(sd, place, &backup))
+        return false;
+    Add(out, place.Id, place.Key, backup);
+    return true;
+}
+
+static bool ReadSave(FsFileSystem* sd, u64 id, const std::string& key, const Library& known, const CanGoOn& can_go_on, Library* out)
+{
+    bool has_marker = false;
+    const bool ok = ForEachFolder(sd, GetPath(id, key), can_go_on, [&](const std::string& name) { return ReadBackup(sd, { id, key, name }, known, out); }, &has_marker);
+    if (!has_marker)
+        return ok;
+    if (SaveBackups* save = FindSave(out, id, key); save != nullptr)
+        save->IsIncomplete = true;
+    else if (ok)
+        return RemoveMarker(sd, id, key); // the backups were deleted by hand
+    return ok;
+}
+
+bool Backups_Read(Library* library, const CanGoOn& can_go_on)
+{
+    FsFileSystem* sd = GetSdCard();
+    if (sd == nullptr)
+        return false;
+    Library read;
+    const bool ok = ForEachFolder(sd, Root, can_go_on, [&](const std::string& game)
+    {
+        u64 id = 0;
+        if (game.size() != 16 || !ParseLarge(game, &id, 16))
+            return true;
+        return ForEachFolder(sd, GetPath(id), can_go_on, [&](const std::string& key) { return ReadSave(sd, id, key, *library, can_go_on, &read); });
+    });
+    if (!can_go_on())
+        return false;
+    *library = std::move(read);
+    return ok;
+}
+
+bool Backups_Edit(Library* library, const BackupPlace& place, const std::string& label, bool is_kept)
+{
+    FsFileSystem* sd = GetSdCard();
+    Backup* backup = Find(library, place);
+    Backup changed;
+    // the user can have changed it since
+    if (sd == nullptr || backup == nullptr || !ReadInfo(sd, place, &changed))
+        return false;
+    changed.Label = label;
+    changed.IsKept = is_kept;
+    if (!ReplaceFile(GetPath(place) + "/info.ini", FormatInfo(changed)))
+        return false;
+    *backup = changed;
+    return true;
+}
+
+bool Backups_Delete(Library* library, const BackupPlace& place)
+{
+    FsFileSystem* sd = GetSdCard();
+    if (sd == nullptr)
+        return false;
+    // or half of it could be taken for a backup if this is cut off
+    const std::string path = GetPath(place), gone = path + Unfinished;
+    if (const Result rc = Files_RenameFolder(sd, path, gone); R_FAILED(rc))
+        return LogFailure("rename", path, rc);
+    Remove(library, place);
+    if (FindSave(library, place.Id, place.Key) == nullptr)
+        RemoveMarker(sd, place.Id, place.Key); // or it would be about the next backups
+    const Result rc = Files_RemoveFolder(sd, gone);
+    Commit(sd);
+    return R_SUCCEEDED(rc) || LogFailure("remove", gone, rc);
+}
+
+// ---- making one
+
+static Outcome GetOutcome(Result rc)
+{
+    if (rc == FilesStopped)
+        return Outcome_Stopped;
+    if (rc == FsInUse)
+        return Outcome_InUse;
+    return Files_IsCardFull(rc) ? Outcome_CardFull : Outcome_Failed;
+}
+
+static Outcome Fail(const char* what, const std::string& path, Result rc)
+{
+    if (rc != FilesStopped)
+        LogFailure(what, path, rc);
+    return GetOutcome(rc);
+}
+
+static std::string GetName(const Save& save) { return "the save " + GetIdText(save.Id) + "/" + save.Key; }
+
+void Backups_DeleteOld(Library* library, const BackupPlace& newest, int max_count, const std::function<bool(const BackupPlace&)>& is_wanted)
+{
+    std::vector<BackupPlace> old;
+    int count = 1;
+    for (const Backup& backup : FindSave(library, newest.Id, newest.Key)->Backups)
+        // with a wrong clock, the newest one can be anywhere
+        if (!backup.IsKept && backup.Name != newest.Name && ++count > max_count)
+            old.push_back({ newest.Id, newest.Key, backup.Name });
+    for (const BackupPlace& place : old)
+    {
+        // the user can have changed it since, to keep it
+        Backup backup;
+        if (!ReadInfo(GetSdCard(), place, &backup))
+            continue;
+        *Find(library, place) = backup;
+        if (!backup.IsKept && !is_wanted(place))
+            Backups_Delete(library, place);
+    }
+}
+
+static bool IsIncomplete(Library* library, u64 id, const std::string& key)
+{
+    const SaveBackups* save = FindSave(library, id, key);
+    return save != nullptr && save->IsIncomplete;
+}
+
+Outcome Backups_Make(Library* library, const Save& save, const std::string& game, Reason reason, u32 minutes, const CanGoOn& can_go_on, Backup* out)
+{
+    FsFileSystem* sd = GetSdCard();
+    if (sd == nullptr)
+        return Outcome_Failed;
+    if (!can_go_on())
+        return Outcome_Stopped;
+    // it would look like any other backup
+    if (reason == Reason_Asked && IsIncomplete(library, save.Id, save.Key))
+    {
+        Overlay_Log("%s is incomplete, so it isn't backed up", GetName(save).c_str());
+        return Outcome_Incomplete;
+    }
+    Backup backup = { .Game = game, .Made = reason, .Minutes = minutes, .HasHash = true };
+    if (const Result rc = Saves_GetSpace(save, &backup.Space); R_FAILED(rc))
+        return Fail("read the size of", GetName(save), rc);
+    OpenSave open;
+    if (const Result rc = open.Open(save, true); R_FAILED(rc))
+        return rc == FsNotFound ? Outcome_NoSave : Fail("open", GetName(save), rc);
+    const Folder from = { &open.Fs, "" };
+    if (const Result rc = Files_ReadContents(from, can_go_on, &backup.What); R_FAILED(rc))
+        return Fail("read", GetName(save), rc);
+    *out = backup;
+    if (backup.What.Files == 0)
+        return Outcome_NoSave;
+    if (const SaveBackups* known = FindSave(library, save.Id, save.Key); known != nullptr)
+        for (const Backup& other : known->Backups)
+        {
+            if (other.What != backup.What)
+                continue;
+            // its files can be damaged, or changed by the user
+            const std::string path = GetPath({ save.Id, save.Key, other.Name }) + "/files";
+            Contents there;
+            const Result rc = Files_ReadContents({ sd, path }, can_go_on, &there);
+            if (rc == FilesStopped)
+                return Outcome_Stopped;
+            if (R_SUCCEEDED(rc) && there == backup.What)
+            {
+                *out = other;
+                return Outcome_Same;
+            }
+            Overlay_Log("%s isn't what was backed up: 0x%x", path.c_str(), rc);
+        }
+
+    BackupPlace place = { save.Id, save.Key, Backups_GetTime() };
+    if (place.Name.empty())
+        return Outcome_Failed;
+    // the clock can be set back
+    for (int number = 2; Find(library, place) != nullptr; number++)
+        place.Name = place.Name.substr(0, 19) + "-" + std::to_string(number);
+    backup.Name = place.Name;
+    backup.User = Saves_GetUserName(save);
+
+    const std::string path = GetPath(place), unfinished = path + Unfinished;
+    Contents copied = {};
+    Result rc = Files_MakeFolder(sd, unfinished + "/files");
+    if (R_SUCCEEDED(rc))
+        rc = Files_Copy(from, { sd, unfinished + "/files" }, can_go_on, &copied);
+    open.Close();
+    Outcome outcome = R_SUCCEEDED(rc) ? Outcome_Done : Fail("copy to", unfinished, rc);
+    if (outcome == Outcome_Done && copied != backup.What)
+    {
+        Overlay_Log("%s changed while it was copied", GetName(save).c_str());
+        outcome = Outcome_Failed;
+    }
+    if (outcome == Outcome_Done && !ReplaceFile(unfinished + "/info.ini", FormatInfo(backup)))
+        outcome = Outcome_Failed;
+    if (outcome == Outcome_Done && R_FAILED(rc = Files_RenameFolder(sd, unfinished, path)))
+        outcome = Fail("rename", unfinished, rc);
+    if (outcome != Outcome_Done)
+    {
+        // if this fails too, it's done with the next Backups_Read()
+        (void)Files_RemoveFolder(sd, unfinished);
+        return outcome;
+    }
+    Commit(sd);
+    Add(library, save.Id, save.Key, backup);
+    *out = backup;
+    return Outcome_Done;
+}
+
+// ---- restoring one
+
+static bool SetIncomplete(Library* library, const BackupPlace& place)
+{
+    SaveBackups* save = FindSave(library, place.Id, place.Key);
+    save->IsIncomplete = save->IsIncomplete || ReplaceFile(GetPath(place.Id, place.Key) + "/" + Marker, place.Name);
+    return save->IsIncomplete;
+}
+
+// if the marker can't be removed, it's tried again when the game is played
+static void SetComplete(FsFileSystem* sd, SaveBackups* save, u64 id)
+{
+    if (save->IsIncomplete)
+        save->IsIncomplete = !RemoveMarker(sd, id, save->Key);
+}
+
+bool Backups_Played(Library* library, u64 id)
+{
+    FsFileSystem* sd = GetSdCard();
+    bool was_incomplete = false;
+    for (GameBackups& game : *library)
+        for (SaveBackups& save : game.Saves)
+            if (sd != nullptr && IsSameGame(game.Id, id) && save.IsIncomplete)
+            {
+                SetComplete(sd, &save, game.Id);
+                was_incomplete = true;
+            }
+    return was_incomplete;
+}
+
+static Result Replace(const Save& save, const Backup& backup, const Folder& from, const CanGoOn& can_go_on, Contents* out, bool* out_has_committed)
+{
+    // the game can have started while the sd card was written
+    if (!can_go_on())
+        return FilesStopped;
+    SaveSpace space;
+    Result rc = Saves_GetSpace(save, &space);
+    // a new save can have less space than the old one had
+    if (R_SUCCEEDED(rc) && space.Data < backup.Space.Data)
+    {
+        space = { backup.Space.Data, std::max(space.Journal, backup.Space.Journal) };
+        rc = Saves_Extend(save, space);
+    }
+    OpenSave open;
+    if (R_SUCCEEDED(rc))
+        rc = open.Open(save, false);
+    Contents read = {};
+    if (R_SUCCEEDED(rc))
+        rc = Files_Restore(from, &open.Fs, space.Journal, can_go_on, &read, out_has_committed);
+    // what is in the save now, before a game can change it
+    return R_SUCCEEDED(rc) ? Files_ReadContents({ &open.Fs, "" }, [] { return true; }, out) : rc;
+}
+
+Outcome Backups_Restore(Library* library, const BackupPlace& place, const std::string& game, const CanGoOn& can_go_on, std::string* out_old)
+{
+    FsFileSystem* sd = GetSdCard();
+    Backup backup;
+    if (sd == nullptr || !ReadInfo(sd, place, &backup))
+        return Outcome_Failed;
+    if (Find(library, place) == nullptr)
+    {
+        Overlay_Log("%s isn't in the list", GetPath(place).c_str());
+        return Outcome_Failed;
+    }
+    const auto set_complete = [&] { SetComplete(sd, FindSave(library, place.Id, place.Key), place.Id); };
+    std::vector<Save> saves;
+    if (const Result rc = Saves_List(&saves); R_FAILED(rc))
+        return Fail("list", "the saves", rc);
+    const auto save = std::find_if(saves.begin(), saves.end(), [&](const Save& save) { return save.Id == place.Id && save.Key == place.Key; });
+    if (save == saves.end())
+    {
+        set_complete(); // it was deleted
+        return Outcome_NoSave;
+    }
+
+    // before anything changes
+    const Folder from = { sd, GetPath(place) + "/files" };
+    Contents contents;
+    if (const Result rc = Files_ReadContents(from, can_go_on, &contents); R_FAILED(rc))
+    {
+        const Outcome outcome = Fail("read", from.Path, rc);
+        return rc == FsNotFound ? Outcome_Changed : outcome;
+    }
+    if (contents.Files == 0 || (backup.HasHash && contents != backup.What))
+        return Outcome_Changed;
+
+    // all old ones stay, or it could delete the one to restore
+    Backup now = {};
+    const bool was_incomplete = IsIncomplete(library, place.Id, place.Key);
+    const Outcome made = Backups_Make(library, *save, game, was_incomplete ? Reason_Incomplete : Reason_Restoring, 0, can_go_on, &now);
+    if (made != Outcome_Done && made != Outcome_Same && made != Outcome_NoSave)
+        return made;
+    if (made == Outcome_Done)
+    {
+        // it can be the only copy, and a bad sd card can lose what was written without an error
+        Contents there;
+        const std::string path = GetPath({ place.Id, place.Key, now.Name }) + "/files";
+        if (const Result rc = Files_ReadContents({ sd, path }, can_go_on, &there); R_FAILED(rc))
+            return Fail("read", path, rc);
+        if (there != now.What)
+        {
+            Overlay_Log("%s isn't what was backed up", path.c_str());
+            return Outcome_Failed;
+        }
+    }
+    if (!was_incomplete)
+        *out_old = now.Name;
+    if (now.What == contents)
+    {
+        set_complete();
+        return Outcome_Same;
+    }
+
+    if (!SetIncomplete(library, place))
+    {
+        RemoveMarker(sd, place.Id, place.Key);
+        return Outcome_Failed;
+    }
+    Contents written = {};
+    bool has_committed = false;
+    const Result rc = Replace(*save, backup, from, can_go_on, &written, &has_committed);
+    if (R_FAILED(rc) && rc != FilesStopped)
+        LogFailure("replace", GetName(*save), rc);
+    const bool is_done = R_SUCCEEDED(rc) && written == contents;
+    if (is_done || (!has_committed && !was_incomplete))
+        set_complete();
+    if (is_done)
+        return Outcome_Done;
+    if (!has_committed)
+    {
+        // what's full then is the console's storage
+        const Outcome outcome = GetOutcome(rc);
+        return outcome == Outcome_CardFull ? Outcome_Failed : outcome;
+    }
+    Overlay_Log("%s is incomplete", GetName(*save).c_str());
+    return Outcome_Incomplete;
+}

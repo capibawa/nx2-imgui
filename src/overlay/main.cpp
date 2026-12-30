@@ -108,6 +108,29 @@ struct GameWatch
     u64 InFrontPid() const { return IsPlaying() ? Programs.Game : Programs.Home; }
 };
 
+// what arrived since it was last logged, also while the layer is closed. it tells if input is missing or only ignored
+struct InputCount
+{
+    int  Touches, Sticks, Buttons;
+    u64  LastButtons;
+    bool WasTouching;
+
+    void Add(const InputState& in)
+    {
+        const u64 pressed = in.Buttons & ~LastButtons;
+        Touches += in.Touching && !WasTouching;
+        Sticks += (in.Buttons & StickDirections) != 0 && (LastButtons & StickDirections) == 0;
+        Buttons += __builtin_popcountll(pressed & ~StickDirections);
+        LastButtons = in.Buttons;
+        WasTouching = in.Touching;
+    }
+    void Log(const char* when)
+    {
+        Overlay_Log("input %s: %d touches, %d stick moves, %d buttons, held 0x%lx%s", when, Touches, Sticks, Buttons, LastButtons, WasTouching ? " and a touch" : "");
+        Touches = Sticks = Buttons = 0;
+    }
+};
+
 struct Host
 {
     OverlayStatus Status;
@@ -115,6 +138,7 @@ struct Host
     bool          SystemLight; // the console's theme, even if the menu has its own
     GameWatch     Game;
     MenuControl   Menu;
+    InputCount    Input;
     u64           ChatHeldAt; // if it stays down
     bool          OpenedWithChat;
     Plugin*       MenuPlugin; // the one whose menu is open, null for the list
@@ -222,6 +246,7 @@ static Result Open(Host& h)
     h.Second = { .Start = NowMs() };
     Overlay_Log("open: %s, game %lu%s, took %.1f ms", status.Handheld ? "handheld" : "docked", status.GamePid,
         status.GamePid != 0 && !h.Game.IsPlaying() ? " behind the home menu" : "", (NowNs() - start) / 1e6);
+    h.Input.Log("before");
     return 0;
 }
 
@@ -237,6 +262,7 @@ static void Close(Host& h, const char* reason)
     const Timing average = h.Session.Average(), max = h.Session.Max;
     Overlay_Log("close: %s, took %.1f ms. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f", reason, took, h.Session.Count,
         average.Ui, max.Ui, average.Draw, max.Draw, average.Present, max.Present);
+    h.Input.Log("while it was open");
 }
 
 // from back to front
@@ -385,7 +411,7 @@ static View FindView(Host& h, const InputState& in, u64 now)
     if (!in.Chat)
         h.ChatHeldAt = now + ChatHoldMs;
     const bool combo = (in.Buttons & MenuCombo) == MenuCombo, was_open = h.Menu.Open;
-    h.Menu.Update({ combo || now >= h.ChatHeldAt, in.Buttons != 0 || in.Touching, in.Home || in.Power });
+    h.Menu.Update({ combo || now >= h.ChatHeldAt, Input_IsHeld(in), in.Home || in.Power });
     if (h.Menu.Open && !was_open)
         h.OpenedWithChat = !combo;
     if (h.MenuPlugin != nullptr)
@@ -578,10 +604,10 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
     }
 }
 
-static void UpdateBlocking(Host& h, u64 now)
+static void UpdateBlocking(Host& h, bool has_menu, u64 now)
 {
-    const bool block = h.Shown == View_Menu || (h.GameBlocked && h.Menu.BlockGame);
-    if (block != h.GameBlocked || (h.Shown == View_Menu && now >= h.BlockAt))
+    const bool block = has_menu || (h.GameBlocked && h.Menu.BlockGame);
+    if (block != h.GameBlocked || (has_menu && now >= h.BlockAt))
     {
         Input_Block(block);
         h.BlockAt = now + GameCheckMs;
@@ -611,8 +637,13 @@ static void RunLoop(Host& h)
     {
         const u64 start = NowNs(), now = start / 1000000;
         const InputState in = Input_Read();
-        UpdateView(h, FindView(h, in, now), now);
-        UpdateBlocking(h, now);
+        h.Input.Add(in);
+        const View view = FindView(h, in, now);
+        // the home menu needs the input right away, and closing the layer takes a while
+        if (view != View_Menu)
+            UpdateBlocking(h, false, now);
+        UpdateView(h, view, now);
+        UpdateBlocking(h, h.Shown == View_Menu, now);
         if (h.Shown != View_None)
         {
             if (in.Capture)

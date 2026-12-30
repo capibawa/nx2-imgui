@@ -26,6 +26,13 @@ inline void Input_Add(InputState& in, u64 buttons, HidAnalogStickState left, Hid
     in.StickR = { in.StickR.x + right.x, in.StickR.y + right.y };
 }
 
+// from HidNpadButton_StickLLeft to HidNpadButton_StickRDown
+static constexpr u64 StickDirections = 0xFF << 16;
+
+// if the menu or the game has to wait until everything is released. a stick doesn't count: it can drift, or its controller
+// lies on it, and then neither of them would ever get the input
+inline bool Input_IsHeld(const InputState& in) { return (in.Buttons & ~StickDirections) != 0 || in.Touching; }
+
 // src/overlay reads them from the system, and src/mod gets them from the game's sdk
 
 Result     Input_Init();

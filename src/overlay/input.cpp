@@ -3,12 +3,14 @@
 #include "system.h"
 #include "../plugin/log.h"
 #include <initializer_list>
+#include <utility>
 
 static constexpr int MaxPrograms = 32;
 static constexpr float ScreenWidth = 1280, ScreenHeight = 720; // everything here is in this
 static constexpr s32 TouchWidth = 1920, TouchHeight = 1080;
 
 static u64 g_Blocked[MaxPrograms];
+static bool g_IsTaken[MaxPrograms]; // some don't use hid, those fail
 static int g_BlockedCount;
 
 static Result g_ChatResult, g_TouchResult;
@@ -136,10 +138,10 @@ InputState Input_Read()
 }
 
 // hidsysEnableAppletToGetInput for another program, 0 is this one. fails if it doesn't use hid
-static void AllowInput(u64 pid, bool allow)
+static Result AllowInput(u64 pid, bool allow)
 {
     const struct { u64 Allow, Pid; } in = { allow, pid };
-    (void)serviceDispatchIn(hidsysGetServiceSession(), 503, in);
+    return serviceDispatchIn(hidsysGetServiceSession(), 503, in);
 }
 
 static void FindPrograms()
@@ -167,10 +169,16 @@ void Input_Block(bool block)
         g_TouchResult = hidSetTouchScreenOutputRanges(TouchWidth, TouchHeight);
     }
     for (int i = 0; i < g_BlockedCount; i++)
-        AllowInput(g_Blocked[i], !block);
+    {
+        const Result rc = AllowInput(g_Blocked[i], !block);
+        if (block)
+            g_IsTaken[i] |= R_SUCCEEDED(rc);
+        else if (std::exchange(g_IsTaken[i], false) && R_FAILED(rc))
+            Overlay_Log("can't give the input back to program %lu: 0x%x. it may have ended", g_Blocked[i], rc);
+    }
     if (block)
     {
-        AllowInput(0, true);
+        (void)AllowInput(0, true);
         Mouse_Start();
     }
     else

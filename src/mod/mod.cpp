@@ -209,7 +209,7 @@ static void ShowWindows(NvnQueue* queue, const NvnWindow* window, int index)
         g.LastInput = in;
         g.LastDirection = direction;
         g.ShownAt = NowMs();
-        g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = in.Buttons != 0 || in.Touching });
+        g.Menu.Update({ .Combo = !o.StopRequested && HasMenuButtons(in), .Any = Input_IsHeld(in) });
         if (g.Menu.Open)
         {
             Touch_Start();

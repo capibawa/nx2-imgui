@@ -90,6 +90,7 @@ static struct
     int        HiddenPresents, Refused; // since it was hidden, and what the display didn't take
     u64        PresentedAt, TakeNs;     // how long the display needs for a picture
     bool       KeptOld;                 // it was hidden before the display took an empty one
+    bool       BlockedAtClose;
     u64        ClosedOver;              // the program behind it
     int        Index;
     u64        HiddenAt;
@@ -439,6 +440,7 @@ void Screen_Close(u64 behind_pid, u64)
 {
     g_Console.ScreenOpen = g_Console.Route = false;
     g_Console.ClosedOver = behind_pid;
+    g_Console.BlockedAtClose = g_Console.Blocked;
 }
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
@@ -553,6 +555,34 @@ static void RunPlugin(std::function<bool(u64 ms)> script, bool hud = false)
 static FakePlugin& Plugin0() { return *g_Console.Plugins[0]; }
 
 // ---- one plugin
+
+static void TestGivingInputBack()
+{
+    bool opened = false, waits = false, released = false;
+    RunPlugin([&](u64 ms)
+    {
+        // the left stick is stuck, or its controller lies on it
+        g_Console.In.Buttons = 1ull << 18;
+        g_Console.In.Buttons |= (ms > 1000 && ms < 1200) || (ms > 3000 && ms < 3500) ? (u64)OpenCombo : 0;
+        if (ms > 2000 && ms < 2100)
+            opened = g_Console.Blocked && g_Host.Menu.PassInput;
+        if (ms > 3300 && ms < 3400)
+            waits = g_Console.Blocked && g_Console.BlockedAtClose;
+        if (ms > 3700)
+            released = !g_Console.Blocked;
+        return ms < 4000;
+    });
+    Check(opened && waits && released, "a stuck stick keeps the input neither from the menu, nor from the game after it. only the buttons that close it do");
+    Check(g_Console.Log.find("3 buttons, held 0x40b00") != std::string::npos, "the log tells what is still held");
+
+    RunPlugin([&](u64 ms)
+    {
+        g_Console.In.Buttons = ms > 1000 && ms < 1200 ? (u64)OpenCombo : 0;
+        g_Console.In.Home = ms > 3000 && ms < 3100;
+        return ms < 4000;
+    });
+    Check(!g_Console.Blocked && !g_Console.BlockedAtClose && g_Console.Inits == 1, "after home, the home menu gets the input before the layer closes, which takes a while");
+}
 
 static void TestOpenAndClose()
 {
@@ -2195,11 +2225,24 @@ static void TestKaihen()
     for (size_t at = 0; (at = g_Console.Log.find("hud: ", at)) != std::string::npos; at++)
         huds += g_Console.Log.substr(at, g_Console.Log.find('\n', at) - at) + "; ";
     Check(huds == "hud: one, two; hud: one; " && g_Console.Inits == 2, "the log names the huds, but not again each time the layer opens");
+
+    RunPlugin([](u64 ms)
+    {
+        // two touches and a stick on the home menu, then a touch and a button in the menu
+        g_Console.In.Touching = (ms > 500 && ms < 700) || (ms > 1000 && ms < 1200) || (ms > 3000 && ms < 3200);
+        g_Console.In.Buttons = ms > 1500 && ms < 1700 ? 1ull << 17 : 0; // HidNpadButton_StickLUp
+        g_Console.In.Buttons |= ms > 3500 && ms < 3700 ? (u64)HidNpadButton_X : 0;
+        g_Console.In.Buttons |= (ms > 2000 && ms < 2200) || (ms > 5000 && ms < 5200) ? (u64)OpenCombo : 0;
+        return ms < 6000;
+    });
+    Check(g_Console.Log.find("input before: 2 touches, 1 stick moves, 3 buttons, held ") != std::string::npos
+        && g_Console.Log.find("input while it was open: 1 touches, 0 stick moves, 4 buttons") != std::string::npos, "the log tells what input arrived, also while the menu was closed");
 }
 
 int main()
 {
     TestOpenAndClose();
+    TestGivingInputBack();
     TestSystem();
     TestTheme();
     TestThemeSettings();

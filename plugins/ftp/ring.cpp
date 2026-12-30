@@ -7,7 +7,6 @@
 static constexpr size_t MenuSize = 0x80000;    // has to stay free
 static constexpr size_t MaxPartSize = 0x40000; // more never fits into a socket
 static constexpr size_t StackSize = 0x4000;
-static constexpr int    Priority = 0x2C;
 static constexpr u64    WaitNs = 250000000;
 
 bool Ring::Prepare(size_t size)
@@ -25,7 +24,7 @@ bool Ring::Prepare(size_t size)
     condvarInit(&m_ForSocket);
     m_Job = Job_None;
     m_IsCardBusy = false;
-    if (R_SUCCEEDED(threadCreate(&m_Thread, [](void* ring) { ((Ring*)ring)->RunCard(); }, this, nullptr, StackSize, Priority, -2)))
+    if (R_SUCCEEDED(threadCreate(&m_Thread, [](void* ring) { ((Ring*)ring)->RunCard(); }, this, nullptr, StackSize, ServerPriority, -2)))
     {
         if (R_SUCCEEDED(threadStart(&m_Thread)))
         {

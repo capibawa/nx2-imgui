@@ -3,6 +3,7 @@
 #include "clock.h"
 #include "files.h"
 #include "nx2-imgui/overlay.h"
+#include "ring.h"
 #include "session.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -14,7 +15,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static constexpr int    Priority = 0x2C; // the same as the menu
 static constexpr size_t StackSize = 0x8000;
 static constexpr int    WaitMs = 250;
 static constexpr u64    RetryMs = 1000, AddressMs = 2000;
@@ -63,7 +63,7 @@ static void RunClient(void* arg)
 
 static Result StartThread(Thread* thread, ThreadFunc run, void* arg)
 {
-    Result rc = threadCreate(thread, run, arg, nullptr, StackSize, Priority, -2);
+    Result rc = threadCreate(thread, run, arg, nullptr, StackSize, ServerPriority, -2);
     if (R_FAILED(rc))
         return rc;
     rc = threadStart(thread);

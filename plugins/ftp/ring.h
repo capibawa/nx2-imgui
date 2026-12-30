@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <switch.h>
 
+// the same as the overlay has for drawing. with a higher one, the menu stutters while files are copied
+static constexpr int ServerPriority = 59;
+
 class Ring
 {
 public:

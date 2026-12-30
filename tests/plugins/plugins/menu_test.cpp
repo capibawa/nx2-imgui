@@ -101,6 +101,13 @@ static bool WriteFile(const char* path, const char* text)
     return f != nullptr && fputs(text, f) >= 0 && fclose(f) == 0;
 }
 
+static void AddFolder(const std::string& name)
+{
+    const std::string folder = FOLDER "/" + name;
+    mkdir(folder.c_str(), 0700);
+    WriteFile((folder + "/" + name + ".nso").c_str(), "");
+}
+
 static void Frame(const InputState& in)
 {
     g_Ns += 50000000;
@@ -173,8 +180,10 @@ int main()
     Reopen();
     Check(!Manager_Update().CanRead, "it says when there is no folder");
 
-    for (const char* path : { FOLDER, FOLDER "/nx2-imgui", FOLDER "/renamed", FOLDER "/b", FOLDER "/A", FOLDER "/A/flags", FOLDER "/layeredfs", FOLDER "/.hidden", FOLDER "/__MACOSX" })
-        mkdir(path, 0700);
+    mkdir(FOLDER, 0700);
+    for (const char* name : { "nx2-imgui", "renamed", "b", "A", "layeredfs", ".hidden", "__MACOSX" })
+        AddFolder(name);
+    mkdir(FOLDER "/A/flags", 0700);
     WriteFile(FOLDER "/A/flags/manual.flag", "");
     WriteFile(FOLDER "/new.nso", "");
     WriteFile(FOLDER "/B.nso", "");
@@ -251,7 +260,7 @@ int main()
     Frames(10);
 
     g_Hen.IsSlow = true;
-    mkdir(FOLDER "/later", 0700);
+    AddFolder("later");
     Reopen();
     Press("later", "###run");
     Check(!Find("later")->IsKnown && !m.IsBusy, "a plugin can't be started before hen said if it runs");
@@ -293,6 +302,34 @@ int main()
     g_Hen.CommitError = 0;
     Reopen();
     Check(!m.CantSave, "but not forever");
+
+    const auto is_listed = [](const char* plugin) { Press(plugin, "###run"); return g_Hen.Asked == plugin; };
+    mkdir(FOLDER "/removed", 0700);
+    mkdir(FOLDER "/removed/flags", 0700);
+    WriteFile(FOLDER "/removed/flags/manual.flag", "");
+    g_Hen.States["removed"] = HenState_Running;
+    Reopen();
+    Check(is_listed("removed") && g_Hen.Action == HenActionType_Stop, "a removed plugin that still runs can be stopped");
+    Finish(0, HenState_Stopped);
+    Frames(10);
+    const bool was_hidden = !is_listed("removed");
+    Reopen();
+    Check(was_hidden && !is_listed("removed"), "then its folder isn't listed anymore");
+    WriteFile(FOLDER "/removed.nso", "");
+    Reopen();
+    Check(is_listed("removed") && g_Hen.Action == HenActionType_Start, "but it is if it's installed again");
+    Finish(HenResult_BadFile, HenState_Stopped);
+    Frames(10);
+    remove(FOLDER "/removed.nso");
+    WriteFile(FOLDER "/removed/wrong-name.nso", "");
+    Reopen();
+    Check(is_listed("removed"), "or if there's something else in its folder, so the menu can say what's wrong");
+    Finish(HenResult_NoFile, HenState_Stopped);
+    Frames(10);
+    g_Hen.States.erase("removed");
+    for (const char* path : { FOLDER "/removed/wrong-name.nso", FOLDER "/removed/flags/manual.flag", FOLDER "/removed/flags", FOLDER "/removed" })
+        remove(path);
+    Reopen();
 
     const auto is_failed = [&] { return !m.Plugins[1].WasRunning && m.Plugins[1].BootError != 0; };
     const bool was_failed = is_failed();
@@ -351,7 +388,7 @@ int main()
 
     Check(!m.HasMore, "all of them fit");
     for (int i = 0; i < MaxListed; i++)
-        mkdir((FOLDER "/many" + std::to_string(i)).c_str(), 0700);
+        AddFolder("many" + std::to_string(i));
     Reopen();
     Check(m.HasMore && m.Count == MaxListed, "it says when there are too many");
 
@@ -378,7 +415,11 @@ int main()
     PressButton(HidNpadButton_Down); // only shows the highlight again
     PressButton(HidNpadButton_Down);
     for (int i = 0; i < MaxListed; i++)
-        rmdir((FOLDER "/many" + std::to_string(i)).c_str());
+    {
+        const std::string many = "many" + std::to_string(i);
+        remove((FOLDER "/" + many + "/" + many + ".nso").c_str());
+        rmdir((FOLDER "/" + many).c_str());
+    }
     const ImGuiID last = ImGui::GetCurrentContext()->NavId;
     Reopen();
     Frames(5);

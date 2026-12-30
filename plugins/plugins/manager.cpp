@@ -53,6 +53,21 @@ static struct
 
 static void GetFlagPath(const char* name, char (&out)[128]) { snprintf(out, sizeof(out), FOLDER "/%s/flags/manual.flag", name); }
 
+// hpak deletes a plugin's files, but can't delete its folder, or the flags that a menu like this one made
+static bool IsRemoved(const char* name)
+{
+    char path[128];
+    snprintf(path, sizeof(path), FOLDER "/%s", name);
+    bool has_files = false;
+    const int error = ListDirectory(path, [&](const dirent& entry)
+    {
+        has_files |= strcmp(entry.d_name, ".") != 0 && strcmp(entry.d_name, "..") != 0 && strcasecmp(entry.d_name, "flags") != 0;
+    });
+    // a new version can be next to the folder
+    snprintf(path, sizeof(path), FOLDER "/%s.nso", name);
+    return error == 0 && !has_files && access(path, F_OK) != 0;
+}
+
 static void AddPlugin(const char* name, size_t length)
 {
     Manager& m = g_Manager;
@@ -73,6 +88,7 @@ static void AddPlugin(const char* name, size_t length)
     char flag[128];
     GetFlagPath(plugin.Name.name, flag);
     plugin.StartsAtBoot = access(flag, F_OK) != 0;
+    plugin.IsRemoved = IsRemoved(plugin.Name.name);
     m.Plugins[m.Count++] = plugin;
 }
 

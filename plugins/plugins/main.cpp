@@ -131,9 +131,13 @@ static void DrawFreeMemory()
 
 static void DrawList(Manager& m)
 {
-    // without these two there is no menu to start them again
-    const auto shows_menu = [](const ListedPlugin& plugin) { return plugin.IsSelf || strcasecmp(plugin.Name.name, OwnName) == 0 || strcasecmp(plugin.Name.name, LinkPluginName) == 0; };
-    const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, shows_menu);
+    const auto is_hidden = [](const ListedPlugin& plugin)
+    {
+        // without these two there is no menu to start them again
+        const bool shows_menu = plugin.IsSelf || strcasecmp(plugin.Name.name, OwnName) == 0 || strcasecmp(plugin.Name.name, LinkPluginName) == 0;
+        return shows_menu || (plugin.IsRemoved && plugin.State == HenState_Stopped);
+    };
+    const int rows = m.Count - (int)std::count_if(m.Plugins, m.Plugins + m.Count, is_hidden);
     if (rows == 0)
         return Theme::Message("No other plugins", Width, "Copy plugin .nso files to /kaihen/plugins");
 
@@ -146,7 +150,7 @@ static void DrawList(Manager& m)
 
     Theme::BeginList("list", Width, rows, ShownRows);
     for (int i = 0; i < m.Count; i++)
-        if (!shows_menu(m.Plugins[i]))
+        if (!is_hidden(m.Plugins[i]))
             DrawPlugin(m, m.Plugins[i]);
     Theme::EndList();
     if (m.HasMore)

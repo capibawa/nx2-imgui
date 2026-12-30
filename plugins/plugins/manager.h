@@ -9,6 +9,7 @@ struct ListedPlugin
     HenPluginName Name;
     bool          StartsAtBoot;
     bool          IsSelf;
+    bool          IsRemoved;      // only its folder is left. it can still run until kaihen restarts
     bool          WasRunning;     // since this plugin first saw it
     bool          IsKnown;        // hen said the state
     HenState      State;

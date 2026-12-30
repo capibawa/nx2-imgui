@@ -1,4 +1,4 @@
-# Plugins
+# Plugin Manager
 
 With this plugin you can start and stop kaiHEN plugins without restarting the console.
 

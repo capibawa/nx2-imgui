@@ -124,7 +124,7 @@ static void Reopen()
 static ImGuiWindow* GetList()
 {
     for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
-        if (strncmp(window->Name, "Plugins/list", 12) == 0)
+        if (strncmp(window->Name, "Plugin Manager/list", 19) == 0)
             return window;
     return nullptr;
 }

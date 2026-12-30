@@ -159,7 +159,7 @@ static void DrawList(Manager& m)
 static void DrawMenu()
 {
     Manager& m = Manager_Update();
-    if (Bundled::BeginListWindow("Plugins", Width))
+    if (Bundled::BeginListWindow("Plugin Manager", Width))
     {
         Theme::AlignFirstText();
         if (!m.CanRead)
@@ -185,7 +185,7 @@ static void DrawMenu()
 
 int main()
 {
-    OverlayInfo info = Bundled::Info(OwnName, "Plugins", DrawMenu);
+    OverlayInfo info = Bundled::Info(OwnName, "Plugin Manager", DrawMenu);
     info.OnOpenMenu = Manager_Open;
     return Overlay_Run(info);
 }

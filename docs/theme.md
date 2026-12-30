@@ -489,7 +489,7 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 | `TextRight(text, width)` | Ends at the right side of the column or window, or that far from here. |
 | `Label(name, width)` | A name. What you draw next is its value, and starts that far from the name's left side. |
 | `Placeholder(text, color)` | In the middle of what is left of the window, if there is nothing else to show. |
-| `Message(name, width, text, color)` | Why the window is empty, or what went wrong, with a smaller text below it that says what to do. See [Plugins](../plugins/plugins/main.cpp). |
+| `Message(name, width, text, color)` | Why the window is empty, or what went wrong, with a smaller text below it that says what to do. See the [Plugin Manager](../plugins/plugins/main.cpp). |
 | `SmallHint(text, width, color)` | A smaller explanation, dim without a color. Long ones get more lines. |
 | `AlignFirstText()` | Before a text at the top of a window, or the space above it looks too large. |
 | `GetSizeText(bytes)` | Like `1.5 MB`. |

@@ -389,7 +389,7 @@ static void DrawMenu()
     // in the middle, but on whole pixels even if a list makes it wider
     ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - Theme::WindowPadding, 40));
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX));
-    if (Theme::BeginWindow("FTP server", nullptr, ImGuiWindowFlags_NoMove))
+    if (Theme::BeginWindow("FTP Server", nullptr, ImGuiWindowFlags_NoMove))
     {
         ResetFocus();
         switch (g_Page)
@@ -425,7 +425,7 @@ int main()
 {
     if (const Result rc = Server_Start(); R_FAILED(rc))
         return rc;
-    OverlayInfo info = Bundled::Info(OwnName, "FTP server", DrawMenu);
+    OverlayInfo info = Bundled::Info(OwnName, "FTP Server", DrawMenu);
     info.OnOpenMenu = [] { g_HasBadPort = false; };
     info.OnDescribe = Describe;
     info.OnGetDot = [] { return GetDot(Server_GetStatus()); };

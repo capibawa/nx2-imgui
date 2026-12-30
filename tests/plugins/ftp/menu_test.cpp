@@ -103,7 +103,7 @@ static void Press(u64 button)
 // in the order of the menu
 enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_ReadOnly, Row_Idle, Row_Clients };
 
-static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP server"); }
+static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP Server"); }
 static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (Theme::RowHeight - Theme::ControlHeight) / 2; }
 static float GetRowY(int row) { return GetTop() + Theme::RowHeight + 8 + (row + 0.5f) * Theme::Settings::Height; }
 static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + 16 + Width - from_right, GetRowY(row)); }

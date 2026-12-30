@@ -1,4 +1,4 @@
-# FTP server
+# FTP Server
 
 With this plugin you can copy files between the SD card and a PC over your network, also while you play.
 

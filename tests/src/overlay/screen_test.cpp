@@ -19,7 +19,11 @@ static struct
     std::vector<std::string> Sent;
     Handle LastHandle;
     int    Requests, FailAt;
-    u64    FreeSlots, Behind;
+    u64    FreeSlots, Behind, Console, Top;
+    u64    SessionId;
+    int    TakenIds;
+    u32    FailRoute; // the value of 526 that doesn't work
+    bool   Shows;     // the last one that did
     u32    PresentedSlot, PresentedImage;
     const u8* Shared;
     size_t SharedSize;
@@ -27,7 +31,8 @@ static struct
     u32    Desc[32];
 
     // the display takes a new picture when it's done with a whole one
-    bool   IsLive;
+    bool   IsLive, WasShown;
+    bool   CanHide; // like for a screenshot
     u64    Ns, TakesAt, SignalAt; // the last two are 0 if there is nothing to do
     int    OnScreen = -1, Next = -1;
     u32    Notifications;
@@ -57,13 +62,6 @@ static u64 GetFreeSlots()
     return free_slots;
 }
 
-static bool IsEmptyOnScreen()
-{
-    const size_t size = g_Vi2.SharedSize / ScreenBufferCount;
-    const auto start = g_Vi2.Visible.begin() + g_Vi2.OnScreen * size;
-    return std::all_of(start, start + size, [](u8 value) { return value == 0; });
-}
-
 // what must not happen while the display reads a picture
 static void CheckOrder(const std::string& command, const void* in)
 {
@@ -73,11 +71,15 @@ static void CheckOrder(const std::string& command, const void* in)
         if ((GetFreeSlots() >> slot & 1) == 0)
             g_Vi2.Problems.push_back("a picture for a slot that the display still reads");
         g_Vi2.Next = command == "session 229" ? slot : -1;
+        if (command == "session 228" && !g_Vi2.Things.contains("shown"))
+            g_Vi2.Problems.push_back("the top screen keeps the last picture while it's hidden");
         g_Vi2.TakesAt = NextPicture();
     }
+    if (command == "session 252" && g_Vi2.WasShown && !g_Vi2.Things.contains("shown"))
+        g_Vi2.Problems.push_back("the top screen keeps a layer that is detached while it's hidden");
     if (g_Vi2.OnScreen < 0)
         return;
-    if (command == "router 526" && *(const u32*)in == 1 && !IsEmptyOnScreen())
+    if (command == "router 526" && *(const u32*)in == 1 && !g_Vi2.CanHide)
         g_Vi2.Problems.push_back("hidden with a picture on screen");
     if (command == "session 252" || command == "session 112" || command == "session 202" || command == "manager 324")
         g_Vi2.Problems.push_back(command + " with a picture on screen");
@@ -155,6 +157,12 @@ Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, 
         { "manager 322", "process" }, { "manager 102", "session" }, { "manager 324", "memory" }, { "session 102", "display" },
         { "session 202", "layer" }, { "session 252", "attached" }, { "session 112", "selected" },
     };
+    if (command == "manager 101")
+    {
+        memcpy(&g_Vi2.SessionId, in, 8);
+        if (g_Vi2.TakenIds-- > 0)
+            return MAKERESULT(114, 9);
+    }
     if (opens.contains(command))
         g_Vi2.Things.insert(opens.at(command));
     if (closes.contains(command))
@@ -189,13 +197,17 @@ Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, 
         memcpy(&g_Vi2.PresentedSlot, (const u8*)in + 8, 8);
     if (command == "router 526")
     {
+        if (g_Vi2.FailRoute == *(const u32*)in)
+            return 1;
+        g_Vi2.Shows = *(const u32*)in == 2;
+        g_Vi2.WasShown |= *(const u32*)in == 2;
         if (*(const u32*)in == 2)
             g_Vi2.Things.insert("shown");
         else
             g_Vi2.Things.erase("shown");
     }
-    if (command == "router 521" && memcmp(in, "screen0", 8) == 0)
-        memcpy(&g_Vi2.Behind, (const u8*)in + 16, 8);
+    if (command == "router 521")
+        memcpy(memcmp(in, "screen0", 8) == 0 ? &g_Vi2.Behind : memcmp(in, "screen1", 8) == 0 ? &g_Vi2.Console : &g_Vi2.Top, (const u8*)in + 16, 8);
     return 0;
 }
 
@@ -241,7 +253,7 @@ static void TestBlocks()
     (void)Screen_GetBuffer(&buffer);
     Screen_Copy(32, 1056, 96, height);
     Check(is_same(1, buffer.Pixels, 32, 1056, 96, height), "a part can be copied");
-    Screen_Close();
+    Screen_Close(50, 40);
     (void)Screen_Open();
     (void)Screen_GetBuffer(&buffer);
     for (int i = 0; i < width * ScreenStripHeight; i++)
@@ -250,7 +262,7 @@ static void TestBlocks()
     Screen_Copy(16, 128, 48, 256);
     Screen_Copy(16, 256, 48, 264);
     Check(is_same(0, buffer.Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
-    Screen_Close();
+    Screen_Close(50, 40);
 }
 
 static void TestColors()
@@ -281,12 +293,13 @@ static void TestColors()
     }
     Check(same, "translucent pixels look like they do in other programs");
     Check(solid, "solid ones stay as they are");
-    Screen_Close();
+    Screen_Close(50, 40);
 }
 
 static void TestClose()
 {
-    // right after a picture, and at any time in between
+    // right after a picture, and at any time in between. a hud without anything to show is hidden before
+    for (const bool hidden : { false, true })
     for (const u64 wait : { 0, 3000000, 16000000, 17000000, 100000000 })
     {
         g_Vi2 = {};
@@ -300,24 +313,30 @@ static void TestClose()
             std::fill_n(buffer.Pixels, ScreenWidth * ScreenStripHeight, 0xFFFFFFFF);
             Screen_Copy(0, 0, ScreenWidth, ScreenStripHeight);
             (void)Screen_Present();
-            (void)Screen_Show(50);
+            (void)Screen_Show(50, 40);
             Pass(i == 0 ? PictureNs : wait);
         }
+        g_Vi2.CanHide = true;
+        if (hidden)
+            Screen_Hide();
+        g_Vi2.CanHide = false;
+        // another program came to the front
         const u64 start = g_Vi2.Ns;
-        Screen_Close();
+        Screen_Close(60, 40);
+        Check(g_Vi2.Behind == 60 && g_Vi2.Console == 40, "the right programs are behind it until it's closed");
         for (const std::string& problem : g_Vi2.Problems)
             printf("%.0f ms after a picture: %s\n", wait / 1e6, problem.c_str());
         Check(g_Vi2.Problems.empty(), "the display is done with the pictures before they are taken away");
-        Check(g_Vi2.Ns - start < 150000000, "closing doesn't take long");
+        Check(g_Vi2.Ns - start < 220000000, "closing doesn't take long");
         Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
     }
 
     g_Vi2 = {};
     (void)Screen_Open();
     (void)Screen_Present();
-    (void)Screen_Show(50);
-    Screen_Close();
-    Check(g_Vi2.Ns < 400000000 && g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it also closes if the display never answers");
+    (void)Screen_Show(50, 40);
+    Screen_Close(50, 40);
+    Check(g_Vi2.Ns < 500000000 && g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it also closes if the display never answers");
 }
 
 int main()
@@ -329,7 +348,14 @@ int main()
     TestClose();
     g_Vi2 = {};
 
-    Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Things.size() == 7, "it opens a layer");
+    g_Vi2.TakenIds = 2;
+    Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Top == g_Vi2.SessionId, "it opens even if the display kept old layers");
+    const u64 taken = g_Vi2.SessionId;
+    Screen_Close(50, 40);
+    Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty() && g_Vi2.Top != taken, "nothing of it stays on the top screen");
+    g_Vi2.TakenIds = 0;
+
+    Check(R_SUCCEEDED(Screen_Open()) && g_Vi2.Things.size() == 7 && g_Vi2.SessionId == taken - 2, "it opens a layer");
     Check(!g_Vi2.Things.contains("shown"), "nothing is shown yet");
 
     ScreenBuffer first, second;
@@ -342,19 +368,34 @@ int main()
     Check(Screen_GetBuffer(&second), "until the display is done with it");
     Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 1 && g_Vi2.PresentedImage == 2 && !Screen_GetBuffer(&first) && first.Index == 0, "the buffers take turns");
 
-    Check(R_SUCCEEDED(Screen_Show(50)) && g_Vi2.Things.contains("shown") && g_Vi2.Behind == 50, "it shows the layer above a program");
+    Check(R_SUCCEEDED(Screen_Show(50, 40)) && g_Vi2.Things.contains("shown") && g_Vi2.Behind == 50, "it shows the layer above a program");
+    Check(g_Vi2.Console == 40, "the console's own ui is between them");
     size_t sent = g_Vi2.Sent.size();
-    Check(R_SUCCEEDED(Screen_Show(50)) && g_Vi2.Sent.size() == sent, "nothing is sent while that stays the same");
-    Check(R_SUCCEEDED(Screen_Show(60)) && g_Vi2.Behind == 60, "another program can come to the front");
+    Check(R_SUCCEEDED(Screen_Show(50, 40)) && g_Vi2.Sent.size() == sent, "nothing is sent while that stays the same");
+    Check(R_SUCCEEDED(Screen_Show(60, 40)) && g_Vi2.Behind == 60 && g_Vi2.Console == 40, "another program can come to the front");
     g_Vi2.FailAt = g_Vi2.Requests + 1;
-    Check(R_SUCCEEDED(Screen_Show(70)) && g_Vi2.Behind == 60 && R_SUCCEEDED(Screen_Show(70)) && g_Vi2.Behind == 70, "it tries again if the program wasn't ready");
+    Check(R_SUCCEEDED(Screen_Show(70, 40)) && g_Vi2.Behind == 60 && R_SUCCEEDED(Screen_Show(70, 40)) && g_Vi2.Behind == 70, "it tries again if the program wasn't ready");
     Screen_Hide();
     Check(!g_Vi2.Things.contains("shown"), "it hides the layer");
-    (void)Screen_Show(70);
-    Screen_Close();
+    (void)Screen_Show(70, 40);
+    Check(g_Vi2.Console == 40, "both programs are still behind it when it's shown again");
+    Screen_Close(50, 40);
     Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
 
-    const int requests = [] { g_Vi2.Requests = 0; g_Vi2.FailAt = 0; (void)Screen_Open(); const int count = g_Vi2.Requests; Screen_Close(); return count; }();
+    // a failed request doesn't change what the next layer does
+    for (const u32 failed : { 2u, 1u })
+    {
+        g_Vi2.FailRoute = failed;
+        (void)Screen_Open();
+        (void)Screen_Show(50, 40);
+        Screen_Close(50, 40);
+        g_Vi2.FailRoute = g_Vi2.Behind = g_Vi2.Console = 0;
+        (void)Screen_Open();
+        Check(R_SUCCEEDED(Screen_Show(50, 40)) && g_Vi2.Behind == 50 && g_Vi2.Console == 40 && g_Vi2.Shows, failed == 2 ? "it shows after it couldn't" : "it shows after it couldn't be hidden");
+        Screen_Close(50, 40);
+    }
+
+    const int requests = [] { g_Vi2.Requests = 0; g_Vi2.FailAt = 0; (void)Screen_Open(); const int count = g_Vi2.Requests; Screen_Close(50, 40); return count; }();
     bool clean = true;
     int opened = 0;
     for (int i = 1; i <= requests; i++)
@@ -365,11 +406,11 @@ int main()
         opened += ok;
         clean &= ok || (g_Vi2.Things.empty() && g_Vi2.Handles.empty());
         g_Vi2.FailAt = 0;
-        Screen_Close();
+        Screen_Close(50, 40);
         clean &= g_Vi2.Things.empty() && g_Vi2.Handles.empty();
     }
-    // the clean up of an earlier crash, and the two screens a game may not have
-    Check(clean && opened == 3, "it cleans up wherever opening fails");
+    // the clean up of an earlier crash
+    Check(clean && opened == 1, "it cleans up wherever opening fails");
 
     return CheckResult();
 }

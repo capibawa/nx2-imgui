@@ -102,7 +102,8 @@ struct GameWatch
             Focus = System_FindFocus();
         }
     }
-    bool IsPlaying() const { return Programs.Game != 0 && Focus.Game && !LeftGame; }
+    // the home menu only opens once the button is released, or quick settings if it's held
+    bool IsPlaying() const { return Programs.Game != 0 && Focus.Game && (!LeftGame || WasHome); }
     u64 InFrontPid() const { return IsPlaying() ? Programs.Game : Programs.Home; }
 };
 
@@ -208,7 +209,7 @@ static Result Open(Host& h)
 static void Close(Host& h, const char* reason)
 {
     const u64 start = NowNs();
-    Screen_Close();
+    Screen_Close(h.Game.InFrontPid(), h.Game.Programs.Home);
     const float took = (NowNs() - start) / 1e6f;
     h.BufferWaitSince = 0;
     h.Shown = View_None;
@@ -243,9 +244,12 @@ static RasterScene GetScene(const Host& h)
 static bool Draw(Host& h)
 {
     h.NeedsDraw |= Plugins_TakeChanges();
-    if (!h.NeedsDraw)
-        return true;
     const u64 start = NowNs(), now = start / 1000000;
+    // the display only takes one more picture while the layer is hidden
+    if (now < h.CaptureUntil)
+        h.BufferWaitSince = 0;
+    if (!h.NeedsDraw || now < h.CaptureUntil)
+        return true;
     ScreenBuffer buffer;
     if (!Screen_GetBuffer(&buffer))
     {
@@ -298,15 +302,16 @@ static const char* ShowLayer(Host& h, u64 now)
         h.OpenAfter = now + RetryMs;
         return "the screen stopped taking pictures";
     }
-    // the layer hides the console's own ui, like the volume, even if there is nothing on it. a hud can be on without
-    // anything to show
+    // a hud can be on without anything to show. then the console shows its own ui by itself, which is safer. but only once
+    // the display is done with the picture before that, or it stays on screen
     static constexpr RasterContent nothing = {};
-    if (!h.HasPicture || h.OnScreen == nothing || now < h.CaptureUntil)
+    ScreenBuffer next;
+    if (!h.HasPicture || now < h.CaptureUntil || (h.OnScreen == nothing && Screen_GetBuffer(&next)))
     {
         Screen_Hide();
         return nullptr;
     }
-    if (const Result rc = Screen_Show(h.Game.InFrontPid()); R_FAILED(rc))
+    if (const Result rc = Screen_Show(h.Game.InFrontPid(), h.Game.Programs.Home); R_FAILED(rc))
     {
         Overlay_Log("can't show the layer: 0x%x", rc);
         h.OpenAfter = now + RetryMs;

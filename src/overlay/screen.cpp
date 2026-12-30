@@ -74,23 +74,36 @@ struct Step
 // ids are ours to choose
 static constexpr u64 ClientId = 0x4D49584E; // NXIM
 static constexpr u64 LayerId = ClientId;
+static constexpr u64 NobodyId = ClientId - 1; // a screen that is routed to it shows nothing
+static constexpr int MaxSessions = 16;
+static constexpr Result NameTaken = MAKERESULT(114, 9);
 static constexpr u32 FirstImageId = 1;
 static constexpr u64 ProcessClient = 1; // the client id is a process id or our own
 enum : u32 { Notification_Display = 1, Notification_LayerDestroyed, Notification_LayerFree };
 
+// what the route puts on top of each other. each one shows what its program draws for that screen: games draw for the
+// lowest one, the console's own ui is on the middle one, and nobody but overlays uses the top one
+struct Route
+{
+    const char* Screen;
+    u64         Pid;
+    Result      Error;
+};
+static Route g_Behind = { "screen0" }, g_Console = { "screen1" };
+static constexpr char TopScreen[] = "screen2", TopDisplay[] = "overlay0";
+
 static TipcService g_ManagerRoot, g_Manager, g_Session, g_RouterRoot, g_Router;
 static Handle      g_Event;
+static u64         g_SessionId;
 static u32         g_Slot, g_Memory;
 static u8*         g_Images; // the pixels in the order the display wants
 static u32*        g_Pixels; // one strip, behind the images
 static int         g_Index, g_OpenSteps;
-static bool        g_Shown;
-static u64         g_Behind;
-static Result      g_RouteError;
+static bool        g_Shown, g_WasShown; // now, and since it was opened
 
 static constexpr u64 DisplayWaitNs = 50000000; // some pictures at 60 hz
 static constexpr u64 DisplayPollNs = 1000000;
-static constexpr u64 HideNs = 34000000;        // two pictures. nothing tells when the display is done with it
+static constexpr u64 PictureNs = 17000000;     // nothing tells when the display is done with a change, so wait for some
 
 // the display only turns pictures in handheld that are made of blocks, like those of games.
 // a block is a column of gobs, which have 16x8 pixels. see cpu_window.c in libounce
@@ -151,8 +164,17 @@ static Result OpenProcess()
 
 static Result OpenSession()
 {
-    const struct { u64 Id, Flags; } in = { ClientId, 0 };
-    return tipcDispatchInOut(&g_Manager, 101, in, g_Slot, .out_num_objects = 1, .out_objects = &g_Session);
+    // if the display didn't let go of an old layer, its id stays taken until the console restarts
+    for (int i = 0;; i++)
+    {
+        g_SessionId = ClientId + i;
+        const struct { u64 Id, Flags; } in = { g_SessionId, 0 };
+        const Result rc = tipcDispatchInOut(&g_Manager, 101, in, g_Slot, .out_num_objects = 1, .out_objects = &g_Session);
+        if (R_SUCCEEDED(rc) && i > 0)
+            Overlay_Log("the display still has %d old layers", i);
+        if (rc != NameTaken || i == MaxSessions - 1)
+            return rc;
+    }
 }
 static void CloseSession()
 {
@@ -231,40 +253,48 @@ static bool WaitForNotification(u32 index)
     return false;
 }
 
-static Result OpenRouter()
+static Result SetRoute(const char* screen, u64 client) { return Send(g_Router, 521, Name(screen), ProcessClient, client); }
+
+static Result OpenRouter() { return OpenService("vi2:m2", 0x8001, &g_RouterRoot, &g_Router); }
+static void CloseRouter() { CloseService(&g_RouterRoot, &g_Router); }
+
+static Result TakeTopScreen() { return SetRoute(TopScreen, g_SessionId); }
+static void LeaveTopScreen()
 {
-    const Result rc = OpenService("vi2:m2", 0x8001, &g_RouterRoot, &g_Router);
-    if (R_FAILED(rc))
-        return rc;
-    for (const char* screen : { "screen1", "screen2" })
-        if (const Result route = Send(g_Router, 521, Name(screen), ProcessClient, ClientId); R_FAILED(route))
-            Overlay_Log("can't use %s: 0x%x", screen, route);
-    return rc;
-}
-static void CloseRouter()
-{
-    if (g_Router.session != INVALID_HANDLE)
-        CloseService(&g_RouterRoot, &g_Router);
+    (void)SetRoute(TopScreen, NobodyId);
+    if (g_Shown)
+    {
+        svcSleepThread(PictureNs);
+        Screen_Hide();
+        svcSleepThread(2 * PictureNs);
+    }
 }
 
-static Result OpenDisplay() { return Send(g_Session, 101, Name("overlay"), Notification_Display); }
+static Result OpenDisplay() { return Send(g_Session, 101, Name(TopDisplay), Notification_Display); }
 static void CloseDisplay()
 {
-    if (R_SUCCEEDED(Send(g_Session, 102, Name("overlay"))) && !WaitForNotification(Notification_Display))
+    if (R_SUCCEEDED(Send(g_Session, 102, Name(TopDisplay))) && !WaitForNotification(Notification_Display))
         Overlay_Log("the display didn't say that it's closed");
 }
 static Result OpenLayer() { return Send(g_Session, 201, LayerId, Notification_LayerDestroyed, Notification_LayerFree); }
 static void CloseLayer()
 {
-    // the layer has to be detached before
-    Send(g_Session, 112, Name("overlay"), Name("default"));
     if (R_SUCCEEDED(Send(g_Session, 202, LayerId)) && !WaitForNotification(Notification_LayerDestroyed))
         Overlay_Log("the display didn't say that the layer is gone");
 }
-static Result AttachLayer() { return Send(g_Session, 251, LayerId, Name("overlay")); }
-static void DetachLayer() { Send(g_Session, 252, LayerId); }
-static Result SelectLayer() { return Send(g_Session, 111, Name("overlay"), Name("default"), LayerId); }
+static Result AttachLayer() { return Send(g_Session, 251, LayerId, Name(TopDisplay)); }
+static void DetachLayer()
+{
+    Send(g_Session, 252, LayerId);
+    // only works once it's detached
+    Send(g_Session, 112, Name(TopDisplay), Name("default"));
+    if (g_Shown)
+        svcSleepThread(PictureNs);
+}
+static Result SelectLayer() { return Send(g_Session, 111, Name(TopDisplay), Name("default"), LayerId); }
 
+// they are closed in the opposite order. the top screen only lets go of a layer that was detached while it was shown,
+// so the route comes between them
 static constexpr Step Steps[] =
 {
     { "open the display manager", OpenManager, CloseManager },
@@ -273,9 +303,10 @@ static constexpr Step Steps[] =
     { "share the memory",         OpenMemory,  CloseMemory },
     { "register the images",      OpenImages,  nullptr },
     { "get the event",            OpenEvent,   CloseEvent },
-    { "open the router",          OpenRouter,  nullptr },
     { "open the display",         OpenDisplay, CloseDisplay },
     { "create the layer",         OpenLayer,   CloseLayer },
+    { "open the router",          OpenRouter,  CloseRouter },
+    { "take the top screen",      TakeTopScreen, LeaveTopScreen },
     { "attach the layer",         AttachLayer, DetachLayer },
     { "select the layer",         SelectLayer, nullptr },
 };
@@ -283,13 +314,15 @@ static constexpr Step Steps[] =
 Result Screen_Open()
 {
     g_Index = 0;
+    g_Shown = g_WasShown = false;
+    g_Behind.Pid = g_Console.Pid = 0;
     for (const Step& step : Steps)
     {
         const Result rc = step.Open();
         if (R_FAILED(rc))
         {
             Overlay_Log("can't %s: 0x%x", step.Name, rc);
-            Screen_Close();
+            Screen_Close(0, 0);
             return rc;
         }
         g_OpenSteps++;
@@ -391,21 +424,27 @@ static Result SetShown(bool shown)
     const Result rc = Send(g_Router, 526, shown ? 2u : 1u);
     if (R_SUCCEEDED(rc))
         g_Shown = shown;
+    g_WasShown |= g_Shown;
     return rc;
 }
 
-Result Screen_Show(u64 behind_pid)
+static void RouteProgram(Route& route, u64 pid)
 {
-    if (behind_pid != 0 && behind_pid != g_Behind)
-    {
-        // fails while the program starts
-        const Result rc = Send(g_Router, 521, Name("screen0"), ProcessClient, behind_pid);
-        if (R_SUCCEEDED(rc))
-            g_Behind = behind_pid;
-        else if (rc != g_RouteError)
-            Overlay_Log("can't show program %lu behind the overlay: 0x%x", behind_pid, rc);
-        g_RouteError = rc;
-    }
+    if (pid == 0 || pid == route.Pid)
+        return;
+    // fails while the program starts
+    const Result rc = SetRoute(route.Screen, pid);
+    if (R_SUCCEEDED(rc))
+        route.Pid = pid;
+    else if (rc != route.Error)
+        Overlay_Log("can't show program %lu on %s behind the overlay: 0x%x", pid, route.Screen, rc);
+    route.Error = rc;
+}
+
+Result Screen_Show(u64 behind_pid, u64 console_pid)
+{
+    RouteProgram(g_Behind, behind_pid);
+    RouteProgram(g_Console, console_pid);
     return g_Shown ? 0 : SetShown(true);
 }
 
@@ -414,12 +453,18 @@ void Screen_Hide()
     if (g_Shown)
         if (const Result rc = SetShown(false); R_FAILED(rc))
             Overlay_Log("can't hide the overlay: 0x%x", rc);
-    g_Behind = 0;
+    g_Behind.Pid = g_Console.Pid = 0;
 }
 
-// the display reads a picture for as long as it's on screen. if it's taken away before that, the screen can flicker
-static void RetirePictures()
+// the display reads a picture for as long as it's on screen. if it's taken away before that, the screen can flicker.
+// the top screen even keeps the last one while it's hidden, and the layer with it. so it gets an empty one, and then
+// none at all, while it's shown
+static void RetirePictures(u64 behind_pid, u64 console_pid)
 {
+    if (!g_WasShown)
+        return;
+    if (const Result rc = Screen_Show(behind_pid, console_pid); R_FAILED(rc))
+        Overlay_Log("can't show the overlay to close it: 0x%x", rc);
     const auto wait = [](const char* picture)
     {
         ScreenBuffer buffer;
@@ -437,11 +482,6 @@ static void RetirePictures()
     armDCacheFlush(image, ImageSize);
     (void)Screen_Present();
     wait("the last picture");
-    if (g_Shown)
-    {
-        Screen_Hide();
-        svcSleepThread(HideNs);
-    }
     Vi2PresentOptions options;
     vi2MakeBasicPresentOptions(&options, ScreenWidth, ScreenHeight, armGetSystemTick());
     options.flags &= ~1ull; // no picture
@@ -454,15 +494,13 @@ static void RetirePictures()
     }
     g_Index = (g_Index + 1) % ScreenBufferCount;
     wait("the empty picture");
+    svcSleepThread(3 * PictureNs);
 }
 
-void Screen_Close()
+void Screen_Close(u64 behind_pid, u64 console_pid)
 {
     if (g_OpenSteps == std::ssize(Steps))
-        RetirePictures();
-    Screen_Hide();
-    // before the layer is gone
-    CloseRouter();
+        RetirePictures(behind_pid, console_pid);
     while (g_OpenSteps > 0)
         if (const Step& step = Steps[--g_OpenSteps]; step.Close != nullptr)
             step.Close();

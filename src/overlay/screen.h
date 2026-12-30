@@ -1,4 +1,4 @@
-// a transparent layer on top of games, drawn by the cpu
+// a transparent layer on top of games and the console's own ui, drawn by the cpu
 #pragma once
 #include <switch.h>
 
@@ -16,7 +16,8 @@ struct ScreenBuffer
 Result Screen_Init();
 // the buffers start out transparent
 Result Screen_Open();
-void   Screen_Close();
+// needs the same programs as Screen_Show, they can be seen until it's done
+void   Screen_Close(u64 behind_pid, u64 console_pid);
 
 // the next one to draw. false while the display still reads it
 bool   Screen_GetBuffer(ScreenBuffer* out);
@@ -24,6 +25,7 @@ bool   Screen_GetBuffer(ScreenBuffer* out);
 void   Screen_Copy(int x0, int y0, int x1, int y1);
 Result Screen_Present();
 
-// call it again when the program behind the layer changes
-Result Screen_Show(u64 behind_pid);
+// call it again when one of the programs behind the layer changes. console_pid draws the volume, notifications and so on
+Result Screen_Show(u64 behind_pid, u64 console_pid);
+// the last picture can stay on screen, but it isn't in screenshots. the display only takes one more until it's shown again
 void   Screen_Hide();

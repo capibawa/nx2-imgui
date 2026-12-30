@@ -85,8 +85,12 @@ static struct
     Result     InitResult, PresentResult, ThemeResult;
     bool       RouteBroken, BufferBusy;
 
-    bool       ScreenOpen, Route, PreferHome;
+    bool       ScreenOpen, Route, PreferHome, HasConsole;
     int        Inits, Presents;
+    int        HiddenPresents, Refused; // since it was hidden, and what the display didn't take
+    u64        PresentedAt, TakeNs;     // how long the display needs for a picture
+    bool       KeptOld;                 // it was hidden before the display took an empty one
+    u64        ClosedOver;              // the program behind it
     int        Index;
     u64        HiddenAt;
     std::vector<u32> Pixels, Buffers[ScreenBufferCount], Shown;
@@ -427,14 +431,19 @@ Result Screen_Open()
     for (auto& buffer : g_Console.Buffers)
         buffer.assign(ScreenWidth * ScreenHeight, 0);
     g_Console.Index = 0;
+    g_Console.HiddenPresents = -1; // both buffers are free
     g_Console.ScreenOpen = true;
     return 0;
 }
-void Screen_Close() { g_Console.ScreenOpen = g_Console.Route = false; }
+void Screen_Close(u64 behind_pid, u64)
+{
+    g_Console.ScreenOpen = g_Console.Route = false;
+    g_Console.ClosedOver = behind_pid;
+}
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
     *out = { g_Console.Pixels.data(), g_Console.Index };
-    return !g_Console.BufferBusy;
+    return !g_Console.BufferBusy && g_Console.HiddenPresents < 1 && g_Console.Ns - g_Console.PresentedAt >= g_Console.TakeNs;
 }
 void Screen_Copy(int x0, int y0, int x1, int y1)
 {
@@ -457,24 +466,34 @@ Result Screen_Present()
 {
     if (R_FAILED(g_Console.PresentResult))
         return g_Console.PresentResult;
+    // it doesn't give a buffer back while it's hidden, and one is on screen
+    if (!g_Console.Route && g_Console.HiddenPresents++ >= 1)
+    {
+        g_Console.Refused++;
+        return 1;
+    }
     g_Console.Shown = g_Console.Buffers[g_Console.Index];
     const bool is_empty = std::all_of(g_Console.Shown.begin(), g_Console.Shown.end(), [](u32 pixel) { return pixel == 0; }); // before it closes
     g_IsUpToDate &= is_empty || g_Console.Shown == DrawAgain();
     g_Console.Presents++;
+    g_Console.PresentedAt = g_Console.Ns;
     g_HasStack &= g_StackSize >= 0x10000;
     g_Console.Index ^= 1;
     return 0;
 }
-Result Screen_Show(u64 behind_pid)
+Result Screen_Show(u64 behind_pid, u64 console_pid)
 {
+    g_Console.HasConsole = console_pid == HomePid;
     g_Console.PreferHome = behind_pid == HomePid;
     g_Console.Route = !g_Console.RouteBroken;
+    g_Console.HiddenPresents = 0;
     return g_Console.RouteBroken;
 }
 void Screen_Hide()
 {
     if (g_Console.Route)
         g_Console.HiddenAt = g_Console.Ns;
+    g_Console.KeptOld |= g_Console.Route && g_Console.Ns - g_Console.PresentedAt < g_Console.TakeNs;
     g_Console.Route = false;
 }
 
@@ -634,6 +653,7 @@ static void TestSystem()
         return ms < 2000;
     });
     Check(hidden && back, "it hides for a moment for screenshots");
+    Check(g_Console.Refused == 0, "and doesn't draw until it's back");
 
     bool blocked = false;
     RunPlugin([&](u64 ms)
@@ -725,12 +745,15 @@ static void TestHud()
 {
     HudRun run = HudAt(4900, [](u64) {});
     Check(run.Shown && !run.Blocked, "the hud shows over a game, and the game keeps its input");
+    Check(g_Console.HasConsole, "and the console can show the volume and notifications");
     Check(g_Console.Presents > 0 && g_Console.Presents < 8, "it only draws twice a second");
     Check(!HudAt(9000, [](u64) { g_Console.GameInFront = false; }).Shown, "it hides behind the home menu and the lock screen");
     Check(!HudAt(9000, [](u64) { g_Console.GamePid = 0; }).Shown, "it hides when the game ends");
 
     const auto home = [](u64 ms, u64 length) { g_Console.In.Home = ms < 5000 + length; };
     Check(!HudAt(5200, [&](u64 ms) { home(ms, 100); }).Shown, "home hides it right away");
+    Check(g_Console.ClosedOver == 100, "and closes it over the game, the home menu only opens after the release");
+    Check(!HudAt(9000, [](u64) { g_Console.GameInFront = false; }).Shown && g_Console.ClosedOver == HomePid, "without a press, it closes over what is in front now");
     Check(HudAt(9000, [&](u64 ms) { home(ms, 100); }).Shown, "it comes back in the game");
     Check(!HudAt(15000, [&](u64 ms) { home(ms, 800); }).Shown, "it stays away while quick settings are open");
     Check(HudAt(15000, [&](u64 ms) { home(ms, 800); if (ms > 10000 && ms < 10100) g_Console.In.Buttons = HidNpadButton_B; }).Shown, "b closes them");
@@ -746,6 +769,10 @@ static void TestHud()
     Check(run.Shown, "it comes back after the screen failed");
     RunPlugin([](u64 ms) { g_Console.InitResult = ms < 8000; return ms < 15000; }, true);
     Check(g_Console.Presents > 0 && g_Console.Inits <= 4 && g_Console.Log.find("can't open the overlay") == g_Console.Log.rfind("can't open the overlay"), "it tries again without a screen, slowly, and logs it once");
+
+    // several screenshots, the hud changes in all of them
+    run = HudAt(11000, [](u64 ms) { g_Console.In.Capture = ms % 1000 < 100; });
+    Check(run.Shown && g_Console.Inits == 1 && g_Console.Refused == 0, "it stays open for screenshots");
 
     Check(!HudAt(9000, [](u64) { Plugin0().HudShown = false; }).Shown, "the plugin can turn it off");
 
@@ -795,9 +822,38 @@ static void TestEmptyHud()
         closed = !g_Console.Route && !g_Console.Blocked;
         return ms < 14000;
     });
-    Check(empty && Plugin0().HudShown && Plugin0().Requests > 5, "a hud without anything to show doesn't hide the console's own ui");
-    Check(shown && empty_again, "it shows once there is something, and hides again after that");
+    Check(empty && Plugin0().HudShown && Plugin0().Requests > 5, "a hud without anything to show leaves the screens to the console");
+    Check(shown && empty_again && g_Console.Refused == 0, "it shows once there is something, and hides again after that");
     Check(menu && closed, "the menu still opens and closes over it");
+
+    // it was hidden before the display took the empty picture
+    shown = false;
+    Run({ { "test", nullptr, DrawHudWithText } }, [&](u64 ms)
+    {
+        g_HasHudText = ms > 5000;
+        if (ms > 4900 && ms < 5000)
+            g_Console.HiddenPresents = 1;
+        shown = g_Console.Route;
+        return ms < 6500;
+    });
+    Check(shown && g_Console.Refused == 0 && g_Console.Inits == 1, "it also shows if there was no buffer left");
+
+    // the plugin can answer at any time, and the display takes a picture a bit later
+    bool kept_old = false, hidden = true;
+    for (const u64 draw_ms : { 0, 15, 25, 30 })
+    {
+        FakePlugin slow = { "test", nullptr, DrawHudWithText };
+        slow.DrawMs = draw_ms;
+        Run({ slow }, [&](u64 ms)
+        {
+            g_Console.TakeNs = 16666667;
+            g_HasHudText = ms > 4500 && ms / 700 % 2 == 0;
+            return ms < 9500;
+        });
+        kept_old |= g_Console.KeptOld;
+        hidden &= g_Console.HiddenAt != 0 && g_Console.Inits == 1;
+    }
+    Check(hidden && !kept_old, "and it doesn't leave its last text on screen");
 }
 
 static void TestChatButton()

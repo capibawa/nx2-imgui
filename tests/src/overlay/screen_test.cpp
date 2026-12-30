@@ -244,24 +244,40 @@ static void TestBlocks()
     ScreenBuffer buffer;
     (void)Screen_GetBuffer(&buffer);
     for (int i = 0; i < width * ScreenStripHeight; i++)
-        buffer.Pixels[i] = 0xFF000000 | (i + 1);
+        buffer.Strips[0].Pixels[i] = 0xFF000000 | (i + 1);
     for (int y = 0; y < height; y += ScreenStripHeight)
-        Screen_Copy(0, y, width, std::min(y + ScreenStripHeight, height));
-    Check(is_same(0, buffer.Pixels, 0, 0, width, height), "every pixel is where the display reads it");
-    Check(is_same(1, buffer.Pixels, 0, 0, 0, 0), "the other buffer stays as it is");
+        Screen_Copy(buffer.Strips[0], 0, y, width, std::min(y + ScreenStripHeight, height));
+    Check(is_same(0, buffer.Strips[0].Pixels, 0, 0, width, height), "every pixel is where the display reads it");
+    Check(is_same(1, buffer.Strips[0].Pixels, 0, 0, 0, 0), "the other buffer stays as it is");
     (void)Screen_Present();
     (void)Screen_GetBuffer(&buffer);
-    Screen_Copy(32, 1056, 96, height);
-    Check(is_same(1, buffer.Pixels, 32, 1056, 96, height), "a part can be copied");
+    Screen_Copy(buffer.Strips[0], 32, 1056, 96, height);
+    Check(is_same(1, buffer.Strips[0].Pixels, 32, 1056, 96, height), "a part can be copied");
     Screen_Close(50, 40);
     (void)Screen_Open();
     (void)Screen_GetBuffer(&buffer);
     for (int i = 0; i < width * ScreenStripHeight; i++)
-        buffer.Pixels[i] = 0xFF000000 | (i + 1);
-    Screen_Copy(16, 120, 48, 128);
-    Screen_Copy(16, 128, 48, 256);
-    Screen_Copy(16, 256, 48, 264);
-    Check(is_same(0, buffer.Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
+        buffer.Strips[0].Pixels[i] = 0xFF000000 | (i + 1);
+    for (int y = 120, end; y < 264; y = end)
+    {
+        end = std::min((y / ScreenStripHeight + 1) * ScreenStripHeight, 264);
+        Screen_Copy(buffer.Strips[0], 16, y, 48, end);
+    }
+    Check(is_same(0, buffer.Strips[0].Pixels, 16, 120, 48, 264), "a part of several blocks can be copied");
+    (void)Screen_Present();
+    (void)Screen_GetBuffer(&buffer);
+    // each thread has its own strip, also when both are in the same block
+    std::fill_n(buffer.Strips[1].Pixels, width * ScreenStripHeight, 0xFF123456);
+    Screen_Copy(buffer.Strips[1], 16, ScreenStripHeight, 48, ScreenStripHeight * 2);
+    Screen_Copy(buffer.Strips[0], 16, 0, 48, ScreenStripHeight);
+    std::vector<u32> both(width * height);
+    for (int y = 0; y < ScreenStripHeight * 2; y++)
+        for (int x = 16; x < 48; x++)
+            both[y * width + x] = y < ScreenStripHeight ? 0xFF000000 | (y * width + x + 1) : 0xFF123456;
+    bool same = true;
+    for (int i = 0; i < width * height; i++)
+        same &= memcmp(&g_Vi2.Visible[size + PlaceOf(i % width, i / width)], &both[i], 4) == 0;
+    Check(same, "two strips don't get into each other's way");
     Screen_Close(50, 40);
 }
 
@@ -280,16 +296,16 @@ static void TestColors()
     // the fps display's background, its boxes, its small text, and the edge of a window, and one that can't be seen
     for (const u32 pixel : { 0xB2140E0Cu, 0x1EFFFFFFu, 0x96FFFFFFu, 0x80262626u, 0xBB393433u, 0x00FFFFFFu })
     {
-        buffer.Pixels[0] = pixel;
-        buffer.Pixels[1] = pixel | 0xFF000000;
-        Screen_Copy(0, 0, 16, 8);
+        buffer.Strips[0].Pixels[0] = pixel;
+        buffer.Strips[0].Pixels[1] = pixel | 0xFF000000;
+        Screen_Copy(buffer.Strips[0], 0, 0, 16, 8);
         u32 shown[2];
         memcpy(shown, &g_Vi2.Visible[0], sizeof(shown));
         const float alpha = (pixel >> 24) / 255.0f;
         for (int i = 0; i < 3; i++)
             for (const float behind : { 0.15f, 1.0f })
                 same &= fabsf(show(shown[0], i, behind) - ((pixel >> i * 8 & 0xFF) * alpha + 255 * behind * (1 - alpha))) < 6;
-        solid &= shown[1] == buffer.Pixels[1];
+        solid &= shown[1] == buffer.Strips[0].Pixels[1];
     }
     Check(same, "translucent pixels look like they do in other programs");
     Check(solid, "solid ones stay as they are");
@@ -310,8 +326,8 @@ static void TestClose()
             ScreenBuffer buffer;
             while (!Screen_GetBuffer(&buffer))
                 Pass(1000000);
-            std::fill_n(buffer.Pixels, ScreenWidth * ScreenStripHeight, 0xFFFFFFFF);
-            Screen_Copy(0, 0, ScreenWidth, ScreenStripHeight);
+            std::fill_n(buffer.Strips[0].Pixels, ScreenWidth * ScreenStripHeight, 0xFFFFFFFF);
+            Screen_Copy(buffer.Strips[0], 0, 0, ScreenWidth, ScreenStripHeight);
             (void)Screen_Present();
             (void)Screen_Show(50, 40);
             Pass(i == 0 ? PictureNs : wait);

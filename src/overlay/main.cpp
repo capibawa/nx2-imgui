@@ -15,6 +15,7 @@
 #include "menu.h"
 #include "plugins.h"
 #include "screen.h"
+#include "strips.h"
 #include "system.h"
 #include "updater.h"
 #include <algorithm>
@@ -151,6 +152,8 @@ struct Host
     bool          GameBlocked;
     u64           BlockAt;
 
+    Result        HelperResult; // if it failed, only one thread draws
+
     // since the layer was opened
     RasterContent Buffers[ScreenBufferCount];
     RasterContent OnScreen;
@@ -260,8 +263,8 @@ static void Close(Host& h, const char* reason)
     SetWanted(h);
 
     const Timing average = h.Session.Average(), max = h.Session.Max;
-    Overlay_Log("close: %s, took %.1f ms. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f", reason, took, h.Session.Count,
-        average.Ui, max.Ui, average.Draw, max.Draw, average.Present, max.Present);
+    Overlay_Log("close: %s, took %.1f ms. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f, second thread 0x%x", reason, took, h.Session.Count,
+        average.Ui, max.Ui, average.Draw, max.Draw, average.Present, max.Present, h.HelperResult);
     h.Input.Log("while it was open");
 }
 
@@ -314,8 +317,7 @@ static bool Draw(Host& h)
     if (h.HasPicture && content == h.OnScreen)
         return true;
     // the buffer can be more than one picture behind
-    static_assert(ScreenStripHeight % RasterTileSize == 0);
-    Raster_Draw(target, scene, Raster_FindChanges(target, h.Buffers[buffer.Index], content), buffer.Pixels, ScreenStripHeight, Screen_Copy);
+    Strips_Draw(target, scene, Raster_FindChanges(target, h.Buffers[buffer.Index], content), buffer.Strips);
     h.Buffers[buffer.Index] = content;
     const u64 draw_done = NowNs();
 
@@ -688,6 +690,7 @@ static int Run(void*)
     }
     if (R_SUCCEEDED(rc))
     {
+        g_Host.HelperResult = Strips_Init();
         RunLoop(g_Host);
         Input_Exit();
         Overlay_Log("stopped");

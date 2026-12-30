@@ -191,7 +191,8 @@ static void TestUpdates()
         const std::vector<u32> before = updated;
         Raster_GetContent(target, scene, &next);
         const RasterChanges changes = Raster_FindChanges(target, content, next);
-        Raster_Draw(target, scene, changes, strip.data(), strip_height, [&](int x0, int y0, int x1, int y1)
+        std::atomic<int> next_strip = 0;
+        Raster_Draw(target, scene, changes, strip.data(), strip_height, next_strip, [&](int x0, int y0, int x1, int y1)
         {
             for (int y = y0; y < y1; y++)
                 std::copy_n(&strip[y % strip_height * width + x0], x1 - x0, &updated[y * width + x0]);

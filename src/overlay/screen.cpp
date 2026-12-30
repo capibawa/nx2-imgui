@@ -97,7 +97,7 @@ static Handle      g_Event;
 static u64         g_SessionId;
 static u32         g_Slot, g_Memory;
 static u8*         g_Images; // the pixels in the order the display wants
-static u32*        g_Pixels; // one strip, behind the images
+static ScreenStrip g_Strips[ScreenStripCount]; // their pixels are behind the images
 static int         g_Index, g_OpenSteps;
 static bool        g_Shown, g_WasShown; // now, and since it was opened
 
@@ -182,14 +182,15 @@ static void CloseSession()
     tipcClose(&g_Session);
 }
 
-static constexpr size_t ImagesSize = ImageSize * ScreenBufferCount, PixelsSize = (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32);
+static constexpr size_t ImagesSize = ImageSize * ScreenBufferCount, StripSize = (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32);
 
 Result Screen_Init()
 {
-    g_Images = (u8*)memalign(0x10000, ImagesSize + PixelsSize);
+    g_Images = (u8*)memalign(0x10000, ImagesSize + ScreenStripCount * StripSize);
     if (g_Images == nullptr)
         return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
-    g_Pixels = (u32*)(g_Images + ImagesSize);
+    for (int i = 0; i < ScreenStripCount; i++)
+        g_Strips[i].Pixels = (u32*)(g_Images + ImagesSize + i * StripSize);
     return 0;
 }
 
@@ -332,7 +333,7 @@ Result Screen_Open()
 
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
-    *out = { g_Pixels, g_Index };
+    *out = { g_Strips, g_Index };
     u64 free_slots = 0;
     // without an answer, draw anyway
     return R_FAILED(tipcDispatchInOut(&g_Session, 212, LayerId, free_slots)) || (free_slots >> g_Index & 1) != 0;
@@ -340,17 +341,15 @@ bool Screen_GetBuffer(ScreenBuffer* out)
 
 // the display adds the color as it is to what alpha leaves of the game, and it does that with linear light. everyone
 // else mixes the values themselves. this looks the same as that on a dark and on a white game
-static u32 ToDisplay(u32 pixel)
+static u32 ToDisplay(ScreenStrip& strip, u32 pixel)
 {
     static constexpr float Gamma = 2.2f, Dark = 38;
-    // a picture only has some hundred different ones, and powf is slow
-    static struct { u32 In, Out; } known[1024];
     const u32 alpha = pixel >> 24;
     if (alpha == 0)
         return 0; // any color would still be added
     if (alpha == 255)
         return pixel;
-    auto& result = known[pixel * 0x9E3779B1u >> 22];
+    auto& result = strip.Known[pixel * 0x9E3779B1u >> 22];
     if (result.In == pixel)
         return result.Out;
     const auto to_light = [](float v) { return powf(v / 255, Gamma); };
@@ -371,7 +370,7 @@ static u32 ToDisplay(u32 pixel)
     return out;
 }
 
-static void CopyGob(u8* gob, const u32* pixels)
+static void CopyGob(ScreenStrip& strip, u8* gob, const u32* pixels)
 {
     // 4 pixels at a time, in groups of 4 rows
     for (int i = 0; i < GobSize / 16; i++)
@@ -381,12 +380,12 @@ static void CopyGob(u8* gob, const u32* pixels)
         // most are solid or empty
         if ((group[0] & group[1] & group[2] & group[3]) >> 24 != 255 && (group[0] | group[1] | group[2] | group[3]) != 0)
             for (u32& pixel : group)
-                pixel = ToDisplay(pixel);
+                pixel = ToDisplay(strip, pixel);
         memcpy(gob + i * 16, group, 16);
     }
 }
 
-void Screen_Copy(int x0, int y0, int x1, int y1)
+void Screen_Copy(ScreenStrip& strip, int x0, int y0, int x1, int y1)
 {
     u8* image = g_Images + g_Index * ImageSize;
     for (int y = y0, end; y < y1; y = end)
@@ -399,7 +398,7 @@ void Screen_Copy(int x0, int y0, int x1, int y1)
             u8* first = image + (size_t)(block * BlockGobs + row % BlockGobs) * GobSize;
             u8* gob = first;
             for (int gob_y = y; gob_y < end; gob_y += GobHeight, gob += GobSize)
-                CopyGob(gob, g_Pixels + (size_t)(gob_y % ScreenStripHeight) * ScreenWidth + x);
+                CopyGob(strip, gob, strip.Pixels + (size_t)(gob_y % ScreenStripHeight) * ScreenWidth + x);
             // each flush waits until it's done, so do it once for all that are next to each other
             armDCacheFlush(first, gob - first);
         }

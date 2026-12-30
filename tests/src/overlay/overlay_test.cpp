@@ -95,6 +95,7 @@ static struct
     int        Index;
     u64        HiddenAt;
     std::vector<u32> Pixels, Buffers[ScreenBufferCount], Shown;
+    ScreenStrip Strips[ScreenStripCount];
     std::string Log, Settings;
     std::function<bool(u64 ms)> Script; // false ends the overlay
 
@@ -131,7 +132,15 @@ Result svcCreateSession(Handle* server, Handle* client, u32, u64)
     return 0;
 }
 // there is no real thread. it runs whenever hen sent something, until it would wait
-Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int) { g_Console.ControlThread = entry; return 0; }
+Result threadCreate(Thread*, ThreadFunc entry, void*, void*, size_t, int, int core)
+{
+    if (core != -2)
+        return 1; // like before kaihen 1.0.0, so that everything is drawn here
+    g_Console.ControlThread = entry;
+    return 0;
+}
+Result svcGetThreadPriority(s32* out, Handle) { *out = 44; return 0; }
+Result svcSetThreadPriority(Handle, u32) { return 0; }
 Result threadStart(Thread*) { return 0; }
 Result threadWaitForExit(Thread*) { return 0; }
 Result threadClose(Thread*) { return 0; }
@@ -429,6 +438,7 @@ Result Screen_Open()
     if (R_FAILED(g_Console.InitResult))
         return g_Console.InitResult;
     g_Console.Pixels.assign(ScreenWidth * ScreenStripHeight, 0);
+    g_Console.Strips[0].Pixels = g_Console.Pixels.data();
     for (auto& buffer : g_Console.Buffers)
         buffer.assign(ScreenWidth * ScreenHeight, 0);
     g_Console.Index = 0;
@@ -444,10 +454,10 @@ void Screen_Close(u64 behind_pid, u64)
 }
 bool Screen_GetBuffer(ScreenBuffer* out)
 {
-    *out = { g_Console.Pixels.data(), g_Console.Index };
+    *out = { g_Console.Strips, g_Console.Index };
     return !g_Console.BufferBusy && g_Console.HiddenPresents < 1 && g_Console.Ns - g_Console.PresentedAt >= g_Console.TakeNs;
 }
-void Screen_Copy(int x0, int y0, int x1, int y1)
+void Screen_Copy(ScreenStrip&, int x0, int y0, int x1, int y1)
 {
     for (int y = y0; y < y1; y++)
         std::copy_n(&g_Console.Pixels[y % ScreenStripHeight * ScreenWidth + x0], x1 - x0, &g_Console.Buffers[g_Console.Index][y * ScreenWidth + x0]);

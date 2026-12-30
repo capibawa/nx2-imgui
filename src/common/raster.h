@@ -2,6 +2,7 @@
 #pragma once
 #include "imgui.h"
 #include <algorithm>
+#include <atomic>
 #include <math.h>
 #include <stdint.h>
 
@@ -81,11 +82,13 @@ RasterChanges Raster_FindChanges(const RasterTarget& target, const RasterContent
 void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int y0, int y1);
 
 // the whole picture has 8 MB, so it's drawn in strips, one after another into the same pixels. strip_height is a multiple
-// of RasterTileSize. copy gets x0, y0, x1, y1 of the changes in each row of tiles
+// of RasterTileSize. copy gets x0, y0, x1, y1 of the changes in each row of tiles. several threads can share the work, with
+// the same next_strip, which starts at 0, and pixels of their own
 template <typename F>
-void Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int strip_height, F&& copy)
+void Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int strip_height,
+                 std::atomic<int>& next_strip, F&& copy)
 {
-    for (int strip = 0; strip < target.Height; strip += strip_height)
+    for (int strip; (strip = next_strip++ * strip_height) < target.Height;)
     {
         const int end = std::min(strip + strip_height, target.Height);
         bool is_drawn = false;

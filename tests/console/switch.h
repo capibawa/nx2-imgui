@@ -1,5 +1,6 @@
 // the parts of libounce that the overlay and the plugins use, faked in the tests
 #pragma once
+#include <semaphore>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -103,6 +104,7 @@ struct HidGestureState
 };
 enum { HID_NMOUSE_TRANSFER_MEMORY_SIZE = 0xC000, HidNmouseType_JoyLeft = 1 << 1, HidNmouseType_JoyRight = 1 << 2 };
 struct Mutex {};
+struct Semaphore { std::counting_semaphore<> Count{ 0 }; };
 struct Thread { Handle handle; };
 typedef void (*ThreadFunc)(void*);
 struct MemoryInfo { u64 addr, size; u32 type, attr, perm; };
@@ -137,6 +139,9 @@ Result threadClose(Thread* t);
 inline void mutexInit(Mutex*) {}
 inline void mutexLock(Mutex*) {}
 inline void mutexUnlock(Mutex*) {}
+inline void semaphoreInit(Semaphore*, u64) {} // only used with 0
+inline void semaphoreSignal(Semaphore* s) { s->Count.release(); }
+inline void semaphoreWait(Semaphore* s) { s->Count.acquire(); }
 Result svcSignalEvent(Handle handle);
 Result svcCloseHandle(Handle handle);
 Result svcCreateSession(Handle* out_server, Handle* out_client, u32 is_light, u64 name);
@@ -145,6 +150,7 @@ Result svcGetProcessId(u64* out, Handle process);
 Result svcGetInfo(u64* out, u32 id, Handle handle, u64 sub_id);
 Result svcSetThreadCoreMask(Handle thread, s32 core, u32 mask);
 Result svcSetThreadPriority(Handle thread, u32 priority);
+Result svcGetThreadPriority(s32* out, Handle thread);
 extern "C" u64 heapGetFreeSize();
 extern "C" Result svcSetHeapSize(void** out, u64 size);
 extern "C" [[noreturn]] void diagAbortWithResult(Result result);

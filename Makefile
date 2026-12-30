@@ -1,4 +1,4 @@
-# make             everything. each folder in examples/app with a main.cpp is an app, each in examples/plugin and plugins
+# make             everything, into dist/. each folder in examples/app with a main.cpp is an app, each in examples/plugin and plugins
 #                  a plugin, and each in examples/mod a mod for games. the demo plugin is built as a mod too
 # make apps        only the apps. RELEASE=1 leaves out drako3d's debug checks
 # make overlay     only the kaihen plugins: the overlay, nx2-imgui.nso, and the plugins that need it
@@ -52,9 +52,9 @@ MAKEFLAGS   += --output-sync
 .SECONDEXPANSION:
 
 all: apps overlay mods
-apps: $(APPS:%=nx2-imgui-%$(DEBUG).nro)
-overlay: nx2-imgui.nso $(PLUGINS:%=nx2-imgui-%.nso)
-mods: $(MODS:%=mod-%.nso)
+apps: $(APPS:%=dist/nx2-imgui-%$(DEBUG).nro)
+overlay: dist/nx2-imgui.nso $(PLUGINS:%=dist/nx2-imgui-%.nso)
+mods: $(MODS:%=dist/mod-%.nso)
 
 # ---- apps
 
@@ -63,7 +63,8 @@ NO_SHELL    := -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
 
 # the files in an app's romfs folder are at romfs:/
 romfs_files  = $(if $(wildcard examples/app/$*/romfs),$(shell find examples/app/$*/romfs))
-nx2-imgui-%$(DEBUG).nro: build/app$(DEBUG)/%.elf build/app/%.nacp $$(romfs_files)
+dist/nx2-imgui-%$(DEBUG).nro: build/app$(DEBUG)/%.elf build/app/%.nacp $$(romfs_files)
+	@mkdir -p $(@D)
 	elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=build/app/$*.nacp $(addprefix --romfsdir=,$(wildcard examples/app/$*/romfs))
 
 # "Dear ImGui File Picker" for examples/app/file-picker
@@ -89,7 +90,8 @@ MODULE       := src/startup/start.s src/startup/module.ld Makefile Dockerfile
 MODULE_FLAGS := $(SWITCH2_CPU) -mtp=soft -fPIC -ffixed-x18 -Wall -fvisibility=hidden -fno-rtti -fno-exceptions -fno-asynchronous-unwind-tables -fno-threadsafe-statics
 MODULE_LINK  := -nostdlib -shared -Wl,-T,src/startup/module.ld -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,text -Wl,--hash-style=sysv -Wl,--exclude-libs=ALL -Wl,-z,defs
 
-$(MODS:%=mod-%.nso): mod-%.nso: build/mod/%.elf
+$(MODS:%=dist/mod-%.nso): dist/mod-%.nso: build/mod/%.elf
+	@mkdir -p $(@D)
 	elf2nso $< $@
 
 $(MODS:%=build/mod/%.elf): build/mod/%.elf: $$(call objects,mod,$$(wildcard examples/plugin/$$*/*.cpp examples/mod/$$*/*.cpp src/mod/*.cpp src/startup/*.cpp) backends/imgui_impl_nvn.cpp $(COMMON) $(EXAMPLE_UI)) $(MODULE)
@@ -103,10 +105,12 @@ build/mod/%.o: %.cpp Makefile Dockerfile
 
 USER_CONFIG  = -DIMGUI_USER_CONFIG='"nx2-imgui/imgui_config.h"'
 
-nx2-imgui.nso: build/overlay/overlay.elf
+dist/nx2-imgui.nso: build/overlay/overlay.elf
+	@mkdir -p $(@D)
 	elf2nso $< $@
 
-nx2-imgui-%.nso: build/overlay/%.elf
+dist/nx2-imgui-%.nso: build/overlay/%.elf
+	@mkdir -p $(@D)
 	elf2nso $< $@
 
 # ounce_core is libounce without mimalloc, which doesn't fit a plugin's heap
@@ -278,6 +282,6 @@ build/%_fsh.dksh: %_fsh.glsl
 	uam2 -s frag -o $@ $<
 
 clean:
-	rm -rf build nx2-imgui*.nro nx2-imgui*.nso mod-*.nso
+	rm -rf build dist
 
 -include $(shell find build -name '*.d' 2>/dev/null)

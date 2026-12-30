@@ -82,7 +82,7 @@ docker build -t nx2-imgui .
 docker run --rm -v "${PWD}:/work" nx2-imgui make -j4
 ```
 
-This builds everything: the overlay, all plugins, and the example apps, plugins and mods. To build only a part of it, use `make overlay`, `make apps` or `make mods`.
+This builds everything into `dist/`: the overlay, all plugins, and the example apps, plugins and mods. To build only a part of it, use `make overlay`, `make apps` or `make mods`.
 
 Apps are built with drako3d's debug checks. Use `make apps RELEASE=1` to leave them out. To run the tests on your PC, with ASan and UBSan, use `make -j4 check`.
 

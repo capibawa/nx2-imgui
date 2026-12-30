@@ -7,6 +7,8 @@
 
 static constexpr u64 UpdateIntervalMs = 250, FindIntervalMs = 2000;
 static constexpr int MaxFailures = 10; // in a row, until the module counts as gone
+static constexpr int StopTries = 10;
+static constexpr s64 StopWaitNs = 100000000;
 
 static Speed g_Speed;
 static u64   g_Pid, g_Address, g_UpdateAt;
@@ -114,7 +116,14 @@ void Speed_Stop()
     if (g_Speed.Command.Percent == SpeedNormal && !g_Speed.Command.IsPaused)
         return;
     SetNormal();
-    Speed_Update(g_Pid);
+    // nobody else can wake up a paused game, and all plugins stop at once when kaihen restarts. it only lets a few open the game
+    for (int i = 0; i < StopTries && g_NeedsSend; i++)
+    {
+        if (i > 0)
+            svcSleepThread(StopWaitNs);
+        g_UpdateAt = 0;
+        Speed_Update(g_Pid);
+    }
     if (g_NeedsSend)
         Overlay_Log("can't bring back the normal speed");
 }

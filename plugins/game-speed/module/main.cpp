@@ -77,7 +77,8 @@ struct Clock
             if (speed == NormalSpeed)
                 return game + passed;
             // some games wait for a time to come before they show the next frame. if the time stood still, that would take forever
-            const s64 scaled = speed < NormalSpeed ? std::min(passed, PerSecond / 4) : passed;
+            // and if it was suspended for an hour, a fast game shouldn't think that it was four
+            const s64 scaled = std::min(passed, speed < NormalSpeed ? PerSecond / 4 : PerSecond);
             return game + scaled * speed / NormalSpeed + (passed - scaled);
         }
     }
@@ -251,6 +252,8 @@ static int PaceFrame(int interval, s64 speed)
     return std::min(real, MaxNvnInterval);
 }
 
+static u64 g_RanAt; // the end of the last frame, or of the last wait in it
+
 // the game can't make another frame before this returns
 static void WaitWhilePaused(int interval)
 {
@@ -269,14 +272,13 @@ static void WaitWhilePaused(int interval)
             SetClocks(PausedSpeed, std::max(interval, 1));
             return;
         }
-        const u64 before = armGetSystemTick();
         const u32 read = g_ReadMessages.load(std::memory_order_relaxed);
         svcSleepThread(1000000000 / ScreenRate);
         SetClocks(GetSpeed());
         const u64 now = armGetSystemTick(), second = armGetSystemTickFreq();
-        if (now - before > second / 2)
+        if (now - g_RanAt > second / 2)
         {
-            // the game was suspended, and may have to close now
+            // the game was suspended, here or before it was paused, and may have to close now
             woke_at = now;
             read_before = read;
         }
@@ -287,6 +289,7 @@ static void WaitWhilePaused(int interval)
                 extra_steps = 6;
             woke_at = 0;
         }
+        g_RanAt = now;
     }
     extra_steps = 0;
     step_id = Get(g_Link.Command.StepId);
@@ -307,6 +310,7 @@ template<PresentFunction Function> static u64 OnPresent(u64 a, u64 b, u64 c, u64
         g_Nvn.WindowSetPresentInterval(window, interval);
     __atomic_add_fetch(&g_Link.Status.FrameCount, 1, __ATOMIC_RELAXED);
     WaitWhilePaused(interval);
+    g_RanAt = armGetSystemTick();
     return result;
 }
 

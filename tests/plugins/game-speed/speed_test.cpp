@@ -7,6 +7,7 @@
 #include "nx2-imgui/overlay.h"
 #include <functional>
 #include <kaihen.h>
+#include <utility>
 #include <vector>
 
 static constexpr u64 Picture = 16666667; // of the screen
@@ -105,6 +106,7 @@ void Overlay_Log(const char*, ...) { g_Logs++; }
 static int g_Interval, g_Shown;
 static std::vector<int> g_Intervals; // of each picture that was shown
 static u64 g_Args[8];
+static std::function<void()> g_OnShow; // once
 
 static int GetInterval(const NvnWindow*) { return g_Interval; }
 static void SetInterval(NvnWindow*, int interval) { g_Interval = interval; }
@@ -116,6 +118,8 @@ static u64 ShowPicture(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
     memcpy(g_Args, args, sizeof(args));
     g_Shown++;
     g_Intervals.push_back(g_Interval);
+    if (const auto on_show = std::exchange(g_OnShow, nullptr))
+        on_show();
     g_Ns += g_Interval * Picture; // as if the game was always done in time
     return 77;
 }
@@ -333,6 +337,11 @@ static void TestTime()
     const s64 before = GameTime();
     g_Ns += 5000000000;
     Check(GameTime() - before > 4000000000, "a game that waits for a time before its next frame gets there");
+    Set(400);
+    Show(2);
+    const s64 left = GameTime();
+    g_Ns += 3600000000000;
+    Check(IsNear(GameTime() - left, 3600000000000.0), "an hour in the home menu is an hour for a fast game too");
 
     StartGame();
     g_Ns += 300ull * 24 * 3600 * 1000000000; // the clock starts with the console
@@ -495,6 +504,21 @@ static void TestClosing()
         Show(1);
     }
     Check(frames == 7, "a game that waits for the event has to look by itself, and is paused again after a few frames");
+
+    // the plugin can also pause it from the home menu. it's suspended in nvn then
+    StartGame();
+    Show(3);
+    Update();
+    sleeps = 0;
+    leave_and_wake({}, -1);
+    g_OnShow = []
+    {
+        Set(SpeedNormal, true);
+        g_Ns += 5000000000;
+        g_Messages = { 16, 4 };
+    };
+    Show(1);
+    Check(sleeps < 30 && ReadMessage() == 16 && ReadMessage() == 4, "a game that was paused behind the home menu can close as well");
     g_OnSleep = nullptr;
 
     StartGame();
@@ -588,6 +612,12 @@ static void TestPlugin()
     Check(Update().Command.Percent == 50 && Update().Command.IsPaused, "after a crash, the plugin knows that the game is paused");
     Speed_Stop();
     Check(g_Link.Command.Percent == SpeedNormal && !g_Link.Command.IsPaused, "when the plugin ends, the game goes on at its normal speed");
+    Set(SpeedNormal, true);
+    g_CanWrite = false;
+    g_OnSleep = [] { g_CanWrite = true; };
+    Speed_Stop();
+    g_OnSleep = nullptr;
+    Check(!g_Link.Command.IsPaused, "also if the game can't be reached right away");
     Set(50);
     g_Logs = 0;
     g_CanWrite = false;

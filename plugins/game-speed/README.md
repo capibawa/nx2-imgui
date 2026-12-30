@@ -17,7 +17,7 @@ You only have to do this once for each game. If you turn it off, the game is bac
 
 ## Changing the speed
 
-The slider goes from 10% to 400%. Many games don't get to 400%, because the console can't draw them that fast.
+The slider goes from 10% to 400%. Many games don't get to 400%, because the console can't draw them that fast. And games with 30 fps or less may not get all the way down to 10%: at 30 fps, many stop getting slower at about 20%.
 
 While the menu is open, you can also press **X**, **R** and **Y** for the buttons below the slider:
 

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <kaihen/plugin.h>
 #include <string.h>
+#include <string>
 #include <utility>
 
 extern "C"
@@ -149,9 +150,24 @@ static bool FitsHud(const Host& h, const Plugin& plugin)
     return IsHudOn(plugin) && (h.Game.IsPlaying() || (plugin.Info.HudOutsideGames && h.Game.Focus.Unlocked));
 }
 
+// only if they are other ones than the last time, the layer opens and closes a lot
+static void LogHuds()
+{
+    static std::string logged;
+    std::string names;
+    for (const Plugin& plugin : g_Plugins)
+        if (plugin.Wanted.Hud)
+            names += (names.empty() ? "" : ", ") + std::string(plugin.Info.Name);
+    if (names.empty() || names == logged)
+        return;
+    logged = names;
+    Overlay_Log("hud: %s", names.c_str());
+}
+
 // tells each plugin's slot what should be on screen
 static void SetWanted(Host& h)
 {
+    bool changed = false;
     for (Plugin& plugin : g_Plugins)
     {
         const PluginContent wanted = { h.Shown == View_Menu && h.MenuPlugin == &plugin, h.Shown != View_None && FitsHud(h, plugin) };
@@ -162,9 +178,12 @@ static void SetWanted(Host& h)
         plugin.HasPicture = false;
         plugin.InputCount = 0;
         plugin.Opened |= (wanted.Menu && !plugin.Wanted.Menu) || (wanted.Hud && plugin.Wanted.IsEmpty());
+        changed |= wanted.Hud != plugin.Wanted.Hud;
         plugin.Wanted = wanted;
         plugin.DrawAt = 0;
     }
+    if (changed)
+        LogHuds();
 }
 
 static Result Open(Host& h)

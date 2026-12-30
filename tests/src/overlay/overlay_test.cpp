@@ -2182,6 +2182,19 @@ static void TestKaihen()
         return ms < 8000;
     });
     Check(off && on, "a plugin can turn its hud on again without its menu");
+
+    Run({ { "one", nullptr, DrawBoxHud<100> }, { "two", nullptr, DrawHudWithText } }, [&](u64 ms)
+    {
+        // the second one is on without anything to show, until it's turned off. home closes the layer in between
+        g_HasHudText = false;
+        g_Console.In.Home = ms > 5000 && ms < 5100;
+        g_Console.Plugins[1]->HudShown = ms < 10000;
+        return ms < 13000;
+    });
+    std::string huds;
+    for (size_t at = 0; (at = g_Console.Log.find("hud: ", at)) != std::string::npos; at++)
+        huds += g_Console.Log.substr(at, g_Console.Log.find('\n', at) - at) + "; ";
+    Check(huds == "hud: one, two; hud: one; " && g_Console.Inits == 2, "the log names the huds, but not again each time the layer opens");
 }
 
 int main()

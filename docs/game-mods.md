@@ -135,6 +135,22 @@ If nothing shows up in the game, the log says why.
 - If `OverlayInfo` has a `Name`, the log is also in `/logs/<name>.log`, as in plugins. Another thread writes it a moment later, so the last lines before a crash can be missing. The file has no size limit, so don't log thousands of lines per second.
 - If nothing shows up and there's no log file either, only `Mod_GetLog()` from `nx2-imgui/mod.h` says why.
 
+### Notifications
+
+`Overlay_Notify` shows a short message at the top of the screen, also while your menu is closed:
+
+```cpp
+#include "nx2-imgui/notify.h"
+
+Overlay_Notify({ .Title = "Item found", .Text = "Lantern" });
+```
+
+It's the same function as in plugins, and [their guide](plugins.md#notifications) explains the types and limits. In a mod, there's more to know:
+
+- The overlay draws the message, not your mod. Your users need `nx2-imgui.nso` 0.13.0 or later in `/kaihen/plugins` for it, although the rest of your mod works without that. If it's missing, you get an error back.
+- Call it on the game's own threads, for example in `OnDrawMenu` or in a function that you replaced. It doesn't work on threads that you made with `svcCreateThread`.
+- It opens a new connection each time, so call it when something happens and not in each frame.
+
 ### Settings and files
 
 - `Overlay_LoadSettings` and `Overlay_SaveSettings` keep settings in `/config/<name>/config.ini`, [as in plugins](plugins.md#settings). Set `Name` in `OverlayInfo`, and call them after `Overlay_Run`, which returns right away in a mod.

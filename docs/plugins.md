@@ -230,6 +230,27 @@ How they look:
 - To change an image, create a new one and destroy the old one. Don't do that in each `OnDrawMenu`, or large ones are never complete.
 - Images don't repeat. With `uv` outside of 0 to 1, the pixels at the edges are stretched instead. Values past 4 disconnect the plugin from the overlay.
 
+### Notifications
+
+`Overlay_Notify` from [`notify.h`](../include/nx2-imgui/notify.h) shows a short message at the top of the screen, over games and the HOME menu. Use it for things that happen while your menu is closed:
+
+```cpp
+#include "nx2-imgui/notify.h"
+
+Overlay_Notify({ .Title = "Download finished", .Text = "duck.png", .Type = OverlayNotification_Good });
+```
+
+Only the title is required. The type sets the color of the dot: blue for `OverlayNotification_Info`, green for `Good`, yellow for `Warning` and red for `Error`. A message stays for 4 seconds, or 8 if it's an error. For another time, set `DurationMs`, up to 30 seconds.
+
+- You can call it from any thread, and your plugin doesn't need an `OnDrawHud` for it.
+- It returns as soon as nx2-imgui has the message, which can be before it's on screen. While the console is locked or a game is starting, the message waits.
+- Three messages fit on screen, and the next ones follow when there's space. Once 16 are waiting or on screen, new ones are refused.
+- If it fails, log the `Result`, because the user sees nothing then. That happens if `nx2-imgui.nso` isn't running or is older than 0.13.0, for example.
+- Nobody can see which plugin a message is from, so make that clear in the text if it matters.
+- Titles can have up to 63 bytes and texts 111. Longer ones are cut off.
+
+The [notifications example](../examples/plugin/notifications/main.cpp) sends one of each type. [Apps](apps.md#notifications) and [game mods](game-mods.md#notifications) can use the same function.
+
 ## Limits
 
 - `DisplaySize` is always 1280x720, and the overlay draws at 1920x1080.

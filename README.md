@@ -65,6 +65,8 @@ You can use it in three places:
 - **Plugins** can have a menu, and a HUD that stays on screen while you play. Each one runs in its own process and sends what it wants to show to our overlay, which draws it on the CPU.
 - **Game mods** run inside of the game as an exefs module and draw on the GPU with the game's NVN device. This is experimental and was only tested in a few games.
 
+All three can also send [notifications](docs/plugins.md#notifications), short messages that the overlay shows over games and the HOME menu.
+
 The quickest way to start is to copy the [starter](https://github.com/capibawa/nx2-imgui-starter). It has one of each, ready to build.
 
 If you only need the backends, there's one each for drako3d, libounce and NVN. These pages explain the rest:

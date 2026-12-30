@@ -68,6 +68,24 @@ If you still have to get the pixels to the GPU, [`picture.h`](../examples/app/co
 - Touches and clicks on a window are for ImGui. Ignore them in your app while `io.WantCaptureMouse` is true.
 - Pressing + closes the app. If you want to use + for something else, set `app.PlusCloses` to false.
 
+## Notifications
+
+Your app can show short messages at the top of the screen with the same function as plugins:
+
+```cpp
+#include "nx2-imgui/notify.h"
+
+Overlay_Notify({ .Title = "Download finished", .Text = "duck.png", .Type = OverlayNotification_Good });
+```
+
+[The plugin guide](plugins.md#notifications) explains the types and limits. The messages come from the overlay, so your users need `nx2-imgui.nso` 0.13.0 or later in `/kaihen/plugins`, and have to start the app from hbmenu. Without that, `Overlay_Notify` returns an error and the rest of your app works as usual.
+
+In this repository, all apps can call it already. To add it to your own:
+
+1. Copy `include/`, `src/common/` and `src/app/`, and keep their folder structure.
+2. Compile `src/app/link.cpp`, `src/common/link.cpp` and `src/common/notify.cpp` with `include/` on the include path. You don't need the other files in `src/common/`, but keep the headers.
+3. Install [libkaihen](https://github.com/ouncebrew/kaihen/tree/1.0.0/libkaihen) for its headers. There's nothing to link.
+
 ## Closing
 
 After you press +, `BeginFrame()` returns false and the loop ends. Clean up after it, like the [download example](../examples/app/download/main.cpp) does:

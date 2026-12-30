@@ -547,6 +547,8 @@ static void DrawHud()
 
 Set this as `OnDrawHud`. The two numbers are the place on the screen: 0 is left or top, 1 is right or bottom, and 0.5 is the middle. The HUD takes no input and stays behind the menu.
 
+For a message that goes away after a few seconds, send a [notification](plugins.md#notifications) instead.
+
 ## Names from v0.10.0
 
 The names from v0.10.0 still work. Windows with `PushTheme()` are always dark, because plugins may draw white text in them. If you want them to follow the menu theme, change the window and its colors to those in `Theme`.

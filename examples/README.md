@@ -86,6 +86,10 @@ Shows the IDs and modules of the running game, and reads its memory.
 
 Shows a PNG file in its menu, in different sizes and also see-through.
 
+### [Notifications](plugin/notifications/main.cpp)
+
+Sends a [notification](../docs/plugins.md#notifications) of each type. It can wait 5 seconds before that, so you have time to go back to the game or the HOME menu.
+
 ### [Stopwatch](plugin/stopwatch/main.cpp)
 
 Starts, stops and clears the time when you press L + R + d-pad down, also during a game. The controller you see in the clip is the Controller Display example.

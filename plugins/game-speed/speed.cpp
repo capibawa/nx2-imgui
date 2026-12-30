@@ -1,0 +1,120 @@
+#include "speed.h"
+#include "clock.h"
+#include "modules.h"
+#include "nx2-imgui/game.h"
+#include "nx2-imgui/overlay.h"
+#include <stddef.h>
+
+static constexpr u64 UpdateIntervalMs = 250, FindIntervalMs = 2000;
+static constexpr int MaxFailures = 10; // in a row, until the module counts as gone
+
+static Speed g_Speed;
+static u64   g_Pid, g_Address, g_UpdateAt;
+static bool  g_NeedsSend;
+static int   g_Failures;
+
+static SpeedState Connect(Game& game)
+{
+    g_Address = game.Find(SpeedMagic);
+    u32 version;
+    if (g_Address == 0 || !game.Read(g_Address + offsetof(SpeedLink, Version), &version, sizeof(version)))
+        return SpeedState_NoModule;
+    if (version != SpeedVersion)
+        return SpeedState_OldModule;
+    // the game can still have another speed if the plugin crashed
+    if (!g_NeedsSend && !game.Read(g_Address + offsetof(SpeedLink, Command), &g_Speed.Command, sizeof(g_Speed.Command)))
+        return SpeedState_NoModule;
+    return SpeedState_Ready;
+}
+
+static SpeedState UpdateGame(Game& game)
+{
+    if (g_Speed.ProgramId == 0)
+    {
+        if (R_FAILED(svcGetInfo(&g_Speed.ProgramId, InfoType_ProgramId, game.Process, 0)))
+            return SpeedState_NoAccess;
+        g_Speed.IsOn = Modules_IsOn(g_Speed.ProgramId);
+    }
+    if (g_Speed.State != SpeedState_Ready)
+    {
+        if (!g_Speed.IsOn)
+            return SpeedState_NoModule;
+        if (const SpeedState state = Connect(game); state != SpeedState_Ready)
+            return state;
+    }
+    if (g_NeedsSend && game.Write(g_Address + offsetof(SpeedLink, Command), &g_Speed.Command, sizeof(g_Speed.Command)))
+        g_NeedsSend = false;
+    // the game may have just closed
+    if (g_NeedsSend || !game.Read(g_Address + offsetof(SpeedLink, Status), &g_Speed.Status, sizeof(g_Speed.Status)))
+        return SpeedState_NoModule;
+    return SpeedState_Ready;
+}
+
+Speed& Speed_Update(u64 pid)
+{
+    static Result last_error;
+    const u64 now = NowMs();
+    if (pid != g_Pid)
+    {
+        g_Speed = {};
+        g_Pid = pid;
+        g_NeedsSend = false;
+        g_UpdateAt = 0;
+    }
+    if (pid == 0 || now < g_UpdateAt)
+        return g_Speed;
+
+    Game game;
+    SpeedState state = SpeedState_NoAccess;
+    const Result rc = game.Open(pid);
+    if (R_SUCCEEDED(rc))
+    {
+        state = UpdateGame(game);
+        game.Close();
+        game.Disconnect();
+    }
+    else if (rc != last_error)
+        Overlay_Log("can't reach the game: 0x%x", rc);
+    last_error = rc;
+    // it can work again the next time
+    g_Failures = g_Speed.State == SpeedState_Ready && state != SpeedState_Ready ? g_Failures + 1 : 0;
+    if (g_Failures == 0 || g_Failures >= MaxFailures)
+        g_Speed.State = state;
+    g_UpdateAt = now + (g_Speed.State == SpeedState_Ready ? UpdateIntervalMs : FindIntervalMs);
+    return g_Speed;
+}
+
+void Speed_Send()
+{
+    g_NeedsSend = true;
+    g_UpdateAt = 0;
+}
+
+static void SetNormal()
+{
+    g_Speed.Command.Percent = SpeedNormal;
+    g_Speed.Command.IsPaused = false;
+    if (g_Speed.State == SpeedState_Ready)
+        Speed_Send();
+}
+
+bool Speed_SetOn(bool is_on)
+{
+    if (!Modules_SetOn(g_Speed.ProgramId, is_on, SpeedModule))
+        return false;
+    g_Speed.IsOn = is_on;
+    if (!is_on)
+        SetNormal();
+    g_UpdateAt = 0; // the game can still have it from before
+    return true;
+}
+
+void Speed_Stop()
+{
+    if (g_Speed.Command.Percent == SpeedNormal && !g_Speed.Command.IsPaused)
+        return;
+    SetNormal();
+    Speed_Update(g_Pid);
+    if (g_NeedsSend)
+        Overlay_Log("can't bring back the normal speed");
+}

@@ -124,7 +124,7 @@ ImGui needs a heap of 4 MB. How you get one depends on your framework:
 - Call the game's functions before ImGui's, because newlib's `printf` changes x18, which games may use.
 - The game crashes when you read an address that isn't mapped. Check it with `svcQueryMemory` first, like the [live values example](../examples/mod/live-values/main.cpp).
 - newlib has no locks here, so don't use `malloc` or `printf` on other threads. The functions you replace can run on those too.
-- A mod can pause the game if it replaces `nvnQueuePresentTexture`. Don't return from yours until `Mod_NeedsPicture()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) is true. See [Game Speed](../examples/mod/game-speed/main.cpp).
+- A mod can pause the game if it replaces `nvnQueuePresentTexture`. Don't return from yours until `Mod_NeedsPicture()` from [`nx2-imgui/mod.h`](../include/nx2-imgui/mod.h) is true.
 
 ### The log
 

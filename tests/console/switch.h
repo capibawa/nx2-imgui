@@ -123,6 +123,7 @@ struct PdmPlayEvent
 u64    armGetSystemTick();
 u64    armGetSystemTickFreq();
 u64    armTicksToNs(u64 tick);
+u64    armNsToTicks(u64 ns);
 void   armDCacheFlush(void* addr, size_t size);
 void   svcSleepThread(s64 ns);
 Result svcWaitSynchronizationSingle(Handle handle, u64 timeout);

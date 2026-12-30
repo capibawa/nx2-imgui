@@ -96,16 +96,6 @@ Starts, stops and clears the time when you press L + R + d-pad down, also during
 
 [ImGui inside of a game](../docs/game-mods.md) explains how to make your own.
 
-### [Game Speed](mod/game-speed/main.cpp)
-
-Slows a game down, speeds it up or pauses it, by replacing the SDK's and NVN's clocks.
-
-Many games move by a fixed step in each frame, so the frame rate has to change too. At 50%, a game with 60 fps has 30, and it can only get as fast as the console can draw it. For games that go by the clock, you can turn off "Change the frame rate too".
-
-Pause stops the game from making new frames. It only makes a few each time you press a button in the menu. Its music goes on.
-
-![A moving floor that gets slower, stops and gets faster](../docs/examples/game-speed.webp)
-
 ### [Function Calls](mod/function-calls/main.cpp)
 
 Counts how often the game calls a function, and finds what calls it.

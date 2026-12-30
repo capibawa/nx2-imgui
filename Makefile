@@ -159,13 +159,26 @@ build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 build/overlay/frame_counter.nso: build/overlay/frame_counter.elf
 	elf2nso $< $@
 
-build/overlay/frame_counter.elf: plugins/fps/counter/main.cpp src/mod/links.cpp plugins/fps/frame_counter.h include/nx2-imgui/links.h $(MODULE)
+build/overlay/frame_counter.elf: plugins/fps/counter/main.cpp src/mod/links.cpp plugins/fps/frame_counter.h src/common/module_data.h include/nx2-imgui/links.h $(MODULE)
 	@mkdir -p $(@D)
 	$(CXX) $(MODULE_FLAGS) -mgeneral-regs-only $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=CounterInit -Wl,--build-id \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
 
 build/overlay/plugins/fps/counter_file.o: CPPFLAGS += --embed-dir=build/overlay
 build/overlay/plugins/fps/counter_file.o: build/overlay/frame_counter.nso
+
+# the game speed plugin contains this, and has kaihen add it to the games that the user wants. like the counter, it passes on
+# arguments that it doesn't know
+build/overlay/game_speed.nso: build/overlay/game_speed.elf
+	elf2nso $< $@
+
+build/overlay/game_speed.elf: plugins/game-speed/module/main.cpp src/mod/links.cpp plugins/game-speed/speed_link.h plugins/fps/frame_counter.h src/common/module_data.h include/nx2-imgui/links.h $(MODULE)
+	@mkdir -p $(@D)
+	$(CXX) $(MODULE_FLAGS) -mgeneral-regs-only $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=SpeedInit -Wl,--build-id \
+		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
+
+build/overlay/plugins/game-speed/module_file.o: CPPFLAGS += --embed-dir=build/overlay
+build/overlay/plugins/game-speed/module_file.o: build/overlay/game_speed.nso
 
 # smaller, all plugins share little memory
 build/overlay/plugins/%/main.o build/overlay/plugins/%/settings.o: CXXFLAGS += -Os
@@ -201,6 +214,9 @@ build/check/tests/plugins/fps/system_stats_test: $(call objects,check,plugins/fp
 build/check/tests/plugins/ftp/menu_test:         $(call objects,check,plugins/ftp/settings.cpp $(UI))
 build/check/tests/plugins/ftp/server_test:       $(call objects,check,$(FTP))
 build/check/tests/plugins/ftp/settings_test:     $(call objects,check,plugins/ftp/settings.cpp)
+build/check/tests/plugins/game-speed/menu_test:  $(call objects,check,$(UI))
+build/check/tests/plugins/game-speed/modules_test:
+build/check/tests/plugins/game-speed/speed_test: $(call objects,check,plugins/game-speed/speed.cpp src/plugin/game.cpp)
 build/check/tests/plugins/mods/menu_test:        $(call objects,check,plugins/mods/files.cpp plugins/mods/mods.cpp src/plugin/log.cpp $(UI))
 build/check/tests/plugins/mods/mods_test:        $(call objects,check,plugins/cheats/install.cpp)
 build/check/tests/plugins/mods/patches_test:     $(call objects,check,plugins/mods/patches.cpp src/plugin/game.cpp)

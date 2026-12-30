@@ -1,6 +1,7 @@
 // kaihen loads this into the game, next to its code. it runs in every game, so it only counts: it has no thread, needs no memory
 // and never makes the game wait
 
+#include "../../../src/common/module_data.h"
 #include "../frame_counter.h"
 #include "nx2-imgui/links.h"
 #include <initializer_list>
@@ -26,15 +27,11 @@ static const u64* g_ModuleData[64];
 static void FindModuleData()
 {
     int count = 0;
-    MemoryInfo region = {};
-    u32 page;
-    for (u64 address = 0; count < 64 && R_SUCCEEDED(svcQueryMemory(&region, &page, address)); address = region.addr + region.size)
+    ForEachModuleData([&](const u64* data)
     {
-        if (region.type == MemType_CodeMutable && (region.perm & Perm_R) != 0)
-            g_ModuleData[count++] = (const u64*)region.addr;
-        if (region.addr + region.size <= address)
-            break;
-    }
+        g_ModuleData[count++] = data;
+        return count < 64;
+    });
 }
 
 static bool HasOtherCounter()
@@ -46,7 +43,7 @@ static bool HasOtherCounter()
         u32 page;
         if (data == nullptr || R_FAILED(svcQueryMemory(&region, &page, (u64)data)) || (region.perm & Perm_R) == 0)
             continue;
-        for (int i = 0; i < 0x400 / 8; i++)
+        for (size_t i = 0; i < ModuleDataSearchSize / sizeof(u64); i++)
             if (data + i != &g_Counter.Magic && __atomic_load_n(data + i, __ATOMIC_ACQUIRE) == FpsMagic)
                 return true;
     }

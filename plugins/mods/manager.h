@@ -2,9 +2,8 @@
 #pragma once
 #include "mods.h"
 #include "patches.h"
+#include "running_game.h"
 #include <optional>
-
-static constexpr u64 UnknownGame = ~0ul; // something runs
 
 // what kaihen did when a game was started
 struct LastStart

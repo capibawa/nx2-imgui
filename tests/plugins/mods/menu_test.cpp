@@ -45,7 +45,7 @@ Result fsdevUnmountAll() { return 0; }
 static int g_PmFailures; // before it works again
 Result pmdmntInitialize() { return g_PmFailures > 0 && g_PmFailures-- > 0 ? 1 : 0; }
 void pmdmntExit() {}
-Result pmdmntGetApplicationProcessId(u64* out) { *out = 80; return g_IsPmBroken ? 1 : g_Program != 0 ? 0 : NoProcess; }
+Result pmdmntGetApplicationProcessId(u64* out) { *out = 80; return g_IsPmBroken ? 1 : g_Program != 0 ? 0 : MAKERESULT(15, 1); }
 Result pmdmntGetProgramId(u64* out, u64) { *out = g_Program; return 0; }
 void serviceClose(Service*) {}
 Result Link_OpenHen(Service*) { return 0; }

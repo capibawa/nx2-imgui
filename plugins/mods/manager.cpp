@@ -1,20 +1,17 @@
 #include "manager.h"
 #include "clock.h"
+#include "game_names.h"
 #include "link.h"
 #include "log.h"
-#include "names.h"
 #include <algorithm>
 #include <kaihen.h>
 #include <utility>
 
 static constexpr u64    OpenPollMs = 50, ClosedPollMs = 500;
 static constexpr u64    AskMs = 100;           // how often to ask what runs while files move
-static constexpr int    AskTries = 10;
-static constexpr s64    AskAgainNs = 10000000;
 static constexpr u64    ClosedMs = 1000;       // without a call, the menu was closed
 static constexpr int    Priority = 0x2C;       // the same as the menu
 static constexpr size_t StackSize = 0x20000;   // it goes into folders in folders
-static constexpr Result NoProcess = MAKERESULT(15, 1);
 
 enum ChangeType
 {
@@ -60,42 +57,6 @@ static std::vector<Failure> g_ModErrors;
 
 static u64 GetNextShown() { return g_Next.value_or(g_Manager.Shown); }
 
-static Result AskForGame(u64* pid, u64* program_id)
-{
-    Result rc = pmdmntInitialize();
-    if (R_FAILED(rc))
-        return rc;
-    rc = pmdmntGetApplicationProcessId(pid);
-    if (R_SUCCEEDED(rc))
-        rc = pmdmntGetProgramId(program_id, *pid);
-    pmdmntExit();
-    return rc;
-}
-
-static u64 FindRunningGame(u64* out_pid = nullptr)
-{
-    static Result last_error;
-    u64 pid = 0, program_id = 0;
-    Result rc = AskForGame(&pid, &program_id);
-    // it can fail for a moment, kaihen and other plugins ask the same service
-    for (int i = 0; i < AskTries && R_FAILED(rc) && rc != NoProcess; i++)
-    {
-        svcSleepThread(AskAgainNs);
-        rc = AskForGame(&pid, &program_id);
-    }
-    if (out_pid != nullptr)
-        *out_pid = pid;
-    if (R_SUCCEEDED(rc) || rc == NoProcess)
-    {
-        last_error = 0;
-        return R_SUCCEEDED(rc) ? ModsGetId(program_id) : 0;
-    }
-    if (rc != last_error)
-        Overlay_Log("can't ask which game runs: 0x%x", rc);
-    last_error = rc;
-    return UnknownGame;
-}
-
 static void ReadLayeredFs(Manager& m)
 {
     Service hen;
@@ -106,7 +67,7 @@ static void ReadLayeredFs(Manager& m)
     HenApplicationLaunchStatus launch = {};
     // the route is only set if there was something for romfs. overlay_published counts since the console started
     if (R_SUCCEEDED(henGetApplicationLaunchStatus(&hen, &launch)))
-        m.Started = { ModsGetId(launch.program_id), launch.overlay_result, launch.overlay_files, launch.overlay_route != 0 };
+        m.Started = { GetGameId(launch.program_id), launch.overlay_result, launch.overlay_files, launch.overlay_route != 0 };
     serviceClose(&hen);
 }
 

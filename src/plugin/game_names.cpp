@@ -1,5 +1,5 @@
-#include "names.h"
-#include "inflate.h"
+#include "game_names.h"
+#include "../common/inflate.h"
 #include "nx2-imgui/overlay.h"
 #include <map>
 #include <stdio.h>

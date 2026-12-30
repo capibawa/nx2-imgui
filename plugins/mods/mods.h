@@ -98,7 +98,6 @@ struct ModDetails
     std::string Version, Author, Description; // of its mod.ini, the same as for kaimods. can be empty
 };
 
-static constexpr u64 ModsGetId(u64 program_id) { return program_id & ~0xFFFul; }
 bool IsSameName(const std::string& a, const std::string& b);
 bool ComesBefore(const std::string& a, const std::string& b); // in a list
 bool HasName(const std::vector<std::string>& names, const std::string& name);

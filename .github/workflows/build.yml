@@ -1,5 +1,5 @@
 # to prepare a release, set APP_VERSION in the Makefile, write release_notes.md (the updater shows its first paragraph, so no links in it) and push a tag, like v0.4.0.
-# this makes a draft with a zip of the files, and the plugins next to it. look at it, then publish it
+# this makes a draft with a zip of the files. look at it, then publish it
 name: Build
 on:
   push:
@@ -64,5 +64,11 @@ jobs:
         run: |
           zip="nx2-imgui-$GITHUB_REF_NAME.zip"
           (cd files && zip -r "../$zip" .)
-          # hpak installs the plugins one by one, so they are there without the zip too
-          gh release create "$GITHUB_REF_NAME" "$zip" files/kaihen/plugins/*.nso --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file .github/release_notes.md
+          # hpak installs the plugins one by one. they have a release of their own, so that people only see the zip in this one
+          mkdir hpak
+          for file in files/kaihen/plugins/*.nso; do
+            name=$(basename "$file" .nso)
+            [ "$name" = nx2-imgui-demo ] || cp "$file" "hpak/$name-${GITHUB_REF_NAME#v}.nso"
+          done
+          gh release upload hpak hpak/*.nso --clobber
+          gh release create "$GITHUB_REF_NAME" "$zip" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file .github/release_notes.md

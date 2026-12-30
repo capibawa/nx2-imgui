@@ -755,13 +755,10 @@ static void TestHud()
     Check(g_Console.ClosedOver == 100, "and closes it over the game, the home menu only opens after the release");
     Check(!HudAt(9000, [](u64) { g_Console.GameInFront = false; }).Shown && g_Console.ClosedOver == HomePid, "without a press, it closes over what is in front now");
     Check(HudAt(9000, [&](u64 ms) { home(ms, 100); }).Shown, "it comes back in the game");
-    Check(!HudAt(15000, [&](u64 ms) { home(ms, 800); }).Shown, "it stays away while quick settings are open");
-    Check(HudAt(15000, [&](u64 ms) { home(ms, 800); if (ms > 10000 && ms < 10100) g_Console.In.Buttons = HidNpadButton_B; }).Shown, "b closes them");
-    Check(HudAt(15000, [&](u64 ms) { home(ms, 800); g_Console.In.Home |= ms > 10000 && ms < 10900; }).Shown, "home closes them, even held");
-    const auto touch = [&](float x) { return [&home, x](u64 ms) { home(ms, 800); g_Console.In.Touching = ms > 10000 && ms < 10200; g_Console.In.TouchX = x; }; };
-    Check(HudAt(15000, touch(300)).Shown, "a touch beside them closes them");
-    Check(!HudAt(15000, touch(1000)).Shown, "a touch in them doesn't");
-    Check(HudAt(20000, [&](u64 ms) { home(ms, 800); g_Console.In.Buttons = (ms > 10000 && ms < 10200) || (ms > 11000 && ms < 11200) ? (u64)OpenCombo : 0; }).Shown, "opening the overlay brings it back");
+    Check(!HudAt(5400, [&](u64 ms) { home(ms, 800); }).Shown && HudAt(6200, [&](u64 ms) { home(ms, 800); }).Shown, "holding home opens quick settings, and it comes back above them");
+    const auto close = [&](u64 ms) { home(ms, 800); g_Console.In.Home |= ms > 7000 && ms < 7100; };
+    Check(!HudAt(7500, close).Shown && HudAt(11000, close).Shown, "if home closes them, it only comes back once it's known what is in front");
+    Check(!HudAt(7500, [](u64 ms) { g_Console.In.Power = ms < 5100; }).Shown, "power hides it too");
 
     run = HudAt(11000, [](u64 ms) { g_Console.Handheld = true; });
     Check(run.Shown && g_Console.Inits == 2, "it comes back after undocking");
@@ -2153,7 +2150,7 @@ static void TestKaihen()
 
     FakePlugin everywhere = Second();
     everywhere.HudOutsideGames = true;
-    bool in_game = false, quick_settings = true, home_menu = false, no_game = false, lock_screen = true;
+    bool in_game = false, quick_settings = false, home_menu = false, no_game = false, lock_screen = true;
     Run({ First(), everywhere }, [&](u64 ms)
     {
         g_Console.GameInFront = ms < 5000;
@@ -2173,7 +2170,7 @@ static void TestKaihen()
         return ms < 25000;
     });
     Check(in_game && home_menu && no_game, "a hud can show outside games");
-    Check(!lock_screen && !quick_settings, "but not on the lock screen or over quick settings");
+    Check(!lock_screen && quick_settings, "but not on the lock screen");
 
     bool off = false, on = false;
     Run({ First() }, [&](u64 ms)

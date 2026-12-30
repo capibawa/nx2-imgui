@@ -385,7 +385,7 @@ static View FindView(Host& h, const InputState& in, u64 now)
         if (h.Game.Programs.Game != last_game)
             h.Hud.Hide(now);
     }
-    h.Hud.Update({ now, in.Home, in.Power, (in.Buttons & HidNpadButton_B) != 0, in.Touching, in.TouchX, h.Menu.Open });
+    h.Hud.Update(now, in.Home || in.Power);
     if (h.Menu.Open)
         return View_Menu;
     const bool has_hud = std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return FitsHud(h, plugin); });

@@ -137,15 +137,38 @@ static void* Bootstrap(const char* name) { return strcmp(name, "nvnDeviceGetProc
 static s64 GetSdkTick() { return g_Ns; }
 static s64 GetSdkSteady() { return g_Ns + 5; }
 
-static void* g_BootstrapLink, * g_TickLink, * g_SteadyLink;
+// the messages from the console that the game hasn't read yet
+static std::vector<u32> g_Messages;
+static bool TryPopSdkMessage(u32* message)
+{
+    if (g_Messages.empty())
+        return false;
+    *message = g_Messages.front();
+    g_Messages.erase(g_Messages.begin());
+    return true;
+}
+static void GetSdkEvent(void*) {}
+static u32 PopSdkMessage() { u32 message = 0; TryPopSdkMessage(&message); return message; }
+
+static void* g_BootstrapLink, * g_TickLink, * g_SteadyLink, * g_TryPopLink, * g_PopLink, * g_EventLink;
 static bool  g_HasSteady = true;
 
-void* Links_Find(const char* name) { return g_HasSteady && strstr(name, "steady_clock") != nullptr ? (void*)GetSdkSteady : nullptr; }
+static int  g_Focus = 1; // in front
+static bool g_HasFocus = true;
+static int GetSdkFocus() { return g_Focus; }
+
+void* Links_Find(const char* name)
+{
+    if (strcmp(name, "_ZN2nn2oe20GetCurrentFocusStateEv") == 0)
+        return g_HasFocus ? (void*)GetSdkFocus : nullptr;
+    return g_HasSteady && strstr(name, "steady_clock") != nullptr ? (void*)GetSdkSteady : nullptr;
+}
 void Links_Replace(Link* links, int count, bool)
 {
     for (Link* link = links; link < links + count; link++)
     {
         void** slot = strcmp(link->Name, "nvnBootstrapLoader") == 0 ? &g_BootstrapLink : strstr(link->Name, "steady_clock") != nullptr ? &g_SteadyLink :
+            strcmp(link->Name, "_ZN2nn2oe25TryPopNotificationMessageEPj") == 0 ? &g_TryPopLink : strcmp(link->Name, "_ZN2nn2oe22PopNotificationMessageEv") == 0 ? &g_PopLink : strstr(link->Name, "GetNotificationMessageEvent") != nullptr ? &g_EventLink :
             strcmp(link->Name, "_ZN2nn2os13GetSystemTickEv") == 0 ? &g_TickLink : nullptr;
         if (slot == nullptr)
             continue;
@@ -182,6 +205,13 @@ static void StartGame(int interval = 1)
     g_BootstrapLink = (void*)Bootstrap;
     g_TickLink = (void*)GetSdkTick;
     g_SteadyLink = (void*)GetSdkSteady;
+    g_TryPopLink = (void*)TryPopSdkMessage;
+    g_PopLink = (void*)PopSdkMessage;
+    g_EventLink = (void*)GetSdkEvent;
+    g_HasMessageEvent = false;
+    g_KeptCount = g_TakenCount = 0;
+    g_Messages.clear();
+    g_IsClosing = false;
     g_Interval = interval;
     g_Shown = 0;
     g_IsOn = true;
@@ -367,6 +397,149 @@ static void TestPause()
     Check(sleeps == 10, "a step from before doesn't end the next pause");
 }
 
+static u32 ReadMessage()
+{
+    u32 message = 0;
+    return ((bool (*)(u32*))g_TryPopLink)(&message) ? message : 0;
+}
+
+// the console suspends the game when the home menu opens. then the game either goes on, or it has to close in time
+static void TestClosing()
+{
+    int sleeps = 0;
+    const auto leave_and_wake = [&](std::vector<u32> messages, int at)
+    {
+        g_OnSleep = [&, messages, at]
+        {
+            if (++sleeps == at)
+            {
+                g_Ns += 5000000000;
+                g_Messages = messages;
+            }
+            if (sleeps == 600)
+                Set(SpeedNormal);
+        };
+    };
+    // a game that reads its messages on another thread, like mario kart world
+    StartGame();
+    Show(3);
+    Update();
+    Set(SpeedNormal, true);
+    g_OnSleep = [&]
+    {
+        if (++sleeps == 10)
+            g_Messages = { 16, 4 };
+        if (sleeps >= 10 && !g_Messages.empty())
+            ((u32 (*)())g_PopLink)();
+    };
+    Show(1);
+    Check(sleeps == 11 && HasRates(1, 1) && sleeps == 11, "a paused game goes on when it has to close");
+
+    StartGame();
+    Show(3);
+    Update();
+    Set(SpeedNormal, true);
+    sleeps = 0;
+    g_OnSleep = [&]
+    {
+        if (++sleeps == 10)
+        {
+            g_Ns += 5000000000;
+            g_Messages = { 16 };
+        }
+        if (sleeps == 13)
+            ((u32 (*)())g_PopLink)();
+        if (sleeps == 600)
+            Set(SpeedNormal);
+    };
+    Show(1);
+    Check(sleeps == 600, "and stays paused if it doesn't have to");
+
+    // one that reads one message in each frame
+    StartGame();
+    Show(3);
+    Update();
+    Set(SpeedNormal, true);
+    sleeps = 0;
+    leave_and_wake({ 16, 15, 4 }, 10);
+    Show(1);
+    std::vector<u32> got;
+    for (int i = 0; i < 60; i++)
+    {
+        if (const u32 message = ReadMessage(); message != 0)
+            got.push_back(message);
+        Show(1);
+    }
+    Check(sleeps < 30 && got == std::vector<u32>{ 16, 15, 4 }, "also if it only looks for that between two frames, and it gets all messages");
+
+    StartGame();
+    Show(3);
+    Update();
+    Set(SpeedNormal, true);
+    sleeps = 0;
+    leave_and_wake({ 16 }, 10);
+    Show(1);
+    Check(sleeps == 600 && ReadMessage() == 16 && ReadMessage() == 0, "it stays paused if it doesn't have to close, and gets the message later");
+
+    StartGame();
+    ((void (*)(void*))g_EventLink)(nullptr);
+    Show(3);
+    Update();
+    Set(SpeedNormal, true);
+    sleeps = 0;
+    leave_and_wake({ 16 }, 10);
+    int frames = 0;
+    for (; sleeps < 600; frames++)
+    {
+        ReadMessage();
+        Show(1);
+    }
+    Check(frames == 7, "a game that waits for the event has to look by itself, and is paused again after a few frames");
+    g_OnSleep = nullptr;
+
+    StartGame();
+    Show(3);
+    Update();
+    Set(10);
+    Check(HasRates(0.1, 0.1), "a slow game");
+    g_Messages = { 4 };
+    ReadMessage();
+    Check(HasRates(1, 1), "closes at its normal speed");
+}
+
+// some games go on behind it
+static void TestHomeMenu()
+{
+    StartGame();
+    Show(3);
+    Update();
+    Set(SpeedNormal, true);
+    int sleeps = 0;
+    g_OnSleep = [&] { if (++sleeps == 10) g_Focus = 3; };
+    Show(1);
+    Check(sleeps == 10 && HasRates(1, 1) && sleeps == 10, "a paused game goes on behind the home menu if the console doesn't suspend it, so that it can close");
+    g_OnSleep = [&] { if (++sleeps == 30) Set(SpeedNormal); };
+    g_Focus = 1;
+    Show(1);
+    Check(sleeps == 30, "back in the game, it's paused again");
+    g_OnSleep = nullptr;
+
+    Set(10);
+    g_Focus = 3;
+    Check(HasRates(1, 1), "a slow game isn't slow there either");
+    g_Focus = 2;
+    Check(HasRates(0.1, 0.1), "but it is below the software keyboard");
+    g_Focus = 1;
+
+    g_HasFocus = false;
+    StartGame();
+    Show(3);
+    Update();
+    Set(50);
+    Check(HasRates(0.5, 0.5), "it works without the sdk's function too");
+    g_HasFocus = true;
+}
+
 static void TestOtherModules()
 {
     g_OtherData[5] = FpsMagic;
@@ -446,6 +619,8 @@ int main()
     TestSpeeds();
     TestTime();
     TestPause();
+    TestClosing();
+    TestHomeMenu();
     TestOtherModules();
     TestPlugin();
     return CheckResult();

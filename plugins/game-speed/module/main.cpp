@@ -9,6 +9,7 @@
 #include "nx2-imgui/links.h"
 #include <algorithm>
 #include <atomic>
+#include <iterator>
 #include <string.h>
 
 extern "C"
@@ -32,11 +33,20 @@ static constexpr s64 NormalSpeed = 1000;
 // some games hang if no time at all passes between two frames
 static constexpr s64 PausedSpeed = 1;
 
+// nn::oe::GetCurrentFocusState. null if the sdk doesn't have it
+static int (*g_GetFocusState)();
+static constexpr int FocusBackground = 3; // behind the home menu, but only in games that go on there. most are suspended
+
+// the console wants the game to close. if that takes more than 15 seconds, it ends the game with an error
+static std::atomic<bool> g_IsClosing;
+static std::atomic<u32>  g_ReadMessages; // how often the game looked for messages from the console
+
 static s64 GetSpeed()
 {
-    if (Get(g_Link.Command.IsPaused))
-        return PausedSpeed;
-    return std::clamp<s64>(Get(g_Link.Command.Percent), 1, 1000) * NormalSpeed / 100;
+    const s64 speed = Get(g_Link.Command.IsPaused) ? PausedSpeed : std::clamp<s64>(Get(g_Link.Command.Percent), 1, 1000) * NormalSpeed / 100;
+    if (speed == NormalSpeed || g_IsClosing.load(std::memory_order_relaxed))
+        return NormalSpeed;
+    return g_GetFocusState != nullptr && g_GetFocusState() == FocusBackground ? NormalSpeed : speed;
 }
 
 // each frame starts a new line where the last one ended, so the time never jumps when the speed changes.
@@ -111,6 +121,82 @@ static void SetClocks(s64 speed, int skipped = 0)
     __atomic_store_n(&g_Link.Status.HasClock, g_Tick.Last != 0 || g_Steady.Last != 0, __ATOMIC_RELAXED);
 }
 
+// ---- the messages that the game gets from the console
+
+static bool OnTryPopMessage(u32* message);
+static u32 OnPopMessage();
+static void OnGetMessageEvent(void* event);
+static Link g_MessageLinks[] =
+{
+    { "_ZN2nn2oe25TryPopNotificationMessageEPj", (void*)OnTryPopMessage, nullptr },
+    { "_ZN2nn2oe22PopNotificationMessageEv", (void*)OnPopMessage, nullptr },
+    { "_ZN2nn2oe27GetNotificationMessageEventEPNS_2os15SystemEventTypeE", (void*)OnGetMessageEvent, nullptr },
+};
+static std::atomic<bool> g_HasMessageEvent;
+
+// that we read while the game was paused, and it still has to get. only one thread adds them, and one takes them
+static u32              g_Kept[8];
+static std::atomic<u32> g_KeptCount, g_TakenCount;
+
+static u32 CheckMessage(u32 message)
+{
+    if (message == 4)
+        g_IsClosing.store(true, std::memory_order_relaxed);
+    return message;
+}
+
+static bool TakeMessage(u32* message)
+{
+    g_ReadMessages.fetch_add(1, std::memory_order_relaxed);
+    const u32 taken = g_TakenCount.load(std::memory_order_relaxed);
+    if (taken == g_KeptCount.load(std::memory_order_acquire))
+        return false;
+    *message = g_Kept[taken % std::size(g_Kept)];
+    g_TakenCount.store(taken + 1, std::memory_order_release);
+    return true;
+}
+
+// false if the game has to read them by itself. it can wait for an event, which is over once somebody has read them
+static bool KeepMessages()
+{
+    const auto try_pop = (decltype(&OnTryPopMessage))g_MessageLinks[0].Original;
+    if (try_pop == nullptr || g_HasMessageEvent.load(std::memory_order_relaxed))
+        return false;
+    u32 count = g_KeptCount.load(std::memory_order_relaxed), message;
+    while (count - g_TakenCount.load(std::memory_order_acquire) < std::size(g_Kept) && try_pop(&message))
+    {
+        g_Kept[count++ % std::size(g_Kept)] = CheckMessage(message);
+        g_KeptCount.store(count, std::memory_order_release);
+    }
+    return true;
+}
+
+static bool OnTryPopMessage(u32* message)
+{
+    if (TakeMessage(message))
+        return true;
+    const bool has_message = ((decltype(&OnTryPopMessage))g_MessageLinks[0].Original)(message);
+    if (has_message)
+        CheckMessage(*message);
+    return has_message;
+}
+
+static u32 OnPopMessage()
+{
+    u32 message;
+    if (TakeMessage(&message))
+        return message;
+    message = CheckMessage(((decltype(&OnPopMessage))g_MessageLinks[1].Original)());
+    g_ReadMessages.fetch_add(1, std::memory_order_relaxed); // it waits until there is one
+    return message;
+}
+
+static void OnGetMessageEvent(void* event)
+{
+    g_HasMessageEvent.store(true, std::memory_order_relaxed);
+    ((decltype(&OnGetMessageEvent))g_MessageLinks[2].Original)(event);
+}
+
 // ---- the game's nvn
 
 struct NvnDevice;
@@ -169,18 +255,40 @@ static int PaceFrame(int interval, s64 speed)
 static void WaitWhilePaused(int interval)
 {
     static u32 step_id;
-    while (Get(g_Link.Command.IsPaused))
+    static int extra_steps;
+    u64 woke_at = 0;
+    u32 read_before = 0;
+    while (GetSpeed() == PausedSpeed)
     {
-        if (const u32 wanted = Get(g_Link.Command.StepId); wanted != step_id)
+        const u32 wanted = Get(g_Link.Command.StepId);
+        if (wanted != step_id || extra_steps > 0)
         {
+            extra_steps = std::max(extra_steps - 1, 0);
             step_id = wanted;
             // games that go by the clock wouldn't move otherwise
             SetClocks(PausedSpeed, std::max(interval, 1));
             return;
         }
+        const u64 before = armGetSystemTick();
+        const u32 read = g_ReadMessages.load(std::memory_order_relaxed);
         svcSleepThread(1000000000 / ScreenRate);
         SetClocks(GetSpeed());
+        const u64 now = armGetSystemTick(), second = armGetSystemTickFreq();
+        if (now - before > second / 2)
+        {
+            // the game was suspended, and may have to close now
+            woke_at = now;
+            read_before = read;
+        }
+        else if (woke_at != 0 && now - woke_at > second / 5)
+        {
+            // some games find out on another thread, but many only look between two frames
+            if (g_ReadMessages.load(std::memory_order_relaxed) == read_before && !KeepMessages())
+                extra_steps = 6;
+            woke_at = 0;
+        }
     }
+    extra_steps = 0;
     step_id = Get(g_Link.Command.StepId);
 }
 
@@ -274,6 +382,7 @@ void SpeedInit()
     g_Tick.PerSecond = armGetSystemTickFreq();
     g_Steady.GetReal = (s64 (*)())Links_Find(steady_clock); // in ns
     g_Steady.PerSecond = 1000000000;
+    g_GetFocusState = (int (*)())Links_Find("_ZN2nn2oe20GetCurrentFocusStateEv");
     // the first one returns an object with only this number in it, which is the same for the caller
     Link links[] =
     {
@@ -284,5 +393,6 @@ void SpeedInit()
     };
     // without it, the link stays as it is
     Links_Replace(links, g_Steady.GetReal != nullptr ? 4 : 3, false);
+    Links_Replace(g_MessageLinks, 3, false);
     Links_Replace(&g_BootstrapLoader, 1, true);
 }

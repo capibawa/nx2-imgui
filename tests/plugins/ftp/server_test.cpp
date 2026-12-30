@@ -559,6 +559,11 @@ static void TestPieces()
     g_Console.TimeCalls = 0;
     const std::string facts = client.Get("MLSD times");
     Check(Contains(facts, "modify=20261025015900; 0\r\n") && Contains(facts, "modify=20261025030000; 1\r\n") && Contains(facts, "modify=20261025030000; 19\r\n") && g_Console.TimeCalls <= 3, "times before and after the clock was changed");
+    Check(client.Gets("MDTM times/1", "213 20261025030000") && client.Gets("MLST times/1", "250") && WaitFor([] { return g_Console.OpenTimes == 0; }), "other programs can use the clock in between");
+    g_Console.TimeError = 1;
+    Check(Contains(client.Get("MLSD times"), "type=file;size=0; 1\r\n") && client.Gets("MDTM times/1", "550"), "without the clock, files have no times");
+    g_Console.TimeError = 0;
+    Check(client.Gets("MDTM times/1", "213 20261025030000"), "and they are back once it works");
 
     // the card takes longer than a wait for the network
     g_Console.WriteWaitMs = 600;
@@ -748,7 +753,7 @@ int main()
     Set(settings);
     WaitFor(IsOn);
     TestStopping();
-    Check(WaitFor([] { return g_Console.Threads == 1; }) && g_Console.OpenFiles == 0, "nothing stays open at the end");
+    Check(WaitFor([] { return g_Console.Threads == 1; }) && g_Console.OpenFiles == 0 && g_Console.OpenTimes == 0, "nothing stays open at the end");
     if (system((std::string("rm -r ") + folder).c_str()) != 0)
         return 1;
     return CheckResult();

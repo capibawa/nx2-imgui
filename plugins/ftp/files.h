@@ -36,14 +36,19 @@ private:
     bool m_IsOpen = false;
 };
 
-// the console only says how far one local time is from utc
+// the console only says how far one local time is from utc. don't keep it longer than for one reply: with the clock open in
+// two plugins, hbmenu couldn't open it anymore
 class TimeZone
 {
 public:
+    TimeZone() = default;
+    TimeZone(const TimeZone&) = delete;
+    ~TimeZone();
     // both count seconds since 1970. 0 if it isn't known
     u64 GetUtc(u64 local);
 
 private:
+    bool m_WasOpened = false, m_IsOpen = false;
     u64  m_Quarter = 0; // of an hour, that the rest is for
     u64  m_Difference = 0;
     bool m_IsKnown = false;

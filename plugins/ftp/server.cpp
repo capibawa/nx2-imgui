@@ -172,16 +172,6 @@ static Problem OpenCard(const std::string& folder)
     return {};
 }
 
-static void OpenTime()
-{
-    static bool was_opened;
-    if (was_opened)
-        return;
-    was_opened = true;
-    if (const Result rc = timeInitialize(); R_FAILED(rc))
-        Overlay_Log("can't use the clock, lists have no times: 0x%x", rc);
-}
-
 static Problem Listen(int port, int* out)
 {
     const int listener = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
@@ -302,16 +292,12 @@ static void Run(const ServerSettings& settings, u32 version)
     while (IsCurrent(version))
     {
         Problem problem = OpenCard(settings.Folder);
-        if (problem.Error == ServerError_None)
+        if (problem.Error == ServerError_None && !has_sockets)
         {
-            OpenTime();
+            const Result rc = OpenSockets();
+            has_sockets = R_SUCCEEDED(rc);
             if (!has_sockets)
-            {
-                const Result rc = OpenSockets();
-                has_sockets = R_SUCCEEDED(rc);
-                if (!has_sockets)
-                    problem = { ServerError_Network, rc };
-            }
+                problem = { ServerError_Network, rc };
         }
         int listener = -1;
         if (problem.Error == ServerError_None)

@@ -33,9 +33,9 @@ struct FakeConsole
     std::string         SdCard;
     std::atomic<u64>    ExtraNs;
     std::atomic<u32>    Address;
-    std::atomic<Result> ReadError, WriteError, SocketError, ThreadError;
+    std::atomic<Result> ReadError, WriteError, SocketError, ThreadError, TimeError;
     std::atomic<u32>    WriteWaitMs;
-    std::atomic<int>    OpenSockets, OpenFiles, Threads, TimeCalls;
+    std::atomic<int>    OpenSockets, OpenFiles, Threads, OpenTimes, TimeCalls;
 };
 inline FakeConsole g_Console;
 
@@ -98,7 +98,14 @@ inline u64 armTicksToNs(u64 tick) { return tick; }
 static constexpr u64 SummerEnd = 1792890000; // 2026-10-25 01:00
 
 struct TimeCalendarTime { u16 year; u8 month, day, hour, minute, second; };
-inline Result timeInitialize() { return 0; }
+inline Result timeInitialize()
+{
+    if (g_Console.TimeError != 0)
+        return g_Console.TimeError;
+    g_Console.OpenTimes++;
+    return 0;
+}
+inline void timeExit() { g_Console.OpenTimes--; }
 inline Result timeToPosixTimeWithMyRule(const TimeCalendarTime* time, u64* out, s32, s32* count)
 {
     tm utc = {};
@@ -108,6 +115,8 @@ inline Result timeToPosixTimeWithMyRule(const TimeCalendarTime* time, u64* out, 
     utc.tm_hour = time->hour;
     utc.tm_min = time->minute;
     utc.tm_sec = time->second;
+    if (g_Console.OpenTimes <= 0)
+        return 1;
     const u64 local = timegm(&utc);
     *out = local + (local < SummerEnd ? 3600 : 7200);
     g_Console.TimeCalls++;

@@ -1,5 +1,7 @@
 #include "files.h"
+#include "nx2-imgui/overlay.h"
 #include <algorithm>
+#include <atomic>
 #include <stdio.h>
 #include <string.h>
 #include <string_view>
@@ -99,8 +101,25 @@ static std::string FormatTime(const char* format, u64 seconds)
 
 std::string FormatTime(u64 utc) { return FormatTime("%Y%m%d%H%M%S", utc); }
 
+TimeZone::~TimeZone()
+{
+    if (m_IsOpen)
+        timeExit();
+}
+
 u64 TimeZone::GetUtc(u64 local)
 {
+    if (!m_WasOpened)
+    {
+        m_WasOpened = true;
+        const Result rc = timeInitialize();
+        m_IsOpen = R_SUCCEEDED(rc);
+        static std::atomic<bool> was_logged; // programs can ask for thousands of times
+        if (!m_IsOpen && !was_logged.exchange(true))
+            Overlay_Log("can't use the clock, files have no times: 0x%x", rc);
+    }
+    if (!m_IsOpen)
+        return 0;
     // time zones only change at these, so files that were copied together need one call for all of them
     static constexpr u64 quarter = 15 * 60;
     if (local / quarter != m_Quarter)

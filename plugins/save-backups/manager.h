@@ -35,11 +35,12 @@ struct Manager
     TaskType    Working;    // what it does now
     std::string WorkingOn;  // a game
     int         Step, StepCount; // of Task_MakeAll
-    Report      Last;       // since the menu was opened
-    Report      Shown;      // over the home menu
+    Report      Last;       // since the menu was opened, or something that failed before and couldn't be shown
 };
 
-Result   Manager_Start();
+// show_report is for what the menu doesn't show, like after a game was closed. it's called in the thread, without the lock,
+// and again later if it returns false
+Result   Manager_Start(bool (*show_report)(const Report& report));
 // waits until a save that is partly replaced is complete. everything else stops right away
 void     Manager_Stop();
 void     Manager_Set(const Settings& settings);

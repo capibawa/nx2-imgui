@@ -9,6 +9,7 @@
 
 static constexpr u64    AskMs = 500, AskOftenMs = 100; // which game runs, also while files are read
 static constexpr u64    OpenPollMs = 50, ClosedPollMs = 500;
+static constexpr u64    ShowAgainMs = 5000;
 static constexpr int    InUseTries = 20;
 static constexpr s64    InUseAgainNs = 250000000;
 static constexpr int    Priority = 59;         // the lowest one, so that copying doesn't slow down the menu
@@ -32,10 +33,12 @@ struct Task
 static Thread            g_Thread;
 static bool              g_IsStarted;
 static std::atomic<bool> g_IsStopping;
+static bool            (*g_ShowReport)(const Report& report);
 static Mutex             g_Lock;
 // these need the lock
 static Manager           g_Manager;
 static std::vector<Task> g_Tasks;
+static std::vector<Report> g_Unshown; // the last one of each game
 static Settings          g_WantedSettings;
 static bool              g_IsOpen; // the menu
 static bool              g_NeedsRead;
@@ -43,7 +46,7 @@ static bool              g_NeedsRead;
 // only for the thread
 static Library g_Library;
 static bool    g_HasStarted;
-static u64     g_Playing, g_PlayingSince, g_Running, g_AskedAt;
+static u64     g_Playing, g_PlayingSince, g_Running, g_AskedAt, g_ShowAt;
 static std::vector<Seen> g_Seen; // which games ran after g_Playing, or 0 for none. they can come and go while files are copied
 
 static u64 AskForGame(u64 max_age_ms)
@@ -231,6 +234,21 @@ static Report Run(const Task& task)
     return report;
 }
 
+// without nx2-imgui, or if it's too old, they stay until the menu is opened
+static void ShowReports()
+{
+    mutexLock(&g_Lock);
+    std::vector<Report> reports = std::exchange(g_Unshown, {});
+    mutexUnlock(&g_Lock);
+    if (reports.empty())
+        return;
+    reports.erase(reports.begin(), std::find_if_not(reports.begin(), reports.end(), g_ShowReport));
+    g_ShowAt = NowMs() + ShowAgainMs;
+    mutexLock(&g_Lock);
+    g_Unshown = std::move(reports);
+    mutexUnlock(&g_Lock);
+}
+
 static void Finish(const Report& report, bool was_asked)
 {
     mutexLock(&g_Lock);
@@ -243,14 +261,16 @@ static void Finish(const Report& report, bool was_asked)
     const bool is_news = !is_change && (!was_asked || !g_IsOpen);
     const bool is_important = HasFailed(report.Result) || report.Failed != 0 || (restores && report.Result != Outcome_Same);
     const bool shows = (restores && report.Result == Outcome_Incomplete) || (is_news && (is_important || (report.Result == Outcome_Done && g_WantedSettings.ShowsMessages)));
+    if (!is_change)
+        std::erase_if(g_Unshown, [&](const Report& old) { return IsSameGame(old.Id, report.Id); });
     if (shows)
-        g_Manager.Shown = report;
+        g_Unshown.push_back(report);
     // or the menu has changed its own list already, and the next tasks aren't done yet
     if (g_Tasks.empty())
         g_Manager.Games = g_Library;
     mutexUnlock(&g_Lock);
     if (shows)
-        Overlay_SetHudShown(true);
+        ShowReports();
 }
 
 // restoring was cut off. it isn't finished without asking, as the game can have been played without the plugin since
@@ -306,6 +326,8 @@ static u64 RunOnce()
     FindClosedGames();
     if (!has_started)
         ShowIncomplete();
+    if (NowMs() >= g_ShowAt)
+        ShowReports();
     mutexLock(&g_Lock);
     const bool is_open = g_IsOpen;
     const bool has_task = !g_Tasks.empty();
@@ -330,8 +352,9 @@ static void RunThread(void*)
         svcSleepThread(RunOnce() * 1000000);
 }
 
-Result Manager_Start()
+Result Manager_Start(bool (*show_report)(const Report& report))
 {
+    g_ShowReport = show_report;
     Result rc = threadCreate(&g_Thread, RunThread, nullptr, nullptr, StackSize, Priority, -2);
     if (R_FAILED(rc))
         return rc;
@@ -360,6 +383,12 @@ void Manager_Open()
 {
     mutexLock(&g_Lock);
     g_Manager.Last = {};
+    const auto failed = std::find_if(g_Unshown.rbegin(), g_Unshown.rend(), [](const Report& report) { return report.Result != Outcome_Done || report.Failed != 0; });
+    if (failed != g_Unshown.rend())
+    {
+        g_Manager.Last = std::move(*failed);
+        g_Unshown.erase(std::next(failed).base());
+    }
     g_NeedsRead = g_IsOpen = true;
     mutexUnlock(&g_Lock);
 }

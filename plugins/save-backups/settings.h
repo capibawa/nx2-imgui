@@ -10,7 +10,7 @@ struct Settings
 {
     bool             BacksUp = true;       // when a game is closed
     int              Count = 20;           // of each save, or 0 for all
-    bool             ShowsMessages = true; // over the home menu
+    bool             ShowsMessages = true; // when a backup is done
     std::vector<u64> LeftOut;              // games that aren't backed up by themselves
 
     bool IsLeftOut(u64 id) const;

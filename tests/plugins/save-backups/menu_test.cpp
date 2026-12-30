@@ -16,8 +16,15 @@ void Overlay_Log(const char*, ...) {}
 Result Overlay_Run(const OverlayInfo&) { return 0; }
 static int g_Backs;
 void Overlay_GoBack() { g_Backs++; }
-static bool g_IsHudShown;
-void Overlay_SetHudShown(bool shown) { g_IsHudShown = shown; }
+static std::string g_Message; // the last notification
+static OverlayNotificationType g_MessageType;
+static Result g_NotifyResult;
+Result Overlay_Notify(const OverlayNotification& notification)
+{
+    g_Message = std::string(notification.Title) + ", " + notification.Text;
+    g_MessageType = notification.Type;
+    return g_NotifyResult;
+}
 static std::string g_Config;
 bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_Config.c_str()); return true; }
 bool Overlay_SaveSettings(const char* text) { g_Config = text; return true; }
@@ -345,9 +352,9 @@ static void TestWrongSettings()
     Check(g_WantedSettings.Count == 0, "with a mistake in the settings, no backup is deleted");
 }
 
-static void TestHud()
+static void TestMessages()
 {
-    g_IsHudShown = false;
+    g_Message.clear();
     SetSave("third");
     g_Clock += 3600;
     g_Program = Rally;
@@ -356,13 +363,8 @@ static void TestHud()
     Frames(20);
     g_Page = Page_Games;
     Check(GetFooter() == "Save backed up\nPepper Rally", "the list of games says which one was backed up");
-    Check(g_IsHudShown && std::string(Describe()) == "On", "a message is shown after a game was closed");
-    g_Draw = DrawHud;
-    Frames(5);
-    Check(GetWindow("Save hud") != nullptr && g_IsHudShown, "over the home menu");
-    g_Ns += MessageMs * 1000000;
-    Frames(3);
-    Check(GetWindow("Save hud") == nullptr && !g_IsHudShown, "and gone after a few seconds");
+    Check(g_Message == "Save backed up, Pepper Rally" && g_MessageType == OverlayNotification_Good && std::string(Describe()) == "On", "there's a notification after a game was closed");
+    g_Message.clear();
     g_WantedSettings.ShowsMessages = false;
     SetSave("fourth");
     g_Clock += 3600;
@@ -370,7 +372,25 @@ static void TestHud()
     Frames(20);
     g_Program = 0;
     Frames(20);
-    Check(!g_IsHudShown && GetRows(FindGame(g_Manager, Rally)).front().What->Made == Reason_Closed, "it can be turned off");
+    Check(g_Message.empty() && GetRows(FindGame(g_Manager, Rally)).front().What->Made == Reason_Closed, "it can be turned off");
+    g_WantedSettings.ShowsMessages = true;
+    const auto close_game = [](const char* save)
+    {
+        SetSave(save);
+        g_Clock += 3600;
+        g_Program = Rally;
+        Frames(20);
+        g_Program = 0;
+        Frames(20);
+        Manager_Dismiss();
+        Frames(1);
+    };
+    g_NotifyResult = MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    close_game("fifth");
+    Check(GetFooter() == "Messages after a game was closed\nneed nx2-imgui 0.13.0 or later.", "the menu says if nx2-imgui is too old for them");
+    g_NotifyResult = 0;
+    close_game("sixth");
+    Check(GetFooter().find("0.13.0") == std::string::npos, "until it's updated");
     // the menu can be closed before it's done
     Report report = { .Type = Task_MakeAll, .Result = Outcome_Done, .Done = 2 };
     Check(!HasFailed(report) && std::string(GetShortText(report)) == "All saves backed up", "backing up all has a message too");
@@ -389,6 +409,7 @@ int main()
     Ui_Init();
     g_Save.Load<4096>(g_Settings);
     Manager_Set(g_Settings);
+    g_ShowReport = ShowReport;
     TestTexts();
     TestPages();
     TestRestore();
@@ -397,7 +418,7 @@ int main()
     TestGames();
     TestSettings();
     TestIncomplete();
-    TestHud();
+    TestMessages();
     TestWidths();
     TestSearch();
     TestWrongSettings();

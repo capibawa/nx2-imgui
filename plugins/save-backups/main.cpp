@@ -4,9 +4,11 @@
 #include "bundled.h"
 #include "config.h"
 #include "manager.h"
+#include "nx2-imgui/notify.h"
 #include "nx2-imgui/theme/search.h"
 #include "nx2-imgui/theme/settings.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <stdio.h>
 #include <strings.h>
@@ -21,7 +23,6 @@ static constexpr float SearchWidth = 320;
 static constexpr float LabelWidth = 400;
 static constexpr int   MaxLabelSize = 48; // in bytes
 static constexpr int   Counts[] = { 5, 10, 20, 50, 0 };
-static constexpr u64   MessageMs = 4000, ErrorMessageMs = 8000;
 
 enum Page
 {
@@ -118,7 +119,7 @@ static std::string GetLogText(const char* text) { return std::string(text) + " S
 
 static bool HasFailed(const Report& report) { return report.Result != Outcome_Done || report.Failed != 0; }
 
-// over the home menu, and with a name in the list of games
+// in notifications, and with a name in the list of games
 static const char* GetShortText(const Report& report)
 {
     if (report.Type == Task_MakeAll)
@@ -173,6 +174,8 @@ static std::string GetWorkingText(const Manager& m)
     return what + "..." + (m.WorkingOn.empty() ? "" : "\n" + m.WorkingOn);
 }
 
+static std::atomic<bool> g_IsOverlayOld; // it can't show notifications
+
 // id is the game of the page, or 0
 static StateText GetFooterText(const Manager& m, u64 id, StateText otherwise)
 {
@@ -185,6 +188,8 @@ static StateText GetFooterText(const Manager& m, u64 id, StateText otherwise)
         return GetReportText(m.Last, m.Now);
     if (!m.CanRead)
         return { Theme::ErrorColor, GetLogText("Can't read all backups.") };
+    if (id == 0 && g_IsOverlayOld)
+        return { Theme::BusyColor, "Messages after a game was closed\nneed nx2-imgui 0.13.0 or later." };
     return otherwise;
 }
 
@@ -594,32 +599,16 @@ static void DrawMenu()
         Manager_Set(g_Settings);
 }
 
-// what happened without the menu, for a few seconds
-static void DrawHud()
+// what happened without the menu. on the manager's thread
+static bool ShowReport(const Report& report)
 {
-    static u64 shown_at;
-    Manager& m = Manager_Lock();
-    if (m.Shown.Type != Task_None && shown_at == 0)
-        shown_at = NowMs();
-    const bool has_failed = HasFailed(m.Shown);
-    if (NowMs() >= shown_at + (has_failed ? ErrorMessageMs : MessageMs))
-    {
-        m.Shown = {};
-        shown_at = 0;
-        Overlay_SetHudShown(false);
-    }
-    else
-    {
-        Theme::BeginHud("Save hud", 0.5f, 0);
-        Theme::TextColored(has_failed ? Theme::ErrorColor : Theme::GoodColor, "%s", GetShortText(m.Shown));
-        if (!m.Shown.Game.empty())
-        {
-            ImGui::SameLine();
-            ImGui::TextUnformatted(m.Shown.Game.c_str());
-        }
-        Theme::EndHud();
-    }
-    Manager_Unlock();
+    static Result last;
+    const Result rc = Overlay_Notify({ .Title = GetShortText(report), .Text = report.Game.c_str(), .Type = HasFailed(report) ? OverlayNotification_Error : OverlayNotification_Good });
+    if (R_FAILED(rc) && rc != last)
+        Overlay_Log("can't show \"%s\": 0x%x", GetShortText(report), rc);
+    last = rc;
+    g_IsOverlayOld = rc == MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    return R_SUCCEEDED(rc);
 }
 
 static void OpenMenu()
@@ -643,8 +632,7 @@ static void Start()
     if (!g_Save.CanSave())
         g_Settings.Count = 0;
     Manager_Set(g_Settings);
-    Overlay_SetHudShown(false);
-    if (const Result rc = Manager_Start(); R_FAILED(rc))
+    if (const Result rc = Manager_Start(ShowReport); R_FAILED(rc))
         Overlay_Log("can't start the thread: 0x%x", rc);
 }
 
@@ -664,8 +652,6 @@ static const char* Describe()
 int main()
 {
     OverlayInfo info = Bundled::Info(OwnName, Title, DrawMenu);
-    info.OnDrawHud = DrawHud;
-    info.HudOutsideGames = true;
     info.OnOpenMenu = OpenMenu;
     info.OnCloseMenu = CloseMenu;
     info.OnDescribe = Describe;

@@ -21,8 +21,17 @@ void Overlay_Log(const char* format, ...)
     g_LastLog = text;
     g_ClosedGames += g_LastLog.find(" was closed ") != std::string::npos;
 }
-static bool g_IsHudShown;
-void Overlay_SetHudShown(bool shown) { g_IsHudShown = shown; }
+static bool g_HasMessage;
+static Report g_Message; // the last one
+static bool g_CanShow = true;
+static bool ShowMessage(const Report& report)
+{
+    if (!g_CanShow)
+        return false;
+    g_HasMessage = true;
+    g_Message = report;
+    return true;
+}
 
 static std::string MakeData(size_t size, int seed)
 {
@@ -62,9 +71,11 @@ static void Restart()
     g_Library.clear();
     g_Tasks.clear();
     g_Seen.clear();
+    g_Unshown.clear();
     g_Manager = {};
-    g_HasStarted = g_NeedsRead = g_IsStopping = g_IsOpen = g_IsHudShown = false;
-    g_Playing = g_PlayingSince = g_Running = g_AskedAt = 0;
+    g_ShowReport = ShowMessage;
+    g_HasStarted = g_NeedsRead = g_IsStopping = g_IsOpen = g_HasMessage = false;
+    g_Playing = g_PlayingSince = g_Running = g_AskedAt = g_ShowAt = 0;
 }
 
 static void Run(int count = 5)
@@ -341,7 +352,7 @@ static void TestRestore()
 
     SetSave(save);
     g_LosesWrites = true;
-    Check(RunTask({ .Type = Task_Restore, .Place = place }).Result == Outcome_Incomplete && HasMarker() && g_IsHudShown, "it notices if the save isn't what was written");
+    Check(RunTask({ .Type = Task_Restore, .Place = place }).Result == Outcome_Incomplete && HasMarker() && g_HasMessage, "it notices if the save isn't what was written");
     g_LosesWrites = false;
     Check(RunTask({ .Type = Task_Restore, .Place = place }).Result == Outcome_Done && !HasMarker(), "and can be tried again");
     SetSave(save);
@@ -416,7 +427,7 @@ static void TestInterruptions()
             was_partial |= !is_whole;
             Run();
             // nothing is written without asking, but the user is told
-            if (HasMarker() ? !g_IsHudShown || g_Manager.Shown.Result != Outcome_Incomplete : !is_whole)
+            if (HasMarker() ? !g_HasMessage || g_Message.Result != Outcome_Incomplete : !is_whole)
                 return false;
             if (!HasBackupOf(GetOtherFiles(2)) && g_Saves[0].Committed != GetOtherFiles(2))
                 return false;
@@ -524,7 +535,7 @@ static void TestUnfinished()
     const Tree half = g_Saves[0].Committed;
     Check(HasMarker() && half != GetFiles(1) && half != GetOtherFiles(2), "a restore was cut off");
     Run();
-    Check(g_Saves[0].Committed == half && g_IsHudShown && g_Manager.Shown.Game == "Pepper Rally" && g_Library[0].Saves[0].IsIncomplete, "it isn't finished without asking, but the user is told");
+    Check(g_Saves[0].Committed == half && g_HasMessage && g_Message.Game == "Pepper Rally" && g_Library[0].Saves[0].IsIncomplete, "it isn't finished without asking, but the user is told");
     const size_t count = GetBackups().size();
     Check(MakeNow(Rally) == Outcome_Incomplete && GetBackups().size() == count, "it isn't backed up like others");
     Check(RunTask({ .Type = Task_MakeAll }).Failed == 1 && GetBackups().size() == count, "also not with all");
@@ -543,7 +554,7 @@ static void TestUnfinished()
     leave_half();
     g_Program = Rally;
     Run();
-    Check(!HasMarker() && !g_IsHudShown && !g_Library[0].Saves[0].IsIncomplete, "if the game was started, it's forgotten");
+    Check(!HasMarker() && !g_HasMessage && !g_Library[0].Saves[0].IsIncomplete, "if the game was started, it's forgotten");
     // its switch 2 edition has another id
     leave_half();
     Run();
@@ -661,7 +672,7 @@ static void TestGames()
     AddSave(UmberfallSave, 1, GetFiles(2));
     AddSave(Bay, 1, GetFiles(3));
     Run();
-    Check(g_Library.empty() && !g_IsHudShown, "nothing is backed up without a game");
+    Check(g_Library.empty() && !g_HasMessage, "nothing is backed up without a game");
     g_Program = Rally;
     Run();
     g_Ns += 72 * 60 * 1000000000ul;
@@ -671,14 +682,14 @@ static void TestGames()
     Run();
     Check(GetBackups().size() == 1 && GetBackups()[0].Made == Reason_Closed && GetBackups()[0].Minutes == 72, "but when it's closed, even if the save is still in use for a moment");
     Check(g_LastLog == "Pepper Rally was closed after 72 min, backing up: done", "that's in the log");
-    Check(g_IsHudShown && g_Manager.Shown.Game == "Pepper Rally" && g_Manager.Shown.Result == Outcome_Done, "with a message");
+    Check(g_HasMessage && g_Message.Game == "Pepper Rally" && g_Message.Result == Outcome_Done, "with a message");
 
-    g_IsHudShown = false;
+    g_HasMessage = false;
     g_Program = Rally;
     Run();
     g_Program = 0;
     Run();
-    Check(GetBackups().size() == 1 && !g_IsHudShown, "without one if nothing has changed");
+    Check(GetBackups().size() == 1 && !g_HasMessage, "without one if nothing has changed");
     Check(g_LastLog == "Pepper Rally was closed after 0 min, backing up: nothing has changed", "but the log says so");
 
     g_Program = Umberfall;
@@ -714,29 +725,64 @@ static void TestGames()
     Check(MakeNow(Bay) == Outcome_Done, "but a game that is left out can be backed up alone");
     g_InUse = 1000;
     SetSave(GetFiles(6));
-    g_IsHudShown = false;
+    g_HasMessage = false;
     Manager_Open();
-    Check(MakeNow(Rally) == Outcome_InUse && !g_IsHudShown, "a save that stays in use isn't backed up");
+    Check(MakeNow(Rally) == Outcome_InUse && !g_HasMessage, "a save that stays in use isn't backed up");
     Manager_Close();
     g_WantedSettings.ShowsMessages = false;
-    Check(MakeNow(Rally) == Outcome_InUse && g_IsHudShown, "if the menu was closed since, there's a message");
-    g_IsHudShown = false;
+    Check(MakeNow(Rally) == Outcome_InUse && g_HasMessage, "if the menu was closed since, there's a message");
+    g_HasMessage = false;
     g_Program = Rally;
     Run();
     g_InUse = 1000;
     g_Program = 0;
     Run();
-    Check(g_IsHudShown && g_Manager.Shown.Result == Outcome_InUse, "also when it was closed, and if other messages are off");
-    g_IsHudShown = false;
-    Check(RunTask({ .Type = Task_MakeAll }).Failed != 0 && g_IsHudShown, "and if not all could be backed up");
+    Check(g_HasMessage && g_Message.Result == Outcome_InUse, "also when it was closed, and if other messages are off");
+    g_HasMessage = false;
+    Check(RunTask({ .Type = Task_MakeAll }).Failed != 0 && g_HasMessage, "and if not all could be backed up");
     g_InUse = 0;
-    g_IsHudShown = false;
-    Check(MakeNow(Rally) == Outcome_Done && !g_IsHudShown, "but what worked can be hidden");
+    g_HasMessage = false;
+    Check(MakeNow(Rally) == Outcome_Done && !g_HasMessage, "but what worked can be hidden");
     const BackupPlace old = GetPlace(1);
-    Check(RunTask({ .Type = Task_Restore, .Place = old }).Result == Outcome_Done && g_IsHudShown, "except for restoring");
-    g_IsHudShown = false;
-    Check(RunTask({ .Type = Task_Restore, .Place = old }).Result == Outcome_Same && !g_IsHudShown, "if there was something to do");
+    Check(RunTask({ .Type = Task_Restore, .Place = old }).Result == Outcome_Done && g_HasMessage, "except for restoring");
+    g_HasMessage = false;
+    Check(RunTask({ .Type = Task_Restore, .Place = old }).Result == Outcome_Same && !g_HasMessage, "if there was something to do");
     g_WantedSettings = {};
+
+    // nx2-imgui is restarting, or too old
+    g_CanShow = g_HasMessage = false;
+    g_InUse = 1000;
+    SetSave(GetFiles(7));
+    g_Program = Rally;
+    Run();
+    g_Program = 0;
+    Run();
+    g_CanShow = true;
+    Run(20);
+    Check(g_HasMessage && g_Message.Game == "Pepper Rally" && g_Message.Result == Outcome_InUse, "a message that can't be shown is sent again later");
+    g_HasMessage = false;
+    Run(20);
+    Manager_Open();
+    Check(!g_HasMessage && g_Manager.Last.Type == Task_None, "but only until it was shown");
+    Manager_Close();
+    g_CanShow = false;
+    MakeNow(Rally);
+    Manager_Open();
+    Check(g_Manager.Last.Result == Outcome_InUse && g_Manager.Last.Game == "Pepper Rally", "or the menu says that it failed");
+    Manager_Close();
+    g_CanShow = true;
+    Run(20);
+    Check(!g_HasMessage, "and then there's no message");
+    g_CanShow = false;
+    MakeNow(Rally);
+    g_InUse = 0;
+    Check(MakeNow(Rally) == Outcome_Done, "the next backup can work");
+    Manager_Open();
+    Check(g_Manager.Last.Type == Task_None, "so the menu doesn't say that it failed");
+    Manager_Close();
+    g_CanShow = true;
+    Run(20);
+    Check(g_HasMessage && g_Message.Result == Outcome_Done, "and the message is about the last one");
 
     // one of its users has nothing new, and one can't be backed up
     Reset();
@@ -799,13 +845,13 @@ static void TestGames()
         Run();
         g_Program = 0;
         g_Clock += 60;
-        g_IsHudShown = false;
+        g_HasMessage = false;
         bool is_first = true;
         g_OnRead = [&] { g_UnknownTimes = std::exchange(is_first, false) ? times : g_UnknownTimes; };
         Run(2);
         g_OnRead = nullptr;
         g_UnknownTimes = 0;
-        Check(!is_first && g_IsHudShown && g_Manager.Last.Result == (times == 3 ? Outcome_Done : Outcome_Failed), times == 3 ? "it's tried again if it isn't known what runs" : "and the user is told if it stays like that");
+        Check(!is_first && g_HasMessage && g_Manager.Last.Result == (times == 3 ? Outcome_Done : Outcome_Failed), times == 3 ? "it's tried again if it isn't known what runs" : "and the user is told if it stays like that");
     }
 }
 

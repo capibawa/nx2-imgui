@@ -663,6 +663,24 @@ static void TestSystem()
     });
     Check(prefer_home, "over the home menu, the game stays hidden");
 
+    // the console only knows a second after a press that the game isn't in front anymore
+    const auto shows_game_after = [](std::function<bool(u64 ms)> home, u64 leaves_at, u64 open_at)
+    {
+        bool shows_game = false;
+        RunPlugin([&](u64 ms)
+        {
+            g_Console.In.Home = home(ms);
+            g_Console.GameInFront = ms < leaves_at;
+            g_Console.In.Buttons = ms > open_at && ms < open_at + 100 ? (u64)OpenCombo : 0;
+            shows_game |= g_Console.Route && !g_Console.PreferHome;
+            return ms < open_at + 1500;
+        });
+        return shows_game;
+    };
+    Check(!shows_game_after([](u64 ms) { return ms > 1000 && ms < 1100; }, 2000, 1400), "right after home, the game doesn't show up behind the menu");
+    Check(shows_game_after([](u64 ms) { return ms > 1000 && ms < 1800; }, 9000, 2000), "but it does after quick settings");
+    Check(shows_game_after([](u64 ms) { return (ms > 1000 && ms < 1100) || (ms > 1400 && ms < 1500); }, 9000, 1800), "and after a second press that goes back to it");
+
     // tap down the left side of the window until the button is hit
     u64 stopped_at = 0;
     RunPlugin([&](u64 ms)

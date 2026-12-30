@@ -40,6 +40,7 @@ static constexpr u64 MinWaitNs = 1000000;
 static constexpr u64 GameCheckMs = 250;
 static constexpr u64 GameGoneMs = 1000;   // a single check can fail while the game still runs
 static constexpr u64 FocusCheckMs = 1000;
+static constexpr u64 FocusDelayMs = 2000; // until the console knows about a press of home
 static constexpr u64 ModeCheckMs = 1000;
 static constexpr u64 DockSettleMs = 2000; // for the system to set up the new screen
 static constexpr u64 RetryMs = 5000;
@@ -62,7 +63,27 @@ struct GameWatch
     RunningPrograms Programs;
     SystemFocus     Focus;
     u64             SeenAt, CheckAt, FocusCheckAt;
+    u64             HomeAt;   // when it was pressed
+    bool            WasHome;
+    bool            LeftGame; // with home, and the console doesn't know yet
 
+    void UpdateHome(bool home, u64 now)
+    {
+        if (home && !WasHome)
+        {
+            HomeAt = now;
+            Focus = System_FindFocus();
+            // a second press goes back to the game
+            LeftGame = Focus.Game && !LeftGame;
+        }
+        else if (LeftGame && (!Focus.Game || now - HomeAt >= FocusDelayMs || (home && now - HomeAt >= HudGate::HoldMs)))
+        {
+            // it knows now, or quick settings opened above the game
+            LeftGame = false;
+            FocusCheckAt = now;
+        }
+        WasHome = home;
+    }
     void Update(u64 now)
     {
         if (now >= CheckAt)
@@ -81,7 +102,7 @@ struct GameWatch
             Focus = System_FindFocus();
         }
     }
-    bool IsPlaying() const { return Programs.Game != 0 && Focus.Game; }
+    bool IsPlaying() const { return Programs.Game != 0 && Focus.Game && !LeftGame; }
     u64 InFrontPid() const { return IsPlaying() ? Programs.Game : Programs.Home; }
 };
 
@@ -180,7 +201,7 @@ static Result Open(Host& h)
     h.Session = {};
     h.Second = { .Start = NowMs() };
     Overlay_Log("open: %s, game %lu%s, took %.1f ms", status.Handheld ? "handheld" : "docked", status.GamePid,
-        status.GamePid != 0 && !h.Game.Focus.Game ? " behind the home menu" : "", (NowNs() - start) / 1e6);
+        status.GamePid != 0 && !h.Game.IsPlaying() ? " behind the home menu" : "", (NowNs() - start) / 1e6);
     return 0;
 }
 
@@ -347,6 +368,7 @@ static View FindView(Host& h, const InputState& in, u64 now)
         if (leave != MenuLeave_None)
             LeaveMenu(h, leave);
     }
+    h.Game.UpdateHome(in.Home, now);
     if (std::any_of(g_Plugins, g_Plugins + MaxPlugins, IsHudOn) || h.Menu.Open || h.Shown != View_None)
     {
         const u64 last_game = h.Game.Programs.Game;

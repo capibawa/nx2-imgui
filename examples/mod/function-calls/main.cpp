@@ -59,8 +59,11 @@ static void Add(void* code, const char* name)
 {
     Function& function = g_Functions[g_Count];
     function = { .Changed = { code, (void*)OnCall[g_Count] }, .Name = name, .CallsPerSecond = -2 };
-    // before the hook changes them
-    memcpy(function.Bytes, code, sizeof(function.Bytes));
+    // before the hook changes them. where the game can't read its code, it can't be hooked either
+    MemoryInfo region;
+    u32 page;
+    if (R_SUCCEEDED(svcQueryMemory(&region, &page, (u64)code)) && (region.perm & Perm_R) != 0)
+        memcpy(function.Bytes, code, sizeof(function.Bytes));
     if (R_SUCCEEDED(Hooks_Install(&function.Changed, 1)))
         g_Count++;
     else

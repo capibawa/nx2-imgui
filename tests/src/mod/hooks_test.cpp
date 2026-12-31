@@ -23,6 +23,7 @@ static std::map<u64, u32> g_ModCode; // what kaihen wrote into it
 static std::string g_Log;
 static Result g_WriteError;
 static bool g_HasSdk = true;
+static u32 g_CodePerm = Perm_Rx;
 static int g_Opened, g_Closed;
 
 void Overlay_Log(const char* fmt, ...)
@@ -73,7 +74,8 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
         { 0, game - 0x2000, 0, 0, Perm_None },
         { game - 0x2000, 0x1000, MemType_CodeStatic, 0, Perm_Rx }, // the loader
         { game - 0x1000, 0x1000, MemType_CodeStatic, 0, Perm_R },
-        { game, GameSize, MemType_CodeStatic, 0, Perm_Rx },
+        { game, 0x1000, MemType_CodeStatic, 0, g_CodePerm },
+        { game + 0x1000, GameSize - 0x1000, MemType_CodeStatic, 0, g_CodePerm }, // changed code
         { game + GameSize, -(game + GameSize), 0, 0, Perm_None },
     };
     for (const MemoryInfo& region : regions)
@@ -240,6 +242,9 @@ static void TestErrors()
     Hook hook = { nullptr, (void*)Replacement };
     g_Log = "why";
     Check(R_FAILED(Hooks_Install(&hook, 1)) && g_Log == "why", "keeps the reason why a function wasn't found");
+    g_CodePerm = Perm_X;
+    Check(fails(Push, "can't read"), "says if the game can't read the function");
+    g_CodePerm = Perm_Rx;
 }
 
 static void TestTwice()
@@ -293,6 +298,10 @@ static void TestFind()
     for (const std::string& text : { std::string(), std::string("F"), std::string("FD 7"), std::string("FD ?"), std::string("XY"), std::string("F D7"), longest + "11" })
         Check(Code_Find(text.c_str()) == nullptr && g_Log.find("pattern") != g_Log.npos, "refuses what isn't a pattern");
     Check(Code_Find(longest.c_str()) == nullptr && g_Log.find("0 places") == 0, "takes long ones");
+    g_CodePerm = Perm_X;
+    Check(Code_GetMain().addr == (u64)g_Game && Code_GetMain().size == GameSize && Code_At(0xC00, 0) == code, "offsets also work in code that the game can't read");
+    Check(Code_At(0xC00, Push) == nullptr && Code_Find("FD 7B BF A9 FD 03 00 91") == nullptr && g_Log.find("can't read") != g_Log.npos, "but nothing is compared there");
+    g_CodePerm = Perm_Rx;
 }
 
 static void TestNotify()

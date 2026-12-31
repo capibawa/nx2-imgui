@@ -43,17 +43,37 @@ static_assert(sizeof(Change::Data) == 40);
 // the first module is the loader, and the second one the game's own code
 MemoryInfo Code_GetMain()
 {
-    MemoryInfo region = {};
+    MemoryInfo region = {}, code = {};
     u32 page;
     int modules = 0;
     for (u64 address = 0; R_SUCCEEDED(svcQueryMemory(&region, &page, address)); address = region.addr + region.size)
     {
-        if (region.type == MemType_CodeStatic && region.perm == Perm_Rx && ++modules == 2)
-            return region;
+        const bool is_code = region.type == MemType_CodeStatic && (region.perm & Perm_X) != 0;
+        // changed code can be a region of its own
+        if (is_code && modules != 0 && region.addr == code.addr + code.size)
+        {
+            code.size += region.size;
+            code.perm &= region.perm;
+        }
+        else if (modules == 2)
+            return code;
+        else if (is_code)
+        {
+            code = region;
+            modules++;
+        }
         if (region.addr + region.size <= address)
             break;
     }
-    return {};
+    return modules == 2 ? code : MemoryInfo{};
+}
+
+// some switch 2 games can't read their own code
+static bool CanRead(const MemoryInfo& main)
+{
+    if ((main.perm & Perm_R) == 0)
+        Overlay_Log("the game can't read its own code");
+    return (main.perm & Perm_R) != 0;
 }
 
 void* Code_At(u64 offset, u32 expected)
@@ -65,6 +85,8 @@ void* Code_At(u64 offset, u32 expected)
         return nullptr;
     }
     u32* code = (u32*)(main.addr + offset);
+    if (expected != 0 && !CanRead(main))
+        return nullptr;
     if (expected != 0 && *code != expected)
     {
         Overlay_Log("the game has %08x at 0x%lx, and not %08x", *code, (unsigned long)offset, expected);
@@ -129,6 +151,8 @@ void* Code_Find(const char* text)
         return nullptr;
     }
     const MemoryInfo main = Code_GetMain();
+    if (!CanRead(main))
+        return nullptr;
     const u32* code = (const u32*)main.addr, *found = nullptr;
     int count = 0;
     for (u64 left = main.size / 4; left >= (u64)pattern.Size; left--, code++)
@@ -221,6 +245,10 @@ static const char* FindProblem(const Hook* hooks, int i)
     for (int other = 0; other < i; other++)
         if (hooks[other].Function == hooks[i].Function)
             return "another one replaces the same function";
+    MemoryInfo region;
+    u32 page;
+    if (R_FAILED(svcQueryMemory(&region, &page, (u64)hooks[i].Function)) || (region.perm & Perm_R) == 0)
+        return "the game can't read the function's code";
     return nullptr;
 }
 
@@ -229,7 +257,7 @@ Result Hooks_Install(Hook* hooks, int count)
     static Change changes[MaxHooks];
     static Slot* next = g_Slots; // the first one that isn't used
     const MemoryInfo main = Code_GetMain();
-    Slot* near = next, *far = FindSpace(main);
+    Slot* near = next, *far = (main.perm & Perm_R) != 0 ? FindSpace(main) : nullptr;
     for (int i = 0; i < count; i++)
     {
         // what looked for it said why

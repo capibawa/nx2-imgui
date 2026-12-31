@@ -126,6 +126,10 @@ static void*& g_PresentLink   = g_Links["_ZN2nn2gs3sdk25PresentNativeWindowBuffe
 static void*& g_IntervalLink  = g_Links["_ZN2nn2gs3sdk31SetNativeWindowNextSwapIntervalEPvi"];
 static void*& g_TickLink      = g_Links["_ZN2nn2os13GetSystemTickEv"];
 static void*& g_SteadyLink    = g_Links["_ZNSt3__16chrono12steady_clock3nowEv"];
+static void*& g_WaitLink      = g_Links["_ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE"];
+static void*& g_TryWaitLink   = g_Links["_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE"];
+static void*& g_TimedWaitLink = g_Links["_ZN2nn2os20TimedWaitSystemEventEPNS0_15SystemEventTypeENS_8TimeSpanE"];
+static void*& g_DestroyLink   = g_Links["_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE"];
 static void*& g_TryPopLink    = g_Links["_ZN2nn2oe25TryPopNotificationMessageEPj"];
 static void*& g_PopLink       = g_Links["_ZN2nn2oe22PopNotificationMessageEv"];
 static void*& g_EventLink     = g_Links["_ZN2nn2oe27GetNotificationMessageEventEv"];
@@ -224,6 +228,24 @@ static bool TryPopSdkMessage(u32* message)
     g_Messages.erase(g_Messages.begin());
     return true;
 }
+// the screen gives a signal for each of its pictures
+static u64 g_VsyncTime = Picture, g_NextSignal;
+static bool TimedWaitSdkEvent(NnEvent*, s64 ns)
+{
+    const u64 signal = std::max(g_NextSignal, g_Ns);
+    if (signal > g_Ns + (u64)ns)
+    {
+        g_Ns += ns;
+        return false;
+    }
+    g_Ns = signal;
+    g_NextSignal = signal + g_VsyncTime;
+    return true;
+}
+static void WaitSdkEvent(NnEvent* event) { TimedWaitSdkEvent(event, INT64_MAX / 2); }
+static bool TryWaitSdkEvent(NnEvent* event) { return TimedWaitSdkEvent(event, 0); }
+static void DestroySdkEvent(NnEvent*) {}
+
 static void* GetSdkEvent() { return &g_Messages; }
 static u32 PopSdkMessage() { u32 message = 0; TryPopSdkMessage(&message); return message; }
 
@@ -243,9 +265,14 @@ static u64 SetSdkLayerInterval(NnLayer* layer, int interval, int rate)
 static u64 ClearSdkLayerInterval(NnLayer* layer) { g_LayerFraction = {}; g_Vi.push_back("layer " + std::to_string((u64)layer) + ": own"); return 0; }
 static u64 SetSdk120Hz(NnDisplay* display, bool on) { g_Has120Hz = on; g_Vi.push_back("120 hz " + std::to_string((u64)display) + (on ? ": on" : ": off")); return 0; }
 static u64 SetSdkVrr(NnDisplay* display, bool on) { g_Vi.push_back("vrr " + std::to_string((u64)display) + (on ? ": on" : ": off")); return 0; }
+static u64 GetSdkRefreshRate(int* rate, const NnDisplay*) { *rate = 0; return 0; } // for vrr
+static u64 GetSdkVariableRefreshRate(int* rate, bool* is_variable, const NnDisplay*) { *rate = 120; *is_variable = true; return 0; }
+static u64 GetSdkVsyncEvent(NnEvent*, NnDisplay*) { return 0; }
 static void* FindVi(const char* name)
 {
-    return strstr(name, "CreateLayerEPPNS0_5LayerEPNS0_7DisplayE") != nullptr && strstr(name, "Eii") == nullptr ? (void*)CreateSdkLayer :
+    return strstr(name, "RefreshRateEPbPKN") != nullptr ? (void*)GetSdkVariableRefreshRate : strstr(name, "RefreshRateEPKN") != nullptr ? (void*)GetSdkRefreshRate :
+        strstr(name, "GetDisplayVsyncEvent") != nullptr ? (void*)GetSdkVsyncEvent :
+        strstr(name, "CreateLayerEPPNS0_5LayerEPNS0_7DisplayE") != nullptr && strstr(name, "Eii") == nullptr ? (void*)CreateSdkLayer :
         strstr(name, "SetLayerExtendedSwapInterval") != nullptr ? (void*)SetSdkLayerInterval : strstr(name, "ClearLayerExtendedSwapInterval") != nullptr ? (void*)ClearSdkLayerInterval :
         strstr(name, "SetDisplay120Hz") != nullptr ? (void*)SetSdk120Hz : strstr(name, "SetDisplayVrr") != nullptr ? (void*)SetSdkVrr : nullptr;
 }
@@ -327,6 +354,11 @@ static void StartGame(int interval = 1)
     g_TryPopLink = (void*)TryPopSdkMessage;
     g_PopLink = (void*)PopSdkMessage;
     g_EventLink = (void*)GetSdkEvent;
+    g_WaitLink = (void*)WaitSdkEvent;
+    g_TryWaitLink = (void*)TryWaitSdkEvent;
+    g_TimedWaitLink = (void*)TimedWaitSdkEvent;
+    g_DestroyLink = (void*)DestroySdkEvent;
+    g_VsyncEvent = nullptr;
     g_HasMessageEvent = false;
     g_KeptCount = g_TakenCount = 0;
     g_Messages.clear();
@@ -698,6 +730,76 @@ static void TestLayerIntervals()
     Show(2);
     Check(g_Vi == std::vector<std::string>{ "120 hz 7: off", "vrr 7: off" }, "it doesn't ask for more on a tv, also if the game makes a new layer for that");
     g_IsOnTv = false;
+    g_HasVi = false;
+}
+
+static void TestRefreshRate()
+{
+    NnDisplay* const display = (NnDisplay*)7;
+    NnEvent* const event = (NnEvent*)3, * const other = (NnEvent*)4;
+    NnLayer* layer;
+    const auto get = []
+    {
+        int rate = -1, variable_rate = -1;
+        bool is_variable = false;
+        OnGetRefreshRate(&rate, nullptr);
+        OnGetVariableRefreshRate(&variable_rate, &is_variable, nullptr);
+        return std::to_string(rate) + ", " + std::to_string(variable_rate) + (is_variable ? " with vrr" : "");
+    };
+    const auto choose = [&](FrameRate rate)
+    {
+        SetFrameRate(rate);
+        Show(1);
+        return get();
+    };
+    // of 120 signals per second, how many get to the game
+    const auto count = [&](NnEvent* waited, u64 vsync_time)
+    {
+        g_VsyncTime = vsync_time;
+        const u64 start = g_Ns;
+        int signals = 0;
+        for (; g_Ns - start < 1000000000; signals++)
+            ((void (*)(NnEvent*))g_WaitLink)(waited);
+        return signals;
+    };
+    const auto is_near = [](int value, int wanted) { return abs(value - wanted) <= 2; }; // one at each end
+    g_HasVi = true;
+    StartGame();
+    OnCreateLayer(&layer, display);
+    OnGetVsyncEvent(event, display);
+    Show(3);
+    Update();
+    Check(get() == "0, 120 with vrr" && is_near(count(event, Picture / 2), 120), "the game gets what the screen has");
+    Check(choose(FrameRate_60) == "60, 60" && choose(FrameRate_40) == "60, 60", "unless the module asked for more than that");
+    Check(is_near(count(event, Picture / 2), 60), "then it isn't told of more than 60 pictures per second");
+    Check(is_near(count(event, Picture * 6 / 10), 60) && is_near(count(event, Picture * 8 / 10), 60), "also with vrr");
+    Check(is_near(count(event, Picture), 60) && is_near(count(event, Picture * 2), 30), "and of all if there are fewer");
+    Check(is_near(count(other, Picture / 2), 120), "other events are left alone");
+
+    g_VsyncTime = Picture / 2;
+    int tries = 0, signals = 0, timeouts = 0;
+    const u64 start = g_Ns;
+    for (; g_Ns - start < 1000000000; g_Ns += Picture / 20)
+        signals += ((bool (*)(NnEvent*))g_TryWaitLink)(event);
+    for (const u64 timed = g_Ns; g_Ns - timed < 1000000000; tries++)
+        timeouts += !((bool (*)(NnEvent*, s64))g_TimedWaitLink)(event, Picture * 2);
+    Check(is_near(signals, 60) && is_near(tries, 60) && timeouts == 0, "it's the same if the game only looks, or waits for some time");
+    ((void (*)(NnEvent*))g_WaitLink)(event);
+    const u64 before = g_Ns;
+    Check(!((bool (*)(NnEvent*, s64))g_TimedWaitLink)(event, Picture * 3 / 4) && IsNear(g_Ns - before, Picture * 0.75), "which can end before the next one");
+
+    Check(choose(FrameRate_120) == "120, 120" && is_near(count(event, Picture / 2), 120), "at 120 fps, it needs all of them");
+    Set(50);
+    Show(1);
+    Check(get() == "60, 60" && is_near(count(event, Picture / 2), 60), "but not at half the speed");
+    Set(SpeedNormal);
+    OnSet120Hz(display, true);
+    Check(choose(FrameRate_60) == "120, 120" && is_near(count(event, Picture / 2), 120), "a game that asked for 120 hz knows about it");
+    OnSetVrr(display, true);
+    Check(get() == "0, 120 with vrr", "and about vrr");
+    OnSet120Hz(display, false);
+    ((void (*)(NnEvent*))g_DestroyLink)(event);
+    Check(is_near(count(event, Picture / 2), 120), "a new event at the same address is another one");
     g_HasVi = false;
 }
 
@@ -1153,6 +1255,7 @@ int main()
     TestOldGames();
     TestScreen();
     TestLayerIntervals();
+    TestRefreshRate();
     TestOtherGraphics();
     TestTime();
     TestPause();

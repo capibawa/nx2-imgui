@@ -313,6 +313,7 @@ static u64 OnSetSwapInterval(void* layer, int interval)
 // a picture of the screen. the sdk of switch 2 games can ask for 120 hz and vrr
 struct NnDisplay;
 struct NnLayer;
+struct NnEvent;
 
 static u64 OnCreateLayer(NnLayer** out, NnDisplay* display);
 static u64 OnCreateSizedLayer(NnLayer** out, NnDisplay* display, int width, int height);
@@ -321,7 +322,10 @@ static u64 OnSetLayerInterval(NnLayer* layer, int interval, int rate);
 static u64 OnClearLayerInterval(NnLayer* layer);
 static u64 OnSet120Hz(NnDisplay* display, bool on);
 static u64 OnSetVrr(NnDisplay* display, bool on);
-enum { Vi_CreateLayer, Vi_CreateSizedLayer, Vi_CreateLayerWithSettings, Vi_SetLayerInterval, Vi_ClearLayerInterval, Vi_Set120Hz, Vi_SetVrr, Vi_Count };
+static u64 OnGetRefreshRate(int* rate, const NnDisplay* display);
+static u64 OnGetVariableRefreshRate(int* rate, bool* is_variable, const NnDisplay* display);
+static u64 OnGetVsyncEvent(NnEvent* event, NnDisplay* display);
+enum { Vi_CreateLayer, Vi_CreateSizedLayer, Vi_CreateLayerWithSettings, Vi_SetLayerInterval, Vi_ClearLayerInterval, Vi_Set120Hz, Vi_SetVrr, Vi_GetRefreshRate, Vi_GetVariableRefreshRate, Vi_GetVsyncEvent, Vi_Count };
 // the original is also there if the game doesn't use it, and null if the sdk doesn't have it
 static Link g_ViLinks[Vi_Count] =
 {
@@ -332,6 +336,9 @@ static Link g_ViLinks[Vi_Count] =
     { "_ZN2nn2vi30ClearLayerExtendedSwapIntervalEPNS0_5LayerE", (void*)OnClearLayerInterval, nullptr },
     { "_ZN2nn2vi36SetDisplay120HzRefreshRateCapabilityEPNS0_7DisplayEb", (void*)OnSet120Hz, nullptr },
     { "_ZN2nn2vi23SetDisplayVrrCapabilityEPNS0_7DisplayEb", (void*)OnSetVrr, nullptr },
+    { "_ZN2nn2vi30QueryDisplayCurrentRefreshRateEPNS0_11RefreshRateEPKNS0_7DisplayE", (void*)OnGetRefreshRate, nullptr },
+    { "_ZN2nn2vi30QueryDisplayCurrentRefreshRateEPNS0_11RefreshRateEPbPKNS0_7DisplayE", (void*)OnGetVariableRefreshRate, nullptr },
+    { "_ZN2nn2vi20GetDisplayVsyncEventEPNS_2os15SystemEventTypeEPNS0_7DisplayE", (void*)OnGetVsyncEvent, nullptr },
 };
 template<typename... T> static u64 CallVi(int index, T... args) { return ((u64 (*)(T...))g_ViLinks[index].Original)(args...); }
 
@@ -382,6 +389,26 @@ static u64 OnSetVrr(NnDisplay* display, bool on)
     return CallVi(Vi_SetVrr, display, on || g_AsksScreen);
 }
 
+// a game that didn't ask for more than 60 hz may go by this number, or not know that 0 means vrr
+static u64 OnGetRefreshRate(int* rate, const NnDisplay* display)
+{
+    const u64 result = CallVi(Vi_GetRefreshRate, rate, display);
+    if ((u32)result == 0 && g_AsksScreen && !g_WantsVrr)
+        *rate = g_Wants120Hz || g_IsFast ? 120 : 60;
+    return result;
+}
+static u64 OnGetVariableRefreshRate(int* rate, bool* is_variable, const NnDisplay* display)
+{
+    const u64 result = CallVi(Vi_GetVariableRefreshRate, rate, is_variable, display);
+    if ((u32)result != 0 || !g_AsksScreen)
+        return result;
+    if (!g_Wants120Hz)
+        *rate = g_IsFast ? 120 : 60;
+    if (!g_WantsVrr)
+        *is_variable = false;
+    return result;
+}
+
 static bool g_HasAsked;
 
 // for each picture, but it only tells the display about changes
@@ -406,6 +433,75 @@ static void UpdateScreen()
         CallVi(Vi_SetLayerInterval, layer, (int)(interval >> 16), (int)(interval & 0xFFFF));
     else
         CallVi(Vi_ClearLayerInterval, layer);
+}
+
+// ---- the signal for each picture of the screen
+
+// some games count it, and would be twice as fast with 120 hz
+static void OnWaitEvent(NnEvent* event);
+static bool OnTryWaitEvent(NnEvent* event);
+static bool OnTimedWaitEvent(NnEvent* event, s64 ns);
+static void OnDestroyEvent(NnEvent* event);
+static Link g_EventLinks[] =
+{
+    { "_ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE", (void*)OnWaitEvent, nullptr },
+    { "_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE", (void*)OnTryWaitEvent, nullptr },
+    { "_ZN2nn2os20TimedWaitSystemEventEPNS0_15SystemEventTypeENS_8TimeSpanE", (void*)OnTimedWaitEvent, nullptr },
+    { "_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE", (void*)OnDestroyEvent, nullptr },
+};
+
+static std::atomic<NnEvent*> g_VsyncEvent;
+static std::atomic<u64>      g_NextVsync;
+
+static u64 OnGetVsyncEvent(NnEvent* event, NnDisplay* display)
+{
+    const u64 result = CallVi(Vi_GetVsyncEvent, event, display);
+    if ((u32)result == 0)
+        g_VsyncEvent = event;
+    return result;
+}
+
+// the game doesn't get this one, and waits for the next. with vrr, the time between two of them changes, so this keeps a beat of
+// 60 per second instead of a shortest time
+static bool IsExtraVsync(const NnEvent* event)
+{
+    if (event != g_VsyncEvent || !g_AsksScreen || g_IsFast || g_Wants120Hz)
+        return false;
+    const u64 now = armGetSystemTick(), period = armGetSystemTickFreq() / ScreenRate, next = g_NextVsync;
+    if (now + period / 8 < next)
+        return true;
+    g_NextVsync = std::max(next, now - period / 2) + period;
+    return false;
+}
+
+static void OnWaitEvent(NnEvent* event)
+{
+    do
+        ((decltype(&OnWaitEvent))g_EventLinks[0].Original)(event);
+    while (IsExtraVsync(event));
+}
+
+static bool OnTryWaitEvent(NnEvent* event) { return ((decltype(&OnTryWaitEvent))g_EventLinks[1].Original)(event) && !IsExtraVsync(event); }
+
+static bool OnTimedWaitEvent(NnEvent* event, s64 ns)
+{
+    const u64 start = armGetSystemTick();
+    s64 left = ns;
+    while (((decltype(&OnTimedWaitEvent))g_EventLinks[2].Original)(event, left))
+    {
+        if (!IsExtraVsync(event))
+            return true;
+        left = std::max<s64>(ns - (s64)armTicksToNs(armGetSystemTick() - start), 0);
+    }
+    return false;
+}
+
+static void OnDestroyEvent(NnEvent* event)
+{
+    // another one can have the same address later
+    if (event == g_VsyncEvent)
+        g_VsyncEvent = nullptr;
+    ((decltype(&OnDestroyEvent))g_EventLinks[3].Original)(event);
 }
 
 // ----
@@ -642,4 +738,5 @@ void SpeedInit()
     for (Link& link : g_ViLinks)
         link.Original = Links_Find(link.Name);
     Links_Replace(g_ViLinks, Vi_Count, false);
+    Links_Replace(g_EventLinks, std::size(g_EventLinks), false);
 }

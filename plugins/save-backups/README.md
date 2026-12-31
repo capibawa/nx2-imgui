@@ -2,7 +2,7 @@
 
 This plugin backs up your save each time you close a game. If a save breaks, or you want to go back to an earlier point, you can restore an older one from the menu.
 
-![The backups of a game, with the time of each one and why it was made](../../docs/save-backups.png)
+![Choosing a backup of a game and restoring it](../../docs/save-backups.webp)
 
 The backups are on the SD card. If you also want to be safe when the card breaks, [copy them to your PC](#copying-the-backups-to-a-pc) from time to time.
 
@@ -61,7 +61,7 @@ The last 20 backups of each save are kept, and older ones are deleted. You can c
 
 If there's one you don't want to lose, open it and turn on "Keep this backup". It stays until you delete it yourself, and doesn't count toward the 20.
 
-You can give it a name there too, like "Before the last boss", so that it's easier to find in the list. If you name a backup, "Keep this backup" is turned on for it as well.
+You can give it a name there too, like "Before final boss", so that it's easier to find in the list. If you name a backup, "Keep this backup" is turned on for it as well.
 
 In the settings, you can also choose which games are backed up, and see how much space the backups use.
 

@@ -227,6 +227,33 @@ static void TestStaysInPlace()
     Check(moved == 0, "it keeps its size when the numbers get longer");
 }
 
+// it had more than 99 fps for a while, like in a loading screen
+static void TestFpsInBar()
+{
+    const HudData usual = GetData(6, 42, 60);
+    HudData after = usual, fast = usual, slow = usual;
+    after.Summary.MaxFps = fast.Summary.MaxFps = 120;
+    fast.Game.Stats.Fps = 120;
+    slow.Game.Stats.Fps = 5;
+    const auto get_space = [](const Picture& picture) { return picture.Boxes.front().X0 - picture.Rect.X; };
+    Settings alone;
+    alone.Layout = Layout_Bar;
+    Settings all = alone;
+    alone.Lows = alone.Graph = alone.CpuLoad = alone.GpuLoad = alone.Temperature = alone.Battery = 0;
+    bool is_at_edge = true, is_same = true, stays = true;
+    for (int size = 0; size < 3; size++)
+    {
+        alone.TextSize = all.TextSize = size;
+        for (const Settings& settings : { alone, all })
+            is_at_edge &= get_space(Draw(settings, after)) == get_space(Draw(settings, usual));
+        is_same &= AreSame(Draw(alone, after), Draw(alone, usual));
+        stays &= Draw(all, after).Rect.Width == Draw(all, fast).Rect.Width && Draw(all, slow).Rect.Width == Draw(all, usual).Rect.Width;
+    }
+    Check(is_at_edge, "in the bar, the frame rate starts at the edge, also after a higher one");
+    Check(is_same, "alone, it has no space for more digits");
+    Check(stays, "otherwise the rest doesn't move when it gets longer");
+}
+
 static void TestBatteryGap()
 {
     // between the icon and the first digit, which is a 1 in both
@@ -346,6 +373,7 @@ int main()
     TestAll(GetData(8, 100, 120), "long numbers");
     TestAll(GetData(7, 0, 30), "short numbers");
     TestStaysInPlace();
+    TestFpsInBar();
     TestBatteryGap();
     TestUnknown();
     TestWithoutFrames();

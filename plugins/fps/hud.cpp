@@ -245,6 +245,9 @@ static Shown GetShown(const Settings& settings, const HudData& data)
     };
 }
 
+// then the rest can't move, because there isn't any
+static bool IsFpsAlone(const Shown& shown, const Settings& settings) { return shown == Shown{ .Frames = true } && settings.Lows == Lows_Off && !settings.Graph; }
+
 // ---- layouts. they start at x and y and return the end
 
 struct Point
@@ -325,8 +328,7 @@ static Point DrawPanel(int left, int top, const Settings& settings, const HudDat
             DrawRight(right, [&](int start) { return DrawBattery(start, y, system); });
     }
     // alone, the frame rate doesn't need all of the width
-    const bool is_alone = shown == Shown{ .Frames = true } && settings.Lows == Lows_Off && !settings.Graph;
-    return { (is_alone ? end : right) + g_Pad, EndLayout(y) };
+    return { (IsFpsAlone(shown, settings) ? end : right) + g_Pad, EndLayout(y) };
 }
 
 static Point DrawBar(int left, int top, const Settings& settings, const HudData& data)
@@ -347,8 +349,12 @@ static Point DrawBar(int left, int top, const Settings& settings, const HudData&
 
     if (shown.Frames)
     {
-        x = DrawText(x, y, g_Size.Label, TextColor, Text("%*u", GetFpsDigits(data), stats.Fps).Data);
+        const Text fps("%u", stats.Fps);
+        x = DrawText(x, y, g_Size.Label, TextColor, fps.Data);
         x = DrawText(x + g_Unit, y, g_Size.Text, g_LabelColor, "FPS");
+        // the space for more digits is behind it. in front, it would look like too much padding
+        if (!IsFpsAlone(shown, settings))
+            x += (GetFpsDigits(data) - (int)strlen(fps.Data)) * GetLetterWidth(g_Size.Label);
         if (settings.Lows != Lows_Off)
             x = DrawLows(x + 2 * g_Unit, y, settings, data);
     }

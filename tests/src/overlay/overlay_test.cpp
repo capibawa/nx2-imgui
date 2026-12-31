@@ -2405,7 +2405,32 @@ static void TestNotifications()
         return ms < 12000;
     });
     Check(answers == 16 && refused == 1, "16 can wait, the next one is refused");
-    Check(most == 3 && is_near(end, 8000), "three are shown at once, and then the next ones");
+    Check(most == 3 && end > 9000 && end < 10500, "three are shown at once, and then the next ones");
+
+    // several at once. each is 56 high, and there are 10 between them
+    int most_leaving = 0;
+    bool is_together = false, is_covered = false;
+    sent = 0;
+    seen = {};
+    Run({}, [&](u64 ms)
+    {
+        for (; ms >= 5000 && sent < 3; sent++)
+            SendNotification({ .DurationMs = 1000, .Title = "at once" });
+        const NotificationCards cards = Notifications_GetCards();
+        if (g_Console.Route && cards.Count > 0)
+        {
+            const auto is_partly = [](const NotificationCard& card) { return card.Opacity > 0 && card.Opacity < 1; };
+            if (ms > 5700)
+                most_leaving = std::max(most_leaving, (int)std::count_if(cards.Cards, cards.Cards + cards.Count, is_partly));
+            is_together |= ms < 5700 && cards.Count > 1 && is_partly(cards.Cards[0]) && cards.Cards[0].Opacity == cards.Cards[1].Opacity;
+            is_covered |= ms > 5700 && cards.Count > 1 && cards.Cards[0].Opacity > 0.1f && cards.Cards[0].Opacity < 0.7f && PixelAt(640, 66) >> 24 > 200;
+        }
+        seen.Add(ms, IsNotificationShown(20));
+        return ms < 9000;
+    });
+    Check(!is_together && most_leaving == 1, "several at once come and leave one after another");
+    Check(!is_covered, "and don't cover the one that leaves");
+    Check(is_near(seen.To, 6600), "that takes only a bit longer");
 
     bool is_wrong_sent = false, is_hud_shown = false;
     Run({ First() }, [&](u64 ms)

@@ -10,7 +10,10 @@
 static constexpr size_t MaxShown = 3, MaxWaiting = 16; // together with those that are shown
 static constexpr u32 UsualMs = 4000, ErrorMs = 8000, MaxMs = 30000;
 
-static constexpr u32 ComeMs = 220, LeaveMs = 180; // part of the time that they are on screen
+static constexpr u32 ComeMs = 220, FadeMs = 160;  // part of the time that they are on screen
+static constexpr u32 NextMs = 90;                 // until the next one comes, if several are sent at once
+// those below move up at the end. they start when it can hardly be seen, or they'd cover it, and take longer than it's there
+static constexpr u32 FollowMs = 180, GoneMs = 100, LeaveMs = FadeMs + GoneMs;
 static constexpr u64 MaxStepMs = 20;              // so that nobody misses how it comes if the first picture takes long
 static constexpr float MoveBy = 10;               // they come from above, and leave that way
 static constexpr float BadgeRadius = 18;          // around the icon
@@ -22,7 +25,8 @@ struct Entry
     u64              ComesMs; // since it's on screen, or is again
 
     u64  GetLeftMs() const;
-    bool IsMoving() const { return ComesMs < ComeMs || GetLeftMs() < LeaveMs; }
+    bool IsLeaving() const { return GetLeftMs() < LeaveMs; }
+    bool IsMoving() const { return ComesMs < ComeMs || IsLeaving(); }
 };
 
 static Mutex               g_Lock;
@@ -37,9 +41,8 @@ static u64                           g_UpdatedAt;
 
 static u32 GetDuration(const LinkNotification& notification)
 {
-    if (notification.DurationMs != 0)
-        return std::min(notification.DurationMs, MaxMs);
-    return notification.Type == OverlayNotification_Error ? ErrorMs : UsualMs;
+    const u32 usual = notification.Type == OverlayNotification_Error ? ErrorMs : UsualMs;
+    return (notification.DurationMs != 0 ? std::min(notification.DurationMs, MaxMs) : usual) + GoneMs;
 }
 
 u64 Entry::GetLeftMs() const { return GetDuration(What) - std::min<u64>(ShownMs, GetDuration(What)); }
@@ -65,15 +68,22 @@ bool Notifications_Update(u64 now, bool was_shown)
         return false;
     const bool was_moving = Notifications_AreMoving();
     mutexLock(&g_Lock);
+    // only one leaves at a time, or they would slide into each other
+    bool is_one_leaving = std::any_of(g_Shown.begin(), g_Shown.end(), [](const Entry& entry) { return entry.IsLeaving(); });
     for (size_t i = 0; i < g_Shown.size(); i++)
     {
-        g_Waiting[i].ShownMs += passed;
-        g_Waiting[i].ComesMs = was_shown ? g_Waiting[i].ComesMs + step : 0;
+        Entry& entry = g_Waiting[i];
+        if (entry.IsLeaving() || !is_one_leaving || entry.GetLeftMs() >= LeaveMs + passed)
+            entry.ShownMs += passed;
+        is_one_leaving |= entry.IsLeaving();
+        entry.ComesMs = was_shown ? entry.ComesMs + step : 0;
     }
     const size_t removed = std::erase_if(g_Waiting, [](const Entry& entry) { return entry.ShownMs >= GetDuration(entry.What); });
     g_Count = g_Waiting.size();
-    const size_t count = std::min(g_Waiting.size(), MaxShown);
-    const bool changed = removed != 0 || count != g_Shown.size();
+    const size_t left = g_Shown.size() - removed;
+    const bool has_next = left < std::min(g_Waiting.size(), MaxShown) && (left == 0 || g_Waiting[left - 1].ComesMs >= NextMs);
+    const size_t count = left + has_next;
+    const bool changed = removed != 0 || has_next;
     g_Shown.assign(g_Waiting.begin(), g_Waiting.begin() + count);
     mutexUnlock(&g_Lock);
     // once more when they stop, or they'd stay a bit off
@@ -174,10 +184,10 @@ void Notifications_Draw()
     for (const Entry& entry : g_Shown)
     {
         // the first picture already shows a bit of it
-        const float comes = ease_in(get_part(entry.ComesMs + 16, ComeMs)), stays = ease_out(get_part(entry.GetLeftMs(), LeaveMs));
+        const u64 left = entry.GetLeftMs();
+        const float comes = ease_in(get_part(entry.ComesMs + 16, ComeMs)), stays = ease_out(get_part(left - std::min<u64>(left, GoneMs), FadeMs));
         const float height = DrawCard(entry.What, round(y - MoveBy * (2 - comes - stays)));
-        // those below follow while it leaves
-        y += (height + gap) * stays;
+        y += (height + gap) * ease_out(get_part(left, FollowMs));
         Picture_Split(list);
         g_Cards.push_back({ (unsigned int)list->IdxBuffer.Size, comes * stays });
     }

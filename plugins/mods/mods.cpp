@@ -1,4 +1,5 @@
 #include "mods.h"
+#include "game_id.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <stdio.h>
@@ -12,13 +13,6 @@
 #define CONTENTS KAIHEN "/contents"
 
 static constexpr char ByHandName[] = "Other files", SetEnding[] = ".set", PatchesPrefix[] = "nx2-imgui ";
-
-static std::string GetIdText(u64 id)
-{
-    char text[17];
-    snprintf(text, sizeof(text), "%016lx", (unsigned long)id);
-    return text;
-}
 
 static std::string GetGameFolder(u64 id) { return CONTENTS "/" + GetIdText(id); }
 static std::string GetModFolder(u64 id, const std::string& name) { return GetGameFolder(id) + "/mods/" + name; }

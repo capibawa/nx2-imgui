@@ -1,5 +1,6 @@
 #include "modules.h"
 #include "directory.h"
+#include "game_id.h"
 #include "game_modules.h"
 #include <unistd.h>
 
@@ -10,12 +11,7 @@
 static bool   g_IsAdded;
 static Result g_Error;
 
-static std::string GetPath(u64 program_id)
-{
-    char name[17];
-    snprintf(name, sizeof(name), "%016lx", (unsigned long)(program_id & ~0xFFFul));
-    return std::string(GAMES) + name + NAME;
-}
+static std::string GetPath(u64 program_id) { return GAMES + GetIdText(GetGameId(program_id)) + NAME; }
 
 // after an update of the plugin
 static void UpdateFiles(const ModuleFile& file)

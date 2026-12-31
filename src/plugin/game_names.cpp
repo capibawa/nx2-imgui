@@ -1,4 +1,5 @@
 #include "game_names.h"
+#include "game_id.h"
 #include "../common/inflate.h"
 #include "nx2-imgui/overlay.h"
 #include <map>
@@ -70,9 +71,5 @@ std::string GetGameName(u64 id)
     }
     if (R_SUCCEEDED(ns))
         nsExit();
-    if (!name.empty())
-        return name;
-    char text[17];
-    snprintf(text, sizeof(text), "%016lx", (unsigned long)id);
-    return text;
+    return name.empty() ? GetIdText(id) : name;
 }

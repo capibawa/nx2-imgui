@@ -1,6 +1,7 @@
 // turns layeredfs mods on and off
 
 #include "bundled.h"
+#include "game_id.h"
 #include "manager.h"
 #include "nx2-imgui/theme/search.h"
 #include <algorithm>
@@ -242,12 +243,7 @@ static void DrawProblem(const Manager& m)
     Theme::SmallHint(m.IsOff ? "Mods disabled. See /kaihen/layeredfs/status.txt" : "Too many files in /kaihen/exefs_patches. Folder skipped.", Width, Theme::ErrorColor);
 }
 
-static std::string GetFolder(u64 id)
-{
-    char folder[64];
-    snprintf(folder, sizeof(folder), "/kaihen/contents/%016lx/mods", (unsigned long)id);
-    return folder;
-}
+static std::string GetFolder(u64 id) { return "/kaihen/contents/" + GetIdText(id) + "/mods"; }
 
 // below a list
 template<typename F> static void DrawFooter(const Manager& m, F&& draw)
@@ -576,10 +572,10 @@ static void DrawMenu()
 int main()
 {
     const Result rc = Manager_Start();
-    info.OnCloseMenu = Manager_Close;
     if (R_FAILED(rc))
         return rc;
     OverlayInfo info = Bundled::Info(OwnName, "Mods", DrawMenu);
     info.OnOpenMenu = OpenMenu;
+    info.OnCloseMenu = Manager_Close;
     return Overlay_Run(info);
 }

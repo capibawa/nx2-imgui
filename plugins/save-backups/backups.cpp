@@ -1,5 +1,6 @@
 #include "backups.h"
 #include "config.h"
+#include "game_id.h"
 #include "nx2-imgui/overlay.h"
 #include <algorithm>
 #include <stdio.h>
@@ -22,13 +23,6 @@ static void Commit(FsFileSystem* sd)
 {
     if (const Result rc = fsFsCommit(sd); R_FAILED(rc))
         LogFailure("save to", "the sd card", rc);
-}
-
-static std::string GetIdText(u64 id)
-{
-    char text[17];
-    snprintf(text, sizeof(text), "%016lx", (unsigned long)id);
-    return text;
 }
 
 static std::string GetPath(u64 id) { return Root + ("/" + GetIdText(id)); }
@@ -100,12 +94,6 @@ static std::string FormatInfo(const Backup& backup)
     return text;
 }
 
-template<typename T> static bool ParseLarge(std::string_view text, T* out, int base = 10)
-{
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, base);
-    return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
-}
-
 // returns the first wrong name, or an empty one
 static std::string ParseInfo(const std::string& text, Backup* out)
 {
@@ -126,19 +114,19 @@ static std::string ParseInfo(const std::string& text, Backup* out)
             return true;
         }
         if (name == "minutes")
-            return ParseLarge(value, &out->Minutes);
+            return Config::ParseWhole(value, &out->Minutes);
         if (name == "keep")
             return Config::ParseNumber(value, 0, 1, &out->IsKept);
         if (name == "files")
-            return ParseLarge(value, &out->What.Files);
+            return Config::ParseWhole(value, &out->What.Files);
         if (name == "size")
-            return ParseLarge(value, &out->What.Size);
+            return Config::ParseWhole(value, &out->What.Size);
         if (name == "hash")
-            return out->HasHash = ParseLarge(value, &out->What.Hash, 16);
+            return out->HasHash = Config::ParseWhole(value, &out->What.Hash, 16);
         if (name == "save_size")
-            return ParseLarge(value, &out->Space.Data);
+            return Config::ParseWhole(value, &out->Space.Data);
         if (name == "journal_size")
-            return ParseLarge(value, &out->Space.Journal);
+            return Config::ParseWhole(value, &out->Space.Journal);
         return true;
     }));
 }
@@ -284,7 +272,7 @@ bool Backups_Read(Library* library, const CanGoOn& can_go_on)
     const bool ok = ForEachFolder(sd, Root, can_go_on, [&](const std::string& game)
     {
         u64 id = 0;
-        if (game.size() != 16 || !ParseLarge(game, &id, 16))
+        if (game.size() != 16 || !Config::ParseWhole(game, &id, 16))
             return true;
         return ForEachFolder(sd, GetPath(id), can_go_on, [&](const std::string& key) { return ReadSave(sd, id, key, *library, can_go_on, &read); });
     });

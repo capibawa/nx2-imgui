@@ -1,8 +1,8 @@
 #include "settings.h"
 #include "config.h"
+#include "game_id.h"
 #include "saves.h"
 #include <algorithm>
-#include <stdio.h>
 
 bool Settings::IsLeftOut(u64 id) const
 {
@@ -31,8 +31,7 @@ std::string_view Settings_Parse(const char* text, Settings& settings)
         if (name == "leave_out") // one line for each game
         {
             u64 id = 0;
-            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), id, 16);
-            if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size())
+            if (!Config::ParseWhole(value, &id, 16))
                 return false;
             settings.LeftOut.push_back(id);
         }
@@ -47,10 +46,6 @@ std::string Settings_Format(const Settings& settings)
     Config::Add(text, "count", settings.Count);
     Config::Add(text, "show", settings.ShowsMessages);
     for (const u64 id : settings.LeftOut)
-    {
-        char hex[17];
-        snprintf(hex, sizeof(hex), "%016lx", (unsigned long)id);
-        Config::Add(text, "leave_out", hex);
-    }
+        Config::Add(text, "leave_out", GetIdText(id));
     return text;
 }

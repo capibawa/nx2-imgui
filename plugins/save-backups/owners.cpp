@@ -12,20 +12,12 @@ static constexpr char Contents[] = "/kaihen/contents";
 static constexpr u64  Seedsow = 0x0100EE5021C9E000; // seedswap has its own name for it
 static constexpr u64  EditionBits = 0xFFul << 56, Switch2 = 0x04ul << 56;
 
-static std::string GetIdText(u64 id)
-{
-    char text[17];
-    snprintf(text, sizeof(text), "%016lx", (unsigned long)id);
-    return text;
-}
-
 // the same one for all editions, or a game would lose its backups when it's installed later
 static u64 GetFirstEdition(u64 id) { return (GetGameId(id) & ~EditionBits) | (0x01ul << 56); }
 
 static bool ParseId(std::string_view text, u64* out)
 {
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, 16);
-    return text.size() == 16 && parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+    return text.size() == 16 && Config::ParseWhole(text, out, 16);
 }
 
 // for a game without a known id. no title has these
@@ -256,10 +248,7 @@ void Owners::ReadSeedSwap()
     u8* bytes = (u8*)&uid;
     bool is_right = user.size() >= 2 * sizeof(uid);
     for (size_t i = 0; is_right && i < sizeof(uid); i++)
-    {
-        const auto parsed = std::from_chars(user.data() + 2 * i, user.data() + 2 * i + 2, bytes[i], 16);
-        is_right = parsed.ec == std::errc{} && parsed.ptr == user.data() + 2 * i + 2;
-    }
+        is_right = Config::ParseWhole(std::string_view(user).substr(2 * i, 2), &bytes[i], 16);
     if (is_right)
         m_PlayUser = uid;
 }

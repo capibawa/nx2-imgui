@@ -1,9 +1,11 @@
 #include "code_list.h"
 #include "cheat_link.h"
+#include "config.h"
+#include "game_id.h"
+#include "main_module.h"
 #include "nx2-imgui/overlay.h"
+#include "read_file.h"
 #include <algorithm>
-#include <charconv>
-#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string_view>
@@ -16,17 +18,6 @@ static CheatCodes       g_Codes; // what the helper runs, or will run
 static bool             g_NeedsSend;
 static std::vector<u32> g_SavedIds;
 
-static std::string GetPath(u64 program_id, std::vector<u8> build_id)
-{
-    // files only have the start of it in their name
-    build_id.resize(8);
-    char path[80];
-    int length = snprintf(path, sizeof(path), "/kaihen/contents/%016lx/cheats/", (unsigned long)(program_id & ~0xFFFul));
-    for (const u8 value : build_id)
-        length += snprintf(path + length, sizeof(path) - length, "%02X", value);
-    return std::string(path) + ".txt";
-}
-
 bool CodeList_Connect(Game& game, u64 link, u64 program_id)
 {
     g_List = {};
@@ -34,16 +25,14 @@ bool CodeList_Connect(Game& game, u64 link, u64 program_id)
     g_NeedsSend = false;
     if (!game.Read(link + offsetof(CheatLink, Codes), &g_Codes, sizeof(g_Codes)))
         return false;
-    const std::vector<GameModule> modules = game.FindModules();
-    // the first one is the game's loader
-    const std::vector<u8> id = modules.size() > 1 ? game.ReadBuildId(modules[1]) : std::vector<u8>();
-    if (id.empty())
+    const MainModule main = FindMainModule(game);
+    if (main.Id.empty())
     {
         Overlay_Log("can't find the build id of the game, so there are no cheat codes for it");
         return true;
     }
-    g_Codes.MainAddress = modules[1].Start;
-    g_List.Path = GetPath(program_id, id);
+    g_Codes.MainAddress = main.Start;
+    g_List.Path = "/kaihen/contents/" + GetIdText(GetGameId(program_id)) + "/cheats/" + main.Id + ".txt";
     return true;
 }
 
@@ -59,26 +48,6 @@ void CodeList_Update(Game& game, u64 link)
         return;
     g_Codes.Sequence++;
     g_NeedsSend = !game.Write(address, &g_Codes.Sequence, sizeof(g_Codes.Sequence));
-}
-
-enum ReadResult
-{
-    ReadResult_Ok,
-    ReadResult_Missing,
-    ReadResult_Failed,
-};
-
-static ReadResult ReadFile(const std::string& path, std::string* out)
-{
-    FILE* f = fopen(path.c_str(), "rb");
-    if (f == nullptr)
-        return errno == ENOENT ? ReadResult_Missing : ReadResult_Failed;
-    char part[0x1000];
-    while (const size_t size = fread(part, 1, sizeof(part), f))
-        out->append(part, size);
-    const bool ok = ferror(f) == 0;
-    fclose(f);
-    return ok ? ReadResult_Ok : ReadResult_Failed;
 }
 
 // fnv-1a. it's saved too, so it has to stay the same in all versions
@@ -141,8 +110,7 @@ static int ParseSaved(std::string_view text, std::vector<u32>* out)
         if (line.empty())
             continue;
         u32 id = 0;
-        const char* end = line.data() + line.size();
-        if (line.size() != 8 || std::from_chars(line.data(), end, id, 16).ptr != end)
+        if (line.size() != 8 || !Config::ParseWhole(line, &id, 16))
             return number;
         out->push_back(id);
     }
@@ -154,17 +122,17 @@ static void ReadSaved()
     g_SavedIds.clear();
     g_List.SavedPath = GetSavePath();
     std::string text;
-    ReadResult result = ReadFile("sdmc:" + g_List.SavedPath, &text);
-    if (result == ReadResult_Missing)
+    int error = ReadFile("sdmc:" + g_List.SavedPath, &text);
+    if (error == ENOENT)
     {
         // this one is still there if saving was cut off
         g_List.SavedPath += ".tmp";
-        result = ReadFile("sdmc:" + g_List.SavedPath, &text);
+        error = ReadFile("sdmc:" + g_List.SavedPath, &text);
     }
-    if (result != ReadResult_Ok)
+    if (error != 0)
     {
-        g_List.SavedState = result == ReadResult_Missing ? SaveState_Missing : SaveState_ReadError;
-        if (result == ReadResult_Failed)
+        g_List.SavedState = error == ENOENT ? SaveState_Missing : SaveState_ReadError;
+        if (error != ENOENT)
             Overlay_Log("can't read %s", g_List.SavedPath.c_str());
         return;
     }
@@ -204,7 +172,8 @@ void CodeList_Read()
     if (g_List.Path.empty())
         return;
     std::string text;
-    const bool ok = Overlay_OpenSdCard() && ReadFile("sdmc:" + g_List.Path, &text) != ReadResult_Failed;
+    const int error = Overlay_OpenSdCard() ? ReadFile("sdmc:" + g_List.Path, &text) : EIO;
+    const bool ok = error == 0 || error == ENOENT;
     if (!ok && !g_List.HasError)
         Overlay_Log("can't read %s", g_List.Path.c_str());
     g_List.HasError = !ok;

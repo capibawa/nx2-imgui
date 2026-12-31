@@ -1,6 +1,7 @@
 #include "patches.h"
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
+#include "read_file.h"
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
@@ -39,25 +40,12 @@ static std::vector<u8> GetId(const std::string& path)
     return id;
 }
 
-static bool ReadFile(const std::string& path, std::string* out)
-{
-    FILE* f = fopen(path.c_str(), "rb");
-    if (f == nullptr)
-        return false;
-    char part[0x1000];
-    while (const size_t size = fread(part, 1, sizeof(part), f))
-        out->append(part, size);
-    const bool ok = ferror(f) == 0;
-    fclose(f);
-    return ok;
-}
-
 // each change in it differs from the game's own code, so one that is there is enough. another mod can have others
 static void Compare(Game& game, u64 pid, const Module& module, PatchFile* file)
 {
     // all of it first, so that the game isn't open for long
     std::string data;
-    if (!ReadFile(file->Path, &data) || R_FAILED(game.Open(pid)))
+    if (ReadFile(file->Path, &data) != 0 || R_FAILED(game.Open(pid)))
         return;
     const bool is_ips32 = data.starts_with("IPS32");
     size_t at = 5;

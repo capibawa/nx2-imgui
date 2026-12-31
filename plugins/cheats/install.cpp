@@ -1,5 +1,6 @@
 #include "install.h"
 #include "directory.h"
+#include "game_id.h"
 #include "nx2-imgui/overlay.h"
 #include <errno.h>
 #include <initializer_list>
@@ -29,7 +30,7 @@ struct Paths
 
     explicit Paths(u64 program_id)
     {
-        snprintf(Folder, sizeof(Folder), "sdmc:/kaihen/contents/%016lx", (unsigned long)(program_id & ~0xFFFul));
+        snprintf(Folder, sizeof(Folder), "sdmc:/kaihen/contents/%016lx", (unsigned long)GetGameId(program_id));
         snprintf(CodeFolder, sizeof(CodeFolder), "%.45s/exefs", Folder);
         // not next to the others, kaihen would load it
         snprintf(Temporary, sizeof(Temporary), "%.45s/helper.tmp", Folder);

@@ -31,13 +31,19 @@ template<typename F> std::string_view Read(const char* text, F&& field)
     return invalid;
 }
 
+// nothing else can be in the text
+template<typename T> bool ParseWhole(std::string_view text, T* out, int base = 10)
+{
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, base);
+    return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+}
+
 template<typename T> bool ParseNumber(std::string_view text, unsigned min, unsigned max, T* out)
 {
     if (text.starts_with('+'))
         text.remove_prefix(1);
     unsigned value;
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || value < min || value > max)
+    if (!ParseWhole(text, &value) || value < min || value > max)
         return false;
     *out = value;
     return true;

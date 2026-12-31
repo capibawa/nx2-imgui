@@ -1,4 +1,5 @@
 #include "patches.h"
+#include "main_module.h"
 #include "nx2-imgui/overlay.h"
 #include "settings.h"
 #include <algorithm>
@@ -38,29 +39,16 @@ void Patches_FindGame(Game& game)
     if (g_HasLooked)
         return;
     g_HasLooked = true;
-    const std::vector<GameModule> modules = game.FindModules();
-    // the first one is the game's loader
-    std::vector<u8> id = modules.size() > 1 ? game.ReadBuildId(modules[1]) : std::vector<u8>();
-    if (id.empty())
+    const MainModule main = FindMainModule(game);
+    if (main.Id.empty())
         return;
-    g_Start = modules[1].Start;
-    g_Size = modules[1].End - g_Start;
-    // like for cheats, files only have the start of it in their name
-    id.resize(8);
-    char name[24];
-    for (size_t i = 0; i < id.size(); i++)
-        snprintf(name + 2 * i, 3, "%02X", id[i]);
-    g_Path = std::string("sdmc:/config/nx2-imgui-game-tuner/patches/") + name + ".txt";
-}
-
-static bool ParseHex(std::string_view text, u32* out)
-{
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, 16);
-    return !text.empty() && parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+    g_Start = main.Start;
+    g_Size = main.End - g_Start;
+    g_Path = "sdmc:/config/nx2-imgui-game-tuner/patches/" + main.Id + ".txt";
 }
 
 // with all its digits, or it would take a file that was cut off
-static bool ParseCode(std::string_view text, u32* out) { return text.size() == 8 && ParseHex(text, out); }
+static bool ParseCode(std::string_view text, u32* out) { return text.size() == 8 && Config::ParseWhole(text, out, 16); }
 
 // like [120], and then 1a2b3c = 7100111f 7100211f. returns the first line that is wrong, or an empty one
 static std::string_view Parse(const char* text)
@@ -80,7 +68,7 @@ static std::string_view Parse(const char* text)
         value = Config::Trim(value);
         const size_t space = std::min(value.find(' '), value.size());
         Change change = { (FrameRate)rate, 0, 0, 0 };
-        if (rate == FrameRate_Own || rate > FrameRate_Uncapped || !ParseHex(name, &change.Offset) || change.Offset % 4 != 0 || change.Offset >= g_Size ||
+        if (rate == FrameRate_Own || rate > FrameRate_Uncapped || !Config::ParseWhole(name, &change.Offset, 16) || change.Offset % 4 != 0 || change.Offset >= g_Size ||
             !ParseCode(value.substr(0, space), &change.Own) || !ParseCode(Config::Trim(value.substr(space)), &change.Wanted))
             return false;
         // the game only has one own value there

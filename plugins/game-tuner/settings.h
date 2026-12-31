@@ -1,5 +1,6 @@
 #pragma once
 #include "config.h"
+#include "game_id.h"
 #include "speed_link.h"
 #include <map>
 
@@ -33,8 +34,7 @@ static constexpr std::string_view FrameRatePrefix = "frame_rate_", FrameRateValu
 inline bool Settings_ParseFrameRate(std::string_view id, std::string_view value, Settings& settings)
 {
     u64 program_id;
-    const auto parsed = std::from_chars(id.data(), id.data() + id.size(), program_id, 16);
-    if (id.size() != 16 || parsed.ec != std::errc{} || parsed.ptr != id.data() + id.size())
+    if (id.size() != 16 || !Config::ParseWhole(id, &program_id, 16))
         return false;
     for (u32 rate = FrameRate_30; rate <= FrameRate_Uncapped; rate++)
         if (value == FrameRateValues[rate])
@@ -64,10 +64,6 @@ inline std::string Settings_Format(const Settings& settings)
     Config::Add(text, "shown", settings.Shown);
     Config::Add(text, "change_frames", settings.ChangeFrames);
     for (const auto& [program_id, rate] : settings.FrameRates)
-    {
-        char name[32];
-        snprintf(name, sizeof(name), "%s%016lx", FrameRatePrefix.data(), (unsigned long)program_id);
-        Config::Add(text, name, FrameRateValues[rate]);
-    }
+        Config::Add(text, std::string(FrameRatePrefix) + GetIdText(program_id), FrameRateValues[rate]);
     return text;
 }

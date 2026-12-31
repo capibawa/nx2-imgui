@@ -1,11 +1,11 @@
 #include "session.h"
 #include "clock.h"
+#include "config.h"
 #include "files.h"
 #include "nx2-imgui/overlay.h"
 #include "ring.h"
 #include <algorithm>
 #include <arpa/inet.h>
-#include <charconv>
 #include <errno.h>
 #include <fcntl.h>
 #include <memory>
@@ -894,10 +894,8 @@ void Session::Mdtm(const std::string& argument)
 
 void Session::Rest(const std::string& argument)
 {
-    const char* const end = argument.data() + argument.size();
     s64 position;
-    const auto [last, error] = std::from_chars(argument.data(), end, position);
-    if (error != std::errc() || last != end || position < 0)
+    if (!Config::ParseWhole(argument, &position) || position < 0)
         return Reply("501 That isn't a position");
     m_Rest = position;
     Reply("350 OK");

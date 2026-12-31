@@ -2252,8 +2252,8 @@ static int CountAnswers(bool succeeded)
     return std::count_if(g_Console.Answers.begin(), g_Console.Answers.end(), [&](const auto& answer) { return R_SUCCEEDED(answer.second) == succeeded; });
 }
 
-// the first one starts at 16. between the letters and the top edge
-static bool IsNotificationShown(int y = 20) { return g_Console.Route && PixelAt(640, y) != 0; }
+// the first one starts at 16. between the letters and the top edge. there is a shadow around it
+static bool IsNotificationShown(int y = 20) { return g_Console.Route && PixelAt(640, y) >> 24 > 128; }
 
 struct Seen
 {
@@ -2388,7 +2388,7 @@ static void TestNotifications()
         answers = CountAnswers(true);
         refused = CountAnswers(false);
         int shown = 0;
-        for (const int y : { 20, 68, 116, 164 })
+        for (const int y : { 20, 86, 152, 218 })
             shown += IsNotificationShown(y);
         most = std::max(most, shown);
         if (shown != 0)
@@ -2642,7 +2642,7 @@ static void TestFades()
         {
             // from below, the bottom edge of the last one
             int y = 200;
-            while (y > 0 && PixelAt(640, y) == 0)
+            while (y > 0 && PixelAt(640, y) >> 24 < 255)
                 y--;
             if (tops.empty() || tops.back() != y)
                 tops.push_back(y);

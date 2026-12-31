@@ -1,7 +1,8 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "notifications.h"
+#include "../common/picture.h"
 #include "imgui.h"
-#include "nx2-imgui/theme/style.h"
+#include "nx2-imgui/theme/window.h"
 #include <algorithm>
 #include <atomic>
 #include <vector>
@@ -12,6 +13,7 @@ static constexpr u32 UsualMs = 4000, ErrorMs = 8000, MaxMs = 30000;
 static constexpr u32 ComeMs = 220, LeaveMs = 180; // part of the time that they are on screen
 static constexpr u64 MaxStepMs = 33;              // so that nobody misses how it comes if the first picture takes long
 static constexpr float MoveBy = 10;               // they come from above, and leave that way
+static constexpr float BadgeRadius = 18;          // around the icon
 
 struct Entry
 {
@@ -94,28 +96,60 @@ static ImU32 GetColor(OverlayNotificationType type)
     }
 }
 
+static ImU32 Mix(ImU32 a, ImU32 b, float weight)
+{
+    return ImGui::ColorConvertFloat4ToU32(ImLerp(ImGui::ColorConvertU32ToFloat4(a), ImGui::ColorConvertU32ToFloat4(b), weight));
+}
+
+// so that the color isn't all that tells the types apart
+static void DrawIcon(ImDrawList* list, ImVec2 center, OverlayNotificationType type)
+{
+    static constexpr float width = 2.6f;
+    const ImU32 color = GetColor(type);
+    list->AddCircleFilled(center, BadgeRadius, Mix(Theme::Detail::MenuColor, color, 0.2f));
+    const auto at = [&](float x, float y) { return center + ImVec2(x, y); };
+    if (type == OverlayNotification_Good)
+    {
+        const ImVec2 points[] = { at(-5.6f, 0.4f), at(-1.7f, 4.2f), at(6, -4.2f) };
+        list->AddPolyline(points, IM_COUNTOF(points), color, width);
+    }
+    else if (type == OverlayNotification_Error)
+    {
+        list->AddLine(at(-4.5f, -4.5f), at(4.5f, 4.5f), color, width);
+        list->AddLine(at(-4.5f, 4.5f), at(4.5f, -4.5f), color, width);
+    }
+    else
+    {
+        // an i is the other way around
+        const float up = type == OverlayNotification_Warning ? 1 : -1;
+        list->AddLine(at(0, -6.4f * up), at(0, 1.6f * up), color, width);
+        list->AddCircleFilled(at(0, 5.6f * up), 1.7f, color);
+    }
+}
+
 // not in a window, so that they never take the focus from the menu, and are above its dialogs. always dark, like huds.
 // returns the height
 static float DrawCard(const LinkNotification& notification, float y)
 {
-    static constexpr float min_width = 200, max_text_width = 440, dot_radius = 4, dot_width = 20, line_gap = 2;
-    static constexpr ImVec2 padding(16, 10);
+    static constexpr float max_text_width = 440, radius = 16, text_x = 16 + 2 * BadgeRadius + 14, line_gap = 3;
+    static constexpr ImVec2 padding(24, 10); // to the right, and above and below the text
     ImFont* font = ImGui::GetFont();
     const float title_size = ImGui::GetFontSize(), text_size = Theme::SmallTextSize;
     const ImVec2 title = font->CalcTextSizeA(title_size, FLT_MAX, max_text_width, notification.Title);
     const ImVec2 text = notification.Text[0] != 0 ? font->CalcTextSizeA(text_size, FLT_MAX, max_text_width, notification.Text) : ImVec2();
-    const float text_y = title.y + (text.y > 0 ? line_gap : 0);
+    const float text_y = title.y + (text.y > 0 ? line_gap : 0), text_height = text_y + text.y;
     // whole pixels at 1080p, or the edges are blurred
-    const float half_width = ImCeil((ImMax(ImMax(title.x, text.x), min_width - 2 * padding.x - dot_width) + 2 * padding.x + dot_width) / 4) * 2;
-    const float height = ImCeil((text_y + text.y + 2 * padding.y) / 2) * 2, center = ImGui::GetIO().DisplaySize.x / 2;
-    const ImVec2 min(center - half_width, y), max(center + half_width, y + height), start = min + padding + ImVec2(dot_width, 0);
+    const float half_width = ImCeil((text_x + ImMax(title.x, text.x) + padding.x) / 4) * 2;
+    const float height = ImCeil(ImMax(text_height + 2 * padding.y, 2 * BadgeRadius + 20) / 2) * 2, center = ImGui::GetIO().DisplaySize.x / 2;
+    const ImVec2 min(center - half_width, y), max(center + half_width, y + height);
+    const ImVec2 start(min.x + text_x, min.y + ImFloor((height - text_height) / 4) * 2);
     ImDrawList* list = ImGui::GetForegroundDrawList();
+    Theme::Detail::DrawShadow(list, ImRect(min, max), radius);
     // the border is a larger one behind it. a line on top of the corners would let the color below shine through
     const float border = Theme::GetPixelSize();
-    list->AddRectFilled(min, max, Theme::Detail::EdgeColor, Theme::Detail::WindowRadius);
-    list->AddRectFilled(min + ImVec2(border, border), max - ImVec2(border, border), Theme::Detail::MenuColor, Theme::Detail::WindowRadius - border);
-    // next to the first line, like in the list of plugins
-    list->AddCircleFilled(ImVec2(min.x + padding.x + dot_radius, start.y + title_size / 2 + Theme::Detail::LetterOffset), dot_radius, GetColor(notification.Type));
+    list->AddRectFilled(min, max, Theme::Detail::EdgeColor, radius);
+    list->AddRectFilled(min + ImVec2(border, border), max - ImVec2(border, border), Theme::Detail::MenuColor, radius - border);
+    DrawIcon(list, ImVec2(min.x + 16 + BadgeRadius, min.y + height / 2), notification.Type);
     list->AddText(font, title_size, start, Theme::TextColor, notification.Title, nullptr, max_text_width);
     if (text.y > 0)
         list->AddText(font, text_size, start + ImVec2(0, text_y), Theme::DimColor, notification.Text, nullptr, max_text_width);
@@ -124,11 +158,10 @@ static float DrawCard(const LinkNotification& notification, float y)
 
 void Notifications_Draw()
 {
-    static constexpr float gap = 8;
+    static constexpr float gap = 10;
     ImDrawList* list = ImGui::GetForegroundDrawList();
-    // each card has its own command, and what others draw isn't in them
-    const auto end_command = [&] { if (list->CmdBuffer.back().ElemCount > 0) list->AddDrawCmd(); };
-    end_command();
+    // each card has its own commands, and what others draw isn't in them
+    Picture_Split(list);
     g_CardsStart = list->IdxBuffer.Size;
     g_Cards.clear();
     const auto round = [](float y) { return ImFloor(y / Theme::GetPixelSize() + 0.5f) * Theme::GetPixelSize(); };
@@ -142,7 +175,7 @@ void Notifications_Draw()
         const float height = DrawCard(entry.What, round(y - MoveBy * (2 - comes - stays)));
         // those below follow while it leaves
         y += (height + gap) * stays;
-        end_command();
+        Picture_Split(list);
         g_Cards.push_back({ (unsigned int)list->IdxBuffer.Size, comes * stays });
     }
 }

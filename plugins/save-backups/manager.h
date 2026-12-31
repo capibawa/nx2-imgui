@@ -33,11 +33,11 @@ struct Target
     std::string Tool;
 };
 
-// a save of a title that a tool has put aside for another game
+// a save of a title that has another game in it now
 struct ReplacedSave
 {
     SavePlace   Place;
-    std::string User, Game; // the user can be empty. the game is the other one
+    std::string Game; // the other one
 };
 
 struct Manager

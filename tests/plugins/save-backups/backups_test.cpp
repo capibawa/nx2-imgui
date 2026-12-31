@@ -918,8 +918,10 @@ static void RemoveTools()
 
 static Owner FindOwner(u64 title = Rally, size_t save = 0)
 {
-    return Owners(fsdevGetDeviceFileSystem("sdmc")).Find(title, g_Saves[save].Info.uid, 0);
+    return Owners(fsdevGetDeviceFileSystem("sdmc")).Find(title, g_Saves[save].Info.save_data_type == FsSaveDataType_Account ? &g_Saves[save].Info.uid : nullptr, 0);
 }
+// it stays in the title, but this game can write into it
+static bool IsReplaced(const std::string& game, u64 title = Rally, size_t save = 0) { return FindOwner(title, save) == Owner{ .Replaced = game }; }
 static bool IsItself(u64 title = Rally, size_t save = 0) { return FindOwner(title, save) == Owner(); }
 static bool IsUnknown(u64 title = Rally, size_t save = 0) { return !FindOwner(title, save).IsKnown; }
 
@@ -929,12 +931,14 @@ static void TestSeedSwap()
     AddSave(Rally, 1, {});
     AddSave(Rally, 2, {});
     AddSave(Bay, 1, {});
-    Check(IsItself() && IsItself(Bay, 2), "without a tool, a save is from its title");
+    AddSave(Rally, 0, {}, FsSaveDataType_Device);
+    Check(IsItself() && IsItself(Bay, 2) && IsItself(Rally, 3), "without a tool, a save is from its title");
 
     SetSwap("01000000000a0000", "id=x\nname=Moss Harbor\ntitle_id=01000000000A0000\n");
     const Owner hidden = FindOwner();
     Check(hidden == Owner{ .Id = Hidden, .Slot = "seedswap-01000000000a0000", .Name = "Moss Harbor", .Tool = "SeedSwap" }, "seedswap has put another game in a title");
-    Check(IsItself(Rally, 1) && IsItself(Bay, 2), "but not for other users and in other titles");
+    Check(IsReplaced("Moss Harbor", Rally, 1) && IsReplaced("Moss Harbor", Rally, 3), "other users can start it too, and it writes into their saves, or the one of all users");
+    Check(IsItself(Bay, 2), "but not in other titles");
     SetSwap("01000000000a0000-2", "name=Moss Harbor\ntitle_id=01000000000a0000\n");
     Check(FindOwner().Id == Hidden && FindOwner().Slot != hidden.Slot, "a second copy of it has another save");
     SetSwap("kept-1", "name=\n");
@@ -950,7 +954,7 @@ static void TestSeedSwap()
     {
         SetSwap("01000000000a0000", "");
         RemoveFiles(Contents_ + "0100000000010000/" + file);
-        Check(IsUnknown() && IsItself(Rally, 1), "with only one file of the game, something was cut off");
+        Check(IsUnknown() && IsUnknown(Rally, 1) && IsUnknown(Rally, 3), "with only one file of the game, something was cut off");
     }
     SetSwap("host-0100000000010000", "");
     RemoveFiles(Contents_ + "0100000000010000/exefs.nsp");
@@ -965,14 +969,14 @@ static void TestSeedSwap()
     for (const char* game : { "", "host-0100000000010000", "../x" })
     {
         SetFile(SwapData + "state.ini", std::string("active.0100000000010000=") + game + "\n");
-        Check(IsUnknown() && IsItself(Rally, 1), "files of a game that seedswap doesn't name");
+        Check(IsUnknown() && IsUnknown(Rally, 1), "files of a game that seedswap doesn't name");
     }
     SetSwap("01000000000a0000", "");
     SetFile(SwapSettings, "play_user=\n");
     Check(IsUnknown(), "or it isn't known for which user");
     SetSwap("01000000000a0000", "");
     SetFile(SwapData + "journal.ini", "from=\nto=01000000000a0000\n");
-    Check(IsUnknown() && IsItself(Rally, 1) && IsItself(Bay, 2), "a switch that was cut off");
+    Check(IsUnknown() && IsUnknown(Rally, 1) && IsItself(Bay, 2), "a switch that was cut off");
     SetFile(SwapData + "state.ini", "active=\nhost=0100000000010000\n");
     Check(IsUnknown() && IsItself(Bay, 2), "also the first one in a title");
     RemoveFiles(SwapData + "state.ini");
@@ -1042,6 +1046,11 @@ static void TestNx2()
     Check(FindOwner().IsKnown && !IsItself(), "it isn't yet");
     SetLayered("moss 0100000000010000 0 0100000000010000 0 1 1\n");
     Check(IsItself(), "the game can also save to the sd card");
+    SetLayered("moss 0100000000010000 0 0100000000010000 0 1\n");
+    SetFile(direct, title);
+    Check(IsReplaced("Moss Harbor") && IsReplaced("Moss Harbor", Rally, 1) && IsItself(Bay, 2), "or use the saves of the title, if they weren't swapped");
+    SetFile(direct, "0100000000010000 1 Pepper Rally\n");
+    Check(IsItself(), "which are its own in its own place");
     SetLayered("moss 0100000000010000 0\n");
     Check(IsUnknown() && IsItself(Bay, 2), "a swap that was cut off");
     SetFile(direct, title);
@@ -1067,7 +1076,7 @@ static void TestNx2()
     SetFlow(1, "0100000000010000", "sdmc:/nx2/moss/save-lfs");
     Check(FindOwner().Id == first.Id && FindOwner().Slot == first.Slot && FindOwner().Tool == "nx2-flow", "nx2-flow can swap the same save");
     SetFlow(0, "0100000000010000", "sdmc:/nx2/moss/save-lfs");
-    Check(IsItself(), "or have it on the sd card");
+    Check(IsReplaced("Moss Harbor") && IsReplaced("Moss Harbor", Rally, 1), "it doesn't say if the game uses the save of the title, or has its own on the sd card");
     SetFlow(0, "0000000000000000", "sdmc:/nx2/moss/save-lfs");
     Check(IsUnknown() && IsItself(Bay, 2), "a swap that was cut off there");
     SetFlow(0, "0000000000000000", "");
@@ -1099,16 +1108,24 @@ static void TestNx2()
     PutSwapGame("0100000000010000.kept");
     Check(FindOwner().Tool == "nx2-flow", "a game over one of seedswap");
     SetFile("/nx2-flow/.layered", "home\tsdmc:/nx2/moss\nfolder\t0100000000010000\nkept\t1\ndonor\t0100000000010000\nsaves\t0\nslot\tx\nromfs_dir\t0\n");
-    Check(FindOwner().Name == "Other", "that saves to the sd card leaves the other save there");
+    SetFile("/nx2/moss/direct.txt", title);
+    Check(IsReplaced("Moss Harbor"), "and can use its save, if that wasn't swapped");
 
     // or seedswap has put its game over it
     for (const int swapped : { 0, 1 })
     {
         SetLayered("moss 0100000000010000 0 0100000000010000 " + std::to_string(swapped) + " 1\n");
+        SetFile(direct, title);
         SetSwap("kept-1", "name=Other\n");
         g_Sd.Now[Contents_ + "0100000000010000/exefs.host"] = std::nullopt;
-        Check(swapped ? IsUnknown() : FindOwner().Name == "Other", swapped ? "over one with a swapped save, it isn't clear" : "over one that saves to the sd card, it's that game");
+        Check(swapped ? IsUnknown() : FindOwner().Name == "Other", swapped ? "over one with a swapped save, it isn't clear" : "over one without a swapped save, it's that game");
     }
+    SetLayered("moss 0100000000010000 1 0100000000010000 0 1 1\n", true);
+    SetSwap("kept-1", "name=Other\n");
+    RemoveFiles(Contents_ + "0100000000010000");
+    SetFile(Contents_ + "0100000000010000/exefs/main", "code");
+    PutSwapGame("0100000000010000.kept");
+    Check(FindOwner().Name == "Other", "a game that saves to the sd card leaves the save of the other one there");
 }
 
 static size_t CountBackups(u64 id, const std::string& end)
@@ -1134,6 +1151,46 @@ static void Play(u64 title)
     Run();
     g_Program = 0;
     Run();
+}
+
+// seedswap only swaps the save of one user, but another one starts the game too
+static void TestOtherUsers()
+{
+    Reset();
+    Restart();
+    AddSave(Rally, 1, GetFiles(1));
+    AddSave(Rally, 2, GetFiles(2));
+    AddSave(Rally, 0, GetFiles(3), FsSaveDataType_Device);
+    Play(Rally);
+    const std::string user = "00000000000000020000000000000005", shared = "shared";
+    const BackupPlace own = { Rally, user, FindSave(Rally, user)->Backups[0].Name };
+    SetSwap("01000000000a0000", "name=Moss Harbor\ntitle_id=01000000000a0000\n");
+    g_WantedSettings.Count = 2;
+    g_HasMessage = false;
+    for (int i = 0; i < 4; i++)
+    {
+        SetSave(GetFiles(10 + i), 1);
+        SetSave(GetFiles(20 + i), 2);
+        Play(Rally);
+    }
+    Check(FindSave(Rally, user)->Backups.size() == 1 && GetBackupFiles(own) == GetFiles(2) && FindSave(Rally, shared)->Backups.size() == 1, "what the other game wrote isn't a backup of the title, and pushes none out");
+    Check(g_Message.Id == Hidden, "only the swapped save is backed up");
+    SetSave(GetFiles(30));
+    g_HasMessage = false;
+    g_WantedSettings.SetLeftOut(Hidden, true);
+    Play(Rally);
+    Check(!g_HasMessage && g_LastLog == "Pepper Rally was closed, but another game is in its place, so its saves aren't backed up", "without any, the log says why");
+    g_WantedSettings = {};
+    Check(MakeNow(Rally) == Outcome_Replaced && FindSave(Rally, user)->Backups.size() == 1, "also not if the user asks");
+    RunTask({ .Type = Task_MakeAll });
+    Check(FindSave(Rally, user)->Backups.size() == 1, "or with all");
+    Check(RunTask({ .Type = Task_Restore, .Place = own }).Result == Outcome_Replaced && g_Saves[1].Commits == 0, "and nothing is restored below the other game");
+    RemoveTools();
+    g_Clock += 60;
+    Check(RunTask({ .Type = Task_Restore, .Place = own }).Result == Outcome_Done && g_Saves[1].Committed == GetFiles(2), "once it's gone, the save can be restored");
+    SetSave(GetFiles(4), 1);
+    Play(Rally);
+    Check(GetBackupFiles({ Rally, user, FindSave(Rally, user)->Backups[0].Name }) == GetFiles(4), "and is backed up again");
 }
 
 static size_t CountIn(const Library& library)
@@ -1251,7 +1308,7 @@ static void TestSwapped()
     g_Program = Rally;
     Run();
     const Report all = RunTask({ .Type = Task_MakeAll });
-    Check(all.Skipped == 2 && all.Done == 0 && !g_HasMisusedSave, "backing up all leaves out what is in the title that runs");
+    Check(all.Skipped == 1 && all.Replaced == 2 && all.Done == 0 && !g_HasMisusedSave, "backing up all leaves out what is in the title that runs");
     Check(std::none_of(g_Manager.Targets.begin(), g_Manager.Targets.end(), [](const Target& target) { return target.Place.Id == Rally && target.Place.Key == GetNewest(Rally, "").Key; }), "the save of the title can't be replaced meanwhile");
     Manager_Dismiss();
     SetSave(GetFiles(12));
@@ -1303,7 +1360,7 @@ static void TestSwapped()
     Play(Rally);
     Check(g_HasMessage && g_Message.Result == Outcome_Unclear && g_Library.size() == 1 && CountBackups(Rally, "") == 1, "if it isn't clear whose save it is, it isn't backed up, and the user is told");
     Check(RunTask({ .Type = Task_Restore, .Place = GetNewest(Rally, "") }).Result == Outcome_Unclear && g_Saves[0].Committed == GetFiles(3), "or replaced");
-    Check(RunTask({ .Type = Task_MakeAll }).Failed == 1, "also with all");
+    Check(RunTask({ .Type = Task_MakeAll }).Failed == 2, "also with all");
 
     // it ends while the save is copied
     start();
@@ -1524,6 +1581,7 @@ int main()
     TestSettings();
     TestSeedSwap();
     TestNx2();
+    TestOtherUsers();
     TestSwapped();
     TestSwappedEditions();
     TestUnreadBackups();

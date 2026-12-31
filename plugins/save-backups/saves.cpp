@@ -26,7 +26,7 @@ static Owners ReadOwners() { return Owners(fsdevGetDeviceFileSystem("sdmc")); }
 
 static Owner FindOwner(const Owners& owners, u64 title, const FsSaveDataAttribute& attribute)
 {
-    return attribute.save_data_type == FsSaveDataType_Account ? owners.Find(title, attribute.uid, attribute.save_data_index) : Owner();
+    return owners.Find(title, attribute.save_data_type == FsSaveDataType_Account ? &attribute.uid : nullptr, attribute.save_data_index);
 }
 
 static void SetOwner(const Owner& owner, Save* save)
@@ -38,6 +38,7 @@ static void SetOwner(const Owner& owner, Save* save)
         save->Key += "@" + owner.Slot;
     save->Name = owner.Name;
     save->Tool = owner.Tool;
+    save->Replaced = owner.Replaced;
 }
 
 static std::string GetKey(const FsSaveDataInfo& info)
@@ -90,7 +91,7 @@ bool Saves_IsStillFrom(const Save& save)
 {
     Save now = save;
     SetOwner(FindOwner(ReadOwners(), save.Title, save.Attribute), &now);
-    return now.IsKnown && now.Id == save.Id && now.Key == save.Key;
+    return now.IsKnown && now.Id == save.Id && now.Key == save.Key && now.Replaced == save.Replaced;
 }
 
 Result Saves_GetSpace(const Save& save, SaveSpace* out)

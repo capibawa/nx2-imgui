@@ -11,6 +11,7 @@ struct Save
     u64                 Title; // that has it on the console
     bool                IsKnown; // or it isn't known which game it is from, and nobody may touch it
     std::string         Name, Tool; // of a game in another title, or empty
+    std::string         Replaced;   // the game that runs in the title and can write into this save, which isn't its own. or empty
     u64                 SaveId;
     FsSaveDataAttribute Attribute;
 };

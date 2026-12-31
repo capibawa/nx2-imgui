@@ -581,7 +581,7 @@ static void TestSwapped()
     g_Saves.pop_back();
 }
 
-// seedswap has another game in the place of rally, but only for its first user
+// seedswap has another game in the place of rally, and swaps only the save of its first user
 static void TestReplaced()
 {
     AddSave(Rally, 2, { { "/save", "other user" } });
@@ -602,8 +602,8 @@ static void TestReplaced()
     g_Clock += 3600;
     Open();
     Press(GetGameRow(Rally));
-    Check(Shows("In its place now for Mia: Moss Harbor"), "the page says which game is in its place, and for whom");
-    const BackupPlace own = GetPlace(0); // the other user has none yet
+    Check(Shows("In its place now: Moss Harbor"), "the page says which game is in its place");
+    const BackupPlace own = GetPlace(0);
     Press(GetBackupRow(own));
     Press("Restore");
     Check(GetWindow("Restore this backup?") == nullptr && Shows("In its place now: Moss Harbor"), "its backups can't be restored then, and it says why");
@@ -625,9 +625,9 @@ static void TestReplaced()
     };
     Open();
     Press("Back up all");
-    Check(GetFooter() == "2 saves backed up.\nAnother game is in place of one save.", "backing up all says that one was left out");
+    Check(GetFooter() == "1 save backed up.\nOther games are in place of some saves.", "backing up all says that some were left out");
     Press("Back up all");
-    Check(GetFooter() == "Nothing new to back up.\nAnother game is in place of one save.", "also if there's nothing new");
+    Check(GetFooter() == "Nothing new to back up.\nOther games are in place of some saves.", "also if there's nothing new");
     g_Settings.SetLeftOut(Rally, true);
     Manager_Set(g_Settings);
     Press("Back up all");
@@ -638,18 +638,14 @@ static void TestReplaced()
     g_Clock += 3600;
     Press(GetGameRow(Rally));
     Press("Back up now");
-    Check(GetFooter() == "Only some saves could be backed up.\nSwitch to this game first for the rest.", "it says that the save of one user was skipped");
+    Check(GetFooter() == "Another game is in its place now.\nSwitch to this one first.", "the save of the other user isn't backed up either, as the game can have written into it");
+    const Report partial = { .Type = Task_Make, .Result = Outcome_Done, .Id = Rally, .Game = "Pepper Rally", .Replaced = 1 };
+    g_Manager.Last = partial;
+    Check(GetFooter() == "Only some saves could be backed up.\nSwitch to this game first for the rest.", "it says if only some saves were skipped");
     g_Page = Page_Games;
     Check(GetFooter() == "Not all saves backed up\nPepper Rally", "and in the list of games, after going back before it was done");
-    ShowReport({ .Type = Task_Make, .Result = Outcome_Done, .Game = "Pepper Rally", .Replaced = 1 });
+    ShowReport(partial);
     Check(g_Message == "Not all saves backed up, Pepper Rally" && g_MessageType == OverlayNotification_Warning, "or in a notification, if the menu was closed");
-    Open();
-    Press(GetGameRow(Rally));
-    Press("Back up now");
-    Check(GetFooter() == "Another game is in its place now.\nSwitch to this one first.", "or only that, if the others haven't changed");
-    g_Saves.back().Now = g_Saves.back().Committed = {};
-    Press("Back up now");
-    Check(GetFooter() == "Another game is in its place now.\nSwitch to this one first.", "also if they are empty");
     make_closed(Rally);
     Check(g_Message == "Another game is in its place, Pepper Rally" && g_MessageType == OverlayNotification_Warning, "if the menu was closed, a notification says why, and not as an error");
     Open();

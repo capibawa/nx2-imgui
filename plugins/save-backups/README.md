@@ -45,7 +45,7 @@ SeedSwap, nx2-layered and nx2-flow can start a game in the place of one you have
 
 You can only restore a backup like that while its game is in place. If the menu says that it isn't in place, or that another game is, switch to yours first.
 
-SeedSwap only swaps the save of the user you chose in its settings. The saves of other users stay where they are, so "Back up now" still backs those up if they have changed, and tells you to switch back first for the other one.
+SeedSwap only swaps the save of the user you chose in its settings. If someone else starts the game, it writes into their save of the installed game instead. So while another game is in place, the plugin doesn't back up or restore the installed game's saves for any user. If someone did start the wrong game that way, switch back and restore their last backup before they play.
 
 If you have the same game installed too, you have two saves of it. Their backups are on the same page, and each one says which save it's from. When you restore one, choose which of the two saves it replaces.
 

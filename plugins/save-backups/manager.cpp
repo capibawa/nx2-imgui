@@ -73,6 +73,9 @@ static std::string GetName(u64 id)
 
 static std::string GetName(const Save& save) { return save.Name.empty() ? GetName(save.Title) : save.Name; }
 
+// a tool has put the save of the title aside for another game, or that game can write into it
+static bool IsReplaced(const Save& save) { return save.IsKnown && (!IsSameGame(save.Id, save.Title) || !save.Replaced.empty()); }
+
 static CanGoOn WhileClosed(u64 title)
 {
     return [title]
@@ -139,17 +142,23 @@ static Outcome MakeOne(const Save& save, const std::string& name, Reason reason,
 static bool HasFailed(Outcome outcome) { return outcome != Outcome_Done && outcome != Outcome_Same && outcome != Outcome_NoSave && outcome != Outcome_Stopped; }
 
 // a game can have a save for each user, and more of them in other titles. what was closed is a title, and its saves can be from
-// different games. returns false if all of them are left out
+// different games. returns false if all of them are left out, or have another game in their place
 static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report* report)
 {
     const bool was_closed = task.Type == Task_Closed;
     const Settings settings = GetSettings();
-    bool has_any = false, is_left_out = settings.IsLeftOut(task.Id);
+    bool has_any = false, is_left_out = settings.IsLeftOut(task.Id), is_replaced = false;
     for (const Save& save : saves)
     {
         if (!IsSameGame(was_closed ? save.Title : save.Id, task.Id))
         {
             report->Replaced += IsSameGame(save.Title, task.Id);
+            continue;
+        }
+        if (!save.Replaced.empty())
+        {
+            is_replaced = true;
+            report->Replaced += !was_closed;
             continue;
         }
         if (was_closed && settings.IsLeftOut(save.Id))
@@ -170,7 +179,7 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         report->Game = name;
         has_any = true;
     }
-    // seedswap only swaps the save of one user. if the others have nothing new, that one is what matters
+    // some saves can have another game in their place. if the others have nothing new, those are what matters
     if (has_any && report->Replaced != 0 && (report->Result == Outcome_Same || report->Result == Outcome_NoSave))
         report->Result = Outcome_Replaced;
     if (!has_any)
@@ -181,16 +190,17 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         const auto game = std::find_if(g_Library.begin(), g_Library.end(), [&](const GameBackups& game) { return IsSameGame(game.Id, task.Id); });
         report->Game = game != g_Library.end() ? Manager_GetName(*game) : GetName(task.Id);
     }
-    return has_any || !was_closed || !is_left_out;
+    if (!has_any && was_closed && is_replaced)
+        Overlay_Log("%s was closed, but another game is in its place, so its saves aren't backed up", GetName(task.Id).c_str());
+    return has_any || !was_closed || !(is_left_out || is_replaced);
 }
 
 static void MakeForAll(const std::vector<Save>& saves, Report* report)
 {
     const Settings settings = GetSettings();
-    // a tool has put the save of the title aside
-    report->Replaced = std::count_if(saves.begin(), saves.end(), [&](const Save& save) { return save.IsKnown && !IsSameGame(save.Id, save.Title) && !settings.IsLeftOut(save.Title); });
+    report->Replaced = std::count_if(saves.begin(), saves.end(), [&](const Save& save) { return IsReplaced(save) && !settings.IsLeftOut(save.Title); });
     std::vector<Save> wanted;
-    std::copy_if(saves.begin(), saves.end(), std::back_inserter(wanted), [&](const Save& save) { return !settings.IsLeftOut(save.Id); });
+    std::copy_if(saves.begin(), saves.end(), std::back_inserter(wanted), [&](const Save& save) { return save.Replaced.empty() && !settings.IsLeftOut(save.Id); });
     for (size_t i = 0; i < wanted.size() && !g_IsStopping; i++)
     {
         const Save& save = wanted[i];
@@ -373,10 +383,10 @@ static bool ReadTargets(std::vector<Save>* out = nullptr)
     std::string name = g_Playing != 0 ? GetName(g_Playing) : "";
     for (const Save& save : saves)
     {
-        if (save.IsKnown)
+        if (save.IsKnown && save.Replaced.empty())
             targets.push_back({ { save.Id, save.Key }, save.Tool });
-        if (save.IsKnown && !IsSameGame(save.Id, save.Title))
-            replaced.push_back({ { save.Title, std::string(GetUserKey(save.Key)) }, Saves_GetUserName(save), GetName(save) });
+        if (IsReplaced(save))
+            replaced.push_back({ { save.Title, std::string(GetUserKey(save.Key)) }, save.Replaced.empty() ? GetName(save) : save.Replaced });
         is_clear = is_clear && save.IsKnown;
         if (g_Playing != 0 && IsSameGame(save.Title, g_Playing) && save.IsKnown && save.Id != save.Title)
         {

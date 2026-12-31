@@ -381,6 +381,9 @@ Outcome Backups_Make(Library* library, const Save& save, const std::string& game
         return Outcome_Stopped;
     if (!save.IsKnown)
         return LogUnclear(save);
+    // or what the other game wrote would be a backup of this one
+    if (!save.Replaced.empty())
+        return Outcome_Replaced;
     // it would look like any other backup
     if (reason == Reason_Asked && IsIncomplete(library, save.Id, save.Key))
     {
@@ -546,7 +549,7 @@ Outcome Backups_ExplainMissing(const Library& library, const std::vector<Save>& 
         if (!save.IsKnown)
             return LogUnclear(save);
         is_there = true;
-        is_replaced |= !IsSameGame(save.Id, id);
+        is_replaced |= !IsSameGame(save.Id, id) || !save.Replaced.empty();
     }
     const bool was_elsewhere = std::any_of(library.begin(), library.end(), [&](const GameBackups& game)
     {
@@ -583,7 +586,7 @@ Outcome Backups_Restore(Library* library, const BackupPlace& place, const SavePl
     std::vector<Save> saves;
     if (const Result rc = Saves_List(&saves); R_FAILED(rc))
         return Fail("list", "the saves", rc);
-    const auto save = std::find_if(saves.begin(), saves.end(), [&](const Save& save) { return save.IsKnown && save.Id == target.Id && save.Key == target.Key; });
+    const auto save = std::find_if(saves.begin(), saves.end(), [&](const Save& save) { return save.IsKnown && save.Replaced.empty() && save.Id == target.Id && save.Key == target.Key; });
     if (!IsSameGame(target.Id, place.Id) || GetUserKey(target.Key) != GetUserKey(place.Key))
         return Outcome_Failed;
     if (save == saves.end())

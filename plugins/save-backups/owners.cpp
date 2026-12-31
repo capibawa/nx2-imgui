@@ -65,6 +65,9 @@ static std::optional<std::string> FindValue(const std::string& text, std::string
     return found;
 }
 
+// of a save that wasn't swapped, although this game is in its title
+static Owner GetReplaced(const Owner& game) { return { .Replaced = game.Name.empty() ? game.Tool : game.Name }; }
+
 Owners::Owners(FsFileSystem* sd) : m_Sd(sd)
 {
     std::vector<FileEntry> entries;
@@ -124,6 +127,8 @@ void Owners::ReadGame(const std::string& home, const std::string& slot, const ch
     // a game in its own place keeps its own save, if the user hasn't chosen another one for that. with one, it's being swapped
     if (out->Swaps == Swap_Unknown && id != 0 && IsSameGame(GetGameId(id), out->Title) && !HasOwnSlot(std::string_view(tool) == "nx2-flow" ? "/nx2-flow/" + GetIdText(id) + "/game.cfg" : folder + "/donor.cfg"))
         out->Swaps = Swap_No;
+    if (out->Swaps == Swap_Shared && id != 0 && IsSameGame(GetGameId(id), out->Title))
+        out->Swaps = Swap_No;
     std::string key = get_path(slot);
     key.erase(0, key.find_first_not_of('/'));
     std::replace_if(key.begin(), key.end(), [](char c) { return c == '/' || c == ':' || c == '@'; }, '-');
@@ -155,15 +160,15 @@ std::optional<Owners::Place> Owners::ReadLayered(const std::string& root) const
     Place place;
     char name[64] = "";
     unsigned long folder = 0, title = 0;
-    int has_kept = 0, is_swapped = 0, slot = 1;
-    const int count = can_read ? sscanf(text->c_str(), "%63s %lx %d %lx %d %d", name, &folder, &has_kept, &title, &is_swapped, &slot) : 0;
+    int has_kept = 0, is_swapped = 0, slot = 1, is_on_card = 0;
+    const int count = can_read ? sscanf(text->c_str(), "%63s %lx %d %lx %d %d %d", name, &folder, &has_kept, &title, &is_swapped, &slot, &is_on_card) : 0;
     if (count < 3)
         return place;
     place.Folder = GetGameId(folder);
     place.Title = count >= 4 ? GetGameId(title) : place.Folder;
     place.HasKept = has_kept != 0;
     if (count >= 5)
-        place.Swaps = is_swapped != 0 ? Swap_Yes : Swap_No;
+        place.Swaps = is_swapped != 0 ? Swap_Yes : is_on_card != 0 ? Swap_No : Swap_Shared;
     const std::string home = root + "/" + name;
     ReadGame(home, home + "/save-lfs" + (slot >= 2 && slot <= 9 ? "-" + std::to_string(slot) : ""), "nx2-layered", &place);
     // it was cut off, and not in its own place
@@ -211,7 +216,7 @@ std::optional<Owners::Place> Owners::ReadFlow() const
     place.Folder = GetGameId(folder);
     place.Title = title != 0 ? GetGameId(title) : place.Folder;
     if (title != 0)
-        place.Swaps = is_swapped ? Swap_Yes : Swap_No;
+        place.Swaps = is_swapped ? Swap_Yes : Swap_Shared; // it doesn't say if the game saves to the sd card
     // only mods of an installed game. home is the folder with its settings then
     else if (slot.empty() && !HasOwnSlot(home.substr(home.starts_with("sdmc:") ? 5 : 0) + "/game.cfg"))
         place.Swaps = Swap_No;
@@ -257,10 +262,10 @@ void Owners::ReadSeedSwap()
 static bool HasParked(const std::vector<FileEntry>& files) { return HasName(files, "exefs.nsp") && HasName(files, "exefs.host"); }
 
 // is_covered means that nx2-layered or nx2-flow has a game there, and what was there before in .kept
-Owner Owners::FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) const
+Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) const
 {
     const Owner itself, unknown = { .IsKnown = false, .Tool = "SeedSwap" };
-    if (m_Data.empty() || (m_PlayUser && memcmp(&*m_PlayUser, &user, sizeof(user)) != 0))
+    if (m_Data.empty())
         return itself;
 
     std::optional<std::string> active;
@@ -330,7 +335,9 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) c
     if (id != 0 && (id == program || ((id & EditionBits) == Switch2 && GetGameId(id) == program)))
         return itself;
     std::string name = FindValue(text, "name").value_or("");
-    return { .Id = id != 0 ? GetFirstEdition(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
+    const Owner game = { .Id = id != 0 ? GetFirstEdition(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
+    // it only swaps the save of this user, but the others can start the game too
+    return user != nullptr && memcmp(&*m_PlayUser, user, sizeof(*user)) == 0 ? game : GetReplaced(game);
 }
 
 // both tools move the files of the game back before the save is, and also what was there before. so if they are gone, it's not clear
@@ -345,10 +352,10 @@ bool Owners::IsInPlace(const Place& place) const
     return files.empty() || std::any_of(std::begin(names), std::end(names), [&](const char* name) { return HasName(files, name); });
 }
 
-Owner Owners::Find(u64 title, const AccountUid& user, int index) const
+Owner Owners::Find(u64 title, const AccountUid* user, int index) const
 {
     title = GetGameId(title);
-    const Place* swapped = nullptr;
+    const Place *swapped = nullptr, *shared = nullptr;
     bool is_covered = false;
     for (const Place& place : m_Places)
     {
@@ -361,15 +368,20 @@ Owner Owners::Find(u64 title, const AccountUid& user, int index) const
             return { .IsKnown = false, .Tool = place.Game.Tool };
         if (place.Swaps == Swap_Yes)
             swapped = &place;
+        else if (place.Swaps == Swap_Shared)
+            shared = &place;
         is_covered = is_covered || is_there;
     }
-    if (swapped != nullptr)
+    if (const Place* place = swapped != nullptr ? swapped : shared; place != nullptr)
     {
         std::vector<FileEntry> files;
-        // a game of seedswap was put over it since
-        if (R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(swapped->Folder)), &files)) || HasParked(files))
+        const Result rc = Files_List(m_Sd, Contents + ("/" + GetIdText(place->Folder)), &files);
+        // seedswap can have put its game over it since
+        const bool is_below = R_SUCCEEDED(rc) && HasParked(files);
+        if ((R_FAILED(rc) && rc != FsNotFound) || (is_below && swapped != nullptr))
             return { .IsKnown = false, .Tool = "SeedSwap" };
-        return swapped->Game;
+        if (!is_below)
+            return swapped != nullptr && user != nullptr ? place->Game : GetReplaced(place->Game);
     }
-    return index == 0 ? FindSeedSwap(title, user, is_covered) : Owner();
+    return FindSeedSwap(title, index == 0 ? user : nullptr, is_covered);
 }

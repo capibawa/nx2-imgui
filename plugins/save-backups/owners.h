@@ -10,6 +10,7 @@ struct Owner
     u64         Id = 0;         // of the first edition of the game, or 0 if it's the title itself
     std::string Slot;           // which save of the game it is. for a folder, and empty for the title itself
     std::string Name, Tool;     // for the menu. the name can be empty
+    std::string Replaced;       // a game that runs in the title without a save of its own there, so it can write into this one. or empty
 
     bool operator==(const Owner&) const = default;
 };
@@ -19,11 +20,17 @@ class Owners
 {
 public:
     explicit Owners(FsFileSystem* sd);
-    // of a save of a user. what all users share is never swapped
-    Owner Find(u64 title, const AccountUid& user, int index) const;
+    // of a save of a user, or without one if all of them share it. that is never swapped
+    Owner Find(u64 title, const AccountUid* user, int index) const;
 
 private:
-    enum Swap { Swap_No, Swap_Yes, Swap_Unknown };
+    enum Swap
+    {
+        Swap_No,
+        Swap_Yes,
+        Swap_Shared, // the game uses the save of the title, or it isn't known that it doesn't
+        Swap_Unknown,
+    };
 
     // of nx2-layered or nx2-flow
     struct Place
@@ -41,7 +48,7 @@ private:
     bool  HasOwnSlot(const std::string& settings) const;
     bool  IsInPlace(const Place& place) const;
     void  ReadSeedSwap();
-    Owner FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) const;
+    Owner FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) const;
     bool  HasFolder(u64 title, const char* end = "") const;
 
     FsFileSystem*            m_Sd;

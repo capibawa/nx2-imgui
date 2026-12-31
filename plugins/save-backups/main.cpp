@@ -430,20 +430,12 @@ static std::string GetMissingText(const Manager& m, const SavePlace& place)
     return m.IsClear && GetUserKey(place.Key) != place.Key ? "This game isn't in place now." : "";
 }
 
-// the same for all saves of a game. if only one user's save is missing, it says whose
+// the same for all saves of a game
 static std::string GetMissingText(const Manager& m, const GameBackups* game, u64 id)
 {
-    std::vector<const ReplacedSave*> replaced;
-    for (const ReplacedSave& save : m.Replaced)
-        if (IsSameGame(save.Place.Id, id))
-            replaced.push_back(&save);
-    if (!replaced.empty())
-    {
-        const auto is_other = [&](const SavePlace& place) { return IsSameGame(place.Id, id) && GetUserKey(place.Key) != replaced[0]->Place.Key; };
-        const bool has_others = std::any_of(m.Targets.begin(), m.Targets.end(), [&](const Target& target) { return is_other(target.Place); })
-            || (game != nullptr && std::any_of(game->Saves.begin(), game->Saves.end(), [&](const SaveBackups& save) { return is_other({ save.Id, save.Key }); }));
-        return "In its place now" + (replaced.size() == 1 && has_others && !replaced[0]->User.empty() ? " for " + replaced[0]->User : "") + ": " + replaced[0]->Game;
-    }
+    const auto replaced = std::find_if(m.Replaced.begin(), m.Replaced.end(), [&](const ReplacedSave& replaced) { return IsSameGame(replaced.Place.Id, id); });
+    if (replaced != m.Replaced.end())
+        return "In its place now: " + replaced->Game;
     if (game == nullptr || std::any_of(m.Targets.begin(), m.Targets.end(), [&](const Target& target) { return IsSameGame(target.Place.Id, id); }))
         return "";
     const auto save = std::find_if(game->Saves.begin(), game->Saves.end(), [](const SaveBackups& save) { return GetUserKey(save.Key) != save.Key; });

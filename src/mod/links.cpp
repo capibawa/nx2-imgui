@@ -108,6 +108,9 @@ static const Elf64_Sym* FindSymbol(const Module& module, const char* name)
         for (const char* c = name; *c != 0; c++)
             hash = hash * 33 + (u8)*c;
         const u32 bucket_count = module.GnuHash[0], first = module.GnuHash[1], filter_size = module.GnuHash[2];
+        // a module that has nothing for others may have no lists
+        if (bucket_count == 0)
+            return nullptr;
         const u32* buckets = module.GnuHash + 4 + 2 * filter_size;
         const u32* hashes = buckets + bucket_count - first;
         // the lowest bit of a hash is for the last one in the bucket

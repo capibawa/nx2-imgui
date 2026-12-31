@@ -896,7 +896,7 @@ alignas(0x1000) static struct
         u64       Relative;
     } Data;
     alignas(0x1000) char NotAModule[0x1000];
-    Library OldLibrary, NewLibrary, Sdk;
+    Library Empty, OldLibrary, NewLibrary, Sdk;
 } g_Module;
 
 static u64 OffsetOf(const void* p) { return (const char*)p - (const char*)&g_Module; }
@@ -921,6 +921,8 @@ static void BuildLibrary(Library& library, u64 hash_tag, std::initializer_list<u
     c.Dynamic[0] = { DT_SYMTAB, { offset(c.Symbols) } };
     c.Dynamic[1] = { DT_STRTAB, { offset(c.Names) } };
     c.Dynamic[2] = { (s64)hash_tag, { offset(c.Hash) } };
+    if (functions.size() == 0)
+        return;
     c.LockedLink = { offset(&c.Locked), ELF64_R_INFO(2ull, R_AARCH64_JUMP_SLOT), 0 };
     c.Locked = functions.begin()[1].second;
     c.Dynamic[3] = { DT_JMPREL, { offset(&c.LockedLink) } };
@@ -980,6 +982,8 @@ static void BuildModule()
     m.Data.Slots[Import_RawMouseStates] = (void*)GetRawMouseStates;
     m.Data.Slots[Import_Own] = &m.Code;
     m.Data.Relative = 0x123;
+    // nothing for others, so it has no lists at all. the first module of some games is like this
+    BuildLibrary(m.Empty, DT_GNU_HASH, { 0, 20, 1, 6, 0, 0 }, {});
     // how many lists there are, the number of symbols, then the lists
     BuildLibrary(m.OldLibrary, DT_HASH, { 1, 3, 1, 0, 2, 0 }, { { ImportNames[Import_Unrelated], (void*)Unrelated }, { ImportNames[Import_Bootstrap], (void*)BootstrapLoader } });
     // nobody can read its code
@@ -1014,6 +1018,8 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
         { (u64)&g_Module.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { (u64)&g_Module.Data, 0x1000, MemType_CodeMutable, 0, Perm_Rw },
         { (u64)g_Module.NotAModule, 0x1000, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)&g_Module.Empty.Code, 0x2000, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)&g_Module.Empty.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },
         { (u64)&g_Module.OldLibrary.Code, 0x1000, MemType_CodeStatic, 0, Perm_X },
         { (u64)g_Module.OldLibrary.MoreCode, 0x1000, MemType_CodeStatic, 1, Perm_X },
         { (u64)&g_Module.OldLibrary.Constants, 0x1000, MemType_CodeStatic, 0, Perm_R },

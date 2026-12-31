@@ -52,6 +52,7 @@ If you have the same game installed too, you have two saves of it. Their backups
 Some saves can't be backed up, or end up under the wrong game:
 
 - **Saves on the SD card:** nx2-layered and nx2-flow normally let a game save straight to the SD card. The plugin only backs up saves that are on the console. To keep these, copy the `nx2` and `nx2-flow` folders from the SD card to your PC.
+- **A switch in SeedSwap that was cut off:** SeedSwap replaces the save first, and writes down which game it's from after that. If the console turns off in between, the plugin still takes it for the save of the game you had before. Restore that game's last backup from before the switch, then switch again.
 - **Other tools:** if another tool swaps the saves, the plugin doesn't notice, and the backups are listed under the installed game.
 
 ## How many backups are kept

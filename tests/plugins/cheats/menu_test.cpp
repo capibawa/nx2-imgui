@@ -228,6 +228,9 @@ int main()
     g_HelperPaused = false;
     Frames(5);
 
+    OpenTab("Memory search");
+    Press(InMenu("New search"));
+    Check(ImGui::GetCurrentContext()->NavId == InMenu("Enter value"), "a new search starts at the button that opens the pad");
     At<u32>(0x100) = At<u32>(0x200) = 5;
     Find(0, "5");
     At<u32>(0x100) = 6;

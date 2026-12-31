@@ -331,11 +331,12 @@ static bool DrawTypes(int* type, float width)
 static void DrawNewSearch()
 {
     Theme::SmallHint("Save your game first. A search can sometimes crash it.");
+    // most searches are for the usual type, so the button gets the highlight
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
     DrawTypes(&g_Menu.Type, Width);
+    ImGui::PopItemFlag();
     if (Theme::MainShortcutButton("Enter value", ImGuiKey_GamepadFaceUp, ImVec2(Width, 0)))
         OpenSearchPad();
-    // most searches are for the usual type
-    ImGui::SetItemDefaultFocus();
 }
 
 // the one that has this address already, or an empty one, or -1

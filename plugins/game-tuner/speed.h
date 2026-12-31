@@ -18,8 +18,10 @@ struct Speed
     u64          ProgramId; // 0 until the game could be reached
     bool         IsOn;      // from the next start of the game
     SpeedStatus  Status;
-    SpeedCommand Command = { .Percent = SpeedNormal }; // call Speed_Send() after a change
+    u32          FrameRate; // the chosen one. call Speed_Send() after a change of this or the command
+    SpeedCommand Command = { .Percent = SpeedNormal }; // its frame rate is the one that the game can have, don't change that
     PatchState   Patch;     // for the frame rate
+    bool         HasNoFrames; // it had enough time for the first one
 
     bool CanChange() const { return State == SpeedState_Ready && IsOn && !Status.HasOtherCounter && Status.FrameCount != 0; }
 };

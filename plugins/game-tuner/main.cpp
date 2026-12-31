@@ -38,10 +38,11 @@ static Speed& UpdateSpeed()
     Speed& speed = Speed_Update(Overlay_GetStatus().GamePid);
     SpeedCommand wanted = speed.Command;
     wanted.KeepsFrameRate = !g_Settings.ChangeFrames;
-    wanted.FrameRate = speed.IsOn ? g_Settings.GetFrameRate(speed.ProgramId) : FrameRate_Own;
-    if (speed.State == SpeedState_Ready && speed.Command != wanted)
+    const FrameRate rate = speed.IsOn ? g_Settings.GetFrameRate(speed.ProgramId) : FrameRate_Own;
+    if (speed.State == SpeedState_Ready && (speed.Command != wanted || speed.FrameRate != rate))
     {
         speed.Command = wanted;
+        speed.FrameRate = rate;
         Speed_Send();
     }
     UpdateHudShown(speed.Command.Percent);
@@ -97,8 +98,10 @@ static SpeedInfo GetInfo(const Speed& speed)
         return { "Restart the game", OverlayDot_Busy, "The game still has another version of it.\nRestart the game to update it." };
     if (speed.Status.HasOtherCounter)
         return { "Lite Salt is on", OverlayDot_Error, "It doesn't work together with Lite Salt.\nStop that and restart the game." };
+    if (speed.HasNoFrames)
+        return { "Doesn't work", OverlayDot_Error, "It doesn't work with this game." };
     if (speed.Status.FrameCount == 0)
-        return { "Waiting", OverlayDot_Busy, "Waiting for the first frame. If this doesn't\ngo away, it doesn't work with this game." };
+        return { "Waiting", OverlayDot_Busy, "Waiting for the first frame of the game." };
     if (speed.Command.IsPaused)
         return { "Paused", OverlayDot_Busy, "Paused. The music keeps playing." };
     return { GetChangeText(speed.Command), OverlayDot_Good, "The speed stays until you close the game.\nThe frame rate is saved for each game." };

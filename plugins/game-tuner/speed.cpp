@@ -1,11 +1,12 @@
 #include "speed.h"
 #include "clock.h"
+#include "../fps/frame_counter.h"
 #include "modules.h"
 #include "nx2-imgui/game.h"
 #include "nx2-imgui/overlay.h"
 #include <stddef.h>
 
-static constexpr u64 UpdateIntervalMs = 250, FindIntervalMs = 2000;
+static constexpr u64 UpdateIntervalMs = 250, FindIntervalMs = 2000, FirstFrameMs = 30000;
 static constexpr int MaxFailures = 10; // in a row, until the module counts as gone
 static constexpr int StopTries = 10;
 static constexpr s64 StopWaitNs = 100000000;
@@ -14,6 +15,9 @@ static Speed g_Speed;
 static u64   g_Pid, g_Address, g_UpdateAt;
 static bool  g_NeedsSend, g_NeedsPatch; // the game doesn't have it yet
 static int   g_Failures;
+static u64   g_WaitsSince; // for the first frame
+static u64   g_FindSaltAt;
+static bool  g_HasSalt;
 
 static SpeedState Connect(Game& game)
 {
@@ -24,9 +28,30 @@ static SpeedState Connect(Game& game)
     if (version != SpeedVersion)
         return SpeedState_OldModule;
     // the game can still have another speed if the plugin crashed
-    if (!g_NeedsSend && !game.Read(g_Address + offsetof(SpeedLink, Command), &g_Speed.Command, sizeof(g_Speed.Command)))
-        return SpeedState_NoModule;
+    if (!g_NeedsSend)
+    {
+        if (!game.Read(g_Address + offsetof(SpeedLink, Command), &g_Speed.Command, sizeof(g_Speed.Command)))
+            return SpeedState_NoModule;
+        g_Speed.FrameRate = g_Speed.Command.FrameRate;
+    }
     return SpeedState_Ready;
+}
+
+// if its module starts first, ours doesn't notice it, but never sees a frame. our own counter has no resolution
+static bool FindLiteSalt(Game& game)
+{
+    const u64 address = game.Find(FpsMagic);
+    u32 resolution;
+    return address != 0 && game.Read(address + offsetof(FrameCounter, ResolutionOffset), &resolution, sizeof(resolution)) && resolution != 0;
+}
+
+// the one that the game can have, also for its patch. without frames, nothing would hold the game at it
+static FrameRate GetUsedFrameRate()
+{
+    const SpeedStatus& status = g_Speed.Status;
+    if (status.HasOtherCounter || status.FrameCount == 0)
+        return FrameRate_Own;
+    return LimitFrameRate((FrameRate)g_Speed.FrameRate, !Overlay_GetStatus().Handheld || status.IsOnTv);
 }
 
 static SpeedState UpdateGame(Game& game)
@@ -44,14 +69,29 @@ static SpeedState UpdateGame(Game& game)
         if (const SpeedState state = Connect(game); state != SpeedState_Ready)
             return state;
     }
-    if (g_NeedsSend && game.Write(g_Address + offsetof(SpeedLink, Command), &g_Speed.Command, sizeof(g_Speed.Command)))
-        g_NeedsSend = false;
     // the game may have just closed
-    if (g_NeedsSend || !game.Read(g_Address + offsetof(SpeedLink, Status), &g_Speed.Status, sizeof(g_Speed.Status)))
+    if (!game.Read(g_Address + offsetof(SpeedLink, Status), &g_Speed.Status, sizeof(g_Speed.Status)))
         return SpeedState_NoModule;
+    if (g_Speed.Status.FrameCount == 0)
+    {
+        if (NowMs() >= g_FindSaltAt)
+        {
+            g_HasSalt = FindLiteSalt(game);
+            g_FindSaltAt = NowMs() + FindIntervalMs;
+        }
+        g_Speed.Status.HasOtherCounter |= g_HasSalt;
+    }
+    const FrameRate rate = GetUsedFrameRate();
+    if (g_Speed.Command.FrameRate != rate)
+    {
+        g_Speed.Command.FrameRate = rate;
+        g_NeedsSend = true;
+    }
+    if (g_NeedsSend && !game.Write(g_Address + offsetof(SpeedLink, Command), &g_Speed.Command, sizeof(g_Speed.Command)))
+        return SpeedState_NoModule;
+    g_NeedsSend = false;
     Patches_FindGame(game);
-    // the one that the game really has. with another counter, the module does nothing
-    g_NeedsPatch = !Patches_Apply(game, g_Speed.Status.HasOtherCounter ? FrameRate_Own : LimitFrameRate((FrameRate)g_Speed.Command.FrameRate, !Overlay_GetStatus().Handheld));
+    g_NeedsPatch = !Patches_Apply(game, rate);
     return SpeedState_Ready;
 }
 
@@ -63,7 +103,9 @@ Speed& Speed_Update(u64 pid)
     {
         g_Speed = {};
         g_Pid = pid;
-        g_NeedsSend = g_NeedsPatch = false;
+        g_NeedsSend = g_NeedsPatch = g_HasSalt = false;
+        g_FindSaltAt = 0;
+        g_WaitsSince = now;
         g_UpdateAt = 0;
         Patches_Reset();
     }
@@ -88,6 +130,9 @@ Speed& Speed_Update(u64 pid)
     g_Failures = g_Speed.State == SpeedState_Ready && state != SpeedState_Ready ? g_Failures + 1 : 0;
     if (g_Failures == 0 || g_Failures >= MaxFailures)
         g_Speed.State = state;
+    if (g_Speed.State != SpeedState_Ready || g_Speed.Status.FrameCount != 0)
+        g_WaitsSince = now;
+    g_Speed.HasNoFrames = now - g_WaitsSince >= FirstFrameMs;
     g_UpdateAt = now + (g_Speed.State == SpeedState_Ready ? UpdateIntervalMs : FindIntervalMs);
     return g_Speed;
 }
@@ -102,7 +147,7 @@ static void SetNormal()
 {
     g_Speed.Command.Percent = SpeedNormal;
     g_Speed.Command.IsPaused = false;
-    g_Speed.Command.FrameRate = FrameRate_Own;
+    g_Speed.FrameRate = FrameRate_Own;
     if (g_Speed.State == SpeedState_Ready)
         Speed_Send();
 }

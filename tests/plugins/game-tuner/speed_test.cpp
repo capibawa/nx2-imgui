@@ -33,6 +33,7 @@ void svcSleepThread(s64 ns)
 
 static bool g_HasAccess = true, g_HasModule = true, g_CanWrite = true;
 static int  g_Opened, g_Queries;
+static FrameCounter g_OtherCounter;
 
 Result svcCloseHandle(Handle) { g_Opened--; return 0; }
 Result svcGetInfo(u64* out, u32 id, Handle, u64) { *out = id == InfoType_ProgramId ? 0x0100000000010123 : 0; return 0; }
@@ -60,11 +61,13 @@ Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, siz
 {
     if (!g_HasModule)
         return 1;
-    // what is behind it in the game isn't here
+    static u8 memory[0x1000];
+    memcpy(memory, &g_Link, sizeof(g_Link));
+    memcpy(memory + 0x200, &g_OtherCounter, sizeof(g_OtherCounter));
     const u64 offset = address - (u64)&g_Link;
-    memset(out, 0, size);
-    if (offset < sizeof(g_Link))
-        memcpy(out, (const u8*)&g_Link + offset, std::min(size, sizeof(g_Link) - offset));
+    if (offset + size > sizeof(memory))
+        return 1;
+    memcpy(out, memory + offset, size);
     return 0;
 }
 Result kaihenWriteApplicationMemory(Service*, Handle, u64 address, const void* data, size_t size)
@@ -399,7 +402,7 @@ static void TestSpeeds()
 
 static void SetFrameRate(FrameRate rate)
 {
-    Speed_Update(g_Pid).Command.FrameRate = rate;
+    Speed_Update(g_Pid).FrameRate = rate;
     Speed_Send();
     Speed_Update(g_Pid);
 }
@@ -461,6 +464,7 @@ static void TestFrameRate()
     Check(HasRates(0.5, 1) && g_Intervals.back() == 2 && g_PatchedRate == FrameRate_Own, "on a tv, it's the game's own instead, also for the patch");
     g_IsOnTv = false;
     g_Status.Handheld = true;
+    Show(1); // the plugin asks the game too
 
     SetFrameRate(FrameRate_120);
     Check(HasRates(2, 1) && g_Intervals.back() == 0 && g_Interval == 2, "120 fps doesn't wait for the screen, but isn't faster than that");
@@ -478,8 +482,24 @@ static void TestFrameRate()
     Check(g_PatchedRate == FrameRate_30, "but not a lower one");
     g_IsOnTv = false;
     g_Status.Handheld = true;
+    Show(1);
     SetFrameRate(FrameRate_120);
     Check(g_PatchedRate == FrameRate_120, "in handheld, it's the chosen one again");
+    g_IsOnTv = true;
+    Show(1);
+    Update();
+    Check(g_PatchedRate == FrameRate_60 && HasRates(1, 1), "if the console tells the game that it's on a tv in handheld, the patch is for the same frame rate as the module's");
+    g_Status.Handheld = false;
+    g_IsOnTv = false;
+    Show(1);
+    Update();
+    Check(g_PatchedRate == FrameRate_60 && HasRates(1, 1), "also if only the console says that");
+    g_Status.Handheld = true;
+    Update();
+    const u64 pid = g_Pid;
+    Speed_Update(0); // as if the plugin was started again
+    Speed_Update(pid);
+    Check(g_Link.Command.FrameRate == FrameRate_120 && g_PatchedRate == FrameRate_120 && Speed_Update(pid).FrameRate == FrameRate_120, "a restart of the plugin doesn't change it");
     SetFrameRate(FrameRate_Own);
     Check(HasRates(0.5, 1) && g_Intervals.back() == 2, "the game can have its own again");
 
@@ -901,6 +921,27 @@ static void TestOtherModules()
     Check(g_BootstrapLink == (void*)Bootstrap && g_TickLink == (void*)GetSdkTick, "with lite salt in the game, all links stay as they are");
     Check(Update().State == SpeedState_Ready && Update().Status.HasOtherCounter && !Update().CanChange(), "and the plugin knows why nothing works");
     g_OtherData[5] = 0;
+
+    StartGame();
+    g_BootstrapLink = (void*)Bootstrap; // it took the link from us, so there are no frames
+    g_Present = ShowPicture;
+    Show(3);
+    Update();
+    SetFrameRate(FrameRate_120);
+    Check(!Update().Status.HasOtherCounter && g_PatchedRate == FrameRate_Own && g_Link.Command.FrameRate == FrameRate_Own, "without frames, the game isn't patched");
+    g_OtherCounter = { .Magic = FpsMagic };
+    Check(!Update().Status.HasOtherCounter, "our own counter isn't a problem");
+    g_OtherCounter.ResolutionOffset = 0x80;
+    Check(Update().Status.HasOtherCounter, "lite salt is also found if its module started first");
+    g_OtherCounter = {};
+    Check(!Update().Status.HasOtherCounter && !Update().HasNoFrames, "without it, the plugin waits for a frame");
+    g_Ns += 30000000000;
+    Check(Update().HasNoFrames, "but not forever");
+    g_Link.Status.FrameCount = 1;
+    Check(!Update().HasNoFrames, "a late one is fine too");
+    StartGame();
+    Check(!Update().HasNoFrames, "the next game gets its own time");
+
     g_HasIntervals = false;
     StartGame();
     Check(g_Present == ShowPicture && AskFor<void*>("nvnMissing") == nullptr && AskFor<void*>("nvnQueueFlush") == (void*)GetProcAddress, "nothing is replaced that can't be changed");

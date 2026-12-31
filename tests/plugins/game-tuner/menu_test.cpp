@@ -38,7 +38,8 @@ const ModuleFile SpeedModule = {};
 void Modules_Start(const ModuleFile&) { g_Starts++; }
 Result Modules_GetError() { return g_Error; }
 bool Modules_HasGameSpeed() { return g_HasGameSpeed; }
-Speed& Speed_Update(u64) { return g_Speed; }
+// as if each game could have any frame rate
+Speed& Speed_Update(u64) { g_Speed.Command.FrameRate = g_Speed.FrameRate; return g_Speed; }
 void Speed_Send() { g_Sends++; }
 bool Speed_SetOn(bool is_on) { if (g_CanSetOn) g_Speed.IsOn = is_on; return g_CanSetOn; }
 void Speed_Stop() { g_Stops++; }
@@ -266,6 +267,7 @@ int main()
         { "Restart the game", OverlayDot_Busy,  0, [] { g_Speed.State = SpeedState_OldModule; } },
         { "Lite Salt is on",  OverlayDot_Error, 0, [] { g_Speed.Status.HasOtherCounter = true; } },
         { "Waiting",          OverlayDot_Busy,  0, [] { g_Speed.Status.FrameCount = 0; } },
+        { "Doesn't work",     OverlayDot_Error, 0, [] { g_Speed.Status.FrameCount = 0; g_Speed.HasNoFrames = true; } },
         { "Paused",           OverlayDot_Busy,  0, [] { g_Speed.Command.IsPaused = true; } },
         { "50%",              OverlayDot_Good,  0, [] { g_Speed.Command.Percent = 50; } },
     };

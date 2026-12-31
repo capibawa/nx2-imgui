@@ -2,9 +2,8 @@
 // and never makes the game wait
 
 #include "../../../src/common/module_data.h"
+#include "../../../src/common/present_link.h"
 #include "../frame_counter.h"
-#include "nx2-imgui/links.h"
-#include <initializer_list>
 #include <string.h>
 
 struct NvnDevice;
@@ -185,20 +184,6 @@ static void* BootstrapLoader(const char* name) { return Replace(name, ((decltype
 
 // ----
 
-static void ReplacePresentBuffer()
-{
-    // PresentNativeWindowBuffer in nn::gs, or LayerNativeWindow::PresentBuffer in nn::vi. the rest of the names isn't always the same
-    for (const char* part : { "PresentNativeWindowBuffer", "LayerNativeWindow13PresentBuffer" })
-        if (const char* name = Links_FindName(part))
-        {
-            Link link = { name, (void*)OnPresent<Present_Buffer>, nullptr };
-            Links_Replace(&link, 1, true);
-            g_Presents[Present_Buffer] = (Present)link.Original;
-            if (link.Original != nullptr)
-                return;
-        }
-}
-
 // runs before the game's main
 void CounterInit()
 {
@@ -206,6 +191,6 @@ void CounterInit()
     if (HasOtherCounter())
         return;
     // the sdk has locked the links to the first one in some games, and not all games use nvn
-    ReplacePresentBuffer();
+    g_Presents[Present_Buffer] = (Present)ReplacePresentBuffer((void*)OnPresent<Present_Buffer>);
     Links_Replace(&g_Bootstrap, 1, true);
 }

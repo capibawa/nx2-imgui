@@ -122,16 +122,16 @@ PatchState Patches_GetState() { return PatchState_None; }
 static std::map<std::string, void*> g_Links;
 static void*& g_SwapLink      = g_Links["_ZN2nn2vi6detail13InternalLayer34SetNextSwapIntervalForNativeWindowEi"];
 static void*& g_BootstrapLink = g_Links["nvnBootstrapLoader"];
+static void*& g_PresentLink   = g_Links["_ZN2nn2gs3sdk25PresentNativeWindowBufferEPvjRKNS0_16NativeSyncHandleE"];
+static void*& g_IntervalLink  = g_Links["_ZN2nn2gs3sdk31SetNativeWindowNextSwapIntervalEPvi"];
 static void*& g_TickLink      = g_Links["_ZN2nn2os13GetSystemTickEv"];
 static void*& g_SteadyLink    = g_Links["_ZNSt3__16chrono12steady_clock3nowEv"];
 static void*& g_TryPopLink    = g_Links["_ZN2nn2oe25TryPopNotificationMessageEPj"];
 static void*& g_PopLink       = g_Links["_ZN2nn2oe22PopNotificationMessageEv"];
 static void*& g_EventLink     = g_Links["_ZN2nn2oe27GetNotificationMessageEventEv"];
 
-static int g_Interval, g_Shown;
-static std::vector<int> g_Intervals; // of each picture that was shown
+static int g_Interval;
 static u64 g_Args[8];
-static std::function<void()> g_OnShow; // once
 
 // ---- the screen
 
@@ -141,18 +141,47 @@ static u64  g_ShownAt;
 static std::pair<int, int> g_LayerFraction; // how long each picture stays, like 1/120. nothing if the game didn't say
 static std::pair<int, int> g_Asked;         // the same for games of the first switch
 
+static int g_NextInterval;
+
 static double GetPictureTime()
 {
-    std::pair<int, int> time = { std::max(g_Interval, 1), 60 }; // 0 only means that the game doesn't wait
+    std::pair<int, int> time = { std::max(g_NextInterval, 1), 60 }; // 0 only means that the game doesn't wait
     if (g_HasVi && g_LayerFraction.first != 0)
         time = g_LayerFraction; // nvn's interval doesn't matter then
     else if (!g_HasVi)
     {
-        ((u64 (*)(void*, int))g_SwapLink)(nullptr, g_Interval);
+        ((u64 (*)(void*, int))g_SwapLink)(nullptr, g_NextInterval);
         time = { std::max(g_Asked.first, 1), g_Asked.second };
     }
     const bool has_120_hz = !g_IsOnTv && (g_Has120Hz || g_Link.Status.NeedsOverlay120Hz);
     return std::max(60.0 * time.first / time.second, has_120_hz ? 0.5 : 1.0) * Picture;
+}
+
+// the sdk shows the pictures of a window through another one behind it, with the same functions
+static constexpr u64 Window = 0x1000, OtherWindow = 0x2000, Behind = 1;
+static int g_Shown;
+static std::vector<int> g_Intervals; // of each picture that was shown
+static std::function<void()> g_OnShow; // once
+
+static u64 SetSdkInterval(u64 window, int interval)
+{
+    if ((window & Behind) == 0)
+        return ((u64 (*)(u64, int))g_IntervalLink)(window | Behind, interval);
+    g_NextInterval = interval;
+    return 0;
+}
+static u64 PresentSdkBuffer(u64 window, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
+{
+    if ((window & Behind) == 0)
+        return ((Present)g_PresentLink)(window | Behind, b, c, d, e, f, g, h) + 1;
+    g_Shown++;
+    g_Intervals.push_back(g_NextInterval);
+    if (const auto on_show = std::exchange(g_OnShow, nullptr))
+        on_show();
+    // as if the game was always done in time
+    g_ShownAt = std::max(g_Ns, g_ShownAt + (u64)GetPictureTime());
+    g_Ns = g_ShownAt;
+    return 5;
 }
 
 static int GetInterval(const NvnWindow*) { return g_Interval; }
@@ -163,13 +192,8 @@ static u64 ShowPicture(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
 {
     const u64 args[] = { a, b, c, d, e, f, g, h };
     memcpy(g_Args, args, sizeof(args));
-    g_Shown++;
-    g_Intervals.push_back(g_Interval);
-    if (const auto on_show = std::exchange(g_OnShow, nullptr))
-        on_show();
-    // as if the game was always done in time
-    g_ShownAt = std::max(g_Ns, g_ShownAt + (u64)GetPictureTime());
-    g_Ns = g_ShownAt;
+    ((u64 (*)(u64, int))g_IntervalLink)(Window, g_Interval);
+    ((Present)g_PresentLink)(Window, b, c, d, e, f, g, h);
     return 77;
 }
 static bool g_HasIntervals = true;
@@ -233,6 +257,13 @@ static bool g_HasFocus = true;
 static int GetSdkFocus() { return g_Focus; }
 static int GetSdkMode() { return g_IsOnTv; }
 
+const char* Links_FindName(const char* part)
+{
+    for (const auto& [name, function] : g_Links)
+        if (function != nullptr && name.find(part) != name.npos)
+            return name.c_str();
+    return nullptr;
+}
 void* Links_Find(const char* name)
 {
     if (strcmp(name, "_ZN2nn2oe20GetCurrentFocusStateEv") == 0)
@@ -245,12 +276,13 @@ void* Links_Find(const char* name)
         return g_HasVi ? FindVi(name) : nullptr;
     return g_HasSteady && strstr(name, "steady_clock") != nullptr ? (void*)GetSdkSteady : nullptr;
 }
+static void* g_Locked; // a function whose links can't change
 void Links_Replace(Link* links, int count, bool)
 {
     for (Link* link = links; link < links + count; link++)
     {
         const auto slot = g_Links.find(link->Name);
-        if (slot == g_Links.end())
+        if (slot == g_Links.end() || slot->second == nullptr || slot->second == g_Locked)
             continue;
         link->Original = slot->second;
         slot->second = link->Replacement;
@@ -284,6 +316,12 @@ static void StartGame(int interval = 1)
     g_Nvn = {};
     g_BootstrapLink = (void*)Bootstrap;
     g_SwapLink = (void*)SetSwapInterval;
+    g_PresentLink = (void*)PresentSdkBuffer;
+    g_IntervalLink = (void*)SetSdkInterval;
+    g_HasNvn = false;
+    g_Window = g_StartedAt = g_RanAt = 0;
+    g_SetWindowInterval = {};
+    g_WindowInterval = 1;
     g_TickLink = (void*)GetSdkTick;
     g_SteadyLink = (void*)GetSdkSteady;
     g_TryPopLink = (void*)TryPopSdkMessage;
@@ -663,6 +701,91 @@ static void TestLayerIntervals()
     g_HasVi = false;
 }
 
+// that draws with vulkan or opengl
+static u64 PresentWithoutNvn(u64, u64, u64, u64, u64, u64, u64, u64) { return ((Present)g_PresentLink)(Window, 2, 3, 4, 5, 6, 7, 8); }
+static void StartOtherGame(int interval)
+{
+    StartGame();
+    g_Present = PresentWithoutNvn;
+    ((u64 (*)(u64, int))g_IntervalLink)(Window, interval); // some only set it once
+    Show(3);
+    Update();
+}
+
+static void TestOtherGraphics()
+{
+    StartOtherGame(1);
+    const Speed& speed = Update();
+    Check(speed.CanChange() && speed.Status.FrameCount == 3 && speed.Status.IsWithoutNvn && g_Present(1, 2, 3, 4, 5, 6, 7, 8) == 6, "each picture of a game without nvn counts once");
+    Check(HasRates(1, 1), "nothing changes at the normal speed");
+    Set(50);
+    Check(HasRates(0.5, 0.5) && g_NextInterval == 1, "it can be slower");
+    Set(75);
+    Check(HasRates(0.75, 0.75), "also by a part of a picture");
+    Set(10);
+    Check(HasRates(0.1, 0.1), "or a lot");
+    Set(200);
+    Check(HasRates(1, 2) && *std::min_element(g_Intervals.begin(), g_Intervals.end()) == 1 && !Update().Status.NeedsOverlay120Hz, "a faster one has no more than 60 fps");
+    Set(SpeedNormal);
+    SetFrameRate(FrameRate_30);
+    Check(HasRates(0.5, 1), "it can get 30 fps");
+    SetFrameRate(FrameRate_120);
+    Check(HasRates(1, 1) && g_PatchedRate == FrameRate_60 && !Update().Status.NeedsOverlay120Hz, "but at most 60, also for its patch");
+    SetFrameRate(FrameRate_40);
+    Check(HasRates(1, 1) && g_PatchedRate == FrameRate_Own, "and not 40");
+
+    StartOtherGame(2);
+    Check(HasRates(0.5, 1), "a game with 30 fps");
+    SetFrameRate(FrameRate_60);
+    Check(HasRates(1, 1), "can get 60");
+    SetFrameRate(FrameRate_Own);
+    Check(HasRates(0.5, 1), "and then its own again, although it only set that once");
+    Set(50);
+    Check(HasRates(0.25, 0.5), "a slower speed starts from that");
+    Set(SpeedNormal);
+    SetFrameRate(FrameRate_60);
+    ((u64 (*)(u64, int))g_IntervalLink)(Window, 3);
+    SetFrameRate(FrameRate_Own);
+    Check(HasRates(1 / 3.0, 1), "it can change that meanwhile");
+
+    StartOtherGame(1);
+    Set(SpeedNormal, true);
+    int sleeps = 0, others = 0;
+    g_OnSleep = [&]
+    {
+        others += ((Present)g_PresentLink)(OtherWindow, 2, 3, 4, 5, 6, 7, 8) == 6;
+        if (++sleeps == 100)
+            Set(SpeedNormal);
+    };
+    const u32 count = g_Link.Status.FrameCount;
+    Show(1);
+    g_OnSleep = nullptr;
+    Check(sleeps == 100 && others == 100 && g_Link.Status.FrameCount == count + 1, "it can be paused, and a second window doesn't wait for that");
+    g_Ns += 1500000000;
+    ((Present)g_PresentLink)(OtherWindow, 2, 3, 4, 5, 6, 7, 8);
+    const u32 count_then = g_Link.Status.FrameCount;
+    Show(1);
+    Check(count_then == count + 2 && g_Link.Status.FrameCount == count + 2, "that one takes over if the first one stops");
+
+    g_Locked = (void*)SetSdkInterval;
+    StartOtherGame(1);
+    g_Locked = nullptr;
+    Set(50);
+    Check(HasRates(0.5, 0.5), "if the interval can't change, it waits by itself");
+    Set(SpeedNormal);
+    SetFrameRate(FrameRate_30);
+    Check(HasRates(0.5, 1), "also for another frame rate");
+
+    StartOtherGame(1);
+    g_Present = AskFor<Present>("nvnQueuePresentTexture");
+    Show(3);
+    SetFrameRate(FrameRate_120);
+    Show(1);
+    Check(!Update().Status.IsWithoutNvn, "a game can show something else before it uses nvn");
+    SetFrameRate(FrameRate_120);
+    Check(HasRates(2, 1), "it's like any other then");
+}
+
 static void TestTime()
 {
     StartGame();
@@ -924,6 +1047,7 @@ static void TestOtherModules()
 
     StartGame();
     g_BootstrapLink = (void*)Bootstrap; // it took the link from us, so there are no frames
+    g_PresentLink = (void*)PresentSdkBuffer;
     g_Present = ShowPicture;
     Show(3);
     Update();
@@ -1029,6 +1153,7 @@ int main()
     TestOldGames();
     TestScreen();
     TestLayerIntervals();
+    TestOtherGraphics();
     TestTime();
     TestPause();
     TestClosing();

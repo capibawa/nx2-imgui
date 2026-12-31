@@ -162,7 +162,7 @@ build/overlay/plugins/cheats/helper_file.o: build/overlay/cheats_helper.nso
 build/overlay/frame_counter.nso: build/overlay/frame_counter.elf
 	elf2nso $< $@
 
-build/overlay/frame_counter.elf: plugins/fps/counter/main.cpp src/mod/links.cpp plugins/fps/frame_counter.h src/common/module_data.h include/nx2-imgui/links.h $(MODULE)
+build/overlay/frame_counter.elf: plugins/fps/counter/main.cpp src/mod/links.cpp plugins/fps/frame_counter.h src/common/module_data.h src/common/present_link.h include/nx2-imgui/links.h $(MODULE)
 	@mkdir -p $(@D)
 	$(CXX) $(MODULE_FLAGS) -mgeneral-regs-only $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=CounterInit -Wl,--build-id \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@
@@ -175,7 +175,7 @@ build/overlay/plugins/fps/counter_file.o: build/overlay/frame_counter.nso
 build/overlay/game_tuner.nso: build/overlay/game_tuner.elf
 	elf2nso $< $@
 
-build/overlay/game_tuner.elf: plugins/game-tuner/module/main.cpp src/mod/links.cpp plugins/game-tuner/speed_link.h plugins/fps/frame_counter.h src/common/module_data.h include/nx2-imgui/links.h $(MODULE)
+build/overlay/game_tuner.elf: plugins/game-tuner/module/main.cpp src/mod/links.cpp plugins/game-tuner/speed_link.h plugins/fps/frame_counter.h src/common/module_data.h src/common/present_link.h include/nx2-imgui/links.h $(MODULE)
 	@mkdir -p $(@D)
 	$(CXX) $(MODULE_FLAGS) -mgeneral-regs-only $(MODULE_LINK) -Iinclude -I$(LIBNX)/include -std=gnu++20 -O2 -Wl,-init=SpeedInit -Wl,--build-id \
 		$(filter %.s %.cpp,$^) -L$(LIBNX)/lib -lounce_core -lc -lgcc -o $@

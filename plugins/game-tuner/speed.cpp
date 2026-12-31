@@ -51,7 +51,7 @@ static FrameRate GetUsedFrameRate()
     const SpeedStatus& status = g_Speed.Status;
     if (status.HasOtherCounter || status.FrameCount == 0)
         return FrameRate_Own;
-    return LimitFrameRate((FrameRate)g_Speed.FrameRate, !Overlay_GetStatus().Handheld || status.IsOnTv);
+    return LimitFrameRate((FrameRate)g_Speed.FrameRate, !Overlay_GetStatus().Handheld || status.IsOnTv || status.IsWithoutNvn);
 }
 
 static SpeedState UpdateGame(Game& game)

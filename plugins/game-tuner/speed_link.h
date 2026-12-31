@@ -46,6 +46,7 @@ struct SpeedStatus
     u32 FrameCount;        // 0 if it can't see the game's frames, or not yet. nothing works without them
     u32 HasOtherCounter;   // like lite salt. the module does nothing then
     u32 IsOnTv;            // for the game. older games can also be told that in handheld, by a setting of the console
+    u32 IsWithoutNvn;      // it only sees the sdk show the pictures. more than 60 fps isn't proven to work then
     u32 NeedsOverlay120Hz; // the sdk of older games can't ask for it
 };
 

@@ -4,9 +4,9 @@
 // it has no thread and needs no memory
 
 #include "../../../src/common/module_data.h"
+#include "../../../src/common/present_link.h"
 #include "../../fps/frame_counter.h"
 #include "../speed_link.h"
-#include "nx2-imgui/links.h"
 #include <algorithm>
 #include <atomic>
 #include <iterator>
@@ -41,6 +41,8 @@ static constexpr int FocusBackground = 3; // behind the home menu, but only in g
 // nn::oe::GetOperationMode. null if the sdk doesn't have it
 static int (*g_GetOperationMode)();
 static constexpr int OperationModeTv = 1;
+
+static std::atomic<bool> g_HasNvn; // the game has shown a picture with it
 
 static bool IsOnTv() { return g_GetOperationMode != nullptr && g_GetOperationMode() == OperationModeTv; }
 
@@ -259,19 +261,19 @@ static s64 GetLength(FrameRate rate, int interval)
 
 // many games move everything by the same amount in each frame, and don't ask for the time. for those, each frame has to stay
 // on the screen for longer or shorter. returns for how many pictures of the screen
-static int PaceFrame(FrameRate rate, int interval, s64 length, s64 speed)
+static int PaceFrame(FrameRate rate, int interval, s64 length, s64 speed, bool has_intervals)
 {
     static s64 left; // of the last frames, so that 75% is right on average
     static u64 next;
     const u64 now = armGetSystemTick();
     if (Get(g_Link.Command.KeepsFrameRate) || speed == PausedSpeed)
         speed = NormalSpeed;
-    const bool paces = rate != FrameRate_Own || speed != NormalSpeed, is_on_tv = Get(g_Link.Status.IsOnTv);
+    const bool paces = rate != FrameRate_Own || speed != NormalSpeed, can_ask = g_HasNvn && !Get(g_Link.Status.IsOnTv);
     const s64 wanted = std::min(length * NormalSpeed / speed, MaxInterval * OnePicture);
     g_PacesFrames = paces;
     g_IsFast = paces && wanted < OnePicture;
-    g_AsksScreen = !is_on_tv && (rate >= FrameRate_40 || g_IsFast);
-    g_HasShortPictures = (g_IsFast || rate == FrameRate_40) && (!is_on_tv || g_Wants120Hz);
+    g_AsksScreen = can_ask && (rate >= FrameRate_40 || g_IsFast);
+    g_HasShortPictures = (g_IsFast || rate == FrameRate_40) && (can_ask || g_Wants120Hz);
     if (!paces)
     {
         left = 0;
@@ -284,7 +286,7 @@ static int PaceFrame(FrameRate rate, int interval, s64 length, s64 speed)
     left = g_IsFast || rate == FrameRate_40 ? 0 : left + wanted;
     const int real = (int)(left / OnePicture);
     left %= OnePicture;
-    const bool screen_waits = real >= 1 && real <= MaxNvnInterval;
+    const bool screen_waits = has_intervals && real >= 1 && real <= MaxNvnInterval;
     if (!screen_waits && next > now)
         svcSleepThread(armTicksToNs(next - now));
     else
@@ -408,7 +410,7 @@ static void UpdateScreen()
 
 // ----
 
-static u64 g_RanAt; // the end of the last frame, or of the last wait in it
+static std::atomic<u64> g_RanAt; // the end of the last frame, or of the last wait in it
 
 // the game can't make another frame before this returns
 static void WaitWhilePaused(s64 length)
@@ -451,28 +453,47 @@ static void WaitWhilePaused(s64 length)
     step_id = Get(g_Link.Command.StepId);
 }
 
-template<PresentFunction Function> static u64 OnPresent(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
+struct Frame
 {
-    NvnWindow* window = (NvnWindow*)b;
+    int Interval; // for this picture
+    s64 Length;
+};
+
+static Frame StartFrame(int interval, bool has_intervals = true)
+{
     const s64 speed = GetSpeed();
     // before the wait. or at first, the clocks would go on at the last speed for all of a slow frame
     SetClocks(speed);
-    const bool is_on_tv = IsOnTv();
+    const bool is_on_tv = IsOnTv(), is_without_nvn = !g_HasNvn;
     __atomic_store_n(&g_Link.Status.IsOnTv, is_on_tv, __ATOMIC_RELAXED);
-    const FrameRate rate = LimitFrameRate((FrameRate)Get(g_Link.Command.FrameRate), is_on_tv);
-    const int interval = g_Nvn.WindowGetPresentInterval(window);
+    __atomic_store_n(&g_Link.Status.IsWithoutNvn, is_without_nvn, __ATOMIC_RELAXED);
+    const FrameRate rate = LimitFrameRate((FrameRate)Get(g_Link.Command.FrameRate), is_on_tv || is_without_nvn);
     const s64 length = GetLength(rate, interval);
-    const int screen_interval = PaceFrame(rate, interval, length, speed);
+    const Frame frame = { PaceFrame(rate, interval, length, speed, has_intervals), length };
     UpdateScreen();
-    // only for this picture. what the game wants can change, and it can ask for it
-    if (screen_interval != interval)
-        g_Nvn.WindowSetPresentInterval(window, screen_interval);
-    const u64 result = g_Nvn.Presents[Function](a, b, c, d, e, f, g, h);
-    if (screen_interval != interval)
-        g_Nvn.WindowSetPresentInterval(window, interval);
+    return frame;
+}
+
+static void EndFrame(const Frame& frame)
+{
     __atomic_add_fetch(&g_Link.Status.FrameCount, 1, __ATOMIC_RELAXED);
-    WaitWhilePaused(length);
+    WaitWhilePaused(frame.Length);
     g_RanAt = armGetSystemTick();
+}
+
+template<PresentFunction Function> static u64 OnPresent(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
+{
+    NvnWindow* window = (NvnWindow*)b;
+    g_HasNvn = true; // the real one calls the sdk's function, which isn't a frame of its own then
+    const int interval = g_Nvn.WindowGetPresentInterval(window);
+    const Frame frame = StartFrame(interval);
+    // only for this picture. what the game wants can change, and it can ask for it
+    if (frame.Interval != interval)
+        g_Nvn.WindowSetPresentInterval(window, frame.Interval);
+    const u64 result = g_Nvn.Presents[Function](a, b, c, d, e, f, g, h);
+    if (frame.Interval != interval)
+        g_Nvn.WindowSetPresentInterval(window, interval);
+    EndFrame(frame);
     return result;
 }
 
@@ -520,6 +541,54 @@ static void* OnBootstrapLoader(const char* name)
     return Replace(name, get(name), get);
 }
 
+// ---- games that draw with vulkan or opengl, or with an nvn that this doesn't know about
+
+static Present g_PresentBuffer; // the sdk's
+static std::atomic<u64> g_Window, g_StartedAt;
+
+// how many pictures of the screen the next one stays there. nothing can ask the sdk for it, so this remembers it
+static int OnSetWindowInterval(u64 window, int interval);
+static Link g_SetWindowInterval;
+static std::atomic<int>  g_WindowInterval = 1;
+
+static int OnSetWindowInterval(u64 window, int interval)
+{
+    g_WindowInterval = interval;
+    return ((decltype(&OnSetWindowInterval))g_SetWindowInterval.Original)(window, interval);
+}
+
+// the sdk shows a picture in one window through another one, and a game can have two. only one of them is paced, or each would
+// get half of the frames. the others never wait. if it stops for a second, another one takes over
+static bool IsPaced(u64 window)
+{
+    const u64 now = armGetSystemTick();
+    u64 paced = g_Window;
+    if (paced != window && (now - std::max(g_StartedAt.load(), g_RanAt.load()) < armGetSystemTickFreq() || !g_Window.compare_exchange_strong(paced, window)))
+        return false;
+    g_StartedAt = now;
+    return true;
+}
+
+static u64 OnPresentBuffer(u64 window, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
+{
+    if (g_HasNvn || !IsPaced(window))
+        return g_PresentBuffer(window, b, c, d, e, f, g, h);
+    const bool has_intervals = g_SetWindowInterval.Original != nullptr;
+    const int interval = g_WindowInterval;
+    Frame frame = StartFrame(interval, has_intervals);
+    // for more than 60 fps, but no game asked for that here
+    if (interval != 0)
+        frame.Interval = std::max(frame.Interval, 1);
+    const bool changes = has_intervals && frame.Interval != interval;
+    if (changes)
+        OnSetWindowInterval(window, frame.Interval);
+    const u64 result = g_PresentBuffer(window, b, c, d, e, f, g, h);
+    if (changes)
+        OnSetWindowInterval(window, interval); // the next frame starts from this again
+    EndFrame(frame);
+    return result;
+}
+
 // ----
 
 // lite salt can take our function from the sdk for nvn's own one. then both would call each other forever.
@@ -562,6 +631,12 @@ void SpeedInit()
     Links_Replace(links, g_Steady.GetReal != nullptr ? 4 : 3, false);
     Links_Replace(g_MessageLinks, 3, false);
     Links_Replace(&g_BootstrapLoader, 1, true);
+    if (const char* name = Links_FindName("SetNativeWindowNextSwapInterval"))
+    {
+        g_SetWindowInterval = { name, (void*)OnSetWindowInterval, nullptr };
+        Links_Replace(&g_SetWindowInterval, 1, true);
+    }
+    g_PresentBuffer = (Present)ReplacePresentBuffer((void*)OnPresentBuffer);
     g_SetExtendedSwapInterval = (decltype(g_SetExtendedSwapInterval))Links_Find("_ZN2nn2vi6detail13InternalLayer27SetNextExtendedSwapIntervalEii");
     Links_Replace(&g_SwapInterval, 1, true);
     for (Link& link : g_ViLinks)

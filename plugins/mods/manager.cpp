@@ -10,7 +10,6 @@
 
 static constexpr u64    OpenPollMs = 50, ClosedPollMs = 500;
 static constexpr u64    AskMs = 100;           // how often to ask what runs while files move
-static constexpr u64    ClosedMs = 1000;       // without a call, the menu was closed
 static constexpr int    Priority = 0x2C;       // the same as the menu
 static constexpr size_t StackSize = 0x20000;   // it goes into folders in folders
 
@@ -47,8 +46,7 @@ static Mutex  g_Lock;
 // these need the lock
 static Manager             g_Manager;
 static std::vector<Change> g_Changes;
-static u64                 g_CalledAt;
-static bool                g_WasOpened, g_NeedsRead;
+static bool                g_IsOpen, g_WasOpened, g_NeedsRead;
 static std::optional<u64>  g_Next; // what is shown once it was read
 static u64                 g_NextAt, g_DetailsAt;
 
@@ -310,13 +308,11 @@ static void ReadDetails()
     mutexUnlock(&g_Lock);
 }
 
-static bool IsOpen() { return g_CalledAt != 0 && NowMs() <= g_CalledAt + ClosedMs; }
-
 // returns how long to wait
 static u64 RunOnce()
 {
     mutexLock(&g_Lock);
-    const bool was_opened = std::exchange(g_WasOpened, false), is_open = IsOpen();
+    const bool was_opened = std::exchange(g_WasOpened, false), is_open = g_IsOpen;
     const std::vector<Change> changes = std::exchange(g_Changes, {});
     mutexUnlock(&g_Lock);
 
@@ -378,9 +374,15 @@ void Manager_Open()
 {
     mutexLock(&g_Lock);
     g_Manager = {};
-    g_WasOpened = true;
-    g_CalledAt = NowMs(); // or the thread doesn't read anything yet
+    g_IsOpen = g_WasOpened = true;
     g_Next.reset();
+    mutexUnlock(&g_Lock);
+}
+
+void Manager_Close()
+{
+    mutexLock(&g_Lock);
+    g_IsOpen = false;
     mutexUnlock(&g_Lock);
 }
 
@@ -393,7 +395,6 @@ Manager& Manager_Lock()
         g_Manager.DetailsOf.clear();
         g_Manager.IsRead = false;
     }
-    g_CalledAt = NowMs();
     return g_Manager;
 }
 

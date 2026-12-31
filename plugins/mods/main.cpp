@@ -576,6 +576,7 @@ static void DrawMenu()
 int main()
 {
     const Result rc = Manager_Start();
+    info.OnCloseMenu = Manager_Close;
     if (R_FAILED(rc))
         return rc;
     OverlayInfo info = Bundled::Info(OwnName, "Mods", DrawMenu);

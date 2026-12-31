@@ -49,6 +49,7 @@ static constexpr u64 MaxWaitMs = 300;
 Result   Manager_Start();
 // call it when the menu is opened. it starts with the running game again
 void     Manager_Open();
+void     Manager_Close();
 // call it for each picture. nothing changes it until Manager_Unlock()
 Manager& Manager_Lock();
 void     Manager_Unlock();

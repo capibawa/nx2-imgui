@@ -118,6 +118,7 @@ static void Frames(int count)
 
 static void Close()
 {
+    Manager_Close();
     g_Ns += 5000000000;
     for (int i = 0; i < 5; i++)
         RunOnce();

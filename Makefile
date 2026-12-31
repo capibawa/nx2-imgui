@@ -221,7 +221,7 @@ build/check/tests/plugins/ftp/settings_test:     $(call objects,check,plugins/ft
 build/check/tests/plugins/game-tuner/menu_test:  $(call objects,check,$(UI))
 build/check/tests/plugins/game-tuner/modules_test:
 build/check/tests/plugins/game-tuner/patches_test: $(call objects,check,plugins/game-tuner/patches.cpp src/plugin/game.cpp)
-build/check/tests/plugins/game-tuner/speed_test: $(call objects,check,plugins/game-tuner/speed.cpp plugins/game-tuner/patches.cpp src/plugin/game.cpp)
+build/check/tests/plugins/game-tuner/speed_test: $(call objects,check,plugins/game-tuner/speed.cpp src/plugin/game.cpp)
 build/check/tests/plugins/mods/menu_test:        $(call objects,check,plugins/mods/files.cpp plugins/mods/mods.cpp src/plugin/log.cpp src/plugin/running_game.cpp $(UI))
 build/check/tests/plugins/mods/mods_test:        $(call objects,check,plugins/cheats/install.cpp)
 build/check/tests/plugins/mods/patches_test:     $(call objects,check,plugins/mods/patches.cpp src/plugin/game.cpp)

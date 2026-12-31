@@ -29,6 +29,15 @@ static SpeedState Connect(Game& game)
     return SpeedState_Ready;
 }
 
+// the module holds the game at 60 on a tv, see GetFrameRate() there. a patch for more doesn't fit then
+static FrameRate GetPatchRate()
+{
+    const FrameRate rate = (FrameRate)g_Speed.Command.FrameRate;
+    if (g_Speed.Status.HasOtherCounter)
+        return FrameRate_Own; // the module does nothing
+    return rate > FrameRate_60 && !Overlay_GetStatus().Handheld ? FrameRate_60 : rate;
+}
+
 static SpeedState UpdateGame(Game& game)
 {
     if (g_Speed.ProgramId == 0)
@@ -50,8 +59,7 @@ static SpeedState UpdateGame(Game& game)
     if (g_NeedsSend || !game.Read(g_Address + offsetof(SpeedLink, Status), &g_Speed.Status, sizeof(g_Speed.Status)))
         return SpeedState_NoModule;
     Patches_FindGame(game);
-    // with another counter, the module does nothing
-    g_NeedsPatch = !Patches_Apply(game, g_Speed.Status.HasOtherCounter ? FrameRate_Own : (FrameRate)g_Speed.Command.FrameRate);
+    g_NeedsPatch = !Patches_Apply(game, GetPatchRate());
     return SpeedState_Ready;
 }
 

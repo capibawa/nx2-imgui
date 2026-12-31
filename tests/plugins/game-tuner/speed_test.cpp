@@ -3,6 +3,7 @@
 #include "../../../plugins/game-tuner/module/main.cpp"
 #include "../../check.h"
 #include "../../../plugins/game-tuner/modules.h"
+#include "../../../plugins/game-tuner/patches.h"
 #include "../../../plugins/game-tuner/speed.h"
 #include "nx2-imgui/overlay.h"
 #include <functional>
@@ -101,7 +102,15 @@ bool Modules_SetOn(u64 program_id, bool is_on, const ModuleFile&)
 }
 static int g_Logs;
 void Overlay_Log(const char*, ...) { g_Logs++; }
-bool Overlay_OpenSdCard() { return false; }
+static OverlayStatus g_Status = { .Handheld = true };
+const OverlayStatus& Overlay_GetStatus() { return g_Status; }
+
+static FrameRate g_PatchedRate;
+void Patches_Reset() { g_PatchedRate = FrameRate_Own; }
+void Patches_FindGame(Game&) {}
+void Patches_UseSdCard() {}
+bool Patches_Apply(Game&, FrameRate rate) { g_PatchedRate = rate; return true; }
+PatchState Patches_GetState() { return PatchState_None; }
 
 // ---- the game's nvn and the sdk
 
@@ -382,12 +391,24 @@ static void TestFrameRate()
 
     SetFrameRate(FrameRate_120);
     Check(HasRates(2, 1) && g_Intervals.back() == 0 && g_Interval == 2, "120 fps doesn't wait for the screen, but isn't faster than that");
+    Check(g_PatchedRate == FrameRate_120, "it uses the patch for that");
     Set(50);
     Check(HasRates(1, 0.5), "at half speed, that's 60");
     Set(50, false, true);
     Check(HasRates(2, 0.5), "unless it keeps the frame rate");
     Set(SpeedNormal);
+    g_IsOnTv = true;
+    g_Status.Handheld = false;
+    Update();
+    const bool has_tv_rate = HasRates(1, 1) && g_PatchedRate == FrameRate_60;
     SetFrameRate(FrameRate_Uncapped);
+    Check(has_tv_rate && HasRates(1, 1) && g_PatchedRate == FrameRate_60, "on a tv, both are 60, also for the patch");
+    SetFrameRate(FrameRate_30);
+    Check(g_PatchedRate == FrameRate_30, "but not a lower one");
+    g_IsOnTv = false;
+    g_Status.Handheld = true;
+    SetFrameRate(FrameRate_Uncapped);
+    Check(g_PatchedRate == FrameRate_Uncapped, "in handheld, it's the chosen one again");
     Show(4);
     const u64 now = g_Ns;
     Show(10);

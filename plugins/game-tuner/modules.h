@@ -15,6 +15,8 @@ extern const ModuleFile SpeedModule;
 void   Modules_Start(const ModuleFile& file);
 // why kaihen doesn't add them, HenResult_UnknownCommand if it's too old
 Result Modules_GetError();
+// the name of this plugin in 0.12.0. both would add a module to the game, and find each other's
+bool   Modules_HasGameSpeed();
 
 bool Modules_IsOn(u64 program_id);
 // works when the game is started the next time. false if it failed, the log says why

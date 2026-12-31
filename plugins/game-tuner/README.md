@@ -87,6 +87,7 @@ The plugin doesn't work with every game. The menu says what's wrong:
 
 - **Restart the game:** close the game and start it again. You need to do that after you turn the plugin on, and after you update it. If it still says this, the game may have too many mods. It only has space for ten modules, and this plugin and many mods each need one. Turn off a mod and try again.
 - **Waiting:** the game is still starting. If it's running and this doesn't go away, the plugin doesn't work with this game.
+- **Delete Game Speed:** the old version of this plugin is still installed. See [how to switch](#switching-from-game-speed).
 - **Lite Salt is on:** the two don't work together. Stop [Lite Salt](https://github.com/ppkantorski/Lite-Salt) and restart the game.
 - **No access:** look for `attach = 0` in `/kaihen/config/kaihen.ini`. If it's there, remove that line and restart the console. If it isn't, this is a 32-bit game, and the plugin doesn't work with those.
 

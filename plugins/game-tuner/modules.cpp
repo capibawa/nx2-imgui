@@ -8,7 +8,7 @@
 #define GAMES  "sdmc:" FOLDER "/plugins/"
 #define NAME   "/game-tuner.nso"
 
-static bool   g_IsAdded;
+static bool   g_IsAdded, g_HasGameSpeed;
 static Result g_Error;
 
 static std::string GetPath(u64 program_id) { return GAMES + GetIdText(GetGameId(program_id)) + NAME; }
@@ -25,6 +25,13 @@ static void UpdateFiles(const ModuleFile& file)
             GameModules_Write(path, file.Data, file.Size); // logs if it fails. the old one asks for a restart of the game
 }
 
+// kaihen moves it into the folder when it starts it. if it's deleted later, it still runs until kaihen restarts
+static bool FindGameSpeed()
+{
+    static constexpr char file[] = "sdmc:/kaihen/plugins/nx2-imgui-game-speed.nso", moved[] = "sdmc:/kaihen/plugins/nx2-imgui-game-speed/nx2-imgui-game-speed.nso";
+    return Overlay_OpenSdCard() && (access(file, F_OK) == 0 || access(moved, F_OK) == 0);
+}
+
 void Modules_Start(const ModuleFile& file)
 {
     if (g_IsAdded || g_Error == HenResult_UnknownCommand)
@@ -32,11 +39,14 @@ void Modules_Start(const ModuleFile& file)
     static Service hen; // kaihen adds them for as long as this is open
     g_Error = GameModules_Add(&hen, FOLDER);
     g_IsAdded = R_SUCCEEDED(g_Error);
-    if (g_IsAdded)
-        UpdateFiles(file);
+    if (!g_IsAdded)
+        return;
+    g_HasGameSpeed = FindGameSpeed();
+    UpdateFiles(file);
 }
 
 Result Modules_GetError() { return g_Error; }
+bool Modules_HasGameSpeed() { return g_HasGameSpeed; }
 
 bool Modules_IsOn(u64 program_id) { return Overlay_OpenSdCard() && access(GetPath(program_id).c_str(), F_OK) == 0; }
 

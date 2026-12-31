@@ -83,6 +83,8 @@ static SpeedInfo GetInfo(const Speed& speed)
         return { "Old kaiHEN", OverlayDot_Error, "This needs kaiHEN 1.0.0 or later. Update\nit, then start the game again." };
     if (R_FAILED(Modules_GetError()))
         return { "Failed", OverlayDot_Error, "It can't be added to games. See\n/logs/nx2-imgui-game-tuner.log" };
+    if (Modules_HasGameSpeed())
+        return { "Delete Game Speed", OverlayDot_Error, "The old version, Game Speed, is still installed.\nDelete it and restart kaiHEN." };
     if (speed.State == SpeedState_NoGame)
         return { "", OverlayDot_None, "Start a game to change its speed or frame rate." };
     if (speed.State == SpeedState_NoAccess)

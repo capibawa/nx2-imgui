@@ -12,7 +12,7 @@ static u64           g_Ns = 1000000000;
 static OverlayStatus g_Status = { .Handheld = true, .Width = 1920, .Height = 1080 };
 static OverlayInfo   g_Info;
 static std::string   g_File;
-static bool          g_CanWrite = true, g_HudShown, g_CanSetOn = true;
+static bool          g_CanWrite = true, g_HudShown, g_CanSetOn = true, g_HasGameSpeed;
 static int           g_Backs, g_Sends, g_Stops, g_Starts, g_Logs;
 static Result        g_Error;
 static Speed         g_Speed;
@@ -37,6 +37,7 @@ Result Overlay_Run(const OverlayInfo& info) { g_Info = info; Plugin_OnReady(); i
 const ModuleFile SpeedModule = {};
 void Modules_Start(const ModuleFile&) { g_Starts++; }
 Result Modules_GetError() { return g_Error; }
+bool Modules_HasGameSpeed() { return g_HasGameSpeed; }
 Speed& Speed_Update(u64) { return g_Speed; }
 void Speed_Send() { g_Sends++; }
 bool Speed_SetOn(bool is_on) { if (g_CanSetOn) g_Speed.IsOn = is_on; return g_CanSetOn; }
@@ -244,6 +245,7 @@ int main()
     {
         { "Old kaiHEN",       OverlayDot_Error, HenResult_UnknownCommand, [] {} },
         { "Failed",           OverlayDot_Error, 0x123, [] {} },
+        { "Delete Game Speed", OverlayDot_Error, 0, [] { g_HasGameSpeed = true; g_Speed.State = SpeedState_OldModule; } },
         { "",                 OverlayDot_None,  0, [] { g_Speed = {}; } },
         { "No access",        OverlayDot_Error, 0, [] { g_Speed = { .State = SpeedState_NoAccess }; } },
         { "Off",              OverlayDot_None,  0, [] { g_Speed.IsOn = false; } },
@@ -259,6 +261,7 @@ int main()
     {
         g_Speed = ready;
         g_Error = state.Error;
+        g_HasGameSpeed = false;
         state.Change();
         Frames(3);
         const SpeedInfo info = GetInfo(g_Speed);

@@ -70,5 +70,18 @@ int main()
     g_CanWrite = false;
     Check(!Modules_SetOn(other, true, Make("three")) && !Modules_IsOn(other), "it says if that failed");
     Check(Restart("four") == 0 && Read(game_name) == "three", "an old one stays if it can't be replaced");
+
+    const bool had_none = !Modules_HasGameSpeed();
+    const std::string plugins = "sdmc:/kaihen/plugins/", name = "nx2-imgui-game-speed", file = plugins + name + ".nso", moved = plugins + name + "/" + name + ".nso";
+    mkdir("sdmc:/kaihen", 0700);
+    mkdir(plugins.c_str(), 0700);
+    mkdir((plugins + name).c_str(), 0700);
+    Check(had_none && Restart("four") == 0 && !Modules_HasGameSpeed(), "the plugin's old version isn't there, also if its empty folder is");
+    fclose(fopen(file.c_str(), "wb"));
+    Check(Restart("four") == 0 && Modules_HasGameSpeed(), "it's found where people put it");
+    rename(file.c_str(), moved.c_str());
+    Check(Restart("four") == 0 && Modules_HasGameSpeed(), "and where kaihen moves it");
+    remove(moved.c_str());
+    Check(Modules_HasGameSpeed() && Restart("four") == 0 && !Modules_HasGameSpeed(), "if it's deleted, it's only gone after a restart");
     return CheckResult();
 }

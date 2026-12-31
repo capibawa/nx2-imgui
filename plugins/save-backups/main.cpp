@@ -129,6 +129,12 @@ static bool HasFailed(const Report& report) { return report.Result != Outcome_Do
 // a save was backed up, but another game is in the place of others
 static bool IsPartial(const Report& report) { return report.Type == Task_Make && report.Result == Outcome_Done && report.Replaced != 0; }
 
+// nothing went wrong, but the user has to switch games first
+static bool NeedsSwitch(const Report& report)
+{
+    return report.Type == Task_Make && (report.Result == Outcome_Replaced || report.Result == Outcome_NotInPlace || IsPartial(report));
+}
+
 // in notifications, and with a name in the list of games
 static const char* GetShortText(const Report& report)
 {
@@ -142,6 +148,8 @@ static const char* GetShortText(const Report& report)
     case Outcome_Done:       return restores ? "Backup restored" : "Save backed up";
     case Outcome_Same:       return "Nothing has changed";
     case Outcome_Incomplete: return "Save incomplete";
+    case Outcome_Replaced:   return restores ? "Backup not restored" : "Another game is in its place";
+    case Outcome_NotInPlace: return restores ? "Backup not restored" : "This game isn't in place";
     default:                 return restores ? "Backup not restored" : "Save not backed up";
     }
 }
@@ -766,7 +774,7 @@ static void DrawMenu()
 static bool ShowReport(const Report& report)
 {
     static Result last;
-    const OverlayNotificationType type = HasFailed(report) ? OverlayNotification_Error : IsPartial(report) ? OverlayNotification_Warning : OverlayNotification_Good;
+    const OverlayNotificationType type = NeedsSwitch(report) ? OverlayNotification_Warning : HasFailed(report) ? OverlayNotification_Error : OverlayNotification_Good;
     const Result rc = Overlay_Notify({ .Title = GetShortText(report), .Text = report.Game.c_str(), .Type = type });
     if (R_FAILED(rc) && rc != last)
         Overlay_Log("can't show \"%s\": 0x%x", GetShortText(report), rc);

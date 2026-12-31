@@ -174,6 +174,12 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         report->Result = Outcome_Replaced;
     if (!has_any)
         report->Result = was_closed ? Outcome_NoSave : Backups_ExplainMissing(g_Library, saves, task.Id);
+    if (!has_any && !was_closed)
+    {
+        // the console doesn't know a game that was in another title
+        const auto game = std::find_if(g_Library.begin(), g_Library.end(), [&](const GameBackups& game) { return IsSameGame(game.Id, task.Id); });
+        report->Game = game != g_Library.end() ? Manager_GetName(*game) : GetName(task.Id);
+    }
     return has_any || !was_closed || !is_left_out;
 }
 

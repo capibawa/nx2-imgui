@@ -579,6 +579,13 @@ static void TestReplaced()
     Frames(20);
     g_Settings.BacksUp = true;
     Manager_Set(g_Settings);
+    const auto make_closed = [](u64 id)
+    {
+        CloseMenu();
+        g_Message.clear();
+        Manager_Make(id);
+        Frames(4);
+    };
     Open();
     Press("Back up all");
     Check(GetFooter() == "2 saves backed up.\nAnother game is in place of one save.", "backing up all says that one was left out");
@@ -606,11 +613,17 @@ static void TestReplaced()
     g_Saves.back().Now = g_Saves.back().Committed = {};
     Press("Back up now");
     Check(GetFooter() == "Another game is in its place now.\nSwitch to this one first.", "also if they are empty");
+    make_closed(Rally);
+    Check(g_Message == "Another game is in its place, Pepper Rally" && g_MessageType == OverlayNotification_Warning, "if the menu was closed, a notification says why, and not as an error");
+    Open();
+    Press(GetGameRow(Rally));
     for (const char* folder : { "/switch/seedswap", "/config/seedswap", "/kaihen" })
         RemoveFiles(folder);
     Press("Back up now");
     Check(GetFooter() == "Save backed up.", "once it's switched back, none is skipped");
     static constexpr u64 hidden = 0x01000000000a0000;
+    make_closed(hidden);
+    Check(g_Message == "This game isn't in place, Moss Harbor" && g_MessageType == OverlayNotification_Warning, "and the notification about the other game has its name");
     Open();
     Press(GetGameRow(Rally));
     Check(!Shows("In its place now") && Shows("Choose a backup to restore it."), "and the page doesn't mention it anymore");

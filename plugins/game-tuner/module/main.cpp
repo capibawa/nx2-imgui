@@ -44,11 +44,15 @@ static constexpr int OperationModeTv = 1;
 
 static bool IsOnTv() { return g_GetOperationMode != nullptr && g_GetOperationMode() == OperationModeTv; }
 
-static FrameRate GetFrameRate()
-{
-    const FrameRate rate = (FrameRate)Get(g_Link.Command.FrameRate);
-    return Needs120Hz(rate) ? LimitFrameRate(rate, IsOnTv()) : rate;
-}
+// decided once for each frame, or the functions that the game calls until the next one wouldn't agree while the console is docked
+static std::atomic<bool> g_PacesFrames;      // then the game's own wishes for the screen wait until it's over
+static std::atomic<bool> g_IsFast;           // the frames are shorter than a picture of a screen with 60 hz
+static std::atomic<bool> g_HasShortPictures; // the screen can show them for less than that
+static std::atomic<bool> g_AsksScreen;       // for 120 hz. in switch 2 games also for vrr, which can change it to 120 hz too
+
+// what the game asked the screen for, to give it back
+static std::atomic<u32>  g_LayerInterval; // and the pictures per second in the lower half. 0 for none
+static std::atomic<bool> g_Wants120Hz, g_WantsVrr;
 
 // the console wants the game to close. if that takes more than 15 seconds, it ends the game with an error
 static std::atomic<bool> g_IsClosing;
@@ -132,7 +136,6 @@ static void SetClocks(s64 speed, s64 skipped = 0)
     // it may not work yet when the game starts
     if (g_Steady.Last != 0)
         g_Steady.SetSpeed(speed, skipped);
-    __atomic_store_n(&g_Link.Status.HasClock, g_Tick.Last != 0 || g_Steady.Last != 0, __ATOMIC_RELAXED);
 }
 
 // ---- the messages that the game gets from the console
@@ -238,37 +241,47 @@ static u64 OnDeviceGetTimestampInNanoseconds(const NvnDevice* device, const void
 static u64 OnDeviceGetCurrentTimestampInNanoseconds(const NvnDevice* device) { return GetNvnTime(g_Nvn.DeviceGetCurrentTimestampInNanoseconds(device)); }
 
 // of a frame at the normal speed, in parts of a picture of the screen
-static s64 GetLength(int interval)
+static s64 GetLength(FrameRate rate, int interval)
 {
-    switch (GetFrameRate())
+    switch (rate)
     {
+        case FrameRate_30:  return OnePicture * 2;
         case FrameRate_40:  return OnePicture * 3 / 2;
+        case FrameRate_60:  return OnePicture;
         case FrameRate_120: return OnePicture / 2;
-        default:            return std::max(interval, 1) * OnePicture;
+        default:            break;
     }
+    // if the game sets both, only this one counts
+    if (const u32 own = g_LayerInterval; own != 0)
+        return (own >> 16) * ScreenRate * OnePicture / (own & 0xFFFF);
+    return std::max(interval, 1) * OnePicture;
 }
 
 // many games move everything by the same amount in each frame, and don't ask for the time. for those, each frame has to stay
 // on the screen for longer or shorter. returns for how many pictures of the screen
-static int PaceFrame(int interval, s64 speed)
+static int PaceFrame(FrameRate rate, int interval, s64 length, s64 speed)
 {
-    const FrameRate rate = GetFrameRate();
     static s64 left; // of the last frames, so that 75% is right on average
     static u64 next;
     const u64 now = armGetSystemTick();
     if (Get(g_Link.Command.KeepsFrameRate) || speed == PausedSpeed)
         speed = NormalSpeed;
-    if (speed == NormalSpeed && !Needs120Hz(rate))
+    const bool paces = rate != FrameRate_Own || speed != NormalSpeed, is_on_tv = Get(g_Link.Status.IsOnTv);
+    const s64 wanted = std::min(length * NormalSpeed / speed, MaxInterval * OnePicture);
+    g_PacesFrames = paces;
+    g_IsFast = paces && wanted < OnePicture;
+    g_AsksScreen = !is_on_tv && (rate >= FrameRate_40 || g_IsFast);
+    g_HasShortPictures = (g_IsFast || rate == FrameRate_40) && (!is_on_tv || g_Wants120Hz);
+    if (!paces)
     {
         left = 0;
         next = now;
         return interval;
     }
-    const s64 wanted = std::min(GetLength(interval) * NormalSpeed / speed, MaxInterval * OnePicture);
     next += wanted * armGetSystemTickFreq() / (ScreenRate * OnePicture);
-    // more frames than the screen can show, or 40, which doesn't fit its pictures: with 0, the game doesn't wait for it, and the
-    // newest one is visible
-    left = wanted < OnePicture || rate == FrameRate_40 ? 0 : left + wanted;
+    // more frames than a screen with 60 hz can show, or 40, which doesn't fit its pictures: with 0, the game doesn't wait for
+    // it, and the newest one is visible
+    left = g_IsFast || rate == FrameRate_40 ? 0 : left + wanted;
     const int real = (int)(left / OnePicture);
     left %= OnePicture;
     const bool screen_waits = real >= 1 && real <= MaxNvnInterval;
@@ -279,19 +292,6 @@ static int PaceFrame(int interval, s64 speed)
     return std::min(real, MaxNvnInterval);
 }
 
-// at the normal speed. with 0, the game doesn't wait for the screen
-static int ChooseInterval(int interval)
-{
-    switch (GetFrameRate())
-    {
-        case FrameRate_30:  return 2;
-        case FrameRate_60:  return 1;
-        case FrameRate_40:
-        case FrameRate_120: return 0;
-        default:            return interval;
-    }
-}
-
 // the console shows games of the first switch at most 60 times per second, also with an interval of 0. its code for them can
 // ask for more with another function, which takes the pictures per second too
 static u64 OnSetSwapInterval(void* layer, int interval);
@@ -300,7 +300,7 @@ static u64 (*g_SetExtendedSwapInterval)(void* layer, int interval, int rate); //
 
 static u64 OnSetSwapInterval(void* layer, int interval)
 {
-    if (interval == 0 && Needs120Hz(GetFrameRate()) && g_SetExtendedSwapInterval != nullptr)
+    if (interval == 0 && g_HasShortPictures && g_SetExtendedSwapInterval != nullptr)
         return g_SetExtendedSwapInterval(layer, 1, 120);
     return ((decltype(&OnSetSwapInterval))g_SwapInterval.Original)(layer, interval);
 }
@@ -314,16 +314,18 @@ struct NnLayer;
 
 static u64 OnCreateLayer(NnLayer** out, NnDisplay* display);
 static u64 OnCreateSizedLayer(NnLayer** out, NnDisplay* display, int width, int height);
+static u64 OnCreateLayerWithSettings(NnLayer** out, NnDisplay* display, const void* settings);
 static u64 OnSetLayerInterval(NnLayer* layer, int interval, int rate);
 static u64 OnClearLayerInterval(NnLayer* layer);
 static u64 OnSet120Hz(NnDisplay* display, bool on);
 static u64 OnSetVrr(NnDisplay* display, bool on);
-enum { Vi_CreateLayer, Vi_CreateSizedLayer, Vi_SetLayerInterval, Vi_ClearLayerInterval, Vi_Set120Hz, Vi_SetVrr, Vi_Count };
+enum { Vi_CreateLayer, Vi_CreateSizedLayer, Vi_CreateLayerWithSettings, Vi_SetLayerInterval, Vi_ClearLayerInterval, Vi_Set120Hz, Vi_SetVrr, Vi_Count };
 // the original is also there if the game doesn't use it, and null if the sdk doesn't have it
 static Link g_ViLinks[Vi_Count] =
 {
     { "_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayE", (void*)OnCreateLayer, nullptr },
     { "_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayEii", (void*)OnCreateSizedLayer, nullptr },
+    { "_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayEPKNS0_21LayerCreationSettingsE", (void*)OnCreateLayerWithSettings, nullptr },
     { "_ZN2nn2vi28SetLayerExtendedSwapIntervalEPNS0_5LayerEii", (void*)OnSetLayerInterval, nullptr },
     { "_ZN2nn2vi30ClearLayerExtendedSwapIntervalEPNS0_5LayerE", (void*)OnClearLayerInterval, nullptr },
     { "_ZN2nn2vi36SetDisplay120HzRefreshRateCapabilityEPNS0_7DisplayEb", (void*)OnSet120Hz, nullptr },
@@ -334,13 +336,7 @@ template<typename... T> static u64 CallVi(int index, T... args) { return ((u64 (
 static std::atomic<NnDisplay*> g_Display;
 static std::atomic<NnLayer*>   g_Layer;
 static std::atomic<bool>       g_IsNewLayer;
-// what the game asked for, to give it back
-static std::atomic<u32>        g_LayerInterval; // and the pictures per second in the lower half. 0 for none
-static std::atomic<bool>       g_Wants120Hz, g_WantsVrr;
-
-// asking for vrr can also change it to 120 hz
-static bool AsksScreen() { return GetFrameRate() >= FrameRate_40 && !IsOnTv(); }
-static bool HasShortPictures() { return Needs120Hz(GetFrameRate()); }
+static std::atomic<u32>        g_UsedInterval; // that the layer has now, like g_LayerInterval
 
 static u64 AddLayer(NnLayer** out, NnDisplay* display, u64 result)
 {
@@ -348,63 +344,66 @@ static u64 AddLayer(NnLayer** out, NnDisplay* display, u64 result)
     {
         g_Display = display;
         g_Layer = *out;
-        g_LayerInterval = 0;
+        g_LayerInterval = g_UsedInterval = 0;
         g_IsNewLayer = true;
     }
     return result;
 }
 static u64 OnCreateLayer(NnLayer** out, NnDisplay* display) { return AddLayer(out, display, CallVi(Vi_CreateLayer, out, display)); }
 static u64 OnCreateSizedLayer(NnLayer** out, NnDisplay* display, int width, int height) { return AddLayer(out, display, CallVi(Vi_CreateSizedLayer, out, display, width, height)); }
+static u64 OnCreateLayerWithSettings(NnLayer** out, NnDisplay* display, const void* settings) { return AddLayer(out, display, CallVi(Vi_CreateLayerWithSettings, out, display, settings)); }
 
+// false if the game's layer has to wait for it. there are others, for recordings
+static bool KeepLayerInterval(NnLayer* layer, u32 interval)
+{
+    if (layer != g_Layer)
+        return true;
+    g_LayerInterval = interval;
+    if (g_PacesFrames)
+        return false;
+    g_UsedInterval = interval;
+    return true;
+}
 static u64 OnSetLayerInterval(NnLayer* layer, int interval, int rate)
 {
-    g_LayerInterval = (u32)interval << 16 | (u32)rate;
-    return HasShortPictures() ? 0 : CallVi(Vi_SetLayerInterval, layer, interval, rate);
+    return KeepLayerInterval(layer, (u32)interval << 16 | (u32)rate) ? CallVi(Vi_SetLayerInterval, layer, interval, rate) : 0;
 }
-static u64 OnClearLayerInterval(NnLayer* layer)
-{
-    g_LayerInterval = 0;
-    return HasShortPictures() ? 0 : CallVi(Vi_ClearLayerInterval, layer);
-}
+static u64 OnClearLayerInterval(NnLayer* layer) { return KeepLayerInterval(layer, 0) ? CallVi(Vi_ClearLayerInterval, layer) : 0; }
 static u64 OnSet120Hz(NnDisplay* display, bool on)
 {
     g_Wants120Hz = on;
-    return CallVi(Vi_Set120Hz, display, on || AsksScreen());
+    return CallVi(Vi_Set120Hz, display, on || g_AsksScreen);
 }
 static u64 OnSetVrr(NnDisplay* display, bool on)
 {
     g_WantsVrr = on;
-    return CallVi(Vi_SetVrr, display, on || AsksScreen());
+    return CallVi(Vi_SetVrr, display, on || g_AsksScreen);
 }
+
+static bool g_HasAsked;
 
 // for each picture, but it only tells the display about changes
 static void UpdateScreen()
 {
-    static bool asks, has_short;
-    if (g_IsNewLayer.exchange(false))
-        asks = has_short = false;
     NnDisplay* const display = g_Display;
     NnLayer* const layer = g_Layer;
+    const bool asks = g_AsksScreen, is_new = g_IsNewLayer.exchange(false);
     const bool can_ask = display != nullptr && g_ViLinks[Vi_Set120Hz].Original != nullptr && g_ViLinks[Vi_SetVrr].Original != nullptr;
-    __atomic_store_n(&g_Link.Status.CanAskScreen, can_ask, __ATOMIC_RELAXED);
-    if (can_ask && asks != AsksScreen())
+    __atomic_store_n(&g_Link.Status.NeedsOverlay120Hz, asks && !can_ask, __ATOMIC_RELAXED);
+    if (can_ask && (asks != g_HasAsked || (is_new && asks)))
     {
-        asks = !asks;
+        g_HasAsked = asks;
         CallVi(Vi_Set120Hz, display, asks || g_Wants120Hz);
         CallVi(Vi_SetVrr, display, asks || g_WantsVrr);
     }
-    // with only an interval of 0, the console still shows at most 60 pictures per second
-    if (layer != nullptr && g_ViLinks[Vi_SetLayerInterval].Original != nullptr && g_ViLinks[Vi_ClearLayerInterval].Original != nullptr && has_short != HasShortPictures())
-    {
-        has_short = !has_short;
-        const u32 own = g_LayerInterval;
-        if (has_short)
-            CallVi(Vi_SetLayerInterval, layer, 1, 120);
-        else if (own != 0)
-            CallVi(Vi_SetLayerInterval, layer, (int)(own >> 16), (int)(own & 0xFFFF));
-        else
-            CallVi(Vi_ClearLayerInterval, layer);
-    }
+    // without one, the screen goes by nvn's interval, but shows at most 60 pictures per second
+    const u32 interval = !g_PacesFrames ? g_LayerInterval.load() : g_HasShortPictures ? 1 << 16 | 120 : 0;
+    if (layer == nullptr || g_ViLinks[Vi_SetLayerInterval].Original == nullptr || g_ViLinks[Vi_ClearLayerInterval].Original == nullptr || g_UsedInterval.exchange(interval) == interval)
+        return;
+    if (interval != 0)
+        CallVi(Vi_SetLayerInterval, layer, (int)(interval >> 16), (int)(interval & 0xFFFF));
+    else
+        CallVi(Vi_ClearLayerInterval, layer);
 }
 
 // ----
@@ -412,7 +411,7 @@ static void UpdateScreen()
 static u64 g_RanAt; // the end of the last frame, or of the last wait in it
 
 // the game can't make another frame before this returns
-static void WaitWhilePaused(int interval)
+static void WaitWhilePaused(s64 length)
 {
     static u32 step_id;
     static int extra_steps;
@@ -426,7 +425,7 @@ static void WaitWhilePaused(int interval)
             extra_steps = std::max(extra_steps - 1, 0);
             step_id = wanted;
             // games that go by the clock wouldn't move otherwise
-            SetClocks(PausedSpeed, GetLength(interval));
+            SetClocks(PausedSpeed, length);
             return;
         }
         const u32 read = g_ReadMessages.load(std::memory_order_relaxed);
@@ -458,8 +457,12 @@ template<PresentFunction Function> static u64 OnPresent(u64 a, u64 b, u64 c, u64
     const s64 speed = GetSpeed();
     // before the wait. or at first, the clocks would go on at the last speed for all of a slow frame
     SetClocks(speed);
-    const int interval = g_Nvn.WindowGetPresentInterval(window), normal_interval = ChooseInterval(interval);
-    const int screen_interval = PaceFrame(normal_interval, speed);
+    const bool is_on_tv = IsOnTv();
+    __atomic_store_n(&g_Link.Status.IsOnTv, is_on_tv, __ATOMIC_RELAXED);
+    const FrameRate rate = LimitFrameRate((FrameRate)Get(g_Link.Command.FrameRate), is_on_tv);
+    const int interval = g_Nvn.WindowGetPresentInterval(window);
+    const s64 length = GetLength(rate, interval);
+    const int screen_interval = PaceFrame(rate, interval, length, speed);
     UpdateScreen();
     // only for this picture. what the game wants can change, and it can ask for it
     if (screen_interval != interval)
@@ -468,7 +471,7 @@ template<PresentFunction Function> static u64 OnPresent(u64 a, u64 b, u64 c, u64
     if (screen_interval != interval)
         g_Nvn.WindowSetPresentInterval(window, interval);
     __atomic_add_fetch(&g_Link.Status.FrameCount, 1, __ATOMIC_RELAXED);
-    WaitWhilePaused(normal_interval);
+    WaitWhilePaused(length);
     g_RanAt = armGetSystemTick();
     return result;
 }

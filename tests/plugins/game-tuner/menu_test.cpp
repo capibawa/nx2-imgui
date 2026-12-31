@@ -91,7 +91,7 @@ static void ChooseNextFrameRate()
     Press(HidNpadButton_A);
 }
 
-static void Load() { g_Speed = { .State = SpeedState_Ready, .ProgramId = 1, .IsOn = true, .Status = { .FrameCount = 1, .HasClock = true } }; }
+static void Load() { g_Speed = { .State = SpeedState_Ready, .ProgramId = 1, .IsOn = true, .Status = { .FrameCount = 1 } }; }
 
 static bool HasColor(ImU32 color)
 {
@@ -157,11 +157,14 @@ int main()
     const bool is_30 = g_Speed.Command.FrameRate == FrameRate_30;
     ChooseNextFrameRate();
     const bool is_40 = g_Speed.Command.FrameRate == FrameRate_40 && strcmp(g_Info.OnDescribe(), "40 fps") == 0;
+    g_Speed.Status.NeedsOverlay120Hz = true;
+    Frames(2);
     Check(g_Asks120Hz && strcmp(GetFrameRateHint(g_Speed, FrameRate_40), "40 fps only works in handheld") != 0, "40 fps needs a screen with 120 hz");
     g_Status.Handheld = false;
     Frames(2);
     Check(!g_Asks120Hz && strcmp(GetFrameRateHint(g_Speed, FrameRate_40), "40 fps only works in handheld") == 0, "so the menu says that it's only for handheld");
     g_Status.Handheld = true;
+    g_Speed.Status.NeedsOverlay120Hz = false;
     Frames(2);
     ChooseNextFrameRate();
     Check(is_30 && is_40 && g_Speed.Command.FrameRate == FrameRate_60 && g_Sends == sends + 3 && g_Speed.Command.Percent == SpeedNormal, "the frame rate can change without another speed");
@@ -224,25 +227,24 @@ int main()
     g_Speed.Command.Percent = 50;
     Frames(2);
     Check(g_HudVertices == 0, "then it isn't shown at any speed");
-    g_Settings.SetFrameRate(1, FrameRate_30);
+    g_Speed.Command.Percent = 200;
+    g_Speed.Status.NeedsOverlay120Hz = true;
     Frames(2);
-    const bool asks_at_30 = g_Asks120Hz;
+    Check(g_Asks120Hz && g_HudShown && g_HudVertices == 0, "a faster game needs an empty one, or the overlay couldn't ask for 120 hz");
+    g_Speed.Command.Percent = SpeedNormal;
     g_Settings.SetFrameRate(1, FrameRate_60);
     Frames(2);
-    Check(!asks_at_30 && g_Asks120Hz && g_HudShown && g_HudVertices == 0, "for a higher frame rate, it asks for 120 hz, which needs an empty hud");
+    Check(g_Asks120Hz && g_HudShown, "and so does one with another frame rate");
     g_Status.Handheld = false;
     Frames(2);
     const bool asks_on_tv = g_Asks120Hz;
     g_Status.Handheld = true;
+    g_Speed.Status.NeedsOverlay120Hz = false;
     Frames(2);
-    Check(!asks_on_tv && g_Asks120Hz, "only in handheld");
-    g_Speed.Status.CanAskScreen = true;
-    Frames(2);
-    Check(!g_Asks120Hz && g_HudShown, "but not if the game can do that");
-    g_Speed.Status.CanAskScreen = false;
+    Check(!asks_on_tv && !g_Asks120Hz && g_HudShown, "it doesn't ask on a tv, or if the module doesn't need it");
     g_Settings.SetFrameRate(1, FrameRate_Own);
     Frames(2);
-    Check(!g_Asks120Hz && !g_HudShown, "or if it has its own frame rate");
+    Check(!g_HudShown, "without another frame rate, the hud is off again");
     Tap(GetLeft() + 40, bottom - Theme::Settings::Height - Theme::RowHeight / 2);
     Check(g_File == "shown = 0\nchange_frames = 0\n" && g_Speed.Command.KeepsFrameRate, "the game gets the other setting too");
     Load();
@@ -265,7 +267,7 @@ int main()
         { "Lite Salt is on",  OverlayDot_Error, 0, [] { g_Speed.Status.HasOtherCounter = true; } },
         { "Waiting",          OverlayDot_Busy,  0, [] { g_Speed.Status.FrameCount = 0; } },
         { "Paused",           OverlayDot_Busy,  0, [] { g_Speed.Command.IsPaused = true; } },
-        { "50%",              OverlayDot_Good,  0, [] { g_Speed.Command.Percent = 50; g_Speed.Status.HasClock = false; } },
+        { "50%",              OverlayDot_Good,  0, [] { g_Speed.Command.Percent = 50; } },
     };
     bool is_same = true, fits = true;
     for (const auto& state : states)

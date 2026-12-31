@@ -115,10 +115,42 @@ PatchState Patches_GetState() { return PatchState_None; }
 
 // ---- the game's nvn and the sdk
 
+// with the full names, or a wrong one in the module wouldn't be noticed
+static std::map<std::string, void*> g_Links;
+static void*& g_SwapLink      = g_Links["_ZN2nn2vi6detail13InternalLayer34SetNextSwapIntervalForNativeWindowEi"];
+static void*& g_BootstrapLink = g_Links["nvnBootstrapLoader"];
+static void*& g_TickLink      = g_Links["_ZN2nn2os13GetSystemTickEv"];
+static void*& g_SteadyLink    = g_Links["_ZNSt3__16chrono12steady_clock3nowEv"];
+static void*& g_TryPopLink    = g_Links["_ZN2nn2oe25TryPopNotificationMessageEPj"];
+static void*& g_PopLink       = g_Links["_ZN2nn2oe22PopNotificationMessageEv"];
+static void*& g_EventLink     = g_Links["_ZN2nn2oe27GetNotificationMessageEventEv"];
+
 static int g_Interval, g_Shown;
 static std::vector<int> g_Intervals; // of each picture that was shown
 static u64 g_Args[8];
 static std::function<void()> g_OnShow; // once
+
+// ---- the screen
+
+static bool g_IsOnTv, g_HasVi; // only the sdk of switch 2 games has functions for it
+static bool g_Has120Hz;        // because the game or the overlay asked
+static u64  g_ShownAt;
+static std::pair<int, int> g_LayerFraction; // how long each picture stays, like 1/120. nothing if the game didn't say
+static std::pair<int, int> g_Asked;         // the same for games of the first switch
+
+static double GetPictureTime()
+{
+    std::pair<int, int> time = { std::max(g_Interval, 1), 60 }; // 0 only means that the game doesn't wait
+    if (g_HasVi && g_LayerFraction.first != 0)
+        time = g_LayerFraction; // nvn's interval doesn't matter then
+    else if (!g_HasVi)
+    {
+        ((u64 (*)(void*, int))g_SwapLink)(nullptr, g_Interval);
+        time = { std::max(g_Asked.first, 1), g_Asked.second };
+    }
+    const bool has_120_hz = !g_IsOnTv && (g_Has120Hz || g_Link.Status.NeedsOverlay120Hz);
+    return std::max(60.0 * time.first / time.second, has_120_hz ? 0.5 : 1.0) * Picture;
+}
 
 static int GetInterval(const NvnWindow*) { return g_Interval; }
 static void SetInterval(NvnWindow*, int interval) { g_Interval = interval; }
@@ -132,7 +164,9 @@ static u64 ShowPicture(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
     g_Intervals.push_back(g_Interval);
     if (const auto on_show = std::exchange(g_OnShow, nullptr))
         on_show();
-    g_Ns += g_Interval * Picture; // as if the game was always done in time
+    // as if the game was always done in time
+    g_ShownAt = std::max(g_Ns, g_ShownAt + (u64)GetPictureTime());
+    g_Ns = g_ShownAt;
     return 77;
 }
 static bool g_HasIntervals = true;
@@ -166,18 +200,21 @@ static bool TryPopSdkMessage(u32* message)
 static void* GetSdkEvent() { return &g_Messages; }
 static u32 PopSdkMessage() { u32 message = 0; TryPopSdkMessage(&message); return message; }
 
-static std::pair<int, int> g_Asked; // the interval, and for how many pictures per second
 static bool g_HasExtended = true;
 static u64 SetSwapInterval(void*, int interval) { g_Asked = { interval, 60 }; return 0; }
 static u64 SetExtendedSwapInterval(void*, int interval, int rate) { g_Asked = { interval, rate }; return 0; }
 
 // what the display of a switch 2 game was told
 static std::vector<std::string> g_Vi;
-static bool g_HasVi;
 static u64 CreateSdkLayer(NnLayer** out, NnDisplay*) { *out = (NnLayer*)9; return 0; }
-static u64 SetSdkLayerInterval(NnLayer* layer, int interval, int rate) { g_Vi.push_back("layer " + std::to_string((u64)layer) + ": " + std::to_string(interval) + "/" + std::to_string(rate)); return 0; }
-static u64 ClearSdkLayerInterval(NnLayer* layer) { g_Vi.push_back("layer " + std::to_string((u64)layer) + ": own"); return 0; }
-static u64 SetSdk120Hz(NnDisplay* display, bool on) { g_Vi.push_back("120 hz " + std::to_string((u64)display) + (on ? ": on" : ": off")); return 0; }
+static u64 SetSdkLayerInterval(NnLayer* layer, int interval, int rate) 
+{
+    g_LayerFraction = { interval, rate };
+    g_Vi.push_back("layer " + std::to_string((u64)layer) + ": " + std::to_string(interval) + "/" + std::to_string(rate));
+    return 0;
+}
+static u64 ClearSdkLayerInterval(NnLayer* layer) { g_LayerFraction = {}; g_Vi.push_back("layer " + std::to_string((u64)layer) + ": own"); return 0; }
+static u64 SetSdk120Hz(NnDisplay* display, bool on) { g_Has120Hz = on; g_Vi.push_back("120 hz " + std::to_string((u64)display) + (on ? ": on" : ": off")); return 0; }
 static u64 SetSdkVrr(NnDisplay* display, bool on) { g_Vi.push_back("vrr " + std::to_string((u64)display) + (on ? ": on" : ": off")); return 0; }
 static void* FindVi(const char* name)
 {
@@ -186,21 +223,11 @@ static void* FindVi(const char* name)
         strstr(name, "SetDisplay120Hz") != nullptr ? (void*)SetSdk120Hz : strstr(name, "SetDisplayVrr") != nullptr ? (void*)SetSdkVrr : nullptr;
 }
 
-// with the full names, or a wrong one in the module wouldn't be noticed
-static std::map<std::string, void*> g_Links;
-static void*& g_SwapLink      = g_Links["_ZN2nn2vi6detail13InternalLayer34SetNextSwapIntervalForNativeWindowEi"];
-static void*& g_BootstrapLink = g_Links["nvnBootstrapLoader"];
-static void*& g_TickLink      = g_Links["_ZN2nn2os13GetSystemTickEv"];
-static void*& g_SteadyLink    = g_Links["_ZNSt3__16chrono12steady_clock3nowEv"];
-static void*& g_TryPopLink    = g_Links["_ZN2nn2oe25TryPopNotificationMessageEPj"];
-static void*& g_PopLink       = g_Links["_ZN2nn2oe22PopNotificationMessageEv"];
-static void*& g_EventLink     = g_Links["_ZN2nn2oe27GetNotificationMessageEventEv"];
 static bool  g_HasSteady = true;
 
 static int  g_Focus = 1; // in front
 static bool g_HasFocus = true;
 static int GetSdkFocus() { return g_Focus; }
-static bool g_IsOnTv;
 static int GetSdkMode() { return g_IsOnTv; }
 
 void* Links_Find(const char* name)
@@ -265,8 +292,12 @@ static void StartGame(int interval = 1)
     g_IsClosing = false;
     g_Display = nullptr;
     g_Layer = nullptr;
-    g_Wants120Hz = g_WantsVrr = false;
+    g_Wants120Hz = g_WantsVrr = g_HasAsked = false;
+    g_PacesFrames = g_IsFast = g_HasShortPictures = g_AsksScreen = false;
+    g_LayerInterval = 0;
     g_Interval = interval;
+    g_LayerFraction = {};
+    g_Has120Hz = false;
     g_Shown = 0;
     g_IsOn = true;
     g_OnSleep = nullptr;
@@ -338,7 +369,7 @@ static void TestSpeeds()
     StartGame();
     Check(GameTime() == (s64)g_Ns && GameSteady() == (s64)g_Ns + 5, "the game gets the real time at first");
     Show(3);
-    Check(Update().State == SpeedState_Ready && Update().Status.FrameCount == 3 && Update().Status.HasClock, "the plugin finds the module, which sees the frames");
+    Check(Update().State == SpeedState_Ready && Update().Status.FrameCount == 3, "the plugin finds the module, which sees the frames");
     Check(HasRates(1, 1) && g_Intervals.back() == 1, "nothing changes at the normal speed");
     const u64 args[] = { 1, 2, 3, 4, 5, 6, 7, 8 };
     Check(memcmp(g_Args, args, sizeof(args)) == 0 && g_Present(1, 2, 3, 4, 5, 6, 7, 8) == 77 && g_PresentSync(1, 2, 3, 4, 5, 6, 7, 8) == 77, "nvn gets each call as it is, and the game what it returns");
@@ -350,9 +381,12 @@ static void TestSpeeds()
     Set(10);
     Check(HasRates(0.1, 0.1), "10% waits longer than nvn can");
     Set(200);
-    Check(HasRates(2, 2) && g_Intervals.back() == 0, "at 200%, the game doesn't wait for the screen");
+    Check(HasRates(2, 2) && g_Intervals.back() == 0 && Update().Status.NeedsOverlay120Hz, "at 200%, the game doesn't wait for the screen, which needs 120 hz for that");
     Set(400);
-    Check(HasRates(4, 4), "400% is the fastest");
+    Check(HasRates(2, 4), "400% is the fastest, but no screen has more than 120 pictures");
+    g_IsOnTv = true;
+    Check(HasRates(1, 4) && !Update().Status.NeedsOverlay120Hz && Update().Status.IsOnTv, "a tv only has 60");
+    g_IsOnTv = false;
     Set(50, false, true);
     Check(HasRates(1, 0.5), "the frame rate can stay as it is");
 
@@ -468,6 +502,7 @@ static void TestOldGames()
 {
     const auto ask = [](int interval)
     {
+        Show(1);
         g_Asked = {};
         ((u64 (*)(void*, int))g_SwapLink)(nullptr, interval);
         return g_Asked;
@@ -481,8 +516,17 @@ static void TestOldGames()
     Check(ask(0) == Asked(0, 60), "also at 60 fps");
     SetFrameRate(FrameRate_120);
     Check(ask(0) == Asked(1, 120) && ask(1) == Asked(1, 60), "above that, it can show 120 pictures");
+    Set(50);
+    Check(ask(0) == Asked(0, 60), "but not if it's slower");
+    Set(SpeedNormal);
     SetFrameRate(FrameRate_40);
     Check(ask(0) == Asked(1, 120), "40 needs that too");
+    SetFrameRate(FrameRate_Own);
+    Set(200);
+    Check(ask(0) == Asked(1, 120), "and so does a faster game");
+    g_IsOnTv = true;
+    Check(ask(0) == Asked(0, 60), "a tv can't");
+    g_IsOnTv = false;
     g_HasExtended = false;
     StartGame();
     Show(3);
@@ -509,7 +553,7 @@ static void TestScreen()
     OnCreateLayer(&layer, display);
     g_Vi.clear();
     Show(3);
-    Check(Update().Status.CanAskScreen && g_Vi.empty(), "the display isn't told anything at first");
+    Check(g_Vi.empty(), "the display isn't told anything at first");
     Check(choose(FrameRate_30).empty(), "or for fewer frames");
     Check(choose(FrameRate_60) == List{ "120 hz 7: on", "vrr 7: on" }, "for more, the game asks for 120 hz and vrr");
     Check(choose(FrameRate_120) == List{ "layer 9: 1/120" }, "above 60, each picture can be shorter too");
@@ -530,7 +574,7 @@ static void TestScreen()
     g_Vi.clear();
     g_IsOnTv = true;
     Show(3);
-    Check(g_Vi == List{ "120 hz 7: off", "vrr 7: on", "layer 9: 2/60" } && HasRates(1, 1) && g_Intervals.back() == 1, "on a tv, it has 60 fps, and the screen is the game's own");
+    Check(g_Vi == List{ "120 hz 7: off", "vrr 7: on", "layer 9: own" } && HasRates(1, 1) && g_Intervals.back() == 1, "on a tv, it has 60 fps, and nothing asks for more");
     g_Vi.clear();
     g_IsOnTv = false;
     Show(3);
@@ -548,7 +592,55 @@ static void TestScreen()
     StartGame();
     Show(3);
     Update();
-    Check(choose(FrameRate_120).empty() && !Update().Status.CanAskScreen, "the plugin knows if the game can't ask");
+    Check(choose(FrameRate_120).empty() && Update().Status.NeedsOverlay120Hz, "the plugin knows if the game can't ask");
+}
+
+static void TestLayerIntervals()
+{
+    NnDisplay* const display = (NnDisplay*)7;
+    NnLayer* layer;
+    const auto start = [&](int nvn_interval, int interval, int rate)
+    {
+        StartGame(nvn_interval);
+        OnCreateLayer(&layer, display);
+        OnSet120Hz(display, rate == 120);
+        OnSetLayerInterval(layer, interval, rate);
+        Show(3);
+        Update();
+    };
+    const auto has_rates = [](FrameRate rate, u32 percent, double frames)
+    {
+        SetFrameRate(rate);
+        Set(percent);
+        return HasRates(frames, percent / 100.0);
+    };
+    g_HasVi = true;
+    start(4, 4, 120);
+    Check(has_rates(FrameRate_Own, 100, 0.5) && has_rates(FrameRate_Own, 50, 0.25) && has_rates(FrameRate_Own, 75, 0.375), "a game with an interval of 4/120 has 30 fps, and fewer if it's slower");
+    Check(has_rates(FrameRate_60, 100, 1) && has_rates(FrameRate_30, 100, 0.5) && has_rates(FrameRate_120, 100, 2) && has_rates(FrameRate_40, 100, 2 / 3.0), "it can get any other frame rate");
+    Check(has_rates(FrameRate_120, 50, 1) && has_rates(FrameRate_120, 25, 0.5) && has_rates(FrameRate_120, 75, 1.5), "also if it's slower then");
+    Check(has_rates(FrameRate_Own, 100, 0.5) && g_LayerFraction == std::pair(4, 120), "and then its own again");
+    start(1, 1, 120);
+    Check(has_rates(FrameRate_Own, 100, 2) && has_rates(FrameRate_Own, 50, 1) && has_rates(FrameRate_60, 100, 1) && has_rates(FrameRate_30, 100, 0.5), "one with 120 fps can get fewer");
+    start(1, 1, 50);
+    Check(has_rates(FrameRate_Own, 50, 50 / 120.0) && has_rates(FrameRate_30, 100, 0.5) && has_rates(FrameRate_60, 200, 2), "so can one with vrr");
+
+    SetFrameRate(FrameRate_30);
+    Set(SpeedNormal);
+    Show(2);
+    g_Vi.clear();
+    OnSetLayerInterval((NnLayer*)5, 1, 30);
+    Check(g_Vi == std::vector<std::string>{ "layer 5: 1/30" } && g_LayerInterval == (1 << 16 | 50), "a layer for something else is left alone");
+
+    SetFrameRate(FrameRate_60);
+    Show(2);
+    g_Vi.clear();
+    g_IsOnTv = true;
+    OnCreateLayer(&layer, display);
+    Show(2);
+    Check(g_Vi == std::vector<std::string>{ "120 hz 7: off", "vrr 7: off" }, "it doesn't ask for more on a tv, also if the game makes a new layer for that");
+    g_IsOnTv = false;
+    g_HasVi = false;
 }
 
 static void TestTime()
@@ -895,6 +987,7 @@ int main()
     TestFrameRate();
     TestOldGames();
     TestScreen();
+    TestLayerIntervals();
     TestTime();
     TestPause();
     TestClosing();

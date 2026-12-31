@@ -24,13 +24,13 @@ static AutoSave<Settings> g_Save(OwnName);
 static bool               g_HasSwitchFailed;
 
 // without the hud, the plugin wouldn't notice that a game with another frame rate started, and the overlay couldn't ask for
-// 120 hz. it can be empty
-static void UpdateHudShown() { Overlay_SetHudShown(g_Settings.Shown || !g_Settings.FrameRates.empty()); }
+// 120 hz, which faster games need too. it can be empty
+static void UpdateHudShown(u32 percent) { Overlay_SetHudShown(g_Settings.Shown || !g_Settings.FrameRates.empty() || percent > SpeedNormal); }
 
 static void LoadSettings()
 {
     g_Save.Load<0x2000>(g_Settings); // for more than 150 games
-    UpdateHudShown();
+    UpdateHudShown(SpeedNormal);
 }
 
 static Speed& UpdateSpeed()
@@ -44,8 +44,8 @@ static Speed& UpdateSpeed()
         speed.Command = wanted;
         Speed_Send();
     }
-    // see AsksScreen() in the module
-    Plugin_Ask120Hz(Overlay_GetStatus().Handheld && speed.CanChange() && speed.Command.FrameRate >= FrameRate_40 && !speed.Status.CanAskScreen);
+    UpdateHudShown(speed.Command.Percent);
+    Plugin_Ask120Hz(Overlay_GetStatus().Handheld && speed.CanChange() && speed.Status.NeedsOverlay120Hz);
     return speed;
 }
 
@@ -101,9 +101,7 @@ static SpeedInfo GetInfo(const Speed& speed)
         return { "Waiting", OverlayDot_Busy, "Waiting for the first frame. If this doesn't\ngo away, it doesn't work with this game." };
     if (speed.Command.IsPaused)
         return { "Paused", OverlayDot_Busy, "Paused. The music keeps playing." };
-    const bool has_effect = speed.Command.Percent == SpeedNormal || speed.Status.HasClock;
-    return { GetChangeText(speed.Command), OverlayDot_Good, has_effect ? "The speed stays until you close the game.\nThe frame rate is saved for each game." :
-        "This game doesn't ask for the time, so it may\nonly get more or fewer frames." };
+    return { GetChangeText(speed.Command), OverlayDot_Good, "The speed stays until you close the game.\nThe frame rate is saved for each game." };
 }
 
 static ImU32 GetHelpColor(OverlayDot dot) { return dot == OverlayDot_Error ? Theme::ErrorColor : dot == OverlayDot_Busy ? Theme::BusyColor : Theme::DimColor; }
@@ -208,7 +206,6 @@ static void DrawContents(Speed& speed)
     if (rows.Switch("Same frame rate at any speed", &keeps_frames, "Smoother, but some games won't change speed"))
         g_Settings.ChangeFrames = !keeps_frames;
     rows.Switch("Show the speed during the game", &g_Settings.Shown);
-    UpdateHudShown();
     g_Save.Update(g_Settings, before);
 }
 

@@ -3,7 +3,7 @@
 #include <switch.h>
 
 static constexpr u64 SpeedMagic = 0x314445455053584E; // NXSPEED1
-static constexpr u32 SpeedVersion = 3;
+static constexpr u32 SpeedVersion = 4;
 static constexpr u32 SpeedNormal = 100;
 
 // at the normal speed
@@ -43,10 +43,10 @@ struct SpeedCommand
 // from the module
 struct SpeedStatus
 {
-    u32 FrameCount;      // 0 if it can't see the game's frames, or not yet. nothing works without them
-    u32 HasClock;        // the game has asked for the time
-    u32 HasOtherCounter; // like lite salt. the module does nothing then
-    u32 CanAskScreen;    // for 120 hz and vrr. the sdk of older games can't, then the overlay has to
+    u32 FrameCount;        // 0 if it can't see the game's frames, or not yet. nothing works without them
+    u32 HasOtherCounter;   // like lite salt. the module does nothing then
+    u32 IsOnTv;            // for the game. older games can also be told that in handheld, by a setting of the console
+    u32 NeedsOverlay120Hz; // the sdk of older games can't ask for it
 };
 
 struct SpeedLink

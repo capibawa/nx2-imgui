@@ -12,7 +12,16 @@ public:
     std::string LoadError;
     bool        Failed = false;
 
+    // of the plugin
+    explicit AutoSave(const char* name) : m_Name(name) {}
+
     bool CanSave() const { return LoadError.empty(); }
+
+    // for Theme::FooterHint(), or empty
+    std::string GetError() const
+    {
+        return Failed ? "Can't save settings. See\n/logs/" + std::string(m_Name) + ".log" : LoadError;
+    }
 
     template<size_t N> void Load(T& settings)
     {
@@ -51,6 +60,7 @@ public:
     }
 
 private:
-    T   m_Attempted;
-    u64 m_ChangedAt = 0;
+    const char* m_Name;
+    T           m_Attempted;
+    u64         m_ChangedAt = 0;
 };

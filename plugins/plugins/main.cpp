@@ -180,8 +180,8 @@ static void DrawMenu()
             DrawList(m);
         if (m.CantSave)
         {
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Theme::Gap);
-            Theme::SmallHint("Can't save startup settings. See /logs/nx2-imgui-plugins.log", Width, Theme::ErrorColor);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (Theme::RowHeight - Theme::ControlHeight) / 2);
+            Theme::Footer([] { Theme::FooterHint("Can't save startup settings. See /logs/nx2-imgui-plugins.log", Width, Theme::ErrorColor); });
         }
     }
     Bundled::EndWindow();

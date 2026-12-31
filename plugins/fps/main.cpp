@@ -8,12 +8,13 @@
 #include "ready.h"
 #include <string.h>
 
+static constexpr char  OwnName[] = "nx2-imgui-fps";
 static constexpr u32   IntervalMs = 500;
 static constexpr float MenuWidth = 520;
 static constexpr u32   GameCores = 0x3F; // the console has the other two for itself
 
 static Settings g_Settings;
-static AutoSave<Settings> g_Save;
+static AutoSave<Settings> g_Save(OwnName);
 static HudData  g_Data;
 static u64      g_DataPid; // the game that it's about
 static Result   g_SamplerError;
@@ -132,10 +133,8 @@ static void DrawFooter()
     static constexpr float button_width = 88;
     static constexpr float width = MenuWidth - button_width - Theme::Gap;
     const FpsStatus status = GetStatus();
-    if (!g_Save.CanSave())
-        Theme::FooterHint(g_Save.LoadError.c_str(), width, Theme::ErrorColor);
-    else if (g_Save.Failed)
-        Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-fps.log", width, Theme::ErrorColor);
+    if (const std::string error = g_Save.GetError(); !error.empty())
+        Theme::FooterHint(error.c_str(), width, Theme::ErrorColor);
     else
         Theme::FooterHint(status.Help, width, status.Color);
     if (Theme::Button("Reset", ImVec2(button_width, 0)))
@@ -164,7 +163,7 @@ void Plugin_OnReady() { GameCounter_Start(FrameCounterFile); }
 
 int main()
 {
-    OverlayInfo info = Bundled::Info("nx2-imgui-fps", "FPS", DrawMenu);
+    OverlayInfo info = Bundled::Info(OwnName, "FPS", DrawMenu);
     info.OnDrawHud = DrawHud;
     info.OnDescribe = [] { return GetStatus().Text; };
     info.OnGetDot = [] { return GetStatus().Dot; };

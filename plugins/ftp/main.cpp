@@ -35,7 +35,7 @@ enum Page
 };
 
 static Settings g_Settings;
-static AutoSave<Settings> g_Save;
+static AutoSave<Settings> g_Save(OwnName);
 static bool     g_IsOn;
 static bool     g_HasBadPort; // was typed, until something else is pressed
 static Page     g_Page, g_LastPage;
@@ -398,12 +398,10 @@ static void DrawMenu()
         case Page_Folders: DrawFolders(); break;
         }
         g_Save.Update(g_Settings, before);
-        if (g_HasBadPort)
-            Theme::SmallHint(("Enter a port from 1 to " + std::to_string(MaxPort) + ".").c_str(), Width, Theme::ErrorColor);
-        if (g_Page == Page_Main && !g_Save.CanSave())
-            Theme::SmallHint(g_Save.LoadError.c_str(), Width, Theme::ErrorColor);
-        else if (g_Save.Failed)
-            Theme::SmallHint("Can't save settings. See /logs/nx2-imgui-ftp.log", Width, Theme::ErrorColor);
+        const std::string error = g_HasBadPort ? "Enter a port from 1 to " + std::to_string(MaxPort) + "." : g_Save.GetError();
+        // elsewhere, what is in the file doesn't matter
+        if (!error.empty() && (g_Page == Page_Main || g_Save.CanSave()))
+            Theme::Footer([&] { Theme::FooterHint(error.c_str(), Width, Theme::ErrorColor); });
     }
     Bundled::EndWindow(is_first_page);
     if (was_on != g_IsOn || before.Server != g_Settings.Server)

@@ -11,6 +11,7 @@
 #include "speed.h"
 #include <algorithm>
 
+static constexpr char  OwnName[] = "nx2-imgui-game-tuner";
 static constexpr float Width = 520;
 // the normal one is in the middle of the slider
 static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 400 };
@@ -19,7 +20,7 @@ static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 
 static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "60 fps", "120 fps", "Uncapped" };
 
 static Settings           g_Settings;
-static AutoSave<Settings> g_Save;
+static AutoSave<Settings> g_Save(OwnName);
 static bool               g_HasSwitchFailed;
 
 // without the hud, the plugin wouldn't notice that a game with another frame rate started, and the overlay couldn't ask for
@@ -146,10 +147,8 @@ static void DrawFooter(const Speed& speed)
     const SpeedInfo info = GetInfo(speed);
     if (g_HasSwitchFailed)
         Theme::FooterHint("Can't change that. See\n/logs/nx2-imgui-game-tuner.log", Width, Theme::ErrorColor);
-    else if (!g_Save.CanSave())
-        Theme::FooterHint(g_Save.LoadError.c_str(), Width, Theme::ErrorColor);
-    else if (g_Save.Failed)
-        Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-game-tuner.log", Width, Theme::ErrorColor);
+    else if (const std::string error = g_Save.GetError(); !error.empty())
+        Theme::FooterHint(error.c_str(), Width, Theme::ErrorColor);
     else
         Theme::FooterHint(info.Help, Width, GetHelpColor(info.Dot));
 }
@@ -228,7 +227,7 @@ void Plugin_OnReady() { Modules_Start(SpeedModule); }
 
 int main()
 {
-    OverlayInfo info = Bundled::Info("nx2-imgui-game-tuner", "Game Tuner", DrawMenu);
+    OverlayInfo info = Bundled::Info(OwnName, "Game Tuner", DrawMenu);
     info.OnDrawHud = DrawHud;
     info.OnOpenMenu = [] { g_HasSwitchFailed = false; };
     info.OnDescribe = [] { return GetInfo(UpdateSpeed()).Text; };

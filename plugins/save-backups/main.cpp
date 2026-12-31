@@ -47,7 +47,7 @@ struct Row
 };
 
 static Settings           g_Settings;
-static AutoSave<Settings> g_Save;
+static AutoSave<Settings> g_Save(OwnName);
 static Page               g_Page, g_LastPage;
 static bool               g_IsNewPage, g_HasLostFocus; // what had it is gone
 static u64                g_Game;
@@ -632,10 +632,8 @@ static void DrawSettings(const Manager& m)
             rows.Text("Space in use", Theme::GetSizeText(size).c_str());
         }
         StateText text = { Theme::DimColor, "Backups are in /config/nx2-imgui-save-backups." };
-        if (!g_Save.CanSave())
-            text = { Theme::ErrorColor, g_Save.LoadError };
-        else if (g_Save.Failed)
-            text = { Theme::ErrorColor, GetLogText("Can't save settings.") };
+        if (const std::string error = g_Save.GetError(); !error.empty())
+            text = { Theme::ErrorColor, error };
         Theme::Footer([&] { Theme::FooterHint(text.Text.c_str(), Width, text.Color); });
     });
     if (goes_back)

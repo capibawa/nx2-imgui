@@ -17,7 +17,7 @@ static constexpr float Width = 520;
 static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 400 };
 
 // like FrameRate
-static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "60 fps", "120 fps" };
+static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "40 fps", "60 fps", "120 fps" };
 
 static Settings           g_Settings;
 static AutoSave<Settings> g_Save(OwnName);
@@ -44,8 +44,8 @@ static Speed& UpdateSpeed()
         speed.Command = wanted;
         Speed_Send();
     }
-    // see GetFrameRate() in the module
-    Plugin_Ask120Hz(Overlay_GetStatus().Handheld && speed.CanChange() && speed.Command.FrameRate >= FrameRate_60 && !speed.Status.CanAskScreen);
+    // see AsksScreen() in the module
+    Plugin_Ask120Hz(Overlay_GetStatus().Handheld && speed.CanChange() && speed.Command.FrameRate >= FrameRate_40 && !speed.Status.CanAskScreen);
     return speed;
 }
 
@@ -161,8 +161,8 @@ static const char* GetFrameRateHint(const Speed& speed, FrameRate rate)
         return "Can't use this game's patch, see the log";
     if (speed.Patch == PatchState_Blocked)
         return "Can't change the game's code yet";
-    if (rate > FrameRate_60 && !Overlay_GetStatus().Handheld)
-        return "60 fps at most on a TV";
+    if (!Overlay_GetStatus().Handheld && Needs120Hz(rate))
+        return rate == FrameRate_40 ? "40 fps only works in handheld" : "60 fps at most on a TV";
     if (speed.Patch == PatchState_Ready && Patches_HasRate(rate))
         return "Uses the patch for this game";
     return rate == FrameRate_Own ? "More frames can also make a game faster" : "Wrong speed? Go back to \"Game's own\"";

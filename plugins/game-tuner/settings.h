@@ -29,7 +29,7 @@ struct Settings
 };
 
 // in the file, like frame_rate_0100000000010000 = 60
-static constexpr std::string_view FrameRatePrefix = "frame_rate_", FrameRateValues[] = { "", "30", "60", "120" };
+static constexpr std::string_view FrameRatePrefix = "frame_rate_", FrameRateValues[] = { "", "30", "40", "60", "120" };
 
 inline bool Settings_ParseFrameRate(std::string_view id, std::string_view value, Settings& settings)
 {

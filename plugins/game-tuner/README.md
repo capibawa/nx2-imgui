@@ -3,7 +3,7 @@
 With this plugin you can change how a game runs:
 
 - **[Speed](#changing-the-speed):** slow it down, speed it up, or pause it and go through it one frame at a time.
-- **[Frame rate](#changing-the-frame-rate):** let it run at 60 or 120 fps, or hold it at 30.
+- **[Frame rate](#changing-the-frame-rate):** let it run at 60 or 120 fps, or hold it at 30 or 40.
 - **[Patches](#patches-for-single-games):** add changes for games that need more than that.
 
 If you have this plugin under its old name, Game Speed, see [how to switch](#switching-from-game-speed).
@@ -49,6 +49,8 @@ If nothing changes, the game either has a limit that the plugin can't reach, or 
 
 You can also hold a game with 60 fps at 30. Those that go by their frames then run at half speed.
 
+If a game can't keep up 60 fps, try "40 fps". It's smoother than 30, and a steady 40 can look better than a frame rate that keeps changing. It only works in handheld, because it needs a 120 Hz screen. On a TV, the game has its own frame rate instead.
+
 The plugin saves the frame rate for each game, so you only have to choose it once. "Normal" doesn't change it.
 
 ### Patches for single games
@@ -59,7 +61,7 @@ Some games need a few changes to their code before they can run faster, for exam
 
 Its name is the first 16 digits of the game's build ID, like `0123456789ABCDEF.txt`. If you add it while the game is running, restart the game.
 
-The game only gets the changes while you've chosen a frame rate that the patch is for. The menu then says "Uses the patch for this game". With any other frame rate, the game has its own code again. On a TV, where games get 60 fps at most, "120 fps" uses the changes for 60, but the menu then says "60 fps at most on a TV" instead. If the patch doesn't fit the game, the plugin doesn't change anything, and `/logs/nx2-imgui-game-tuner.log` says why. If the menu says "Can't change the game's code yet", the plugin can't write the changes at the moment, but it keeps trying.
+The game only gets the changes while you've chosen a frame rate that the patch is for. The menu then says "Uses the patch for this game". With any other frame rate, the game has its own code again. On a TV, where games get 60 fps at most, "120 fps" uses the changes for 60, but the menu then says "60 fps at most on a TV" instead. "40 fps" doesn't use any there. If the patch doesn't fit the game, the plugin doesn't change anything, and `/logs/nx2-imgui-game-tuner.log` says why. If the menu says "Can't change the game's code yet", the plugin can't write the changes at the moment, but it keeps trying.
 
 Only use patches from people you trust. A bad one can crash the game or damage its save data.
 
@@ -71,7 +73,7 @@ To write one yourself, list the changes below the frame rate that they're for:
 1a2b3c = 7100111f 7100211f
 ```
 
-- The frame rate can be `[30]`, `[60]` or `[120]`, and a file can have several of them.
+- The frame rate can be `[30]`, `[40]`, `[60]` or `[120]`, and a file can have several of them.
 - Each line has a place in the game's main code file, then the four bytes the game has there, then the ones it gets. All of them are hexadecimal, and the bytes are written as one number, the way a disassembler shows an instruction.
 - The game keeps running in the meantime. The changes are made one by one from top to bottom, and taken back from bottom to top, so put those first that the others need.
 

@@ -3,7 +3,7 @@
 #include <switch.h>
 
 static constexpr u64 SpeedMagic = 0x314445455053584E; // NXSPEED1
-static constexpr u32 SpeedVersion = 2;
+static constexpr u32 SpeedVersion = 3;
 static constexpr u32 SpeedNormal = 100;
 
 // at the normal speed
@@ -11,9 +11,22 @@ enum FrameRate : u32
 {
     FrameRate_Own, // what the game wants
     FrameRate_30,
+    FrameRate_40,
     FrameRate_60,
     FrameRate_120,
 };
+
+// with 60 hz, every other frame would be there for twice as long at 40 fps
+constexpr bool Needs120Hz(FrameRate rate) { return rate == FrameRate_40 || rate == FrameRate_120; }
+
+// for 120 hz, the console can change the resolution of a tv. games don't expect that, and then only a part of their picture is
+// visible. so they stay at 60 hz there
+constexpr FrameRate LimitFrameRate(FrameRate rate, bool is_on_tv)
+{
+    if (!is_on_tv || !Needs120Hz(rate))
+        return rate;
+    return rate == FrameRate_120 ? FrameRate_60 : FrameRate_Own;
+}
 
 // from the plugin. each of them works without the others, so it doesn't matter if the game sees one of them a frame later
 struct SpeedCommand

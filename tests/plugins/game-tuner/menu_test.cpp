@@ -156,7 +156,15 @@ int main()
     ChooseNextFrameRate();
     const bool is_30 = g_Speed.Command.FrameRate == FrameRate_30;
     ChooseNextFrameRate();
-    Check(is_30 && g_Speed.Command.FrameRate == FrameRate_60 && g_Sends == sends + 2 && g_Speed.Command.Percent == SpeedNormal, "the frame rate can change without another speed");
+    const bool is_40 = g_Speed.Command.FrameRate == FrameRate_40 && strcmp(g_Info.OnDescribe(), "40 fps") == 0;
+    Check(g_Asks120Hz && strcmp(GetFrameRateHint(g_Speed, FrameRate_40), "40 fps only works in handheld") != 0, "40 fps needs a screen with 120 hz");
+    g_Status.Handheld = false;
+    Frames(2);
+    Check(!g_Asks120Hz && strcmp(GetFrameRateHint(g_Speed, FrameRate_40), "40 fps only works in handheld") == 0, "so the menu says that it's only for handheld");
+    g_Status.Handheld = true;
+    Frames(2);
+    ChooseNextFrameRate();
+    Check(is_30 && is_40 && g_Speed.Command.FrameRate == FrameRate_60 && g_Sends == sends + 3 && g_Speed.Command.Percent == SpeedNormal, "the frame rate can change without another speed");
     static constexpr char saved[] = "shown = 1\nchange_frames = 1\nframe_rate_0000000000000001 = 60\n";
     Check(g_File == saved && strcmp(g_Info.OnDescribe(), "60 fps") == 0, "it's saved for this game, and the list shows it");
     const float height = GetMenu()->Size.y;
@@ -288,8 +296,8 @@ int main()
     Check(fits, "and the menu has space for it");
 
     Settings settings;
-    Check(Settings_Parse("frame_rate_0100000000010000 = 120\nframe_rate_01000000000a0000 = 30\nshown = 0", settings).empty() && settings.GetFrameRate(0x0100000000010000) == FrameRate_120 &&
-          settings.GetFrameRate(0x01000000000A0000) == FrameRate_30 && settings.GetFrameRate(5) == FrameRate_Own && settings.Shown == 0, "the frame rates of several games can be read");
+    Check(Settings_Parse("frame_rate_0100000000010000 = 120\nframe_rate_01000000000a0000 = 40\nshown = 0", settings).empty() && settings.GetFrameRate(0x0100000000010000) == FrameRate_120 &&
+          settings.GetFrameRate(0x01000000000A0000) == FrameRate_40 && settings.GetFrameRate(5) == FrameRate_Own && settings.Shown == 0, "the frame rates of several games can be read");
     const std::string text = Settings_Format(settings);
     Settings again;
     Check(Settings_Parse(text.c_str(), again).empty() && again == settings, "and written");

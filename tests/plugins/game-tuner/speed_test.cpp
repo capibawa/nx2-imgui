@@ -389,6 +389,38 @@ static void TestFrameRate()
     Check(IsNear(GameTime() - start, 5 * (double)Picture), "a single frame is as long as the others");
     Set(SpeedNormal);
 
+    SetFrameRate(FrameRate_40);
+    Check(HasRates(2 / 3.0, 1) && *std::max_element(g_Intervals.begin(), g_Intervals.end()) == 0 && g_Interval == 2 && g_PatchedRate == FrameRate_40, "40 fps doesn't wait for the screen, or its frames would have different lengths");
+    u64 shortest = Picture * 10, longest = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        const u64 before = g_Ns;
+        Show(1);
+        shortest = std::min(shortest, g_Ns - before);
+        longest = std::max(longest, g_Ns - before);
+    }
+    Check(longest - shortest < 1000, "each one is as long as the others");
+    Set(50);
+    Check(HasRates(1 / 3.0, 0.5), "at half speed, that's 20");
+    Set(SpeedNormal, true);
+    g_OnSleep = []
+    {
+        Speed_Update(g_Pid).Command.StepId++;
+        Speed_Send();
+        Speed_Update(g_Pid);
+    };
+    const s64 paused = GameTime();
+    Show(4);
+    g_OnSleep = nullptr;
+    Check(IsNear(GameTime() - paused, 6 * (double)Picture), "and a single frame is as long as one of 40");
+    Set(SpeedNormal);
+    g_IsOnTv = true;
+    g_Status.Handheld = false;
+    Update();
+    Check(HasRates(0.5, 1) && g_Intervals.back() == 2 && g_PatchedRate == FrameRate_Own, "on a tv, it's the game's own instead, also for the patch");
+    g_IsOnTv = false;
+    g_Status.Handheld = true;
+
     SetFrameRate(FrameRate_120);
     Check(HasRates(2, 1) && g_Intervals.back() == 0 && g_Interval == 2, "120 fps doesn't wait for the screen, but isn't faster than that");
     Check(g_PatchedRate == FrameRate_120, "it uses the patch for that");
@@ -442,6 +474,8 @@ static void TestOldGames()
     Check(ask(0) == Asked(0, 60), "also at 60 fps");
     SetFrameRate(FrameRate_120);
     Check(ask(0) == Asked(1, 120) && ask(1) == Asked(1, 60), "above that, it can show 120 pictures");
+    SetFrameRate(FrameRate_40);
+    Check(ask(0) == Asked(1, 120), "40 needs that too");
     g_HasExtended = false;
     StartGame();
     Show(3);
@@ -473,6 +507,7 @@ static void TestScreen()
     Check(choose(FrameRate_60) == List{ "120 hz 7: on", "vrr 7: on" }, "for more, the game asks for 120 hz and vrr");
     Check(choose(FrameRate_120) == List{ "layer 9: 1/120" }, "above 60, each picture can be shorter too");
     Check(choose(FrameRate_120).empty(), "it only asks once");
+    Check(choose(FrameRate_40).empty(), "40 needs the same");
     Check(choose(FrameRate_Own) == List{ "120 hz 7: off", "vrr 7: off", "layer 9: own" }, "and then everything is as before");
 
     OnSetVrr(display, true);

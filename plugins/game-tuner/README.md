@@ -59,7 +59,7 @@ Some games need a few changes to their code before they can run faster, for exam
 
 Its name is the first 16 digits of the game's build ID, like `0123456789ABCDEF.txt`. If you add it while the game is running, restart the game.
 
-The game only gets the changes while you've chosen a frame rate that the patch is for. The menu then says "Uses the patch for this game". With any other frame rate, the game has its own code again. On a TV, where games get 60 fps at most, "120 fps" and "Uncapped" use the changes for 60. If the patch doesn't fit the game, the plugin doesn't change anything, and `/logs/nx2-imgui-game-tuner.log` says why. If the menu says "Can't change the game's code yet", the plugin can't write the changes at the moment, but it keeps trying.
+The game only gets the changes while you've chosen a frame rate that the patch is for. The menu then says "Uses the patch for this game". With any other frame rate, the game has its own code again. On a TV, where games get 60 fps at most, "120 fps" and "Uncapped" use the changes for 60, but the menu then says "60 fps at most on a TV" instead. If the patch doesn't fit the game, the plugin doesn't change anything, and `/logs/nx2-imgui-game-tuner.log` says why. If the menu says "Can't change the game's code yet", the plugin can't write the changes at the moment, but it keeps trying.
 
 Only use patches from people you trust. A bad one can crash the game or damage its save data.
 

@@ -251,7 +251,7 @@ static ImRect GetFilled()
 {
     ImRect filled(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
     for (const ImDrawVert& vertex : ImGui::FindWindowByName("test")->DrawList->VtxBuffer)
-        if (vertex.col == Theme::MainColor)
+        if (vertex.col == Theme::MainColor || vertex.col == Theme::AccentColor)
             filled.Add(vertex.pos);
     return filled;
 }
@@ -422,7 +422,7 @@ static void CheckDisabledSlider()
         static float value = 0.5f;
         ImGui::BeginDisabled();
         filled = ImGui::GetColorU32(Theme::AccentColor);
-        empty = ImGui::GetColorU32(Theme::Detail::OutlineColor);
+        empty = ImGui::GetColorU32(Theme::Detail::TrackColor);
         Theme::Slider("Volume", &value, 0.0f, 1.0f);
         box = GetItem();
         ImGui::EndDisabled();
@@ -438,6 +438,74 @@ static void CheckDisabledSlider()
     const float handle = box.GetCenter().x, radius = Theme::Detail::HandleSize / 2;
     Check(filled_end > box.Min.x && filled_end < handle - radius + 1.5f && empty_start < box.Max.x && empty_start > handle + radius - 1.5f,
           "the track doesn't show through the handle of a disabled slider");
+}
+
+static void CheckPageTitle()
+{
+    static bool is_first;
+    static float page, body, back_middle;
+    static int backs;
+    const auto draw = []
+    {
+        if (!is_first)
+            ImGui::TextUnformatted("Above");
+        page = ImGui::GetCursorPosY();
+        backs += Theme::Page({ "Page" }, 400, []
+        {
+            body = ImGui::GetCursorScreenPos().y;
+            ImGui::Dummy(ImVec2(400, 100));
+        });
+        back_middle = GetItem().GetCenter().y;
+    };
+    is_first = true;
+    Show(draw);
+    const ImGuiWindow* window = ImGui::FindWindowByName("test");
+    const float height = window->Size.y;
+    const bool is_in_title = body < window->InnerRect.Min.y + Theme::RowHeight / 2;
+    Tap(ImVec2(window->Pos.x + Theme::WindowPadding + 400 - 20, window->Pos.y + Theme::WindowPadding + Theme::ControlHeight / 2));
+    Check(is_in_title && backs == 1, "at the top of a window, a page has its title and its button in the place of the window's title");
+    is_first = false;
+    Show(draw);
+    Check(body > window->InnerRect.Min.y + Theme::RowHeight && window->Size.y > height + Theme::RowHeight / 2, "below something else, it leaves that one alone");
+}
+
+static void CheckFades()
+{
+    static ImGuiWindow* list;
+    Show([]
+    {
+        Theme::BeginList("rows", 400, 10, 3.5f);
+        for (const char* name : { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" })
+            Theme::RowLink({ name });
+        list = ImGui::GetCurrentWindow();
+        Theme::EndList();
+    });
+    // what is drawn in the color of the menu, over the rows
+    const auto has_fade = [](float y)
+    {
+        for (const ImDrawVert& v : list->DrawList->VtxBuffer)
+            if (v.col == Theme::Detail::MenuColor && v.pos.y == y)
+                return true;
+        return false;
+    };
+    const auto is_faded = [&](bool top, bool bottom) { return has_fade(list->InnerRect.Min.y) == top && has_fade(list->InnerRect.Max.y) == bottom; };
+    const auto scroll = [](float y)
+    {
+        ImGui::SetScrollY(list, y);
+        Frames({}, 3);
+    };
+    const bool at_top = is_faded(false, true);
+    scroll(100);
+    const bool in_middle = is_faded(true, true);
+    scroll(list->ScrollMax.y);
+    Check(at_top && in_middle && is_faded(true, false), "a list fades out where there is more of it");
+    for (int i = 0; i < 12; i++)
+        Press(HidNpadButton_Up);
+    const bool on_first = is_faded(false, true);
+    for (int i = 0; i < 3; i++)
+        Press(HidNpadButton_Down);
+    const ImRect row = ImGui::WindowRectRelToAbs(list, list->NavRectRel[0]);
+    Check(on_first && list->Scroll.y > 0 && row.Max.y > list->InnerRect.Max.y - 26 && !has_fade(list->InnerRect.Max.y), "but not over the highlight");
 }
 
 static void CheckEmptyList()
@@ -486,6 +554,8 @@ int main()
     CheckWidth();
     CheckClippedRows();
     CheckDisabledSlider();
+    CheckPageTitle();
+    CheckFades();
     CheckEmptyList();
     CheckSettings();
     ImGui::DestroyContext();

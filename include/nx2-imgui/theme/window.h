@@ -48,63 +48,12 @@ inline void PushScrollbarColor(const ImGuiWindow* window)
 {
     ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, window == ImGui::GetCurrentContext()->NavWindow ? DimColor : OutlineColor);
 }
-}
 
-// ImGui::BeginChild() with the scrollbar next to it, in the padding of the window. a finger can scroll from anywhere in it,
-// and highlights can be wider than it by RowPadding. always call EndScrollArea()
-inline void BeginScrollArea(const char* name, ImVec2 size)
+// a soft shadow around a box, a bit lower than the box itself. the part that the box covers is left out, because the cpu would
+// need long to draw it. that's why it can also be drawn after the box
+inline void DrawShadow(ImDrawList* list, const ImRect& box, float rounding, float strength = 0.3f)
 {
-    ImGui::BeginChild(name, size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
-    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
-    ImGui::PushClipRect(ImVec2(clip.Min.x - RowPadding, clip.Min.y), ImVec2(clip.Max.x + RowPadding, clip.Max.y), false);
-}
-
-inline void EndScrollArea()
-{
-    ImGui::PopClipRect();
-    ImGuiWindow* area = ImGui::GetCurrentWindow();
-    if (area->ScrollMax.y > 0)
-    {
-        const ImRect inner = area->InnerRect, bar(inner.Max.x, inner.Min.y, inner.Max.x + ImGui::GetStyle().ScrollbarSize, inner.Max.y);
-        const float end = ImMin(bar.Max.x, area->ParentWindow->InnerRect.Max.x);
-        // or a finger on the scrollbar would touch the window around it. imgui adds the touch padding again
-        area->OuterRectClipped.Max.x = end - ImGui::GetStyle().TouchExtraPadding.x;
-        ImGui::PushClipRect(ImVec2(bar.Min.x, area->OuterRectClipped.Min.y), ImVec2(end, area->OuterRectClipped.Max.y), false);
-        Detail::PushScrollbarColor(area);
-        ImS64 scroll = (ImS64)area->Scroll.y;
-        const ImS64 visible = (ImS64)inner.GetHeight();
-        if (ImGui::ScrollbarEx(bar, ImGui::GetWindowScrollbarID(area, ImGuiAxis_Y), ImGuiAxis_Y, &scroll, visible, visible + (ImS64)area->ScrollMax.y))
-            ImGui::SetScrollY((float)scroll);
-        ImGui::PopStyleColor();
-        ImGui::PopClipRect();
-    }
-    DragWindow();
-    ImGui::EndChild();
-}
-
-namespace Detail
-{
-// aligns the title with the content
-inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
-{
-    if (!(ImGui::GetCurrentContext()->NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize))
-        flags |= ImGuiWindowFlags_AlwaysAutoResize;
-    ImGui::PushFont(nullptr, TitleTextSize);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (ControlHeight - TitleTextSize) / 2));
-    PushScrollbarColor(ImGui::FindWindowByName(title));
-    flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
-    const bool is_shown = flags & ImGuiWindowFlags_Modal ? ImGui::BeginPopupModal(title, open, flags) : ImGui::Begin(title, open, flags);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-    ImGui::PopFont();
-    return is_shown;
-}
-
-// a soft ring around a box, a bit lower than it. nothing is drawn below the box, as the cpu would need long for that. so it can
-// also be drawn after it
-inline void DrawShadow(ImDrawList* list, const ImRect& box, float rounding)
-{
-    static constexpr float size = 18, offset = 5, strength = 0.3f;
+    static constexpr float size = 18, offset = 5;
     static constexpr int steps = 4, corner_points = 9, points = 4 * corner_points; // more steps look rounder
     const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
     list->PushClipRectFullScreen();
@@ -133,7 +82,98 @@ inline void DrawShadow(ImDrawList* list, const ImRect& box, float rounding)
     list->PopClipRect();
 }
 
-// and the shadow. a footer goes up to the sides and would cover imgui's own border
+// for dropdown lists and other popups. they open on top of a menu, and a light menu would look dirty with the usual shadow
+inline void DrawPopupShadow()
+{
+    DrawShadow(ImGui::GetWindowDrawList(), ImGui::GetCurrentWindow()->Rect(), ImGui::GetStyle().PopupRounding, g_WantsLight ? 0.16f : 0.3f);
+}
+
+inline ImU32 GetBackColor(const ImGuiWindow* area)
+{
+    const ImGuiWindow* behind = area->ParentWindow;
+    return ImGui::GetColorU32(behind->ChildFlags & ImGuiChildFlags_FrameStyle ? ImGuiCol_FrameBg : behind->Flags & ImGuiWindowFlags_Popup ? ImGuiCol_PopupBg : ImGuiCol_WindowBg);
+}
+
+// lets the rows at the top or bottom fade out if there are more behind them. never over the highlight, which has to stay readable
+inline void DrawFades(const ImGuiWindow* area)
+{
+    static constexpr float height = 26, space = 8; // what the highlight can need around its row
+    const ImRect inner = area->InnerRect;
+    float above = ImMin(area->Scroll.y * 2, height), below = ImMin((area->ScrollMax.y - area->Scroll.y) * 2, height);
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    if (g.NavWindow == area && g.NavCursorVisible)
+    {
+        const ImRect focused = ImGui::WindowRectRelToAbs(g.NavWindow, area->NavRectRel[ImGuiNavLayer_Main]);
+        if (focused.Min.y - space < inner.Min.y + above && focused.Max.y > inner.Min.y)
+            above = 0;
+        if (focused.Max.y + space > inner.Max.y - below && focused.Min.y < inner.Max.y)
+            below = 0;
+    }
+    const float left = inner.Min.x - RowPadding;
+    const ImU32 color = GetBackColor(area), clear = color & ~IM_COL32_A_MASK;
+    if (above > 0)
+        area->DrawList->AddRectFilledMultiColor(ImVec2(left, inner.Min.y), ImVec2(inner.Max.x, inner.Min.y + above), color, color, clear, clear);
+    if (below > 0)
+        area->DrawList->AddRectFilledMultiColor(ImVec2(left, inner.Max.y - below), inner.Max, clear, clear, color, color);
+}
+}
+
+// ImGui::BeginChild() with the scrollbar next to it, in the padding of the window. a finger can scroll from anywhere in it,
+// and highlights can be wider than it by RowPadding. always call EndScrollArea()
+inline void BeginScrollArea(const char* name, ImVec2 size)
+{
+    ImGui::BeginChild(name, size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
+    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+    ImGui::PushClipRect(ImVec2(clip.Min.x - RowPadding, clip.Min.y), ImVec2(clip.Max.x + RowPadding, clip.Max.y), false);
+}
+
+inline void EndScrollArea()
+{
+    ImGuiWindow* area = ImGui::GetCurrentWindow();
+    if (ImGui::IsRectVisible(area->InnerRect.Min, area->InnerRect.Max))
+        Detail::DrawFades(area);
+    ImGui::PopClipRect();
+    if (area->ScrollMax.y > 0)
+    {
+        const ImRect inner = area->InnerRect, bar(inner.Max.x, inner.Min.y, inner.Max.x + ImGui::GetStyle().ScrollbarSize, inner.Max.y);
+        const float end = ImMin(bar.Max.x, area->ParentWindow->InnerRect.Max.x);
+        // or a finger on the scrollbar would touch the window around it. imgui adds the touch padding again
+        area->OuterRectClipped.Max.x = end - ImGui::GetStyle().TouchExtraPadding.x;
+        ImGui::PushClipRect(ImVec2(bar.Min.x, area->OuterRectClipped.Min.y), ImVec2(end, area->OuterRectClipped.Max.y), false);
+        Detail::PushScrollbarColor(area);
+        ImS64 scroll = (ImS64)area->Scroll.y;
+        const ImS64 visible = (ImS64)inner.GetHeight();
+        if (ImGui::ScrollbarEx(bar, ImGui::GetWindowScrollbarID(area, ImGuiAxis_Y), ImGuiAxis_Y, &scroll, visible, visible + (ImS64)area->ScrollMax.y))
+            ImGui::SetScrollY((float)scroll);
+        ImGui::PopStyleColor();
+        ImGui::PopClipRect();
+    }
+    DragWindow();
+    ImGui::EndChild();
+}
+
+namespace Detail
+{
+// aligns the title with the content
+inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
+{
+    if (!(ImGui::GetCurrentContext()->NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize))
+        flags |= ImGuiWindowFlags_AlwaysAutoResize;
+    ImGui::PushFont(nullptr, TitleTextSize);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().WindowPadding.x, (TitleHeight - TitleTextSize) / 2));
+    PushScrollbarColor(ImGui::FindWindowByName(title));
+    flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+    const bool is_shown = flags & ImGuiWindowFlags_Modal ? ImGui::BeginPopupModal(title, open, flags) : ImGui::Begin(title, open, flags);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
+    // the title doesn't look like a bar, so what follows can be closer to it
+    if (is_shown && !(flags & ImGuiWindowFlags_NoTitleBar))
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().WindowPadding.y + TitleSpace);
+    return is_shown;
+}
+
+// the outline of a window and its shadow. drawn last, or contents that go up to the sides would cover the outline
 inline void DrawWindowOutline()
 {
     const ImGuiWindow* window = ImGui::GetCurrentWindow();

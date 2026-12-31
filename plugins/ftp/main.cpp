@@ -252,7 +252,6 @@ static void DrawState(const StateText& state)
             g_IsOn = !g_IsOn;
         ImGui::EndDisabled();
     });
-    Theme::HeaderLine(Width);
 }
 
 static void DrawMain(const ServerStatus& status)

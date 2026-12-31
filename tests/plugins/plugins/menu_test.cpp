@@ -193,7 +193,7 @@ int main()
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32_BLACK);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     Reopen();
-    Check(HasColor(Theme::Detail::MenuColor) && HasColor(Theme::Detail::PanelColor) && HasColor(Theme::DimColor), "the plugin menu uses the overlay theme");
+    Check(HasColor(Theme::Detail::MenuColor) && HasColor(Theme::ButtonColor) && HasColor(Theme::DimColor), "the plugin menu uses the overlay theme");
     Check(ImGui::GetColorU32(ImGuiCol_WindowBg) == IM_COL32_BLACK && ImGui::GetStyle().WindowRounding == 0, "the menu restores the caller's style");
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();

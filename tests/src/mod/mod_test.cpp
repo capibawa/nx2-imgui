@@ -1824,8 +1824,8 @@ int main()
     PlayFrame();
     g_OpenText = false;
     const FakeTexture& keyboard = PlayFrames(4);
-    // on its space key, and one pixel left and right of it all
-    Check(At(keyboard, 600, 990) != Background && At(keyboard, 182, 700) == Background && At(keyboard, 1737, 700) == Background, "shows the keyboard for a text field");
+    // on its space key, and left and right of its shadow
+    Check(At(keyboard, 600, 990) != Background && At(keyboard, 153, 700) == Background && At(keyboard, 1766, 700) == Background, "shows the keyboard for a text field");
     for (const u64 button : { HidNpadButton_Y, HidNpadButton_Plus })
     {
         g_Pad.buttons = button;

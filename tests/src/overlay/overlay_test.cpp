@@ -1015,6 +1015,12 @@ static bool IsHudShown(int x) { return IsShown(x, 15); }
 static bool IsMenuShown(int x) { return IsShown(x, 205); }
 // it's in the middle
 static bool IsOwnMenuShown() { return PixelAt(640, 360) != 0; }
+// where the rows of its pages start, below the title and the back button
+static float GetPageTop()
+{
+    static constexpr float space = (Theme::RowHeight - Theme::ControlHeight) / 2;
+    return ImGui::FindWindowByName("nx2-imgui")->Pos.y + Theme::WindowPadding - space + Theme::RowHeight + Theme::Detail::TitleSpace;
+}
 
 static FakePlugin First() { return { "first", DrawBoxMenu<100>, DrawBoxHud<100> }; }
 static FakePlugin Second() { return { "second", DrawBoxMenu<200>, DrawBoxHud<200> }; }
@@ -1097,7 +1103,7 @@ static void TestThemeSettings()
             const ImGuiContext& g = *ImGui::GetCurrentContext();
             const ImRect area = option && !g.OpenPopupStack.empty() ? g.OpenPopupStack[0].Window->WorkRect : ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Max.x - 50;
-            g_Console.In.TouchY = footer || option ? area.Max.y - 20 : area.Min.y + (field ? Theme::RowHeight + 24 : 90);
+            g_Console.In.TouchY = footer || option ? area.Max.y - 20 : field ? GetPageTop() + Theme::Settings::Height / 2 : area.Min.y + 90;
         }
         if (ms > 3100 && ms < 3400)
             tapped = g_Page == Page_Settings && g_Host.Status.LightTheme;
@@ -1504,7 +1510,7 @@ static void TestDetails()
         {
             const ImGuiWindow* window = ImGui::FindWindowByName("nx2-imgui");
             g_Console.In.TouchX = window->WorkRect.Min.x + 50;
-            g_Console.In.TouchY = window->WorkRect.Min.y + 3.5f * Theme::RowHeight; // below the header, on the third plugin
+            g_Console.In.TouchY = GetPageTop() + 2.5f * Theme::RowHeight; // on the third plugin
         }
         if (ms == 0 || !g_Plugins[2].IsConnected())
             return ms < 4000;
@@ -1543,7 +1549,7 @@ static void TestDetails()
         {
             const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Min.x + 50;
-            g_Console.In.TouchY = opens ? area.Max.y - 34 : area.Min.y + 1.5f * Theme::RowHeight;
+            g_Console.In.TouchY = opens ? area.Max.y - 34 : GetPageTop() + 0.5f * Theme::RowHeight;
             if (drags)
                 g_Console.In.TouchY += 2 * Theme::RowHeight * ImMax(0.0f, 1 - (ms - 2500) / 400.0f);
         }
@@ -1615,7 +1621,7 @@ static void TestLog()
         {
             const ImRect area = ImGui::FindWindowByName("nx2-imgui")->WorkRect;
             g_Console.In.TouchX = area.Min.x + 50;
-            g_Console.In.TouchY = area.Min.y + (ms < 5000 ? 2.5f : 3.5f) * Theme::RowHeight;
+            g_Console.In.TouchY = GetPageTop() + (ms < 5000 ? 1.5f : 2.5f) * Theme::RowHeight;
         }
         g_Console.In.Buttons |= Press(ms, 5000, HidNpadButton_X) | Press(ms, 5500, HidNpadButton_B) | Press(ms, 6500, HidNpadButton_X) | Press(ms, 7000, HidNpadButton_B) |
                                 Press(ms, 7500, HidNpadButton_B);
@@ -1781,7 +1787,7 @@ static void TestUpdates()
                 const bool is_back = ms > 5000;
                 g_Console.In.Mouse = MouseSide_Right;
                 g_Console.In.MouseX = is_back ? area.Max.x - 20 : ms < 3000 ? area.Max.x - 100 : area.GetCenter().x;
-                g_Console.In.MouseY = is_back ? area.Min.y + Theme::RowHeight / 2 : ms < 4000 ? area.Max.y - 24 : area.Min.y + Theme::RowHeight + 30;
+                g_Console.In.MouseY = is_back ? window->Pos.y + Theme::WindowPadding + Theme::ControlHeight / 2 : ms < 4000 ? area.Max.y - 24 : GetPageTop() + 30;
             }
         if (ms > 4000 && ms < 4500)
             page = g_Page == Page_Updates && g_Updates == "open ";

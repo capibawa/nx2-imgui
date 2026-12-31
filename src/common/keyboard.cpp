@@ -718,6 +718,7 @@ void Keyboard_Draw()
     const Layout layout = GetLayout();
     const ImVec2 start(layout.GetLeft(), layout.GetTop()), text_pos = start - ImVec2(0, KeySpace + TextHeight), pos = text_pos - ImVec2(Padding, Padding);
     const ImVec2 end = start + ImVec2(layout.GetWidth() + Padding, layout.GetHeight() + Padding);
+    Theme::Detail::DrawShadow(list, ImRect(pos, end), Theme::Detail::WindowRadius);
     list->AddRectFilled(pos, end, Theme::Detail::MenuColor, Theme::Detail::WindowRadius);
     list->AddRect(pos, end, Theme::Detail::EdgeColor, Theme::Detail::WindowRadius, 2 * Theme::GetPixelSize());
     DrawText(text_pos);

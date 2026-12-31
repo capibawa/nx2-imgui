@@ -210,7 +210,7 @@ int main()
     Press(HidNpadButton_B);
     Check(was_open && only_closed && g_Backs == 1, "b closes the list first, and then leaves the menu");
 
-    Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 16 - Theme::Settings::NumberWidth - 20, GetRowY(Row_Background));
+    Tap(GetMenu()->Pos.x + GetMenu()->Size.x - Theme::WindowPadding - Theme::Settings::NumberWidth - 20, GetRowY(Row_Background));
     Check(g_Settings.Background > 80, "the background can be changed");
     TapReset();
     Check(g_Settings != Settings(), "resetting asks first");
@@ -233,7 +233,7 @@ int main()
     TapName(Row_Graph);
     Check(g_Settings.Graph == 0, "a tap on something else works right after that");
 
-    const float track = GetMenu()->Pos.x + GetMenu()->Size.x - 16 - Theme::Settings::NumberWidth - Theme::Settings::TrackWidth, y = GetRowY(Row_Background);
+    const float track = GetMenu()->Pos.x + GetMenu()->Size.x - Theme::WindowPadding - Theme::Settings::NumberWidth - Theme::Settings::TrackWidth, y = GetRowY(Row_Background);
     static constexpr struct { float X; int Value; } places[] = { { 12, 0 }, { 112, 50 }, { Theme::Settings::TrackWidth - 12, 100 } };
     bool is_under_finger = true;
     for (const auto& place : places)

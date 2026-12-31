@@ -149,7 +149,6 @@ public:
     template<typename F> void Controls(const char* name, float width, F&& draw)
     {
         BeginRow();
-        DrawBack(Look_Plain, false);
         DrawName(name, m_Width - width - Gap);
         SetCursorToControl(width);
         ImGui::PushID(name);
@@ -234,7 +233,6 @@ private:
         g.LastItemData = item;
     }
 
-    // a line would touch the highlight of the row above or below it
     void DrawBack(Look look, bool held)
     {
         const float line = 2 * GetPixelSize();
@@ -243,9 +241,6 @@ private:
             Detail::DrawFocus(ImGui::GetWindowDrawList(), box, held);
         else if (look == Look_Open)
             ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max, HighlightColor, ControlRadius);
-        else if (m_HasLine)
-            DrawLine(m_Pos, m_Width);
-        m_HasLine = look == Look_Plain;
     }
 
     Item DrawItem(const char* name, Look look = Look_Plain, float height = Height)
@@ -314,7 +309,6 @@ private:
     }
 
     float  m_Width, m_Height = Height;
-    ImVec2 m_Start, m_Pos;    // of the current row, in the window and on the screen
-    bool   m_HasLine = false; // above the next row
+    ImVec2 m_Start, m_Pos; // of the current row, in the window and on the screen
 };
 }

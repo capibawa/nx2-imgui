@@ -79,8 +79,8 @@ static void Press(u64 button)
 }
 
 static float GetLeft() { return GetMenu()->Pos.x + Theme::WindowPadding; }
-static void TapSwitch() { Tap(GetLeft() + 40, GetMenu()->InnerRect.Min.y + 16 + Theme::RowHeight / 2); }
-static float GetSpeedTop() { return GetMenu()->InnerRect.Min.y + 16 + Theme::RowHeight + 8; }
+static void TapSwitch() { Tap(GetLeft() + 40, GetMenu()->InnerRect.Min.y + Theme::Detail::TitleSpace + Theme::RowHeight / 2); }
+static float GetSpeedTop() { return GetMenu()->InnerRect.Min.y + Theme::Detail::TitleSpace + Theme::RowHeight + 8; }
 // where on the track, from 0 to 1
 static void TapSpeed(float place)
 {

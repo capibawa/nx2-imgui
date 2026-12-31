@@ -104,12 +104,13 @@ static void Press(u64 button)
 enum { Row_Boot, Row_Port, Row_Login, Row_User, Row_Password, Row_Folder, Row_ReadOnly, Row_Idle, Row_Clients };
 
 static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("FTP Server"); }
-static float GetTop() { return GetMenu()->InnerRect.Min.y + 16 - (Theme::RowHeight - Theme::ControlHeight) / 2; }
+// the other pages have their title in the place of the window's
+static float GetTop() { return (g_Page == Page_Main ? GetMenu()->InnerRect.Min.y + Theme::Detail::TitleSpace : GetMenu()->Pos.y + Theme::WindowPadding) - (Theme::RowHeight - Theme::ControlHeight) / 2; }
 static float GetRowY(int row) { return GetTop() + Theme::RowHeight + 8 + (row + 0.5f) * Theme::Settings::Height; }
-static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + 16 + Width - from_right, GetRowY(row)); }
-static void TapTopButton() { Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + Theme::RowHeight / 2); }
-static void UseFolder() { Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - 16 - Theme::ControlHeight / 2); }
-static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + Theme::RowHeight + (row + 0.5f) * Theme::RowHeight); }
+static void TapRow(int row, float from_right) { Tap(GetMenu()->Pos.x + Theme::WindowPadding + Width - from_right, GetRowY(row)); }
+static void TapTopButton() { Tap(GetMenu()->Pos.x + Theme::WindowPadding + Width - 40, GetTop() + Theme::RowHeight / 2); }
+static void UseFolder() { Tap(640, GetMenu()->Pos.y + GetMenu()->Size.y - Theme::WindowPadding - Theme::ControlHeight / 2); }
+static void TapListRow(int row) { Tap(GetMenu()->Pos.x + 60, GetTop() + Theme::RowHeight + Theme::Detail::TitleSpace + (row + 0.5f) * Theme::RowHeight); }
 
 // on the keyboard
 static void TapKey(int x, int y) { Tap(138 + x * 92 + 42, 364 + y * 68 + 30); }
@@ -321,7 +322,7 @@ static void CheckState()
     g_Status.Clients.pop_back();
     TapRow(Row_Clients, 100);
     Check(g_Page == Page_Clients, "with some, there is");
-    Tap(GetMenu()->Pos.x + 16 + Width - 40, GetTop() + Theme::RowHeight * 2.5f);
+    Tap(GetMenu()->Pos.x + Theme::WindowPadding + Width - 40, GetTop() + Theme::RowHeight * 2.5f + Theme::Detail::TitleSpace);
     Check(g_Disconnected == 5, "one can be disconnected");
     g_Status.Clients.clear();
     Frames(3);

@@ -804,7 +804,7 @@ static void TestPressedLook()
 {
     static constexpr float height = 48;
     static constexpr ImU32 held = Theme::Detail::HeldColor.Dark;
-    static constexpr ImU32 danger = IM_COL32(120, 40, 38, 255), danger_hovered = IM_COL32(150, 52, 48, 255);
+    static constexpr ImU32 danger = IM_COL32(100, 38, 38, 255), danger_hovered = IM_COL32(122, 47, 46, 255);
     int presses = 0;
     const auto rows = [&]
     {
@@ -1161,7 +1161,7 @@ static void TestChoiceAlignment()
     for (int i = 0; i < 5; i++)
         DrawPicture({}, field);
     const ImGuiWindow* window = FindWindow("Aligned");
-    const ImVec2 pos = window->WorkRect.Min;
+    const ImVec2 pos(window->WorkRect.Min.x, window->InnerRect.Min.y + Theme::Detail::TitleSpace);
     Touch(field, ImVec2(pos.x + 50, pos.y + 20));
     const auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
     const ImVec2 closed = get_text(window, pos.y, pos.y + 40), open = popups.Size == 1 ? get_text(popups[0].Window, 0, FLT_MAX) : ImVec2();

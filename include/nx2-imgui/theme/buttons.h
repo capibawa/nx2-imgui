@@ -209,10 +209,10 @@ inline bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
 {
     static constexpr Detail::StyleColor colors[] =
     {
-        { ImGuiCol_Button, { IM_COL32(92, 40, 40, 255), IM_COL32(250, 220, 215, 255) } },
-        { ImGuiCol_ButtonHovered, { IM_COL32(150, 52, 48, 255), IM_COL32(244, 190, 182, 255) } },
-        { ImGuiCol_ButtonActive, { IM_COL32(120, 40, 38, 255), IM_COL32(236, 168, 158, 255) } },
-        { ImGuiCol_Text, { IM_COL32(255, 200, 190, 255), IM_COL32(140, 24, 16, 255) } },
+        { ImGuiCol_Button, { IM_COL32(74, 35, 36, 255), IM_COL32(252, 229, 226, 255) } },
+        { ImGuiCol_ButtonHovered, { IM_COL32(122, 47, 46, 255), IM_COL32(248, 205, 199, 255) } },
+        { ImGuiCol_ButtonActive, { IM_COL32(100, 38, 38, 255), IM_COL32(242, 186, 178, 255) } },
+        { ImGuiCol_Text, { IM_COL32(255, 184, 173, 255), IM_COL32(150, 28, 18, 255) } },
     };
     for (const auto& entry : colors)
         ImGui::PushStyleColor(entry.Id, entry.Color);

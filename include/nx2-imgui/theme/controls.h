@@ -29,9 +29,7 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 pos(center.x - SwitchSize.x / 2, center.y - radius), end(pos.x + SwitchSize.x, pos.y + SwitchSize.y);
     list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : Detail::SwitchOffColor), radius);
-    if (!is_on)
-        list->AddRect(pos, end, ImGui::GetColorU32(Detail::OutlineColor), radius, 2 * GetPixelSize());
-    list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? Detail::MainTextColor : DimColor));
+    list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? Detail::MainTextColor : ImU32(Detail::HandleOffColor)));
 }
 
 namespace Detail
@@ -80,7 +78,7 @@ namespace Detail
 // an invisible slider from imgui handles the input. background() draws the highlight behind the track
 template<typename T, typename F> inline bool SliderTrack(const char* id, T* value, T min, T max, F&& background)
 {
-    static constexpr float handle = HandleSize, padding = 2;
+    static constexpr float handle = HandleSize, padding = 2, half = 4; // of the track's height
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, handle);
     static constexpr ImGuiCol colors[] = { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_NavCursor };
     for (const ImGuiCol color : colors)
@@ -104,10 +102,16 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     static constexpr float covered = handle / 2 - 0.5f; // the handle is round, so there would be a gap without the half
     const float start = left + padding, end = left + width - padding;
     if (start + 1 < x - covered) // at the ends, that half is all there is
-        list->AddRectFilled(ImVec2(start, y - 3), ImVec2(x - covered, y + 3), ImGui::GetColorU32(AccentColor), 3, ImDrawFlags_RoundCornersLeft);
+        list->AddRectFilled(ImVec2(start, y - half), ImVec2(x - covered, y + half), ImGui::GetColorU32(AccentColor), half, ImDrawFlags_RoundCornersLeft);
     if (x + covered + 1 < end)
-        list->AddRectFilled(ImVec2(x + covered, y - 3), ImVec2(end, y + 3), ImGui::GetColorU32(OutlineColor), 3, ImDrawFlags_RoundCornersRight);
-    list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(TextColor));
+        list->AddRectFilled(ImVec2(x + covered, y - half), ImVec2(end, y + half), ImGui::GetColorU32(TrackColor), half, ImDrawFlags_RoundCornersRight);
+    // without its shadow, nobody would see the white handle in the light theme. when disabled, the shadow would show through it,
+    // so then it's gray instead
+    static constexpr Color disabled = { IM_COL32_WHITE, IM_COL32(146, 156, 172, 255) };
+    const bool is_disabled = ImGui::GetStyle().Alpha < 1;
+    if (!is_disabled)
+        list->AddCircleFilled(ImVec2(x, y + 1), handle / 2 + 1.4f, IM_COL32(0, 0, 0, 56));
+    list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(is_disabled ? ImU32(disabled) : IM_COL32_WHITE));
     return changed;
 }
 
@@ -191,6 +195,7 @@ template<typename F> inline bool DrawChoices(ImGuiID popup, int* value, int coun
     ImGui::PopStyleVar(2);
     if (!is_open)
         return false;
+    DrawPopupShadow();
     const int previous = *value;
     width = ImMin(width, ImGui::GetContentRegionAvail().x); // the scrollbar is missing in the first frame
     ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0);
@@ -270,7 +275,7 @@ enum ProgressText
 
 namespace Detail
 {
-// fills the bar from start to end, where 1 is all of it
+// fills the bar from start to end, where 1 is all of it. the bar is only as high as a button if there is text in it
 inline void ProgressBar(float start, float end, float width, const char* text, ProgressText place, const char* longest_text)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text);
@@ -286,15 +291,18 @@ inline void ProgressBar(float start, float end, float width, const char* text, P
     {
         ImDrawList* list = ImGui::GetWindowDrawList();
         const float left = pos.x + start * bar_width, right = pos.x + end * bar_width;
+        const bool has_text = text_width == 0 && *text != 0;
+        static constexpr float half = 5; // of a thin bar's height
+        const float radius = has_text ? ControlRadius : half, y = bar.GetCenter().y;
+        const ImRect shown = has_text ? bar : ImRect(bar.Min.x, y - half, bar.Max.x, y + half);
         const float inset = ImMax(Gap / 2, ImFloor((bar_width - size.x) / 2));
         const ImVec2 text_pos(pos.x + inset, pos.y + ImFloor((ControlHeight - size.y) / 2));
-        const bool has_text = text_width == 0 && *text != 0;
-        list->AddRectFilled(bar.Min, bar.Max, ImGui::GetColorU32(FieldColor), ControlRadius);
+        list->AddRectFilled(shown.Min, shown.Max, ImGui::GetColorU32(has_text ? FieldColor : TrackColor), radius);
         if (has_text)
             Theme::DrawText(text_pos, bar_width - 2 * inset, text);
         if (left < right)
         {
-            ImGui::RenderRectFilledInRangeH(list, bar, ImGui::GetColorU32(MainColor), left, right, ControlRadius);
+            ImGui::RenderRectFilledInRangeH(list, shown, ImGui::GetColorU32(has_text ? MainColor : AccentColor), left, right, radius);
             // again in white, because dark letters are hard to read on blue
             if (has_text)
             {

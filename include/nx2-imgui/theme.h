@@ -31,12 +31,16 @@ using Theme::Detail::ButtonIcon;
 static inline void SmallHint(const char* text) { Theme::SmallHint(text); }
 using Theme::DrawLine;
 using Theme::Separator;
-using Theme::Detail::DrawRowText;
+static inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
+{
+    Theme::DrawLine(pos, width);
+    Theme::Detail::DrawRowText(pos, start, end, color, name, text);
+}
 using Theme::DragList;
 using Theme::Detail::DragArea;
 using Theme::WasDragged;
 using Theme::KeepFocus;
-using Theme::DrawListTop;
+static inline void DrawListTop(float) {} // lists fade out at the top now, without a line
 using Theme::EndList;
 using Theme::Detail::DrawHighlight;
 using Theme::Detail::RowButton;
@@ -80,7 +84,7 @@ static inline void BeginList(const char* name, float width, int rows, float show
     // makes the window as wide as the list
     float& right = ImGui::GetCurrentWindow()->DC.CursorMaxPos.x;
     right = ImMax(right, ImGui::GetCursorScreenPos().x + width);
-    Theme::Detail::BeginList(name, width - (space > 0 ? ImGui::GetStyle().ScrollbarSize : 0), width - space, rows, shown_rows, hidden_rows, 0);
+    Theme::Detail::BeginList(name, width - (space > 0 ? ImGui::GetStyle().ScrollbarSize : 0), rows, shown_rows, hidden_rows, 0);
 }
 
 template<typename F> static inline bool DrawPage(float width, float button_width, ImU32 color, const char* title, const char* text, const char* button, F&& draw)

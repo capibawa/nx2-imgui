@@ -149,6 +149,7 @@ static bool DrawPad(Cheats& cheats, u32* out)
     ImGui::SetNextWindowContentSize(ImVec2(PadWidth - 2 * Theme::WindowPadding, 0));
     if (!ImGui::BeginPopup("pad"))
         return false;
+    Theme::Detail::DrawPopupShadow();
 
     bool done = false;
     const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -252,7 +253,6 @@ static bool DrawState(const Theme::RowInfo& state, const char* hint, const char*
     static constexpr float button_width = 112;
     bool is_pressed = false;
     Theme::Header(state, Width, button != nullptr ? button_width : 0, [&] { is_pressed = button != nullptr && Theme::MainButton(button, ImVec2(button_width, 0)); });
-    Theme::HeaderLine(Width);
     Theme::SmallHint(hint);
     if (warning != nullptr)
         Theme::SmallHint(warning, Width, Theme::BusyColor);
@@ -367,10 +367,8 @@ static bool ValueButton(const char* label, ImVec2 size, ImVec2 inset, bool is_ch
 }
 
 // like in the other menus, the highlight is a bit wider than what is in the row
-static bool ListRow(const char* label, ImVec2 size, bool is_changed = false, bool has_line = true)
+static bool ListRow(const char* label, ImVec2 size, bool is_changed = false)
 {
-    if (has_line && ImGui::IsRectVisible(size))
-        Theme::DrawLine(ImGui::GetCursorScreenPos(), size.x);
     return ValueButton(label, size, ImVec2(-Theme::RowPadding, 4), is_changed);
 }
 
@@ -409,7 +407,6 @@ static void DrawMatches(const Cheats& cheats)
     ImGui::SameLine(start + Width - ImGui::CalcTextSize("Address").x);
     Theme::TextColored(Theme::DimColor, "Address");
     Theme::BeginScrollArea("matches", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownMatches), std::min((float)count, ShownMatches) * ValueHeight));
-    Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     for (int i = 0; i < count; i++)
         DrawMatch(cheats, i);
@@ -601,7 +598,6 @@ static void DrawValues(Cheats& cheats)
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         char address[24];
         snprintf(address, sizeof(address), "%lX", (unsigned long)(g_Menu.Page + i * row_size));
-        Theme::DrawLine(pos, Width);
         ImGui::GetWindowDrawList()->AddText(nullptr, Theme::SmallTextSize, ImVec2(pos.x, pos.y + (ValueHeight - Theme::SmallTextSize) / 2), Theme::DimColor, address);
         // next to each other, those that were changed would look like one
         ImGui::SetCursorPos(ImVec2(start + AddressWidth + ValueSpace, ImGui::GetCursorPosY() + ValueSpace));
@@ -627,12 +623,12 @@ static void DrawMemory(Cheats& cheats)
     Cheats_Send();
 }
 
-static void DrawCode(const ListedCheat& cheat, size_t index, bool has_line)
+static void DrawCode(const ListedCheat& cheat, size_t index)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::PushID((int)index);
     // not disabled, or the list can't be dragged by it
-    if (ListRow("##code", ImVec2(Width, CodeHeight), false, has_line) && cheat.IsValid)
+    if (ListRow("##code", ImVec2(Width, CodeHeight)) && cheat.IsValid)
         g_Menu.HasTooManyCodes = !CodeList_SetOn(index, !cheat.IsOn);
     ImGui::PopID();
     // some files have so many that the picture would get too large
@@ -726,7 +722,6 @@ static void DrawCodes(const Cheats& cheats)
     Theme::BeginScrollArea("codes", ImVec2(Width + Theme::GetScrollbarSpace(count, ShownCodes), std::min((float)count, ShownCodes) * CodeHeight));
     if (shown.empty())
         Theme::Placeholder("Nothing found");
-    Theme::DrawListTop(Width);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     // the clipper has to keep the row that a finger drags, or scrolling stops when it's out of view
     static int held = -1;
@@ -739,7 +734,7 @@ static void DrawCodes(const Cheats& cheats)
         for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
         {
             const size_t i = shown[row];
-            DrawCode(codes.Cheats[i], i, has_search || row != 0);
+            DrawCode(codes.Cheats[i], i);
             if (ImGui::IsItemActive())
                 held = row;
         }
@@ -760,23 +755,25 @@ static void DrawCodes(const Cheats& cheats)
     if (!can_use_saved)
         Theme::TextColored(Theme::ErrorColor, "Couldn't read your saved selection:\n%s", codes.SavedPath.c_str());
     ImGui::PopFont();
-    ImGui::Spacing();
     Theme::Footer([&] { can_use_saved ? DrawSaveAndLoad(codes) : DrawRetry(codes); });
 }
 
+static constexpr float TabHeight = 44;
+
+// both are in one bar, and the open one looks raised
 static bool Tab(const char* label, bool is_open)
 {
-    static constexpr float width = Width / 2;
+    static constexpr float width = Width / 2, space = 3; // between it and the bar's edges
+    static constexpr Theme::Color open_color = { IM_COL32(62, 67, 79, 255), IM_COL32_WHITE };
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    bool highlighted;
-    const bool pressed = Theme::FlatButton(label, ImVec2(width, Theme::ControlHeight), ImVec2(2, 0), &highlighted);
-    const ImVec2 text = ImGui::CalcTextSize(label);
-    ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x + (width - text.x) / 2, pos.y + (Theme::ControlHeight - text.y) / 2),
-                                        ImGui::GetColorU32(is_open || highlighted ? Theme::TextColor : Theme::DimColor), label);
-    const ImVec2 line(pos.x, pos.y + Theme::ControlHeight + 4);
-    Theme::DrawLine(line, width);
+    ImDrawList* list = ImGui::GetWindowDrawList();
     if (is_open)
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(line.x, line.y - 2), ImVec2(line.x + width, line.y + 2), ImGui::GetColorU32(Theme::AccentColor));
+        list->AddRectFilled(ImVec2(pos.x + space, pos.y + space), ImVec2(pos.x + width - space, pos.y + TabHeight - space), open_color, Theme::ControlRadius);
+    bool highlighted;
+    const bool pressed = Theme::FlatButton(label, ImVec2(width, TabHeight), ImVec2(space, space), &highlighted);
+    const ImVec2 text = ImGui::CalcTextSize(label);
+    list->AddText(ImVec2(pos.x + (width - text.x) / 2, pos.y + (TabHeight - text.y) / 2),
+                  ImGui::GetColorU32(is_open || highlighted ? Theme::TextColor : Theme::DimColor), label);
     return pressed;
 }
 
@@ -789,6 +786,8 @@ static void DrawTabs()
     if (!g_Menu.HasTab)
         g_Menu.ShowsCodes = !CodeList_Get().Cheats.empty();
     g_Menu.HasTab = true;
+    const ImVec2 bar = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddRectFilled(bar, ImVec2(bar.x + Width, bar.y + TabHeight), Theme::Detail::FieldColor, Theme::ControlRadius + 3);
     // a controller should start at what is in them
     ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
     const bool to_search = Tab("Memory search", !g_Menu.ShowsCodes);

@@ -46,13 +46,6 @@ static void OpenPage(Page page)
 
 static std::string GetPercent(const Updater& u) { return std::to_string(std::min<size_t>(u.Received * 100 / u.Size, 100)) + "%"; }
 
-// with space for a highlight
-static void DrawLineAbove()
-{
-    Theme::Separator();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
-}
-
 static void DrawText(const std::string& text, ImU32 color)
 {
     Theme::TextWrapped(color, 0, "%s", text.c_str());
@@ -72,7 +65,6 @@ static void DrawMenuHeader()
     const char* version = "v" APP_VERSION;
     list->AddText(pos + ImVec2(MenuWidth - 24 - ImGui::CalcTextSize(version).x, 22), Theme::DimColor, version);
     ImGui::PopFont();
-    Theme::DrawLine(pos + ImVec2(0, HeaderHeight - 2 * Theme::GetPixelSize()), MenuWidth);
     ImGui::Dummy(ImVec2(MenuWidth, HeaderHeight));
 }
 
@@ -151,7 +143,7 @@ static Plugin* DrawPlugins(const Updater& u)
     {
         ImGui::SetCursorPosX(30);
         const float width = MenuWidth - 60;
-        Theme::Detail::DrawRowText(ImGui::GetCursorScreenPos(), 0, 0, width, Theme::DimColor,
+        Theme::Detail::DrawRowText(ImGui::GetCursorScreenPos(), 0, width, Theme::DimColor,
                                    "No plugin menus", "Add plugins to /kaihen/plugins and restart kaiHEN.");
         ImGui::Dummy(ImVec2(width, Theme::RowHeight));
         return nullptr;
@@ -162,7 +154,6 @@ static Plugin* DrawPlugins(const Updater& u)
     const float count = items.size(), width = MenuWidth - Theme::Gap - (count > ShownButtons ? ImGui::GetStyle().ScrollbarSize : Theme::Gap);
     ImGui::SetCursorPosX(Theme::Gap);
     Theme::BeginScrollArea("list", ImVec2(width, std::min(count, ShownButtons) * PluginHeight));
-    bool was_highlighted = false;
     for (const ListItem& item : items)
     {
         ImGui::PushID(item.Info);
@@ -172,11 +163,8 @@ static Plugin* DrawPlugins(const Updater& u)
             chosen = &item;
         if (g_WasOpened && g_LastPlugin == item.Info->Name)
             ImGui::FocusItem();
-        if (!highlighted && !was_highlighted && &item != &items.front())
-            Theme::DrawLine(pos + ImVec2(14, 0), width - 28);
         if (ImGui::IsItemVisible())
             DrawPluginText(item, pos, width, highlighted);
-        was_highlighted = highlighted;
         ImGui::PopID();
     }
     Theme::EndScrollArea();
@@ -230,10 +218,18 @@ static UpdateStatus GetUpdateStatus(const Updater& u)
 static bool DrawFooterButton(Page page, ImU32 dot_color = 0)
 {
     const char* label = page == Page_Details ? "Plugin details" : "Settings";
+    // larger than what is drawn, so a finger that is a bit off still hits it
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
     bool highlighted;
-    const bool pressed = Theme::FlatButton(label, ImVec2(MenuWidth / 2, FooterHeight), ImVec2(8, 8), &highlighted);
-    const ImVec2 center = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()).GetCenter();
+    const bool pressed = Theme::Detail::FlatButtonBehavior(ImGui::GetID(label), ImRect(pos, pos + ImVec2(MenuWidth / 2, FooterHeight)), 0, &highlighted);
+    const bool is_left = page == Page_Details;
+    const ImRect box(ImGui::GetItemRectMin() + ImVec2(is_left ? Theme::Gap : Theme::Gap / 2, 10), ImGui::GetItemRectMax() - ImVec2(is_left ? Theme::Gap / 2 : Theme::Gap, 14));
+    const ImVec2 center = box.GetCenter();
     ImDrawList* list = ImGui::GetWindowDrawList();
+    if (highlighted)
+        Theme::Detail::DrawFocus(list, box, ImGui::IsItemActive());
+    else
+        list->AddRectFilled(box.Min, box.Max, Theme::ButtonColor, Theme::ControlRadius);
     ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
     const ImVec2 icon = center - ImVec2(ImGui::CalcTextSize(label).x / 2 + 6, 0);
     const ImU32 icon_color = highlighted ? Theme::TextColor : Theme::AccentColor;
@@ -257,7 +253,7 @@ static bool DrawFooterButton(Page page, ImU32 dot_color = 0)
     if (dot_color)
     {
         const ImVec2 dot = icon + ImVec2(10, -9);
-        const ImU32 back = !highlighted ? Theme::Detail::PanelColor : ImGui::IsItemActive() ? Theme::Detail::HeldColor : Theme::HighlightColor;
+        const ImU32 back = !highlighted ? Theme::ButtonColor : ImGui::IsItemActive() ? Theme::Detail::HeldColor : Theme::HighlightColor;
         list->AddCircleFilled(dot, 6.5f, back); // or it would touch the icon
         Theme::DrawStatusDot(dot, dot_color);
     }
@@ -266,12 +262,6 @@ static bool DrawFooterButton(Page page, ImU32 dot_color = 0)
 
 static void DrawFooter(const Updater& u)
 {
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(pos, pos + ImVec2(MenuWidth, FooterHeight), Theme::Detail::PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
-    Theme::DrawLine(pos, MenuWidth);
-    list->AddLine(pos + ImVec2(MenuWidth / 2, 20), pos + ImVec2(MenuWidth / 2, FooterHeight - 20), Theme::LineColor, 2 * Theme::GetPixelSize());
-
     const Page last = std::exchange(g_LastPage, Page_List);
     if (DrawFooterButton(Page_Details))
     {
@@ -378,7 +368,7 @@ static void DrawDetailsOf(const ListItem& item, float height)
         Theme::TextColored(Theme::BusyColor, "Needs a newer nx2-imgui");
     else if (!info.HasMenu && info.HasHud)
         ImGui::TextDisabled("HUD only");
-    Theme::Separator();
+    ImGui::Spacing();
     if (!*info.PluginVersion && !*info.Author && !*info.Repository)
         ImGui::TextDisabled("No details provided.");
     else
@@ -397,7 +387,6 @@ static void DrawDetails(bool opening)
     const LinkConnect* shown = nullptr;
     const auto draw = [&]
     {
-        DrawLineAbove();
         if (items.empty())
             return ImGui::TextDisabled("No plugins are running");
         // high enough for a title and a repository with two lines, even with few plugins
@@ -421,7 +410,7 @@ static void DrawDetails(bool opening)
             const char* text = it->IsRefused() ? it->Text : it->Info->PluginVersion;
             const ImU32 color = it == chosen ? Theme::TextColor : it->IsRefused() ? Theme::BusyColor : Theme::DimColor;
             if (ImGui::IsItemVisible())
-                Theme::Detail::DrawRowText(pos, 0, Theme::Gap, DetailsListWidth - Theme::Gap, color, it->Info->GetTitle(), text);
+                Theme::Detail::DrawRowText(pos, Theme::Gap, DetailsListWidth - Theme::Gap, color, it->Info->GetTitle(), text);
             ImGui::PopID();
         }
         ImGui::PopStyleVar();
@@ -508,7 +497,6 @@ static void DrawSettings(MenuSettings& settings, const Updater& u, bool opening)
 {
     const bool goes_back = Theme::Page({ "Settings" }, Width, [&]
     {
-        Theme::Separator();
         Theme::Settings rows(Width);
         int theme = settings.Theme;
         if (rows.Choice("Menu theme", &theme, { "System", "Dark", "Light" }))
@@ -594,7 +582,6 @@ static void DrawUpdates(const Updater& u, MenuSettings& settings)
     const UpdateStatus status = GetUpdateStatus(u);
     const bool goes_back = Theme::Page({ "Version " APP_VERSION, status.Text.c_str(), status.Color }, Width, [&]
     {
-        DrawLineAbove();
         DrawStep(u);
         if (u.State <= UpdateState_Available)
             DrawDailySwitch(settings);
@@ -610,7 +597,6 @@ static void DrawRefused(const Updater& u)
     const UpdateStatus status = GetUpdateStatus(u);
     const bool goes_back = Theme::Page({ g_Refused.GetTitle(), "Needs a newer nx2-imgui", Theme::BusyColor }, Width, [&]
     {
-        DrawLineAbove();
         if (u.State == UpdateState_Newest)
             DrawText("No newer version is available.", Theme::DimColor);
         else if (!status.Text.empty())

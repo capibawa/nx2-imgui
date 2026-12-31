@@ -25,10 +25,9 @@ inline constexpr float RowGap = RowPadding + 6; // between a row's text and the 
 // two lines of text are centered in the row, but the letters of a single one are a bit lower
 inline float GetMarkOffset(const RowInfo& row) { return *row.Text != 0 ? 0 : LetterOffset; }
 
-inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 color, const char* name, const char* text)
+inline void DrawRowText(ImVec2 pos, float start, float end, ImU32 color, const char* name, const char* text)
 {
     const float x = pos.x + start, y = pos.y + (*text != 0 ? 9 : (RowHeight - ImGui::GetFontSize()) / 2);
-    DrawLine(pos, width);
     DrawText(ImVec2(x, y), end - start, name);
     if (!*text)
         return;
@@ -37,11 +36,11 @@ inline void DrawRowText(ImVec2 pos, float width, float start, float end, ImU32 c
     ImGui::PopFont();
 }
 
-inline void DrawRowInfo(const RowInfo& row, ImVec2 pos, float line_width, float end)
+inline void DrawRowInfo(const RowInfo& row, ImVec2 pos, float end)
 {
     if (row.HasDot)
         DrawStatusDot(ImVec2(pos.x + 8, pos.y + RowHeight / 2 + GetMarkOffset(row)), row.Color);
-    DrawRowText(pos, line_width, row.HasDot ? 28 : 0, end, row.Color, row.Name, row.Text);
+    DrawRowText(pos, row.HasDot ? 28 : 0, end, row.Color, row.Name, row.Text);
 }
 
 inline void PushRowId(const RowInfo& row)
@@ -125,7 +124,7 @@ template<typename M, typename F> inline bool PressRow(const RowInfo& row, bool i
         ImGui::EndDisabled();
         if (row.IsDisabled || is_chosen)
             ImGui::PushStyleColor(ImGuiCol_Text, row.IsDisabled ? DimColor : AccentColor);
-        DrawRowInfo(row, pos, width, end - mark_width);
+        DrawRowInfo(row, pos, end - mark_width);
         if (row.IsDisabled || is_chosen)
             ImGui::PopStyleColor();
     }
@@ -147,16 +146,9 @@ inline void KeepFocus() { ImGui::GetCurrentContext()->NavIdIsAlive = true; }
 // how much wider a list is than its rows if it scrolls, so that the highlight doesn't touch the scrollbar
 inline float GetScrollbarSpace(float rows, float shown_rows) { return rows > shown_rows ? RowPadding : 0; }
 
-// call it after BeginScrollArea(). draws a line at the top once the one of the first row is scrolled away
-inline void DrawListTop(float width)
-{
-    if (ImGui::GetScrollY() > 0)
-        DrawLine(ImGui::GetWindowPos(), width);
-}
-
 namespace Detail
 {
-inline void BeginList(const char* name, float width, float row_width, int rows, float shown_rows, int hidden_rows, float item_width)
+inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows, float item_width)
 {
     // without rows, a Placeholder() can use all of the space
     ImGui::SetNextWindowContentSize(ImVec2(0, rows > 0 ? GetListHeight(rows) : 0));
@@ -164,10 +156,6 @@ inline void BeginList(const char* name, float width, float row_width, int rows, 
     // imgui stops at the buttons of the first row, a bit before the top
     if (ImGui::GetCurrentContext()->NavJustMovedToId != 0 && ImGui::GetScrollY() < (RowHeight - ControlHeight) / 2)
         ImGui::SetScrollY(0);
-    // not if the line of the next row is close
-    const float scrolled = fmodf(ImGui::GetScrollY(), RowHeight);
-    if (scrolled > 0 && RowHeight - scrolled > (RowHeight - ControlHeight) / 2)
-        DrawListTop(row_width);
     // the highlight of the last row ends a bit below the list
     const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
     const bool is_at_end = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
@@ -181,7 +169,7 @@ inline void BeginList(const char* name, float width, float row_width, int rows, 
 // pass the rows that a search hides as hidden_rows, and the window keeps its height. always call EndList()
 inline void BeginList(const char* name, float width, int rows, float shown_rows, int hidden_rows = 0)
 {
-    Detail::BeginList(name, width + GetScrollbarSpace(rows + hidden_rows, shown_rows), width, rows, shown_rows, hidden_rows, width);
+    Detail::BeginList(name, width + GetScrollbarSpace(rows + hidden_rows, shown_rows), rows, shown_rows, hidden_rows, width);
 }
 
 inline void EndList()
@@ -196,7 +184,7 @@ inline void EndList()
 inline void EmptyList(const char* name, float width, const char* text = "")
 {
     ImGui::PushStyleColor(ImGuiCol_Text, DimColor);
-    Detail::DrawRowText(ImGui::GetCursorScreenPos(), width, 0, width, DimColor, name, text);
+    Detail::DrawRowText(ImGui::GetCursorScreenPos(), 0, width, DimColor, name, text);
     ImGui::PopStyleColor();
     ImGui::Dummy(ImVec2(width, Detail::GetListHeight(1)));
 }
@@ -212,7 +200,7 @@ template<typename F> inline void Row(const RowInfo& row, float controls_width, F
     ImGuiContext& g = *ImGui::GetCurrentContext();
     Detail::PushRowId(row);
     if (ImGui::IsRectVisible(ImVec2(width, RowHeight)))
-        Detail::DrawRowInfo(row, pos, width, end);
+        Detail::DrawRowInfo(row, pos, end);
     Detail::DragArea(end);
     Detail::DrawControls(start, width - controls_width, controls_width, draw);
     ImGui::PopID();
@@ -256,12 +244,12 @@ template<typename F = Detail::NoControls> inline void Header(const RowInfo& row,
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (RowHeight - ControlHeight) / 2);
     const ImVec2 start = ImGui::GetCursorPos();
     const float end = Detail::GetRowEnd(width, controls_width);
-    Detail::DrawRowInfo(row, ImGui::GetCursorScreenPos(), 0, end);
+    Detail::DrawRowInfo(row, ImGui::GetCursorScreenPos(), end);
     Detail::DrawControls(start, width - controls_width, controls_width, draw);
     Detail::EndRow(start, width); // a window with only a header still needs its width
 }
 
-// call it after Header(), unless only a footer follows
+// a line below Header(), for windows where it's hard to see that something else starts there
 inline void HeaderLine(float width)
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -270,22 +258,57 @@ inline void HeaderLine(float width)
 
 namespace Detail
 {
+// larger than the name of a row, because it can be the title of the whole window
+inline void DrawPageTitle(const RowInfo& title, ImVec2 pos, float width)
+{
+    const float x = title.HasDot ? 28 : 0;
+    if (title.HasDot)
+        DrawStatusDot(ImVec2(pos.x + 8, pos.y + RowHeight / 2), title.Color);
+    ImGui::PushFont(nullptr, TitleTextSize);
+    DrawText(ImVec2(pos.x + x, pos.y + (*title.Text != 0 ? 6 : (RowHeight - TitleTextSize) / 2)), width - x, title.Name);
+    ImGui::PopFont();
+    ImGui::PushFont(nullptr, SmallTextSize);
+    Theme::DrawText(ImVec2(pos.x + x, pos.y + 35), width - x, title.Text, title.Color);
+    ImGui::PopFont();
+}
+
+// if a page is the first thing in a window, its title goes where the window's title is, or there would be two. with a cross to
+// close the window, that place is taken
+inline bool CanReplaceTitle()
+{
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    return window->TitleBarHeight == TitleHeight && !window->HasCloseButton && window->DC.CursorPos.y < window->DC.CursorStartPos.y;
+}
+
 template<typename F, typename G = NoControls> inline bool Page(const RowInfo& title, float width, float button_width, const char* button, F&& draw,
                                                              float controls_width = 0, G&& draw_controls = G())
 {
     static constexpr float space = (RowHeight - ControlHeight) / 2;
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - space);
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const bool replaces_title = CanReplaceTitle();
+    const ImRect clip = replaces_title ? window->Rect() : window->ClipRect;
+    // then the space above the button is the same as next to it
+    ImGui::SetCursorPosY(replaces_title ? WindowPadding - space : ImGui::GetCursorPosY() - space);
     const ImVec2 start = ImGui::GetCursorPos();
     const float controls = width - button_width - (controls_width > 0 ? controls_width + Gap : 0);
-    DrawRowInfo(title, ImGui::GetCursorScreenPos(), 0, controls - Gap);
-    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight));
+    ImGui::PushClipRect(clip.Min, clip.Max, false);
+    if (replaces_title)
+    {
+        const ImRect bar = window->TitleBarRect();
+        window->DrawList->AddRectFilled(ImVec2(bar.Min.x + WindowRadius, bar.Min.y + 2), ImVec2(bar.Max.x - WindowRadius, bar.Max.y), ImGui::GetColorU32(ImGuiCol_TitleBgActive));
+    }
+    DrawPageTitle(title, ImGui::GetCursorScreenPos(), controls - Gap);
+    ImGui::PopClipRect();
+    ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight + (replaces_title ? TitleSpace : 0)));
     draw();
     // drawn last, so that a controller starts below it
     const ImVec2 after = ImGui::GetCursorPos();
+    ImGui::PushClipRect(clip.Min, clip.Max, false);
     ImGui::SetCursorPos(ImVec2(start.x + controls, start.y + space));
     draw_controls();
     ImGui::SetCursorPos(ImVec2(start.x + width - button_width, start.y + space));
     const bool pressed = BackButton(button, ImVec2(button_width, ControlHeight));
+    ImGui::PopClipRect();
     ImGui::SetCursorPos(ImVec2(after.x, after.y - ImGui::GetStyle().ItemSpacing.y));
     ImGui::Dummy(ImVec2(0, 0));
     return pressed;
@@ -301,22 +324,17 @@ template<typename F, typename G = Detail::NoControls> inline bool Page(const Row
     return Detail::Page(title, width, button_width, back, draw, controls_width, draw_controls);
 }
 
-// a bar at the bottom of a window that doesn't scroll. call it last
+// a row at the bottom of a window that doesn't scroll, for buttons or a hint. call it last
 template<typename F> inline void Footer(F&& draw)
 {
-    static constexpr float space = (RowHeight - ControlHeight) / 2;
+    static constexpr float space = 8; // on top of what is between all controls
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const ImVec2 start = ImGui::GetCursorPos();
-    const ImVec2 pos(window->Pos.x, ImGui::GetCursorScreenPos().y), end(window->Pos.x + window->Size.x, pos.y + RowHeight);
-    ImGui::PushClipRect(pos, end, false);
-    ImGui::GetWindowDrawList()->AddRectFilled(pos, end, Detail::PanelColor, ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottom);
-    DrawLine(pos, window->Size.x);
-    ImGui::PopClipRect();
+    const float bottom = ImGui::GetCursorScreenPos().y + space + ControlHeight;
     ImGui::SetCursorPos(ImVec2(start.x, start.y + space));
     draw();
-    // the bar goes to the bottom of the window, without the usual space
-    window->DC.CursorMaxPos.y = end.y - ImGui::GetStyle().WindowPadding.y;
-    ImGui::SetCursorPos(start); // or the next item would make the window higher
+    window->DC.CursorMaxPos.y = bottom; // even if nothing is in it
+    ImGui::SetCursorPos(start);         // or the next item would make the window higher
 }
 
 // one or two lines of small text. what comes next starts after width

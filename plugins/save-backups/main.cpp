@@ -126,11 +126,16 @@ static std::string GetLogText(const char* text) { return std::string(text) + " S
 
 static bool HasFailed(const Report& report) { return report.Result != Outcome_Done || report.Failed != 0; }
 
+// a save was backed up, but another game is in the place of others
+static bool HasSkipped(const Report& report) { return report.Type == Task_Make && report.Result == Outcome_Done && report.Skipped != 0; }
+
 // in notifications, and with a name in the list of games
 static const char* GetShortText(const Report& report)
 {
     if (report.Type == Task_MakeAll)
         return HasFailed(report) ? "Not all saves backed up" : "All saves backed up";
+    if (HasSkipped(report))
+        return "Not all saves backed up";
     const bool restores = report.Type == Task_Restore;
     switch (report.Result)
     {
@@ -156,6 +161,8 @@ static StateText GetReportText(const Report& report, const std::string& now)
         const std::string rest = report.Skipped != 0 ? "\nClose your game to back it up too." : "";
         return report.Done == 0 ? StateText{ Theme::DimColor, "Nothing new to back up." + rest } : good(std::to_string(report.Done) + (report.Done == 1 ? " save" : " saves") + " backed up." + rest);
     }
+    if (HasSkipped(report))
+        return { Theme::BusyColor, "Only some saves could be backed up.\nSwitch to this game first for the rest." };
     switch (report.Result)
     {
     case Outcome_Done:
@@ -708,7 +715,8 @@ static void DrawMenu()
 static bool ShowReport(const Report& report)
 {
     static Result last;
-    const Result rc = Overlay_Notify({ .Title = GetShortText(report), .Text = report.Game.c_str(), .Type = HasFailed(report) ? OverlayNotification_Error : OverlayNotification_Good });
+    const OverlayNotificationType type = HasFailed(report) ? OverlayNotification_Error : HasSkipped(report) ? OverlayNotification_Warning : OverlayNotification_Good;
+    const Result rc = Overlay_Notify({ .Title = GetShortText(report), .Text = report.Game.c_str(), .Type = type });
     if (R_FAILED(rc) && rc != last)
         Overlay_Log("can't show \"%s\": 0x%x", GetShortText(report), rc);
     last = rc;

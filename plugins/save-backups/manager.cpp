@@ -148,7 +148,10 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
     for (const Save& save : saves)
     {
         if (!IsSameGame(was_closed ? save.Title : save.Id, task.Id))
+        {
+            report->Skipped += IsSameGame(save.Title, task.Id);
             continue;
+        }
         if (was_closed && settings.IsLeftOut(save.Id))
         {
             is_left_out = true;
@@ -166,6 +169,9 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         report->Game = name;
         has_any = true;
     }
+    // seedswap only swaps the save of one user. if the others have nothing new, that one is what matters
+    if (has_any && report->Skipped != 0 && (report->Result == Outcome_Same || report->Result == Outcome_NoSave))
+        report->Result = Outcome_NotThere;
     if (!has_any)
         report->Result = was_closed ? Outcome_NoSave : Backups_ExplainMissing(g_Library, saves, task.Id);
     return has_any || !was_closed || !is_left_out;

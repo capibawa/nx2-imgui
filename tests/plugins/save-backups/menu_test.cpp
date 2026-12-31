@@ -544,6 +544,47 @@ static void TestSwapped()
     g_Saves.pop_back();
 }
 
+// seedswap has another game in the place of rally, but only for its first user
+static void TestSkipped()
+{
+    AddSave(Rally, 2, { { "/save", "other user" } });
+    SetSave("replaced");
+    const u8* bytes = (const u8*)&g_Saves[0].Info.uid;
+    std::string user;
+    char text[4];
+    for (size_t i = 0; i < sizeof(AccountUid); i++)
+    {
+        snprintf(text, sizeof(text), "%02x", bytes[i]);
+        user += text;
+    }
+    SetFile("/config/seedswap/config.ini", "play_user=" + user + "\n");
+    SetFile("/switch/seedswap/state.ini", "active.0100000000010000=01000000000a0000\nhost=0100000000010000\n");
+    SetFile("/switch/seedswap/games/01000000000a0000/game.ini", "name=Moss Harbor\ntitle_id=01000000000A0000\n");
+    SetFile("/kaihen/contents/0100000000010000/exefs.nsp", "code");
+    SetFile("/kaihen/contents/0100000000010000/romfs.bin", "files");
+    g_Clock += 3600;
+    Open();
+    Press(GetGameRow(Rally));
+    Press("Back up now");
+    Check(GetFooter() == "Only some saves could be backed up.\nSwitch to this game first for the rest.", "it says that the save of one user was skipped");
+    g_Page = Page_Games;
+    Check(GetFooter() == "Not all saves backed up\nPepper Rally", "and in the list of games, after going back before it was done");
+    ShowReport({ .Type = Task_Make, .Result = Outcome_Done, .Game = "Pepper Rally", .Skipped = 1 });
+    Check(g_Message == "Not all saves backed up, Pepper Rally" && g_MessageType == OverlayNotification_Warning, "or in a notification, if the menu was closed");
+    Open();
+    Press(GetGameRow(Rally));
+    Press("Back up now");
+    Check(GetFooter() == "Another game is in its place now.\nSwitch to this one first.", "or only that, if the others haven't changed");
+    g_Saves.back().Now = g_Saves.back().Committed = {};
+    Press("Back up now");
+    Check(GetFooter() == "Another game is in its place now.\nSwitch to this one first.", "also if they are empty");
+    for (const char* folder : { "/switch/seedswap", "/config/seedswap", "/kaihen" })
+        RemoveFiles(folder);
+    Press("Back up now");
+    Check(GetFooter() == "Save backed up.", "once it's switched back, none is skipped");
+    g_Saves.pop_back();
+}
+
 int main()
 {
     g_Sd.Now["/config"] = std::nullopt;
@@ -564,6 +605,7 @@ int main()
     TestIncomplete();
     TestMessages();
     TestSwapped();
+    TestSkipped();
     TestWidths();
     TestSearch();
     TestWrongSettings();

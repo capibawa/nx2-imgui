@@ -236,8 +236,9 @@ static std::string GetPatchHint(const Speed& speed)
 
 static std::string GetFrameRateHint(const Speed& speed, FrameRate rate)
 {
+    const bool needs_restart = speed.IsOn && (speed.State == SpeedState_NoModule || speed.State == SpeedState_OldModule);
     if (!speed.CanChange())
-        return speed.State == SpeedState_NoModule && rate != FrameRate_Own ? "Restart the game to use it." : GetPatchHint({});
+        return needs_restart && rate != FrameRate_Own ? "Restart the game to use it." : GetPatchHint({});
     const std::string limit = GetLimitHint(speed, rate);
     if (limit.empty())
         return GetPatchHint(speed);

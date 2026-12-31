@@ -204,14 +204,13 @@ int main()
     g_CanSetOn = true;
     g_Info.OnOpenMenu();
     TapFrameRate(FrameRate_60);
-    Check(g_Settings.GetFrameRate(1) == FrameRate_60 && GetFrameRateHint(g_Speed, FrameRate_60) == "Restart the game to use it." && GetPatchInfo(g_Speed).Text.empty(),
-          "the frame rate can be chosen before that, and the menu doesn't say anything about a patch yet");
+    Check(g_Settings.GetFrameRate(1) == FrameRate_Own && GetFrameRateHint(g_Speed, FrameRate_Own) == "Restart the game to change it." && GetPatchInfo(g_Speed).Text.empty(),
+          "and neither can the frame rate, and the menu doesn't say anything about a patch yet");
     Speed old = g_Speed, off = g_Speed;
     old.State = SpeedState_OldModule;
     off.IsOn = false;
-    Check(GetFrameRateHint(old, FrameRate_60) == "Restart the game to use it." && GetFrameRateHint(off, FrameRate_60) != "Restart the game to use it.",
+    Check(GetFrameRateHint(old, FrameRate_60) == "Restart the game to change it." && GetFrameRateHint(off, FrameRate_60) != "Restart the game to change it.",
           "it also needs a restart after an update of the plugin, but one doesn't help while it's off");
-    TapFrameRate(FrameRate_Own);
 
     Load();
     Frames(3);

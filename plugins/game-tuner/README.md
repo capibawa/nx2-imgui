@@ -20,7 +20,7 @@ The speed and frame rate can only be changed from inside the game. So kaiHEN add
 1. Start the game, open the menu and turn on "Use in this game".
 2. Close the game and start it again.
 
-You can already choose a frame rate before the restart. The speed has to wait until the game runs again.
+Until then, you can't change the speed or the frame rate.
 
 You only have to do this once for each game. If you turn it off, the game is back at its normal speed and frame rate right away, and the module is gone after you restart the game. Do both before you play online.
 

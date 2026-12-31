@@ -238,7 +238,7 @@ static std::string GetFrameRateHint(const Speed& speed, FrameRate rate)
 {
     const bool needs_restart = speed.IsOn && (speed.State == SpeedState_NoModule || speed.State == SpeedState_OldModule);
     if (!speed.CanChange())
-        return needs_restart && rate != FrameRate_Own ? "Restart the game to use it." : GetPatchHint({});
+        return needs_restart ? "Restart the game to change it." : GetPatchHint({});
     const std::string limit = GetLimitHint(speed, rate);
     if (limit.empty())
         return GetPatchHint(speed);
@@ -299,7 +299,6 @@ static void DrawSpeed(Speed& speed)
 static void DrawContents(Speed& speed)
 {
     const Settings before = g_Settings;
-    const bool has_error = R_FAILED(Modules_GetError()) || Modules_HasGameSpeed();
     {
         Theme::Settings rows(Width);
         ImGui::BeginDisabled(speed.ProgramId == 0 || R_FAILED(Modules_GetError()));
@@ -310,8 +309,8 @@ static void DrawContents(Speed& speed)
     DrawSpeed(speed);
     ImGui::Separator();
     ImGui::Spacing();
-    // it's saved, so it can already be chosen before the restart
-    ImGui::BeginDisabled(!speed.IsOn || has_error || speed.Status.HasOtherCounter || speed.HasNoFrames);
+    // it's saved, but a choice that does nothing until the restart looks broken
+    ImGui::BeginDisabled(!speed.CanChange());
     DrawFrameRate(speed);
     ImGui::EndDisabled();
     g_Save.Update(g_Settings, before);

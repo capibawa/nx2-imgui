@@ -423,7 +423,11 @@ int main()
     if (const Result rc = Server_Start(); R_FAILED(rc))
         return rc;
     OverlayInfo info = Bundled::Info(OwnName, "FTP Server", DrawMenu);
-    info.OnOpenMenu = [] { g_HasBadPort = false; };
+    info.OnOpenMenu = []
+    {
+        g_HasBadPort = false;
+        g_Page = Page_Main; // the list of folders can be old
+    };
     info.OnDescribe = Describe;
     info.OnGetDot = [] { return GetDot(Server_GetStatus()); };
     info.OnStop = Server_Stop;

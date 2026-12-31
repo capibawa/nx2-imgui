@@ -289,6 +289,11 @@ static void CheckFolders()
     Check(g_Page == Page_Main && g_Backs == backs, "and b goes back");
     Press(HidNpadButton_B);
     Check(g_Page == Page_Main && g_Backs == backs + 1, "from the first page, it leaves the menu");
+    TapRow(Row_Folder, 100);
+    g_Info.OnCloseMenu();
+    g_Info.OnOpenMenu();
+    Frames(5);
+    Check(g_Page == Page_Main, "the menu always opens with the first page");
     rename("sdmc:/B", "sdmc:/C");
     TapRow(Row_Folder, 100);
     Check(g_Browser.Path == "/" && g_Browser.CanRead && g_Browser.MissingFolder, "if it's gone, it starts at the top with a warning");

@@ -186,6 +186,8 @@ static void TestUpdates()
         float color[4] = { 0.2f, 0.5f, frame / 40.0f, 0.7f };
         ImGui::ColorPicker4("color", color);
         ImGui::End();
+        // like a shadow, and a part of it is drawn again when the window over it changes
+        ImGui::GetBackgroundDrawList()->AddRectFilledMultiColor(ImVec2(10.3f, 20), ImVec2(1200, 700.7f), IM_COL32(0, 0, 0, 200), IM_COL32_BLACK_TRANS, IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 30));
         ImGui::Render();
         const RasterScene scene = Raster_GetScene(ImGui::GetDrawData());
         const std::vector<u32> before = updated;
@@ -215,6 +217,23 @@ static void TestUpdates()
     Check(flushed && partly, "it reports the part that changed, and leaves the rest alone");
     Check(Raster_NewTextureId() > first_id + 2 && ImGui::GetPlatformIO().Textures.Size == 1, "old textures of the font are gone");
     ImGui::DestroyContext();
+}
+
+// in one color, which is quicker
+static void TestFading()
+{
+    const Picture p = Draw([](ImDrawList* l)
+    {
+        l->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(256, 20), IM_COL32(9, 8, 7, 0), IM_COL32(9, 8, 7, 255), IM_COL32(9, 8, 7, 255), IM_COL32(9, 8, 7, 0));
+        l->AddRectFilledMultiColor(ImVec2(300, 0), ImVec2(320, 256), IM_COL32(9, 8, 7, 0), IM_COL32(9, 8, 7, 0), IM_COL32(9, 8, 7, 255), IM_COL32(9, 8, 7, 255));
+    });
+    bool right = true, down = true;
+    for (int i = 1; i < 255; i++)
+    {
+        right &= Near(p.At(i, 10), IM_COL32(9, 8, 7, i), 1);
+        down &= Near(p.At(310, i), IM_COL32(9, 8, 7, i), 1);
+    }
+    Check(right && down, "a color can fade out to the side and down");
 }
 
 // a window over a solid box, both in one layer
@@ -271,6 +290,7 @@ static void TestLayers()
 int main()
 {
     TestRaster();
+    TestFading();
     TestLayers();
     TestImages();
     TestUpdates();

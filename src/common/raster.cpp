@@ -280,6 +280,17 @@ static void FillRow(uint32_t* dst, int count, ImU32 col)
         }
 }
 
+// one color, only alpha changes from pixel to pixel, like in shadows. alpha and step are in 1/65536
+static void FadeRow(uint32_t* dst, int count, ImU32 col, int64_t alpha, int64_t step)
+{
+    const auto to_alpha = [](int64_t v) { return (uint32_t)(ImClamp<int64_t>(v + 0x8000, 0, 255 << 16) >> 16); };
+    if (step == 0)
+        return FillRow(dst, count, (col & 0xFFFFFF) | to_alpha(alpha) << 24);
+    for (int i = 0; i < count; i++, alpha += step)
+        if (const uint32_t a = to_alpha(alpha); a != 0)
+            Blend(dst[i], col, a);
+}
+
 // a position in a texture, in 1/65536 pixels
 struct TexPos
 {
@@ -421,6 +432,10 @@ struct Painter
         const ImVec2 uv1 = p[1].Uv - p[0].Uv, uv2 = p[2].Uv - p[0].Uv;
         const bool is_textured = prim.Tex->IsImage || uv1.x != 0.0f || uv1.y != 0.0f || uv2.x != 0.0f || uv2.y != 0.0f;
         const bool is_flat = p[0].Col == p[1].Col && p[0].Col == p[2].Col;
+        const bool only_fades = !is_textured && (((p[0].Col ^ p[1].Col) | (p[0].Col ^ p[2].Col)) & 0xFFFFFF) == 0;
+        const auto alpha_of = [&](int i) { return (float)(p[i].Col >> 24); };
+        const float alpha1 = alpha_of(1) - alpha_of(0), alpha2 = alpha_of(2) - alpha_of(0);
+        const int64_t alpha_step = (int64_t)((alpha1 * weight_dx.x + alpha2 * weight_dx.y) * 65536.0f);
 
         ForEachRow(prim.Bounds, [&](int y, int x0, int x1)
         {
@@ -449,6 +464,15 @@ struct Painter
                 return;
             }
             const ImVec2 row_weight = weight_dy * (y + 0.5f - p[0].Pos.y);
+            if (only_fades)
+            {
+                // from the same pixel each time, or a part that is drawn again would look a bit different
+                const ImVec2 w = row_weight + weight_dx * (prim.Bounds.X0 + 0.5f - p[0].Pos.x);
+                const int64_t alpha = (int64_t)((alpha_of(0) + alpha1 * w.x + alpha2 * w.y) * 65536.0f);
+                if (x0 < x1)
+                    FadeRow(Row(y, x0), x1 - x0, p[0].Col, alpha + alpha_step * (x0 - prim.Bounds.X0), alpha_step);
+                return;
+            }
             uint32_t* row = Row(y, 0);
             for (int x = x0; x < x1; x++)
             {

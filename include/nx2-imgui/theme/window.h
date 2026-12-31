@@ -1,5 +1,6 @@
 #pragma once
 #include "style.h"
+#include <initializer_list>
 
 namespace Theme
 {
@@ -99,11 +100,45 @@ inline bool BeginWindow(const char* title, bool* open, ImGuiWindowFlags flags)
     return is_shown;
 }
 
-// a footer goes up to the sides and would cover imgui's own border
+// a soft ring around a box, a bit lower than it. nothing is drawn below the box, as the cpu would need long for that. so it can
+// also be drawn after it
+inline void DrawShadow(ImDrawList* list, const ImRect& box, float rounding)
+{
+    static constexpr float size = 18, offset = 5, strength = 0.3f;
+    static constexpr int steps = 4, corner_points = 9, points = 4 * corner_points; // more steps look rounder
+    const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+    list->PushClipRectFullScreen();
+    list->PrimReserve(points * (steps - 1) * 6, points * steps);
+    const unsigned int first = list->_VtxCurrentIdx;
+    for (int step = 0; step < steps; step++)
+    {
+        const float t = (float)step / (steps - 1), radius = rounding + size * t;
+        const ImU32 color = IM_COL32(0, 0, 0, (int)(strength * (1 - t) * (1 - t) * 255 + 0.5f));
+        for (int i = 0; i < points; i++)
+        {
+            // clockwise, from the left end of the top left corner
+            const int corner = i / corner_points;
+            const float angle = IM_PI * (1 + (corner + (float)(i % corner_points) / (corner_points - 1)) / 2);
+            const ImVec2 center(corner == 0 || corner == 3 ? box.Min.x + rounding : box.Max.x - rounding, corner < 2 ? box.Min.y + rounding : box.Max.y - rounding);
+            list->PrimWriteVtx(ImVec2(center.x + ImCos(angle) * radius, center.y + ImSin(angle) * radius + offset * t), uv, color);
+        }
+    }
+    for (int step = 0; step < steps - 1; step++)
+        for (int i = 0; i < points; i++)
+        {
+            const unsigned int a = first + step * points + i, b = first + step * points + (i + 1) % points;
+            for (const unsigned int idx : { a, b, b + points, a, b + points, a + points })
+                list->PrimWriteIdx((ImDrawIdx)idx);
+        }
+    list->PopClipRect();
+}
+
+// and the shadow. a footer goes up to the sides and would cover imgui's own border
 inline void DrawWindowOutline()
 {
     const ImGuiWindow* window = ImGui::GetCurrentWindow();
     const ImRect box = window->Rect();
+    DrawShadow(window->DrawList, box, window->WindowRounding);
     window->DrawList->PushClipRect(box.Min, box.Max);
     window->DrawList->AddRect(box.Min, box.Max, EdgeColor, window->WindowRounding, 2 * GetPixelSize());
     window->DrawList->PopClipRect();

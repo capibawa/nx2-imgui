@@ -37,6 +37,9 @@ static_assert(sizeof(ImDrawVert) == 20 && sizeof(ImDrawIdx) == 2, "imgui's verte
 
 static constexpr size_t Picture_Align(size_t size) { return (size + 3) & ~(size_t)3; }
 
+// what is drawn after it gets a command of its own. imgui only keeps a new one apart if there is a callback in between
+void Picture_Split(ImDrawList* list);
+
 // call it after the hud was drawn, if a menu follows in the same picture. so the overlay can fade only the menu
 void Picture_EndHud();
 

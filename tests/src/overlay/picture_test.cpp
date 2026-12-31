@@ -348,7 +348,11 @@ static void TestMarks()
             ImGui::Begin(name);
             ImGui::Text("some text");
             ImGui::End();
-            ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(x, 10), ImVec2(x + 20, 30), IM_COL32_WHITE);
+            // imgui would add this to the last command, even if a new one was started
+            ImDrawList* list = ImGui::GetForegroundDrawList();
+            list->PushClipRectFullScreen();
+            list->AddRectFilled(ImVec2(x, 10), ImVec2(x + 20, 30), IM_COL32_WHITE);
+            list->PopClipRect();
         };
         add("hud", 100);
         if (marks)

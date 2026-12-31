@@ -75,6 +75,12 @@ static struct
     ImVector<HudPart>   Parts;
 } g_Hud;
 
+void Picture_Split(ImDrawList* list)
+{
+    if (!list->IdxBuffer.empty())
+        list->AddCallback([](const ImDrawList*, const ImDrawCmd*) {}, nullptr);
+}
+
 void Picture_EndHud()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -86,8 +92,7 @@ void Picture_EndHud()
             g_Hud.Parts.push_back({ window->DrawList, UINT_MAX });
     for (ImDrawList* list : { ImGui::GetBackgroundDrawList(), ImGui::GetForegroundDrawList() })
     {
-        if (list->CmdBuffer.back().ElemCount > 0)
-            list->AddDrawCmd(); // or imgui adds what follows to the last one
+        Picture_Split(list);
         g_Hud.Parts.push_back({ list, (unsigned int)list->IdxBuffer.Size });
     }
 }

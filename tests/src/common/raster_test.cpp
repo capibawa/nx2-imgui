@@ -36,7 +36,7 @@ static Picture Draw(std::function<void(ImDrawList*)> draw, int width = 1280, int
     RasterContent before = {}, after;
     const RasterTarget target = { width, height };
     Raster_GetContent(target, scene, &after);
-    Raster_DrawStrip(target, scene, Raster_FindChanges(target, before, after), picture.Pixels.data(), 0, height);
+    Raster_DrawStrip(target, scene, Raster_FindChanges(target, before, after), picture.Pixels.data(), nullptr, 0, height);
     ImGui::DestroyContext();
     return picture;
 }
@@ -192,14 +192,14 @@ static void TestUpdates()
         Raster_GetContent(target, scene, &next);
         const RasterChanges changes = Raster_FindChanges(target, content, next);
         std::atomic<int> next_strip = 0;
-        Raster_Draw(target, scene, changes, strip.data(), strip_height, next_strip, [&](int x0, int y0, int x1, int y1)
+        Raster_Draw(target, scene, changes, strip.data(), nullptr, strip_height, next_strip, [&](int x0, int y0, int x1, int y1)
         {
             for (int y = y0; y < y1; y++)
                 std::copy_n(&strip[y % strip_height * width + x0], x1 - x0, &updated[y * width + x0]);
         });
         content = next;
         std::fill(fresh.begin(), fresh.end(), 0);
-        Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, next), fresh.data(), 0, height);
+        Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, next), fresh.data(), nullptr, 0, height);
         same &= updated == fresh;
         size_t changed = 0;
         for (int y = 0; y < height; y++)
@@ -217,9 +217,61 @@ static void TestUpdates()
     ImGui::DestroyContext();
 }
 
+// a window over a solid box, both in one layer
+static void TestLayers()
+{
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1280, 720);
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    io.Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
+    ImGui::NewFrame();
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    const auto add_box = [&](float x0, float y0, float x1, float y1, ImU32 color)
+    {
+        list->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), color);
+        list->AddDrawCmd();
+    };
+    static constexpr ImU32 red = IM_COL32(255, 0, 0, 255), green = IM_COL32(0, 255, 0, 255), blue = IM_COL32(0, 0, 255, 255);
+    add_box(0, 0, 100, 300, blue);
+    add_box(50, 0, 200, 300, red);
+    add_box(150, 0, 200, 300, green);
+    ImGui::Render();
+    const RasterScene solid = Raster_GetScene(ImGui::GetDrawData());
+    std::vector<RasterBatch> batches(solid.Batches, solid.Batches + solid.Count);
+    static constexpr RasterTarget target = { 1280, 720 };
+    static RasterContent nothing, content, other;
+    std::vector<u32> pixels(1280 * 720), layer(1280 * RasterTileSize);
+    const auto draw = [&](int opacity)
+    {
+        batches[1].Opacity = batches[2].Opacity = opacity;
+        batches[1].Layer = batches[2].Layer = 1;
+        const RasterScene scene = { batches.data(), (int)batches.size() };
+        Raster_GetContent(target, scene, &content);
+        Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, content), pixels.data(), layer.data(), 0, 720);
+    };
+    Check(solid.Count == 3, "three boxes");
+    draw(51);
+    const auto at = [&](int x, int y) { return pixels[y * 1280 + x]; };
+    bool even = true;
+    for (int y = 0; y < 300; y++)
+        even &= at(20, y) == blue && Near(at(70, y), IM_COL32(51, 0, 204, 255), 1) && at(120, y) == IM_COL32(255, 0, 0, 51) && at(170, y) == IM_COL32(0, 255, 0, 51);
+    Check(even && at(20, 300) == 0 && at(170, 300) == 0, "a layer fades as a whole, and what it covers doesn't show through it");
+    other = content;
+    draw(52);
+    Check(content != other && content.Tiles[0][0] == other.Tiles[0][0], "another opacity is a change, but only where the layer is");
+    batches[2].Layer = 2;
+    batches[2].Opacity = 51;
+    Raster_DrawStrip(target, { batches.data(), 3 }, Raster_FindChanges(target, nothing, content), pixels.data(), layer.data(), 0, 720);
+    Check(at(170, 10) >> 24 > 80, "two layers are on top of each other");
+    ImGui::DestroyContext();
+}
+
 int main()
 {
     TestRaster();
+    TestLayers();
     TestImages();
     TestUpdates();
     return CheckResult();

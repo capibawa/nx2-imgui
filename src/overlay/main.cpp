@@ -13,6 +13,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "menu.h"
+#include "menu_fade.h"
 #include "notifications.h"
 #include "plugins.h"
 #include "screen.h"
@@ -38,6 +39,7 @@ static constexpr u64 MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadBu
 static constexpr u64 ChatHoldMs = 275;    // and the 225 ms before in.Chat. a tap opens gamechat
 static constexpr u64 FrameNs = 16666667;
 static constexpr u64 IdleNs = 33333333;
+static constexpr u64 MaxStepMs = 33;     // of a fade, so that nobody misses it if a picture takes long
 static constexpr u64 BufferPollNs = 2000000;
 static constexpr u64 MinWaitNs = 1000000;
 static constexpr u64 GameCheckMs = 250;
@@ -52,6 +54,15 @@ static constexpr u64 BufferWaitMs = 100;
 static constexpr u64 MenuWaitMs = 500;   // then it says that it waits for the plugin
 static constexpr u64 IdleCheckMs = 1000; // for changes in plugins that aren't on screen. others are asked as often, or they'd notice too late that they should stop
 static constexpr int MaxFailedPresents = 5;
+
+// what fades on its own
+enum : u8
+{
+    Layer_None,
+    Layer_Left, // the last menu
+    Layer_Menu,
+    Layer_Notifications, // one for each
+};
 
 enum View
 {
@@ -136,6 +147,17 @@ struct InputCount
     }
 };
 
+// what is in the place of the menu. it fades to the next one if this changes
+struct MenuContent
+{
+    bool          IsOpen;
+    const Plugin* From;    // null for the list and its pages
+    bool          IsOwn;   // one of those, or the message that it waits for the plugin
+    int           Page;
+    bool          IsLight;
+    bool operator==(const MenuContent&) const = default;
+};
+
 struct Host
 {
     OverlayStatus Status;
@@ -151,12 +173,19 @@ struct Host
     u64           MenuAt;     // when it was chosen
     RasterScene   Own;        // the list, or that it waits for the plugin. and notifications
     bool          IsOwnShown; // the list or that message
+    int           OwnMenuCount; // how much of it is the menu, the rest are the notifications
     bool          HasNotifications; // on screen
     HudGate       Hud;
     bool          WasWatching; // what runs below. nothing needed to know it otherwise
     u32           Sleeps;      // the last known ones
     bool          HasSlept;    // so the menu closes
     View          Shown;
+    MenuContent   Content;     // the last one, also if it isn't there yet
+    bool          HasContent;  // it was on screen
+    FadeTime      ContentFade;
+    LeftMenu      Left;        // the one before that, while it fades out
+    bool          OnlyFades;   // the layer is only open for that
+    u64           SteppedAt;
     bool          GameBlocked;
     u64           BlockAt;
 
@@ -261,6 +290,14 @@ static Result Open(Host& h)
     return 0;
 }
 
+// when there is no time for it, or nothing to see
+static void EndFades(Host& h)
+{
+    h.Left.Clear();
+    h.Content = {};
+    h.HasContent = false;
+}
+
 static void Close(Host& h, const char* reason)
 {
     const u64 start = NowNs();
@@ -268,7 +305,8 @@ static void Close(Host& h, const char* reason)
     const float took = (NowNs() - start) / 1e6f;
     h.BufferWaitSince = 0;
     h.Shown = View_None;
-    h.HasNotifications = false;
+    h.HasNotifications = h.OnlyFades = false;
+    EndFades(h);
     SetWanted(h);
 
     const Timing average = h.Session.Average(), max = h.Session.Max;
@@ -277,30 +315,118 @@ static void Close(Host& h, const char* reason)
     h.Input.Log("while it was open");
 }
 
+// its picture can also have a hud, which stays as it is. older plugins don't tell what is from the menu, then nothing fades
+static bool IsFromMenu(const Plugin& plugin, const RasterBatch& batch) { return !plugin.Wanted.Hud || batch.Layer == PictureLayer_Menu; }
+
+// a plugin can send another one, or be gone
+static bool HasTexture(const RasterTexture& texture)
+{
+    if (std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return plugin.Picture.HasTexture(texture); }))
+        return true;
+    if (ImGui::GetCurrentContext() == nullptr)
+        return false;
+    const auto& own = ImGui::GetPlatformIO().Textures;
+    return std::any_of(own.begin(), own.end(), [&](const ImTextureData* tex) { return tex->Pixels != nullptr && tex->Pixels == texture.Pixels && tex->TexID == texture.Id; });
+}
+
+static bool HasPluginMenu(const Host& h) { return h.MenuPlugin != nullptr && h.MenuPlugin->Wanted.Menu && h.MenuPlugin->IsShown(); }
+
 // from back to front
 static RasterScene GetScene(const Host& h)
 {
     static ImVector<RasterBatch> batches;
     batches.resize(0);
+    const auto add_batch = [&](RasterBatch batch, u8 layer, float opacity)
+    {
+        batch.Layer = layer;
+        batch.Opacity = (u8)(opacity * 255 + 0.5f);
+        if (batch.Opacity != 0)
+            batches.push_back(batch);
+    };
     const auto add = [&](const RasterScene& scene)
     {
         for (int i = 0; i < scene.Count; i++)
-            batches.push_back(scene.Batches[i]);
+            add_batch(scene.Batches[i], Layer_None, 1);
     };
+    const float opacity = h.ContentFade.GetIn();
     for (const Plugin& plugin : g_Plugins)
         if (plugin.IsShown() && !plugin.Wanted.Menu)
             add(plugin.Picture.GetScene());
-    const bool has_menu = h.MenuPlugin != nullptr && h.MenuPlugin->Wanted.Menu && h.MenuPlugin->IsShown();
-    if (has_menu)
-        add(h.MenuPlugin->Picture.GetScene());
+    for (const RasterBatch& batch : h.Left.Batches)
+        if (HasTexture(batch.Tex))
+            add_batch(batch, Layer_Left, h.Left.GetOpacity());
+    if (HasPluginMenu(h))
+    {
+        const RasterScene scene = h.MenuPlugin->Picture.GetScene();
+        for (int i = 0; i < scene.Count; i++)
+            add_batch(scene.Batches[i], Layer_Menu, IsFromMenu(*h.MenuPlugin, scene.Batches[i]) ? opacity : 1);
+    }
     if (h.IsOwnShown || h.HasNotifications)
-        add(h.Own);
+        for (int i = 0; i < h.Own.Count; i++)
+        {
+            const RasterBatch& batch = h.Own.Batches[i];
+            const bool is_menu = i < h.OwnMenuCount;
+            add_batch(batch, is_menu ? Layer_Menu : batch.Layer, is_menu ? opacity : batch.Opacity / 255.0f);
+        }
     return { batches.Data, batches.Size };
+}
+
+// call it before anything of the last picture changes. keeps what was in the place of the menu if that is something else now
+static void FollowMenu(Host& h)
+{
+    MenuContent next = {};
+    if (h.Shown == View_Menu)
+        next = { true, h.MenuPlugin, h.IsOwnShown, h.IsOwnShown && h.MenuPlugin == nullptr ? Menu_GetPage() : 0, h.Status.LightTheme };
+    const MenuContent last = h.Content;
+    if (next == last)
+        return;
+    h.Content = next;
+    const bool was_shown = std::exchange(h.HasContent, false);
+    const float opacity = h.ContentFade.GetIn();
+    h.ContentFade = {};
+    if (!was_shown)
+        return;
+    std::vector<RasterBatch> batches;
+    if (last.IsOwn)
+        batches.assign(h.Own.Batches, h.Own.Batches + h.OwnMenuCount);
+    else if (last.From->Wanted.Menu && last.From->IsShown())
+    {
+        const RasterScene scene = last.From->Picture.GetScene();
+        std::copy_if(scene.Batches, scene.Batches + scene.Count, std::back_inserter(batches), [&](const RasterBatch& batch) { return IsFromMenu(*last.From, batch); });
+    }
+    // without the last one, the next one would only flash
+    if (!h.Left.Take(batches.data(), batches.size(), opacity))
+        h.ContentFade.Progress = 1;
+}
+
+static bool IsFading(const Host& h) { return !h.Left.IsEmpty() || (h.HasContent && !h.ContentFade.IsDone()); }
+
+static void StepFades(Host& h, u64 now)
+{
+    const float ms = std::min(now - std::exchange(h.SteppedAt, now), MaxStepMs);
+    if (!IsFading(h))
+        return;
+    h.NeedsDraw = true;
+    if (h.HasContent)
+        h.ContentFade.Step(ms);
+    h.Left.Time.Step(ms);
+    if (h.Left.Time.IsDone())
+        h.Left.Clear();
+}
+
+// it only starts once there is something to see
+static void StartFade(Host& h)
+{
+    if (h.HasContent || !h.Content.IsOpen || !(h.Content.IsOwn || HasPluginMenu(h)))
+        return;
+    h.HasContent = h.NeedsDraw = true;
+    h.ContentFade.Step(FrameNs / 1e6f);
 }
 
 // false if it has to be tried again soon
 static bool Draw(Host& h)
 {
+    StartFade(h);
     h.NeedsDraw |= Plugins_TakeChanges();
     const u64 start = NowNs(), now = start / 1000000;
     // the display only takes one more picture while the layer is hidden
@@ -449,9 +575,23 @@ static View FindView(Host& h, const InputState& in, u64 now)
     if (h.HasSlept)
         h.Menu.Close();
     if (h.Menu.Open)
+    {
+        h.OnlyFades = false;
         return View_Menu;
+    }
+    // the console's own menus open right away, so it can't still be there then
+    if (h.HasSlept || in.Home || in.Power)
+        EndFades(h);
     const bool has_hud = (!Notifications_IsEmpty() && CanShow(h, true)) || std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return FitsHud(h, plugin); });
-    return has_hud && h.Hud.Visible ? View_Hud : View_None;
+    if (has_hud && h.Hud.Visible)
+    {
+        h.OnlyFades = false;
+        return View_Hud;
+    }
+    if (!(h.Shown == View_Menu && h.HasContent) && h.Left.IsEmpty())
+        return View_None;
+    h.OnlyFades = true;
+    return View_Hud;
 }
 
 static bool TryOpen(Host& h, View view, u64 now)
@@ -519,7 +659,7 @@ static void UpdateView(Host& h, View view, u64 now)
 {
     const char* close_reason = nullptr;
     if (h.Shown != View_None)
-        close_reason = view == View_None ? (h.Shown != View_Menu ? "hidden" : h.HasSlept ? "sleep mode" : "buttons") : CheckSystem(h, now);
+        close_reason = view == View_None ? (h.Shown != View_Menu && !h.OnlyFades ? "hidden" : h.HasSlept ? "sleep mode" : "buttons") : CheckSystem(h, now);
     else if (view != View_None && !TryOpen(h, view, now))
     {
         h.Menu.Close();
@@ -547,6 +687,31 @@ static void UpdateView(Host& h, View view, u64 now)
     h.Shown = view;
 }
 
+// what was just drawn here
+static void TakeOwn(Host& h)
+{
+    static std::vector<RasterBatch> batches;
+    const RasterScene scene = Raster_GetScene(ImGui::GetDrawData());
+    batches.assign(scene.Batches, scene.Batches + scene.Count);
+    // the notifications are in front of all windows
+    const ImVector<ImDrawIdx>& front = ImGui::GetForegroundDrawList()->IdxBuffer;
+    const auto is_in_front = [&](const RasterBatch& batch) { return batch.Idx >= front.begin() && batch.Idx < front.end(); };
+    const auto first = std::find_if(batches.begin(), batches.end(), is_in_front);
+    const NotificationCards cards = h.HasNotifications ? Notifications_GetCards() : NotificationCards{};
+    for (auto batch = first; batch != batches.end(); ++batch)
+    {
+        const unsigned int idx = batch->Idx - front.begin();
+        const NotificationCard* const card = std::find_if(cards.Cards, cards.Cards + cards.Count, [&](const NotificationCard& c) { return idx < c.IdxEnd; });
+        if (idx < cards.IdxStart || card == cards.Cards + cards.Count)
+            continue;
+        batch->Layer = Layer_Notifications + (card - cards.Cards);
+        batch->Opacity = (u8)(card->Opacity * 255 + 0.5f);
+    }
+    h.Own = { batches.data(), (int)batches.size() };
+    h.OwnMenuCount = first - batches.begin();
+    h.NeedsDraw = true;
+}
+
 static void DrawOwn(Host& h, const InputState& in, u64 now)
 {
     if (ImGui::GetCurrentContext() == nullptr)
@@ -570,8 +735,7 @@ static void DrawOwn(Host& h, const InputState& in, u64 now)
         h.IsFromList = true;
         h.Menu.HoldInput();
     });
-    h.Own = Raster_GetScene(ImGui::GetDrawData());
-    h.NeedsDraw = true;
+    TakeOwn(h);
     if (goes_back)
         LeaveMenu(h, MenuLeave_Back);
 }
@@ -603,6 +767,7 @@ static void AskPlugins(Host& h, const InputState& in, u64 now)
     h.HasNotifications = h.Shown != View_None && !Notifications_IsEmpty();
     h.IsOwnShown = h.Shown == View_Menu && (h.MenuPlugin == nullptr || (!h.MenuPlugin->IsShown() && now - h.MenuAt >= MenuWaitMs));
     h.NeedsDraw |= h.IsOwnShown != was_own_shown || h.HasNotifications != had_notifications;
+    FollowMenu(h);
     // or buttons would press something in a menu that nobody sees
     const bool has_problem = h.MenuPlugin != nullptr && h.MenuPlugin->Problem != LinkProblem_None;
     if (has_problem)
@@ -650,6 +815,7 @@ static void ReplaceOwnMenu(Host& h)
     if (!h.IsOwnShown || h.MenuPlugin == nullptr || !h.MenuPlugin->Wanted.Menu || !h.MenuPlugin->IsShown())
         return;
     h.IsOwnShown = false;
+    FollowMenu(h);
     if (h.HasNotifications)
         DrawOwn(h, {}, NowMs());
 }
@@ -698,10 +864,12 @@ static void RunLoop(Host& h)
         }
         if (h.Shown != View_None)
             h.Second.Update(h.Status, now);
+        StepFades(h, now);
         AskPlugins(h, in, now);
         if (h.Shown != View_None)
             Screen_Ask120Hz(std::any_of(g_Plugins, g_Plugins + MaxPlugins, [](const Plugin& plugin) { return plugin.Wanted.Hud && plugin.Asks120Hz; }));
-        WaitAndDraw(h, start + (h.Shown == View_Menu ? FrameNs : IdleNs));
+        const bool is_moving = h.Shown == View_Menu || IsFading(h) || (h.HasNotifications && Notifications_AreMoving());
+        WaitAndDraw(h, start + (is_moving ? FrameNs : IdleNs));
     }
     if (h.Shown != View_None)
         Close(h, "stopped");

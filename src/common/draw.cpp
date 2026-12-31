@@ -1,5 +1,6 @@
 #include "draw.h"
 #include "imgui.h"
+#include "picture.h"
 #include "ui.h"
 #include <utility>
 
@@ -30,6 +31,8 @@ void Overlay_Draw(const DrawRequest& request)
     {
         if (request.Hud)
             info.OnDrawHud();
+        if (request.Hud && request.Menu)
+            Picture_EndHud();
         if (request.Menu)
             info.OnDrawMenu();
     });

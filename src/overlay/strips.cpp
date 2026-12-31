@@ -25,8 +25,8 @@ static s32       g_UsualPriority;
 
 static void Draw(ScreenStrip& strip)
 {
-    static_assert(ScreenStripHeight % RasterTileSize == 0);
-    Raster_Draw(g_Job.Target, g_Job.Scene, g_Job.Changes, strip.Pixels, ScreenStripHeight, g_Job.Next,
+    static_assert(ScreenStripHeight % RasterTileSize == 0 && ScreenLayerHeight == RasterTileSize);
+    Raster_Draw(g_Job.Target, g_Job.Scene, g_Job.Changes, strip.Pixels, strip.Layer, ScreenStripHeight, g_Job.Next,
                 [&](int x0, int y0, int x1, int y1) { Screen_Copy(strip, x0, y0, x1, y1); });
 }
 

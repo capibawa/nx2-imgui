@@ -4,12 +4,13 @@
 
 static constexpr int ScreenWidth = 1920, ScreenHeight = 1080;
 static constexpr int ScreenBufferCount = 2;
-static constexpr int ScreenStripHeight = 64, ScreenStripCount = 2;
+static constexpr int ScreenStripHeight = 64, ScreenStripCount = 2, ScreenLayerHeight = 32;
 
 // a part of the picture. each thread that draws needs its own
 struct ScreenStrip
 {
     u32* Pixels; // rgba8, alpha not premultiplied
+    u32* Layer;  // ScreenLayerHeight rows, for what isn't solid while it fades
     // what Screen_Copy made of some colors. a picture only has some hundred translucent ones, and powf is slow
     struct { u32 In, Out; } Known[1024];
 };

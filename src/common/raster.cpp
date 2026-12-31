@@ -57,7 +57,8 @@ struct Primitive
 {
     bool                 IsRect; // upright and in one color, like boxes and glyphs. P[0] and P[2] are opposite corners
     Point                P[4];   // a triangle has 3
-    const RasterTexture* Tex;
+    const RasterBatch*   Batch;
+    const RasterTexture* Tex;    // of the batch
     IntRect              Clip;
     IntRect              Bounds; // the pixels it can touch
 };
@@ -113,6 +114,7 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
                               { 0, 0, target.Width, target.Height });
         if (prim.Clip.IsEmpty() || prim.Clip.Y0 >= y1 || prim.Clip.Y1 <= y0)
             continue;
+        prim.Batch = batch;
         prim.Tex = &batch->Tex;
         const ImVec2 tex_size((float)prim.Tex->Width, (float)prim.Tex->Height);
         const ImDrawIdx* idx = batch->Idx;
@@ -163,6 +165,8 @@ static uint64_t Mix(uint64_t hash, uint64_t value)
 static uint64_t HashOf(const Primitive& prim)
 {
     uint64_t hash = Mix(prim.Tex->Id, prim.IsRect);
+    if (prim.Batch->Opacity != 255)
+        hash = Mix(hash, (uint64_t)prim.Batch->Opacity << 8 | prim.Batch->Layer);
     hash = Mix(hash, (uint64_t)prim.Clip.X0 << 48 | (uint64_t)prim.Clip.Y0 << 32 | (uint64_t)prim.Clip.X1 << 16 | (uint64_t)prim.Clip.Y1);
     for (int i = 0; i < (prim.IsRect ? 4 : 3); i++)
     {
@@ -481,18 +485,64 @@ struct Painter
     }
 };
 
-void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int y0, int y1)
+// what is on layer goes on top of pixels, and is empty after that
+static void AddLayer(const Painter& pixels, const Painter& layer, const IntRect& rect, uint32_t opacity)
 {
-    const Painter painter = { changes, pixels, target.Width, y0, y1 };
-    painter.ForEachRow({ 0, 0, target.Width, target.Height }, [&](int y, int x0, int x1)
+    layer.ForEachRow(rect, [&](int y, int x0, int x1)
     {
-        memset(painter.Row(y, x0), 0, (x1 - x0) * sizeof(uint32_t));
+        uint32_t* const dst = pixels.Row(y, x0);
+        uint32_t* const src = layer.Row(y, x0);
+        for (int x = 0; x < x1 - x0; x++)
+            if (const uint32_t alpha = Div255((src[x] >> 24) * opacity); alpha != 0)
+                Blend(dst[x], src[x], alpha);
+        memset(src, 0, (x1 - x0) * sizeof(uint32_t));
     });
-    ForEachPrimitive(target, scene, y0, y1, [&](const Primitive& prim)
+}
+
+static void DrawRows(const RasterTarget& target, const RasterScene& scene, const Painter& painter, uint32_t* layer)
+{
+    const IntRect all = { 0, 0, target.Width, target.Height };
+    const auto clear = [&](const Painter& p) { p.ForEachRow(all, [&](int y, int x0, int x1) { memset(p.Row(y, x0), 0, (x1 - x0) * sizeof(uint32_t)); }); };
+    Painter on_layer = painter;
+    on_layer.Pixels = layer;
+    clear(painter);
+    if (layer != nullptr)
+        clear(on_layer);
+
+    const RasterBatch* last = nullptr; // that was drawn on the layer
+    IntRect used = {};
+    const auto add_layer = [&]
     {
+        if (last != nullptr)
+            AddLayer(painter, on_layer, used, last->Opacity);
+        last = nullptr;
+    };
+    ForEachPrimitive(target, scene, painter.Y0, painter.Y1, [&](const Primitive& prim)
+    {
+        const RasterBatch* const batch = layer != nullptr && prim.Batch->Opacity != 255 ? prim.Batch : nullptr;
+        if (last != nullptr && (batch == nullptr || batch->Layer != last->Layer))
+            add_layer();
+        if (batch != nullptr)
+        {
+            const IntRect& b = prim.Bounds;
+            used = last == nullptr ? b : IntRect{ ImMin(used.X0, b.X0), ImMin(used.Y0, b.Y0), ImMax(used.X1, b.X1), ImMax(used.Y1, b.Y1) };
+            last = batch;
+        }
+        const Painter& p = batch != nullptr ? on_layer : painter;
         if (prim.IsRect)
-            painter.Rect(prim);
+            p.Rect(prim);
         else
-            painter.Triangle(prim);
+            p.Triangle(prim);
     });
+    add_layer();
+}
+
+void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, uint32_t* layer, int y0, int y1)
+{
+    if (std::all_of(scene.Batches, scene.Batches + scene.Count, [](const RasterBatch& batch) { return batch.Opacity == 255; }))
+        layer = nullptr;
+    // the layer only has space for some rows
+    const int step = layer != nullptr ? RasterTileSize : y1 - y0;
+    for (int y = y0; y < y1; y += step)
+        DrawRows(target, scene, { changes, pixels + (size_t)(y - y0) * target.Width, target.Width, y, ImMin(y + step, y1) }, layer);
 }

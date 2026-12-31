@@ -632,6 +632,8 @@ void Menu_Open()
     g_Page = g_LastPage = Page_List;
 }
 
+int Menu_GetPage() { return g_Page; }
+
 static void DrawWaiting(const Plugin& plugin)
 {
     Theme::AlignFirstText();

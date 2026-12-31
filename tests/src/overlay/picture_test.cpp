@@ -49,7 +49,7 @@ static void DrawScene(const PluginPicture& picture)
     static RasterContent nothing, content;
     static constexpr RasterTarget target = { 1280, 720 };
     Raster_GetContent(target, picture.GetScene(), &content);
-    Raster_DrawStrip(target, picture.GetScene(), Raster_FindChanges(target, nothing, content), pixels.data(), 0, 720);
+    Raster_DrawStrip(target, picture.GetScene(), Raster_FindChanges(target, nothing, content), pixels.data(), nullptr, 0, 720);
 }
 
 static void TestTextures()
@@ -335,9 +335,64 @@ static void TestBroken()
     ImGui::DestroyContext();
 }
 
+static void TestMarks()
+{
+    Start();
+    PluginPicture picture = {};
+    const auto draw = [&](bool has_menu, bool marks)
+    {
+        ImGui::NewFrame();
+        const auto add = [](const char* name, float x)
+        {
+            ImGui::SetNextWindowPos(ImVec2(x, 100));
+            ImGui::Begin(name);
+            ImGui::Text("some text");
+            ImGui::End();
+            ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(x, 10), ImVec2(x + 20, 30), IM_COL32_WHITE);
+        };
+        add("hud", 100);
+        if (marks)
+            Picture_EndHud();
+        if (has_menu)
+            add("menu", 600);
+        ImGui::Render();
+        const size_t size = Picture_GetSize(g_Memory.size());
+        return Picture_Write(g_Memory.data(), g_Memory.size()) == size && picture.Read(g_Memory.data(), size) == nullptr;
+    };
+    // everything of the menu is on the right
+    const auto count = [&](uint8_t layer)
+    {
+        int count = 0;
+        for (int i = 0; i < picture.GetScene().Count; i++)
+        {
+            const RasterBatch& batch = picture.GetScene().Batches[i];
+            const bool is_menu = batch.Vtx[batch.Idx[0]].pos.x >= 600;
+            if (batch.Layer != layer)
+                continue;
+            if (is_menu != (layer == PictureLayer_Menu))
+                return -1;
+            count++;
+        }
+        return count;
+    };
+    bool ok = true;
+    // the first one also has the font, and imgui doesn't show the windows yet
+    for (const int least : { 1, 2, 2 })
+        ok &= draw(true, true) && picture.HasMarks() && count(PictureLayer_Hud) >= least && count(PictureLayer_Menu) >= least;
+    Check(ok, "it's known what is from the menu and what from the hud, also in the same draw list");
+    Check(draw(true, false) && !picture.HasMarks() && draw(false, false) && !picture.HasMarks(), "pictures without that still work");
+    Check(draw(false, true) && picture.HasMarks() && count(PictureLayer_Hud) >= 2 && count(PictureLayer_Menu) == 0, "with only the hud, nothing is from the menu");
+    const RasterTexture font = picture.GetScene().Batches[0].Tex;
+    const bool had_it = picture.HasTexture(font);
+    picture.Clear();
+    Check(had_it && !picture.HasTexture(font), "a texture that is gone is noticed");
+    ImGui::DestroyContext();
+}
+
 int main()
 {
     TestTextures();
+    TestMarks();
     TestImages();
     TestBroken();
     return CheckResult();

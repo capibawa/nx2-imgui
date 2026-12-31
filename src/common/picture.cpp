@@ -1,4 +1,5 @@
 #include "picture.h"
+#include "imgui_internal.h"
 #include <algorithm>
 #include <initializer_list>
 #include <string.h>
@@ -59,6 +60,50 @@ static size_t ForEachChange(size_t size, size_t capacity, F&& add)
     return size;
 }
 
+// ---- which commands are from the hud
+
+struct HudPart
+{
+    const ImDrawList* List;
+    unsigned int      IdxCount; // the menu can go on in the same list
+};
+
+static struct
+{
+    const ImGuiContext* Context;
+    int                 Frame;
+    ImVector<HudPart>   Parts;
+} g_Hud;
+
+void Picture_EndHud()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    g_Hud.Context = &g;
+    g_Hud.Frame = g.FrameCount;
+    g_Hud.Parts.resize(0);
+    for (const ImGuiWindow* window : g.Windows)
+        if (window->Active)
+            g_Hud.Parts.push_back({ window->DrawList, UINT_MAX });
+    for (ImDrawList* list : { ImGui::GetBackgroundDrawList(), ImGui::GetForegroundDrawList() })
+    {
+        if (list->CmdBuffer.back().ElemCount > 0)
+            list->AddDrawCmd(); // or imgui adds what follows to the last one
+        g_Hud.Parts.push_back({ list, (unsigned int)list->IdxBuffer.Size });
+    }
+}
+
+static bool HasHudAndMenu() { return g_Hud.Context == ImGui::GetCurrentContext() && g_Hud.Frame == ImGui::GetFrameCount(); }
+
+static bool IsFromMenu(const ImDrawList* list, const ImDrawCmd& cmd)
+{
+    for (const HudPart& part : g_Hud.Parts)
+        if (part.List == list)
+            return cmd.IdxOffset >= part.IdxCount;
+    return true;
+}
+
+// ----
+
 static size_t Measure(PictureHeader* out, size_t capacity)
 {
     PictureHeader header = {};
@@ -70,6 +115,8 @@ static size_t Measure(PictureHeader* out, size_t capacity)
         header.IdxCount += list->IdxBuffer.Size;
     }
     size_t size = sizeof(header) + header.CmdCount * sizeof(PictureCmd) + header.VtxCount * sizeof(ImDrawVert) + Picture_Align(header.IdxCount * sizeof(ImDrawIdx));
+    if (HasHudAndMenu())
+        size += Picture_Align(header.CmdCount);
     size = ForEachChange(size, capacity, [&](ImTextureData*, const PictureTexture&) { header.TextureCount++; });
     *out = header;
     return size;
@@ -117,8 +164,9 @@ size_t Picture_Write(void* out, size_t capacity, bool* has_more_images)
     for (const ImDrawList* list : draw_data->CmdLists)
         add(list->IdxBuffer.Data, list->IdxBuffer.size_in_bytes());
     p = (char*)out + Picture_Align(p - (char*)out);
+    const size_t marks_size = HasHudAndMenu() ? Picture_Align(header.CmdCount) : 0;
     bool has_new = false;
-    ForEachChange(p - (char*)out, capacity, [&](ImTextureData* tex, const PictureTexture& change)
+    ForEachChange(p - (char*)out + marks_size, capacity, [&](ImTextureData* tex, const PictureTexture& change)
     {
         has_new |= IsNewImage(tex);
         char* next = p + SizeOf(change);
@@ -132,6 +180,15 @@ size_t Picture_Write(void* out, size_t capacity, bool* has_more_images)
     {
         const auto& textures = ImGui::GetPlatformIO().Textures;
         *has_more_images = has_new && std::any_of(textures.begin(), textures.end(), IsNewImage);
+    }
+
+    if (marks_size != 0)
+    {
+        memset(p, 0, marks_size);
+        for (const ImDrawList* list : draw_data->CmdLists)
+            for (const ImDrawCmd& cmd : list->CmdBuffer)
+                if (cmd.UserCallback == nullptr)
+                    *p++ = IsFromMenu(list, cmd);
     }
 
     // now it's known which images are complete

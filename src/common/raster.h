@@ -59,6 +59,9 @@ struct RasterBatch
     const ImDrawVert* Vtx;
     const ImDrawIdx*  Idx;
     int               IdxCount;
+    // those next to each other with the same layer become see-through together, as if they were one picture. otherwise what a
+    // window covers would show through it. 255 for solid, then the layer doesn't matter
+    uint8_t           Opacity = 255, Layer = 0;
 };
 
 // from back to front
@@ -78,14 +81,15 @@ void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, Ras
 
 RasterChanges Raster_FindChanges(const RasterTarget& target, const RasterContent& a, const RasterContent& b);
 
-// only draws what changed in the rows from y0 to y1. pixels starts with row y0, and is rgba8 with alpha not premultiplied
-void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int y0, int y1);
+// only draws what changed in the rows from y0 to y1. pixels starts with row y0, and is rgba8 with alpha not premultiplied.
+// layer is for one that isn't solid, as wide as the target and RasterTileSize high. without it, all of them are
+void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, uint32_t* layer, int y0, int y1);
 
 // the whole picture has 8 MB, so it's drawn in strips, one after another into the same pixels. strip_height is a multiple
 // of RasterTileSize. copy gets x0, y0, x1, y1 of the changes in each row of tiles. several threads can share the work, with
-// the same next_strip, which starts at 0, and pixels of their own
+// the same next_strip, which starts at 0, and pixels and a layer of their own
 template <typename F>
-void Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, int strip_height,
+void Raster_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, uint32_t* layer, int strip_height,
                  std::atomic<int>& next_strip, F&& copy)
 {
     for (int strip; (strip = next_strip++ * strip_height) < target.Height;)
@@ -98,7 +102,7 @@ void Raster_Draw(const RasterTarget& target, const RasterScene& scene, const Ras
             if (changes.X0[tile] >= changes.X1[tile])
                 continue;
             if (!is_drawn)
-                Raster_DrawStrip(target, scene, changes, pixels, strip, end);
+                Raster_DrawStrip(target, scene, changes, pixels, layer, strip, end);
             is_drawn = true;
             copy(changes.X0[tile], y, changes.X1[tile], std::min(y + RasterTileSize, end));
         }

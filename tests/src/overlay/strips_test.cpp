@@ -50,12 +50,14 @@ void Screen_Copy(ScreenStrip& strip, int x0, int y0, int x1, int y1)
 static bool DrawPictures()
 {
     static constexpr RasterTarget target = { ScreenWidth, ScreenHeight };
-    static std::vector<u32> pixels[ScreenStripCount];
+    static std::vector<u32> pixels[ScreenStripCount], layers[ScreenStripCount], layer(ScreenWidth * RasterTileSize);
     static ScreenStrip strips[ScreenStripCount];
     for (int i = 0; i < ScreenStripCount; i++)
     {
         pixels[i].assign(ScreenWidth * ScreenStripHeight, 0);
         strips[i].Pixels = pixels[i].data();
+        layers[i].assign(ScreenWidth * ScreenLayerHeight, 0);
+        strips[i].Layer = layers[i].data();
     }
     static RasterContent nothing, before, content;
     before = {};
@@ -73,12 +75,17 @@ static bool DrawPictures()
             ImGui::Text("line %d of picture %d", line, i);
         ImGui::End();
         ImGui::Render();
-        const RasterScene scene = Raster_GetScene(ImGui::GetDrawData());
+        const RasterScene all = Raster_GetScene(ImGui::GetDrawData());
+        std::vector<RasterBatch> batches(all.Batches, all.Batches + all.Count);
+        // fades out, and is solid in some of them
+        for (RasterBatch& batch : batches)
+            batch.Opacity = i < 10 ? 255 : 255 - (i - 10) * 25;
+        const RasterScene scene = { batches.data(), (int)batches.size() };
         Raster_GetContent(target, scene, &content);
         Strips_Draw(target, scene, Raster_FindChanges(target, before, content), strips);
         before = content;
         std::fill(expected.begin(), expected.end(), 0);
-        Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, content), expected.data(), 0, ScreenHeight);
+        Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, content), expected.data(), layer.data(), 0, ScreenHeight);
         same &= g_Picture == expected && g_Priority == UsualPriority;
     }
     return same;

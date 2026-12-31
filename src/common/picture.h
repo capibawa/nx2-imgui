@@ -1,5 +1,7 @@
 // what imgui drew, as one block of memory:
-// header, commands, vertices, indices, and for each new or changed texture a PictureTexture and its pixels
+// header, commands, vertices, indices, and for each new or changed texture a PictureTexture and its pixels.
+// with a hud and a menu, there is a byte for each command after all that, 1 if it's from the menu. overlays that don't know
+// it ignore it, and the pictures of older plugins just end before it
 #pragma once
 #include "imgui.h"
 #include <stddef.h>
@@ -34,6 +36,9 @@ static constexpr int Picture_GetPixelSize(uint32_t id) { return id & PictureImag
 static_assert(sizeof(ImDrawVert) == 20 && sizeof(ImDrawIdx) == 2, "imgui's vertex and index formats can't be changed");
 
 static constexpr size_t Picture_Align(size_t size) { return (size + 3) & ~(size_t)3; }
+
+// call it after the hud was drawn, if a menu follows in the same picture. so the overlay can fade only the menu
+void Picture_EndHud();
 
 // call them after ImGui::Render(). new images only fill what the rest leaves of the capacity, and go on in the next picture.
 // they are shown once all of them was sent

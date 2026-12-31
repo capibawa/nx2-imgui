@@ -45,6 +45,7 @@ struct FakePlugin
     OverlayDot            Dot = OverlayDot_None; // next to the summary
     size_t                InfoSize = 0, DoneSize = 0; // of an older LinkConnect and LinkDone
     u32                   HudIntervalMs = 500;
+    bool                  HasNoMarks = false; // it was built before the overlay could fade
     size_t                ImageSpace = LinkMaxMemorySize; // for each picture
 
     ImGuiContext*         Context = nullptr;
@@ -97,7 +98,7 @@ static struct
     u64        ClosedOver;              // the program behind it
     int        Index;
     u64        HiddenAt;
-    std::vector<u32> Pixels, Buffers[ScreenBufferCount], Shown;
+    std::vector<u32> Pixels, Layer, Buffers[ScreenBufferCount], Shown;
     ScreenStrip Strips[ScreenStripCount];
     std::string Log, Settings;
     std::function<bool(u64 ms)> Script; // false ends the overlay
@@ -302,6 +303,8 @@ static void Answer(FakePlugin& plugin, const DrawRequest& request)
     plugin.DeltaTime = ImGui::GetIO().DeltaTime;
     if (request.Hud)
         plugin.DrawHud();
+    if (request.Hud && request.Menu && !plugin.HasNoMarks)
+        Picture_EndHud();
     if (request.Menu)
         plugin.DrawMenu();
     const bool leaves = request.Menu && (plugin.ClosesWithB || plugin.GoesBackWithB) && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
@@ -467,6 +470,8 @@ Result Screen_Open()
         return g_Console.InitResult;
     g_Console.Pixels.assign(ScreenWidth * ScreenStripHeight, 0);
     g_Console.Strips[0].Pixels = g_Console.Pixels.data();
+    g_Console.Layer.assign(ScreenWidth * ScreenLayerHeight, 0);
+    g_Console.Strips[0].Layer = g_Console.Layer.data();
     for (auto& buffer : g_Console.Buffers)
         buffer.assign(ScreenWidth * ScreenHeight, 0);
     g_Console.Index = 0;
@@ -496,12 +501,12 @@ void Screen_Copy(ScreenStrip&, int x0, int y0, int x1, int y1)
 static const std::vector<u32>& DrawAgain()
 {
     static constexpr RasterTarget target = { ScreenWidth, ScreenHeight };
-    static std::vector<u32> pixels;
+    static std::vector<u32> pixels, layer(ScreenWidth * RasterTileSize);
     static RasterContent nothing, content;
     const RasterScene scene = GetScene(g_Host);
     pixels.assign(ScreenWidth * ScreenHeight, 0);
     Raster_GetContent(target, scene, &content);
-    Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, content), pixels.data(), 0, ScreenHeight);
+    Raster_DrawStrip(target, scene, Raster_FindChanges(target, nothing, content), pixels.data(), layer.data(), 0, ScreenHeight);
     return pixels;
 }
 Result Screen_Present()
@@ -2033,7 +2038,7 @@ static void TestBrokenPlugins()
         Plugin0().Hangs = ms > 4900;
         const bool message = g_Console.Route && IsOwnMenuShown();
         early |= ms < 5300 && message;
-        if (ms > 6000 && ms < 7000)
+        if (ms > 6000 && ms < 6900)
             waiting = message && g_Console.Blocked;
         gone = !g_Console.Blocked && !(g_Console.Route && message);
         return ms < 7500;
@@ -2290,9 +2295,17 @@ static void TestNotifications()
     const auto is_near = [](u64 ms, u64 wanted) { return ms + 150 > wanted && ms < wanted + 150; };
 
     // the game runs for long, but there was no reason to look for it before
-    bool blocked = false, answered = false, was_open = false;
+    bool blocked = false, answered = false, was_open = false, comes = false, leaves = false;
+    int presents = 0;
     Seen seen = SeeNotification(note, [&](u64 ms)
     {
+        const u32 alpha = g_Console.Route ? PixelAt(640, 24) >> 24 : 0;
+        comes |= ms > 5000 && ms < 5300 && alpha > 0 && alpha < 255;
+        leaves |= ms > 8700 && ms < 9100 && alpha > 0 && alpha < 255;
+        if (ms < 5400)
+            presents = -g_Console.Presents;
+        else if (presents < 0 && ms > 8700)
+            presents += g_Console.Presents;
         blocked |= g_Console.Blocked;
         was_open |= ms < 5000 && g_Console.Inits != 0;
         if (ms > 5000 && ms < 5080)
@@ -2300,7 +2313,8 @@ static void TestNotifications()
     });
     Check(is_near(seen.From, 5000) && is_near(seen.Ms, 4000), "a notification is on screen right away, for 4 seconds, without any plugin");
     Check(answered && !blocked, "its sender doesn't wait for that, and the game keeps its input");
-    Check(!was_open && !g_Console.ScreenOpen && g_Console.Inits == 1 && g_Console.Presents == 2, "the layer is only open for that time, and it's only drawn when it appears and disappears");
+    Check(!was_open && !g_Console.ScreenOpen && g_Console.Inits == 1, "the layer is only open for that time");
+    Check(comes && leaves && presents == 0, "it fades in and out, and nothing is drawn in between");
 
     seen = SeeNotification({ .Type = OverlayNotification_Error, .Title = "Can't save" }, [](u64) {});
     Check(is_near(seen.Ms, 8000), "an error stays for longer");
@@ -2485,9 +2499,163 @@ static void TestKaihen()
         && g_Console.Log.find("input while it was open: 1 touches, 0 stick moves, 4 buttons") != std::string::npos, "the log tells what input arrived, also while the menu was closed");
 }
 
+// ---- fades
+
+template <int Id>
+static void DrawFullMenu()
+{
+    ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(300, 100), ImVec2(980, 620), IM_COL32(Id, 0, 0, 255));
+}
+
+// how solid the middle of the screen is in each picture
+struct Solidity
+{
+    std::vector<u32> Alphas;
+
+    void Add()
+    {
+        const u32 alpha = g_Console.Route ? PixelAt(640, 360) >> 24 : 0;
+        if (Alphas.empty() || Alphas.back() != alpha)
+            Alphas.push_back(alpha);
+    }
+    bool IsFade(u32 from, u32 to) const
+    {
+        const bool in_order = from < to ? std::is_sorted(Alphas.begin(), Alphas.end()) : std::is_sorted(Alphas.rbegin(), Alphas.rend());
+        return in_order && Alphas.size() >= 6 && Alphas.front() == from && Alphas.back() == to;
+    }
+};
+
+static void TestFades()
+{
+    // with the picture of a plugin, and of the list
+    for (const bool is_list : { false, true })
+    {
+        FakePlugin plugin = First();
+        plugin.DrawMenu = DrawFullMenu<100>;
+        Solidity opens, closes;
+        bool released = false, hud = true, all_gone = false;
+        Run({ plugin }, [&](u64 ms)
+        {
+            g_Console.In.Buttons = (is_list ? Press(ms, 5000, OpenCombo) : 0) | (is_list ? Press(ms, 6000, HidNpadButton_B) : 0);
+            g_Console.In.Chat = !is_list && (HoldC(ms, 5000) || (ms >= 5700 && ms < 6050));
+            if (ms > 4600 && ms < 5400)
+                opens.Add();
+            if (ms > 5600)
+                closes.Add();
+            // the game doesn't wait for the fade
+            if (ms > 6000 && closes.Alphas.back() > 0 && closes.Alphas.back() < 255)
+                released |= !g_Console.Blocked;
+            if (ms > 4500)
+                hud &= IsHudShown(100);
+            all_gone = g_Host.Left.IsEmpty();
+            return ms < 6500;
+        });
+        Check(opens.IsFade(0, 255) && closes.IsFade(255, 0) && all_gone, is_list ? "the list fades in and out" : "so does the menu of a plugin");
+        Check(hud, "the hud stays as it is, also if it's in the same picture");
+        Check(is_list || released, "the game has the input before the menu is gone");
+    }
+
+    FakePlugin older = First();
+    older.DrawMenu = DrawFullMenu<100>;
+    older.HasNoMarks = true;
+    Solidity seen;
+    bool hud = true;
+    Run({ older }, [&](u64 ms)
+    {
+        g_Console.In.Chat = HoldC(ms, 5000);
+        seen.Add();
+        if (ms > 4500)
+            hud &= IsHudShown(100);
+        return ms < 5500;
+    });
+    Check(hud && seen.Alphas == std::vector<u32>{ 0, 255 }, "without knowing what is the hud, the menu of an older plugin is just there");
+    older.DrawHud = nullptr;
+    seen = {};
+    Run({ older }, [&](u64 ms)
+    {
+        g_Console.In.Chat = HoldC(ms, 5000);
+        seen.Add();
+        return ms < 5500;
+    });
+    Check(seen.IsFade(0, 255), "but it fades too if it has none");
+
+    // from the list to a plugin, back to the list, and to the settings
+    FakePlugin first = { "first", DrawFullMenu<100> }, second = { "second", DrawFullMenu<200> };
+    first.GoesBackWithB = true;
+    const auto change_pages = [&]
+    {
+        u32 least = 255;
+        std::set<u32> plugin_colors;
+        bool is_there = false;
+        Run({ first, second }, [&](u64 ms)
+        {
+            g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A) | Press(ms, 6000, HidNpadButton_B) | Press(ms, 6500, HidNpadButton_Down) |
+                                   Press(ms, 6700, HidNpadButton_Down) | Press(ms, 6900, HidNpadButton_Right) | Press(ms, 7100, HidNpadButton_A);
+            if (ms > 5400)
+                least = std::min(least, PixelAt(640, 360) >> 24);
+            if (ms > 5490 && ms < 5800)
+                plugin_colors.insert(PixelAt(640, 360));
+            is_there = g_Page == Page_Settings && g_Host.Left.IsEmpty() && !IsFading(g_Host);
+            return ms < 7500;
+        });
+        return std::tuple(least, plugin_colors.size(), is_there);
+    };
+    const auto [least, colors, is_there] = change_pages();
+    Check(least > 230 && colors > 4 && is_there, "one page fades into the next one, and the game hardly shows through them");
+    g_HasRoom = false;
+    const auto [solid, no_colors, is_there_too] = change_pages();
+    g_HasRoom = true;
+    Check(solid == 255 && no_colors == 2 && is_there_too, "without memory for the last one, they just change");
+
+    u64 hidden_after = 0;
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Chat = HoldC(ms, 5000);
+        g_Console.In.Home = ms >= 5500 && ms < 5600;
+        if (ms >= 5500 && hidden_after == 0 && !g_Console.Route)
+            hidden_after = ms - 5500;
+        return ms < 6000;
+    });
+    Check(hidden_after > 0 && hidden_after < 40, "home closes the menu without a fade");
+
+    // its picture is gone too
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Chat = HoldC(ms, 5000) || HoldC(ms, 5700);
+        if (!g_Host.Left.IsEmpty())
+            Plugin0().Stops = true;
+        return ms < 6500;
+    });
+    Check(!g_Console.ScreenOpen && !g_Console.Blocked, "a plugin can stop while its menu fades out");
+
+    // the one below follows
+    std::vector<int> tops;
+    bool was_sent = false;
+    Run({}, [&](u64 ms)
+    {
+        if (ms >= 5000 && !std::exchange(was_sent, true))
+        {
+            SendNotification({ .DurationMs = 1000, .Title = "first" });
+            SendNotification({ .DurationMs = 2000, .Title = "second" });
+        }
+        if (ms > 5900 && ms < 6500 && g_Console.Route)
+        {
+            // from below, the bottom edge of the last one
+            int y = 200;
+            while (y > 0 && PixelAt(640, y) == 0)
+                y--;
+            if (tops.empty() || tops.back() != y)
+                tops.push_back(y);
+        }
+        return ms < 9000;
+    });
+    Check(tops.size() > 4 && std::is_sorted(tops.rbegin(), tops.rend()) && tops.front() - tops.back() > 40, "when a notification leaves, the next one moves to its place");
+}
+
 int main()
 {
     TestOpenAndClose();
+    TestFades();
     TestGivingInputBack();
     TestSystem();
     TestTheme();

@@ -183,7 +183,7 @@ static void CloseSession()
     tipcClose(&g_Session);
 }
 
-static constexpr size_t ImagesSize = ImageSize * ScreenBufferCount, StripSize = (size_t)ScreenWidth * ScreenStripHeight * sizeof(u32);
+static constexpr size_t ImagesSize = ImageSize * ScreenBufferCount, StripSize = (size_t)ScreenWidth * (ScreenStripHeight + ScreenLayerHeight) * sizeof(u32);
 
 Result Screen_Init()
 {
@@ -191,7 +191,10 @@ Result Screen_Init()
     if (g_Images == nullptr)
         return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
     for (int i = 0; i < ScreenStripCount; i++)
+    {
         g_Strips[i].Pixels = (u32*)(g_Images + ImagesSize + i * StripSize);
+        g_Strips[i].Layer = g_Strips[i].Pixels + (size_t)ScreenWidth * ScreenStripHeight;
+    }
     return 0;
 }
 

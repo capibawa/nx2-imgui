@@ -9,10 +9,18 @@
 static constexpr size_t MaxShown = 3, MaxWaiting = 16; // together with those that are shown
 static constexpr u32 UsualMs = 4000, ErrorMs = 8000, MaxMs = 30000;
 
+static constexpr u32 ComeMs = 220, LeaveMs = 180; // part of the time that they are on screen
+static constexpr u64 MaxStepMs = 33;              // so that nobody misses how it comes if the first picture takes long
+static constexpr float MoveBy = 10;               // they come from above, and leave that way
+
 struct Entry
 {
     LinkNotification What;
     u64              ShownMs;
+    u64              ComesMs; // since it's on screen, or is again
+
+    u64  GetLeftMs() const;
+    bool IsMoving() const { return ComesMs < ComeMs || GetLeftMs() < LeaveMs; }
 };
 
 static Mutex               g_Lock;
@@ -20,8 +28,10 @@ static std::vector<Entry>  g_Waiting; // the first MaxShown are on screen, or wi
 static std::atomic<size_t> g_Count;   // of them
 
 // only for the thread that draws
-static std::vector<LinkNotification> g_Shown;
-static u64 g_UpdatedAt;
+static std::vector<Entry>            g_Shown;
+static std::vector<NotificationCard> g_Cards;
+static unsigned int                  g_CardsStart;
+static u64                           g_UpdatedAt;
 
 static u32 GetDuration(const LinkNotification& notification)
 {
@@ -30,12 +40,14 @@ static u32 GetDuration(const LinkNotification& notification)
     return notification.Type == OverlayNotification_Error ? ErrorMs : UsualMs;
 }
 
+u64 Entry::GetLeftMs() const { return GetDuration(What) - std::min<u64>(ShownMs, GetDuration(What)); }
+
 Result Notifications_Add(const LinkNotification& notification)
 {
     mutexLock(&g_Lock);
     const bool has_room = g_Waiting.size() < MaxWaiting;
     if (has_room)
-        g_Waiting.push_back({ notification, 0 });
+        g_Waiting.push_back({ notification, 0, 0 });
     g_Count = g_Waiting.size();
     mutexUnlock(&g_Lock);
     return has_room ? 0 : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
@@ -45,25 +57,30 @@ bool Notifications_IsEmpty() { return g_Count == 0; }
 
 bool Notifications_Update(u64 now, bool was_shown)
 {
-    const u64 passed = was_shown ? now - g_UpdatedAt : 0;
+    const u64 passed = was_shown ? now - g_UpdatedAt : 0, step = std::min(passed, MaxStepMs);
     g_UpdatedAt = now;
     if (g_Count == 0 && g_Shown.empty())
         return false;
+    const bool was_moving = Notifications_AreMoving();
     mutexLock(&g_Lock);
     for (size_t i = 0; i < g_Shown.size(); i++)
+    {
         g_Waiting[i].ShownMs += passed;
+        g_Waiting[i].ComesMs = was_shown ? g_Waiting[i].ComesMs + step : 0;
+    }
     const size_t removed = std::erase_if(g_Waiting, [](const Entry& entry) { return entry.ShownMs >= GetDuration(entry.What); });
     g_Count = g_Waiting.size();
     const size_t count = std::min(g_Waiting.size(), MaxShown);
     const bool changed = removed != 0 || count != g_Shown.size();
-    if (changed)
-    {
-        g_Shown.clear();
-        for (size_t i = 0; i < count; i++)
-            g_Shown.push_back(g_Waiting[i].What);
-    }
+    g_Shown.assign(g_Waiting.begin(), g_Waiting.begin() + count);
     mutexUnlock(&g_Lock);
-    return changed;
+    // once more when they stop, or they'd stay a bit off
+    return changed || was_moving || Notifications_AreMoving();
+}
+
+bool Notifications_AreMoving()
+{
+    return std::any_of(g_Shown.begin(), g_Shown.end(), [](const Entry& entry) { return entry.IsMoving(); });
 }
 
 static ImU32 GetColor(OverlayNotificationType type)
@@ -108,7 +125,26 @@ static float DrawCard(const LinkNotification& notification, float y)
 void Notifications_Draw()
 {
     static constexpr float gap = 8;
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    // each card has its own command, and what others draw isn't in them
+    const auto end_command = [&] { if (list->CmdBuffer.back().ElemCount > 0) list->AddDrawCmd(); };
+    end_command();
+    g_CardsStart = list->IdxBuffer.Size;
+    g_Cards.clear();
+    const auto round = [](float y) { return ImFloor(y / Theme::GetPixelSize() + 0.5f) * Theme::GetPixelSize(); };
+    // quick at first, and then slower and slower
+    const auto ease = [](u64 ms, u32 all) { const float left = 1 - ImMin((float)ms / all, 1.0f); return 1 - left * left * left; };
     float y = 16; // like Theme::BeginHud
-    for (const LinkNotification& notification : g_Shown)
-        y += DrawCard(notification, y) + gap;
+    for (const Entry& entry : g_Shown)
+    {
+        // the first picture already shows a bit of it
+        const float comes = ease(entry.ComesMs + 16, ComeMs), stays = ease(entry.GetLeftMs(), LeaveMs);
+        const float height = DrawCard(entry.What, round(y - MoveBy * (2 - comes - stays)));
+        // those below follow while it leaves
+        y += (height + gap) * stays;
+        end_command();
+        g_Cards.push_back({ (unsigned int)list->IdxBuffer.Size, comes * stays });
+    }
 }
+
+NotificationCards Notifications_GetCards() { return { g_CardsStart, g_Cards.data(), (int)g_Cards.size() }; }

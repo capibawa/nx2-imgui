@@ -23,6 +23,7 @@ static bool Reserve(T** data, size_t bytes)
 const char* PluginPicture::Read(const void* picture, size_t size)
 {
     BatchCount = 0;
+    Marks = nullptr;
     if (size < sizeof(PictureHeader))
         return "its picture is too small";
     if (size > Capacity)
@@ -42,8 +43,11 @@ const char* PluginPicture::Read(const void* picture, size_t size)
     const uint64_t textures_at = idx_at + Picture_Align((size_t)header.IdxCount * sizeof(ImDrawIdx));
     if (textures_at > size)
         return "its picture is cut off";
-    if (const char* error = ReadTextures(Data + textures_at, Data + size, header.TextureCount))
+    const char* p = Data + textures_at;
+    if (const char* error = ReadTextures(p, Data + size, header.TextureCount))
         return error;
+    if (header.CmdCount != 0 && (size_t)(Data + size - p) >= header.CmdCount)
+        Marks = p;
     return ReadCommands((const PictureCmd*)(Data + cmd_at), (const ImDrawVert*)(Data + vtx_at), (const ImDrawIdx*)(Data + idx_at), header);
 }
 
@@ -53,6 +57,14 @@ PluginPicture::Texture* PluginPicture::FindTexture(uint32_t plugin_id)
         if (tex.PluginId == plugin_id)
             return &tex;
     return nullptr;
+}
+
+bool PluginPicture::HasTexture(const RasterTexture& texture) const
+{
+    for (const Texture& tex : Textures)
+        if (tex.PluginId != 0 && tex.Raster.Id == texture.Id && tex.Raster.Pixels == texture.Pixels)
+            return true;
+    return false;
 }
 
 bool PluginPicture::MissesImage() const
@@ -105,7 +117,7 @@ size_t PluginPicture::GetTexturesSize() const
     return size;
 }
 
-const char* PluginPicture::ReadTextures(const char* p, const char* end, uint32_t count)
+const char* PluginPicture::ReadTextures(const char*& p, const char* end, uint32_t count)
 {
     static constexpr char broken[] = "it has a broken texture";
     for (uint32_t i = 0; i < count; i++)
@@ -209,7 +221,8 @@ const char* PluginPicture::ReadCommands(const PictureCmd* cmds, const ImDrawVert
         // there can be no memory for an image, or not all of it is here yet
         const Texture* tex = cmd->Texture != 0 ? FindTexture(cmd->Texture) : nullptr;
         if (tex != nullptr && tex->Raster.Pixels != nullptr)
-            Batches[count++] = { cmd->ClipRect, tex->Raster, vtx + cmd->VtxOffset, idx + cmd->IdxOffset, (int)cmd->ElemCount };
+            Batches[count++] = { cmd->ClipRect, tex->Raster, vtx + cmd->VtxOffset, idx + cmd->IdxOffset, (int)cmd->ElemCount, 255,
+                                 Marks != nullptr && Marks[cmd - cmds] != 0 ? PictureLayer_Menu : PictureLayer_Hud };
     }
     BatchCount = count;
     return nullptr;

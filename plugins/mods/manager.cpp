@@ -3,6 +3,7 @@
 #include "game_names.h"
 #include "link.h"
 #include "log.h"
+#include "start_thread.h"
 #include <algorithm>
 #include <kaihen.h>
 #include <utility>
@@ -370,13 +371,7 @@ static void RunThread(void*)
 Result Manager_Start()
 {
     mutexInit(&g_Lock);
-    Result rc = threadCreate(&g_Thread, RunThread, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&g_Thread);
-    if (R_FAILED(rc))
-        threadClose(&g_Thread);
-    return rc;
+    return StartThread(&g_Thread, RunThread, nullptr, StackSize, Priority);
 }
 
 void Manager_Open()

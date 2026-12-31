@@ -1,6 +1,7 @@
 #include "updater.h"
 #include "../plugin/heap.h"
 #include "../plugin/log.h"
+#include "../plugin/start_thread.h"
 #include "clock.h"
 #include "hen.h"
 #include "http.h"
@@ -321,13 +322,7 @@ static void Start(UpdateState type, const char* url)
         w.Download = std::make_unique<HttpDownload>();
         w.Download->Url = url;
     }
-    Result rc = threadCreate(&w.Handle, RunWork, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_SUCCEEDED(rc))
-    {
-        rc = threadStart(&w.Handle);
-        if (R_FAILED(rc))
-            threadClose(&w.Handle);
-    }
+    const Result rc = StartThread(&w.Handle, RunWork, nullptr, StackSize, Priority);
     w.IsStarted = R_SUCCEEDED(rc);
     if (w.IsStarted)
         return;

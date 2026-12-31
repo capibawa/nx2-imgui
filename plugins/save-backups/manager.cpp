@@ -2,6 +2,7 @@
 #include "clock.h"
 #include "game_names.h"
 #include "nx2-imgui/overlay.h"
+#include "start_thread.h"
 #include <algorithm>
 #include <atomic>
 #include <iterator>
@@ -418,12 +419,7 @@ static void RunThread(void*)
 Result Manager_Start(bool (*show_report)(const Report& report))
 {
     g_ShowReport = show_report;
-    Result rc = threadCreate(&g_Thread, RunThread, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&g_Thread);
-    if (R_FAILED(rc))
-        threadClose(&g_Thread);
+    const Result rc = StartThread(&g_Thread, RunThread, nullptr, StackSize, Priority);
     g_IsStarted = R_SUCCEEDED(rc);
     return rc;
 }

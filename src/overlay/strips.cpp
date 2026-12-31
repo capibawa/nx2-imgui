@@ -1,4 +1,5 @@
 #include "strips.h"
+#include "../plugin/start_thread.h"
 #include <atomic>
 #include <switch.h>
 
@@ -46,12 +47,7 @@ Result Strips_Init()
     semaphoreInit(&g_HasJob, 0);
     semaphoreInit(&g_IsDone, 0);
     // this fails before kaihen 1.0.0, where plugins only have one core
-    Result rc = threadCreate(&g_Helper, RunHelper, nullptr, nullptr, StackSize, Priority, HelperCore);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&g_Helper);
-    if (R_FAILED(rc))
-        threadClose(&g_Helper);
+    const Result rc = StartThread(&g_Helper, RunHelper, nullptr, StackSize, Priority, HelperCore);
     g_HasHelper = R_SUCCEEDED(rc);
     return rc;
 }

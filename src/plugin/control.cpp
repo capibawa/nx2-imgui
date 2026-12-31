@@ -1,5 +1,6 @@
 #include "control.h"
 #include "../common/clock.h"
+#include "start_thread.h"
 #include <atomic>
 #include <iterator>
 
@@ -91,13 +92,7 @@ Result Control_Start(Handle control, void (*on_first_message)(Handle session, co
     g_OnFirstMessage = on_first_message;
     g_IsStopped = g_IsExitRequested = false;
     g_LastGameChange = 0;
-    Result rc = threadCreate(&g_Thread, ControlThread, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&g_Thread);
-    if (R_FAILED(rc))
-        threadClose(&g_Thread);
-    return rc;
+    return StartThread(&g_Thread, ControlThread, nullptr, StackSize, Priority);
 }
 
 void Control_Stop()

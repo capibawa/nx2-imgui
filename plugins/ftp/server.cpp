@@ -5,6 +5,7 @@
 #include "nx2-imgui/overlay.h"
 #include "ring.h"
 #include "session.h"
+#include "start_thread.h"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <errno.h>
@@ -61,17 +62,6 @@ static void RunClient(void* arg)
     client.HasExited = true;
 }
 
-static Result StartThread(Thread* thread, ThreadFunc run, void* arg)
-{
-    Result rc = threadCreate(thread, run, arg, nullptr, StackSize, ServerPriority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(thread);
-    if (R_FAILED(rc))
-        threadClose(thread);
-    return rc;
-}
-
 // makes room for others
 static void RemoveClients(bool waits)
 {
@@ -120,7 +110,7 @@ static bool AddClient(int socket, u32 address, const ServerSettings& settings)
     client->Shown.Address = GetAddressText(address);
     client->IsUsed = true;
     mutexUnlock(&g_Lock);
-    const Result rc = StartThread(&client->Runner, RunClient, client);
+    const Result rc = StartThread(&client->Runner, RunClient, client, StackSize, ServerPriority);
     if (R_SUCCEEDED(rc))
         return true;
     Overlay_Log("can't start a thread for a client: 0x%x", rc);
@@ -357,7 +347,7 @@ Result Server_Start()
     condvarInit(&g_HasEnded);
     for (Client& client : g_Clients)
         mutexInit(&client.Lock);
-    return StartThread(&g_Thread, RunServer, nullptr);
+    return StartThread(&g_Thread, RunServer, nullptr, StackSize, ServerPriority);
 }
 
 // with the lock

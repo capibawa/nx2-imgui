@@ -1,5 +1,6 @@
 #include "system_stats.h"
 #include "clock.h"
+#include "start_thread.h"
 #include <algorithm>
 #include <atomic>
 #include <math.h>
@@ -287,25 +288,14 @@ static void RunSensors(void*)
 
 // ----
 
-static Result Start(Worker& worker, ThreadFunc run)
-{
-    Result rc = threadCreate(&worker.Handle, run, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&worker.Handle);
-    if (R_FAILED(rc))
-        threadClose(&worker.Handle);
-    return rc;
-}
-
 void System_Start()
 {
     // the threads may have an error of their own already
-    if (const Result rc = Start(g_Cpu, RunCpu); R_FAILED(rc))
+    if (const Result rc = StartThread(&g_Cpu.Handle, RunCpu, nullptr, StackSize, Priority); R_FAILED(rc))
         g_CpuError = rc;
-    if (const Result rc = Start(g_Gpu, RunGpu); R_FAILED(rc))
+    if (const Result rc = StartThread(&g_Gpu.Handle, RunGpu, nullptr, StackSize, Priority); R_FAILED(rc))
         g_GpuError = rc;
-    if (const Result rc = Start(g_Sensors, RunSensors); R_FAILED(rc))
+    if (const Result rc = StartThread(&g_Sensors.Handle, RunSensors, nullptr, StackSize, Priority); R_FAILED(rc))
         g_TempError = g_BatteryError = rc;
 }
 

@@ -1,5 +1,6 @@
 #include "ring.h"
 #include "heap.h"
+#include "start_thread.h"
 #include <algorithm>
 #include <malloc.h>
 #include <stdlib.h>
@@ -24,14 +25,10 @@ bool Ring::Prepare(size_t size)
     condvarInit(&m_ForSocket);
     m_Job = Job_None;
     m_IsCardBusy = false;
-    if (R_SUCCEEDED(threadCreate(&m_Thread, [](void* ring) { ((Ring*)ring)->RunCard(); }, this, nullptr, StackSize, ServerPriority, -2)))
+    if (R_SUCCEEDED(StartThread(&m_Thread, [](void* ring) { ((Ring*)ring)->RunCard(); }, this, StackSize, ServerPriority)))
     {
-        if (R_SUCCEEDED(threadStart(&m_Thread)))
-        {
-            m_Size = size;
-            return true;
-        }
-        threadClose(&m_Thread);
+        m_Size = size;
+        return true;
     }
     free(m_Memory);
     m_Memory = nullptr;

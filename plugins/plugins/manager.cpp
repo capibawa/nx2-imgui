@@ -3,6 +3,7 @@
 #include "directory.h"
 #include "link.h"
 #include "nx2-imgui/overlay.h"
+#include "start_thread.h"
 #include <algorithm>
 #include <atomic>
 #include <errno.h>
@@ -295,13 +296,7 @@ static void StartWork()
     w.IsDone = false;
     w.Status = {};
     w.ReadCount = 0;
-    Result rc = threadCreate(&w.Handle, RunWork, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_SUCCEEDED(rc))
-    {
-        rc = threadStart(&w.Handle);
-        if (R_FAILED(rc))
-            threadClose(&w.Handle);
-    }
+    const Result rc = StartThread(&w.Handle, RunWork, nullptr, StackSize, Priority);
     w.IsStarted = R_SUCCEEDED(rc);
     if (w.IsStarted)
         return;

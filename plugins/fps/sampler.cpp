@@ -1,5 +1,6 @@
 #include "sampler.h"
 #include "clock.h"
+#include "start_thread.h"
 #include <algorithm>
 
 // the game keeps the last ten frame times. at 120 fps they are gone after 83 ms
@@ -60,13 +61,7 @@ static void RunThread(void*)
 Result Sampler_Start()
 {
     mutexInit(&g_Lock);
-    Result rc = threadCreate(&g_Thread, RunThread, nullptr, nullptr, StackSize, Priority, -2);
-    if (R_FAILED(rc))
-        return rc;
-    rc = threadStart(&g_Thread);
-    if (R_FAILED(rc))
-        threadClose(&g_Thread);
-    return rc;
+    return StartThread(&g_Thread, RunThread, nullptr, StackSize, Priority);
 }
 
 void Sampler_Get(u64 pid, Sample* out)

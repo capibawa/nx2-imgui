@@ -19,7 +19,7 @@ static std::vector<Change> g_Changes;
 static std::string         g_Path, g_Error; // that isn't in the log yet
 static u64                 g_Start, g_Size; // of the game's code and data
 static PatchState          g_State;
-static bool                g_HasLooked, g_IsChecked, g_CanWrite;
+static bool                g_HasLooked, g_IsChecked, g_IsBlocked;
 static FrameRate           g_Applied;
 
 void Patches_Reset()
@@ -29,8 +29,7 @@ void Patches_Reset()
     g_Error.clear();
     g_Start = g_Size = 0;
     g_State = PatchState_None;
-    g_HasLooked = g_IsChecked = false;
-    g_CanWrite = true;
+    g_HasLooked = g_IsChecked = g_IsBlocked = false;
     g_Applied = FrameRate_Own;
 }
 
@@ -138,14 +137,7 @@ static bool Fits(const Change& change, u32 value)
 static bool Write(Game& game, const Change& change, u32 wanted)
 {
     u32 value;
-    if (!Read(game, change, &value))
-        return false;
-    if (value == wanted || game.Write(g_Start + change.Offset, &wanted, sizeof(wanted)))
-        return true;
-    if (g_CanWrite)
-        g_Error = "can't change the game's code, it tries again";
-    g_CanWrite = false;
-    return false;
+    return Read(game, change, &value) && (value == wanted || game.Write(g_Start + change.Offset, &wanted, sizeof(wanted)));
 }
 
 // one instruction after the other, while the game runs. so they are made from top to bottom, and taken back from bottom to top
@@ -163,7 +155,7 @@ static bool WriteAll(Game& game, FrameRate rate)
     return true;
 }
 
-bool Patches_Apply(Game& game, FrameRate rate)
+static bool Apply(Game& game, FrameRate rate)
 {
     if (g_State != PatchState_Ready || (g_IsChecked && rate == g_Applied))
         return true;
@@ -187,7 +179,16 @@ bool Patches_Apply(Game& game, FrameRate rate)
     return g_IsChecked;
 }
 
-PatchState Patches_GetState() { return g_State; }
+bool Patches_Apply(Game& game, FrameRate rate)
+{
+    const bool ok = Apply(game, rate);
+    if (!ok && !g_IsBlocked)
+        g_Error = "can't change the game's code, it tries again";
+    g_IsBlocked = !ok;
+    return ok;
+}
+
+PatchState Patches_GetState() { return g_IsBlocked ? PatchState_Blocked : g_State; }
 
 bool Patches_HasRate(FrameRate rate)
 {

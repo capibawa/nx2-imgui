@@ -7,8 +7,9 @@
 enum PatchState : u8
 {
     PatchState_None,
-    PatchState_Ready,  // there is one for some frame rates
-    PatchState_Failed, // it's wrong or doesn't fit, the log says why. the game has its own code then
+    PatchState_Ready,   // there is one for some frame rates
+    PatchState_Blocked, // the game's code can't be reached or changed. it tries again
+    PatchState_Failed,  // it's wrong or doesn't fit, the log says why. the game has its own code then
 };
 
 // for each new game

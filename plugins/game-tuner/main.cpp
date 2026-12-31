@@ -159,6 +159,8 @@ static const char* GetFrameRateHint(const Speed& speed, FrameRate rate)
 {
     if (speed.Patch == PatchState_Failed)
         return "Can't use this game's patch, see the log";
+    if (speed.Patch == PatchState_Blocked)
+        return "Can't change the game's code yet";
     if (rate > FrameRate_60 && !Overlay_GetStatus().Handheld)
         return "60 fps at most on a TV";
     if (speed.Patch == PatchState_Ready && Patches_HasRate(rate))

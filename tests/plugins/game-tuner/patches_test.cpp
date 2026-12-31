@@ -175,11 +175,15 @@ int main()
     Update(FrameRate_120);
     Check(Start(patch, FrameRate_120) == PatchState_Ready && Update(FrameRate_Own) && HasOwnCode(), "after a crash of the plugin, it can still take them back");
     g_CanWrite = false;
-    Check(!Update(FrameRate_120) && !g_Log.empty() && Patches_GetState() == PatchState_Ready, "it says if the code can't change");
+    Check(!Update(FrameRate_120) && !g_Log.empty() && Patches_GetState() == PatchState_Blocked, "it says if the code can't change");
     g_Log.clear();
     Check(!Update(FrameRate_120) && g_Log.empty(), "but only once");
     g_CanWrite = true;
-    Check(Update(FrameRate_120) && Code(0x3000) == 0xABCDEF01 && Update(FrameRate_Own), "and tries again");
+    Check(Update(FrameRate_120) && Code(0x3000) == 0xABCDEF01 && Patches_GetState() == PatchState_Ready && Update(FrameRate_Own), "and tries again");
+    g_CanWrite = false;
+    Check(!Update(FrameRate_120) && !g_Log.empty(), "it says it again if that worked meanwhile");
+    g_CanWrite = true;
+    Update(FrameRate_Own);
 
     g_WritesLeft = 1;
     const bool is_cut_off = !Update(FrameRate_120) && Code(0x1000) == 0x12012012 && Code(0x2000) == 0x11111111;

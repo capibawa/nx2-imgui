@@ -135,7 +135,7 @@ static void ViewMemory(Cheats& cheats, u64 address, CheatType type)
     GoToPage(cheats, address / CheatViewPart * CheatViewPart - ViewRows / 2 * GetViewRowSize());
 }
 
-// text fields don't work in overlays
+// instead of a text field, so that a value can be frozen while it's changed, and the game is still visible
 static bool DrawPad(Cheats& cheats, u32* out)
 {
     if (g_Pad.Open)
@@ -334,6 +334,8 @@ static void DrawNewSearch()
     DrawTypes(&g_Menu.Type, Width);
     if (Theme::MainShortcutButton("Enter value", ImGuiKey_GamepadFaceUp, ImVec2(Width, 0)))
         OpenSearchPad();
+    // most searches are for the usual type
+    ImGui::SetItemDefaultFocus();
 }
 
 // the one that has this address already, or an empty one, or -1

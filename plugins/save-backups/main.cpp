@@ -432,6 +432,13 @@ static std::vector<Target> GetTargets(const Manager& m, const BackupPlace& place
     return targets;
 }
 
+// of seedsow lullaby and smilebasic 4, and their demos. not of a game in their place, as the tool has put their own save aside then
+static bool CanStartKaihen(const Target& target)
+{
+    static constexpr u64 ids[] = { 0x0100EE5021C9E000, 0x010042D022AEA000, 0x0100C9100B06A000, 0x0100B4B00F9F6000 };
+    return target.Tool.empty() && std::any_of(std::begin(ids), std::end(ids), [&](u64 id) { return IsSameGame(id, target.Id); });
+}
+
 static void DrawRestoreDialog(const Manager& m, const std::string& label, const std::string& tool)
 {
     static constexpr float width = 420;
@@ -450,6 +457,11 @@ static void DrawRestoreDialog(const Manager& m, const std::string& label, const 
     else if (targets[0].Key != g_Backup.Key)
     {
         Theme::TextWrapped(Theme::BusyColor, width, "This replaces another save of the game: %s.", GetToolText(targets[0].Tool));
+        ImGui::Spacing();
+    }
+    if (CanStartKaihen(targets[g_Target]))
+    {
+        Theme::TextWrapped(Theme::BusyColor, width, "Do you start kaiHEN with the save of this game? If this backup is from before you set that up, kaiHEN won't start anymore.");
         ImGui::Spacing();
     }
     const ImVec2 size((width - Theme::Gap) / 2, 0);

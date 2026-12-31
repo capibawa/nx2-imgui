@@ -33,6 +33,8 @@ If you deleted your save, the plugin has nothing to replace. Start the game once
 
 A backup always goes back to the user it was made from. You can't use it for someone else, or for a user you added again after a reset or on another console.
 
+If you start kaiHEN with a save of Seedsow Lullaby or SmileBASIC 4, be careful with backups of that game. One from before you set it up doesn't have what kaiHEN needs, so kaiHEN won't start after you restore it. The menu reminds you of this before it replaces the save.
+
 Be careful with games you play online. If your save suddenly goes back to an earlier point, the game may take that for cheating.
 
 ## Games in another title's place

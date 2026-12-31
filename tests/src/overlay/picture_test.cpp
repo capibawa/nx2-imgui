@@ -386,10 +386,7 @@ static void TestMarks()
     Check(ok, "it's known what is from the menu and what from the hud, also in the same draw list");
     Check(draw(true, false) && !picture.HasMarks() && draw(false, false) && !picture.HasMarks(), "pictures without that still work");
     Check(draw(false, true) && picture.HasMarks() && count(PictureLayer_Hud) >= 2 && count(PictureLayer_Menu) == 0, "with only the hud, nothing is from the menu");
-    const RasterTexture font = picture.GetScene().Batches[0].Tex;
-    const bool had_it = picture.HasTexture(font);
     picture.Clear();
-    Check(had_it && !picture.HasTexture(font), "a texture that is gone is noticed");
     ImGui::DestroyContext();
 }
 

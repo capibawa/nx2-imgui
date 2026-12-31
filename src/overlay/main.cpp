@@ -21,10 +21,13 @@
 #include "system.h"
 #include "updater.h"
 #include <algorithm>
+#include <iterator>
 #include <kaihen/plugin.h>
+#include <stdio.h>
 #include <string.h>
 #include <string>
 #include <utility>
+#include <vector>
 
 extern "C"
 {
@@ -39,8 +42,8 @@ static constexpr u64 MenuCombo = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadBu
 static constexpr u64 ChatHoldMs = 275;    // and the 225 ms before in.Chat. a tap opens gamechat
 static constexpr u64 FrameNs = 16666667;
 static constexpr u64 IdleNs = 33333333;
-static constexpr u64 MaxStepMs = 33;     // of a fade, so that nobody misses it if a picture takes long
-static constexpr u64 BufferPollNs = 2000000;
+static constexpr u64 MaxStepMs = 20;     // of a fade. if pictures take longer, it does too, but doesn't jump
+static constexpr u64 BufferPollNs = 1000000;
 static constexpr u64 MinWaitNs = 1000000;
 static constexpr u64 GameCheckMs = 250;
 static constexpr u64 GameGoneMs = 1000;   // a single check can fail while the game still runs
@@ -54,12 +57,12 @@ static constexpr u64 BufferWaitMs = 100;
 static constexpr u64 MenuWaitMs = 500;   // then it says that it waits for the plugin
 static constexpr u64 IdleCheckMs = 1000; // for changes in plugins that aren't on screen. others are asked as often, or they'd notice too late that they should stop
 static constexpr int MaxFailedPresents = 5;
+static constexpr RasterTarget Target = { ScreenWidth, ScreenHeight };
 
 // what fades on its own
 enum : u8
 {
     Layer_None,
-    Layer_Left, // the last menu
     Layer_Menu,
     Layer_Notifications, // one for each
 };
@@ -158,6 +161,66 @@ struct MenuContent
     bool operator==(const MenuContent&) const = default;
 };
 
+// how smooth a fade was, for the log
+struct FadeTiming
+{
+    char  Name[32]; // what it went to
+    int   Pictures, Late;
+    float First;    // ms until the first one was drawn. what was there before stays for that long
+    float Longest;  // ms from one to the next
+    float Ui, Draw; // the longest ones after the first
+};
+
+struct FadeLog
+{
+    std::vector<FadeTiming> Fades; // since the layer was opened
+    bool                    IsOpen;
+    u64                     LastNs; // when it started or the last picture was done
+    static constexpr size_t MaxFades = 100;
+
+    void Start(const char* name)
+    {
+        IsOpen = Fades.size() < MaxFades;
+        LastNs = NowNs();
+        if (!IsOpen)
+            return;
+        Fades.push_back({});
+        snprintf(Fades.back().Name, sizeof(Fades.back().Name), "%s", name);
+    }
+    // the last one is when it's done
+    void Add(const Timing& timing, u64 now, bool is_fading)
+    {
+        if (!IsOpen || (!is_fading && Fades.back().Pictures == 0))
+            return;
+        IsOpen = is_fading;
+        FadeTiming& fade = Fades.back();
+        const u64 ns = now - std::exchange(LastNs, now);
+        if (fade.Pictures++ == 0)
+        {
+            fade.First = ns / 1e6f;
+            return;
+        }
+        fade.Late += ns > FrameNs * 3 / 2;
+        fade.Longest = std::max(fade.Longest, ns / 1e6f);
+        fade.Ui = std::max(fade.Ui, timing.Ui);
+        fade.Draw = std::max(fade.Draw, timing.Draw);
+    }
+    void Write()
+    {
+        std::string text;
+        for (const FadeTiming& fade : Fades)
+        {
+            char line[200];
+            snprintf(line, sizeof(line), "\n  to %s: first after %.1f ms, then %d pictures, %d late, longest ms: apart %.1f, ui %.1f, draw %.1f", fade.Name, fade.First,
+                     std::max(fade.Pictures - 1, 0), fade.Late, fade.Longest, fade.Ui, fade.Draw);
+            text += line;
+        }
+        if (!Fades.empty())
+            Overlay_Log("fades:%s", text.c_str());
+        *this = {};
+    }
+};
+
 struct Host
 {
     OverlayStatus Status;
@@ -182,9 +245,12 @@ struct Host
     View          Shown;
     MenuContent   Content;     // the last one, also if it isn't there yet
     bool          HasContent;  // it was on screen
-    FadeTime      ContentFade;
-    LeftMenu      Left;        // the one before that, while it fades out
+    FadePage      Left;        // the one before that, until the next one replaced it or it's gone
+    FadePage      Next;        // what replaces it
+    FadeTime      Fade;        // from one to the other
+    FadeLog       Fades;
     bool          OnlyFades;   // the layer is only open for that
+    bool          IsVisible;   // the layer
     u64           SteppedAt;
     bool          GameBlocked;
     u64           BlockAt;
@@ -277,7 +343,7 @@ static Result Open(Host& h)
     h.Status = status;
     memset(h.Buffers, 0, sizeof(h.Buffers));
     memset(&h.OnScreen, 0, sizeof(h.OnScreen));
-    h.HasPicture = false;
+    h.HasPicture = h.IsVisible = false;
     h.NeedsDraw = true;
     h.FailedPresents = 0;
     h.BufferWaitSince = h.CaptureUntil = 0;
@@ -294,6 +360,8 @@ static Result Open(Host& h)
 static void EndFades(Host& h)
 {
     h.Left.Clear();
+    h.Next.Clear();
+    h.Fades.IsOpen = false;
     h.Content = {};
     h.HasContent = false;
 }
@@ -313,62 +381,81 @@ static void Close(Host& h, const char* reason)
     Overlay_Log("close: %s, took %.1f ms. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f, second thread 0x%x", reason, took, h.Session.Count,
         average.Ui, max.Ui, average.Draw, max.Draw, average.Present, max.Present, h.HelperResult);
     h.Input.Log("while it was open");
+    h.Fades.Write();
 }
 
 // its picture can also have a hud, which stays as it is. older plugins don't tell what is from the menu, then nothing fades
 static bool IsFromMenu(const Plugin& plugin, const RasterBatch& batch) { return !plugin.Wanted.Hud || batch.Layer == PictureLayer_Menu; }
 
-// a plugin can send another one, or be gone
-static bool HasTexture(const RasterTexture& texture)
-{
-    if (std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return plugin.Picture.HasTexture(texture); }))
-        return true;
-    if (ImGui::GetCurrentContext() == nullptr)
-        return false;
-    const auto& own = ImGui::GetPlatformIO().Textures;
-    return std::any_of(own.begin(), own.end(), [&](const ImTextureData* tex) { return tex->Pixels != nullptr && tex->Pixels == texture.Pixels && tex->TexID == texture.Id; });
-}
+static bool HasMenu(const Plugin* plugin) { return plugin != nullptr && plugin->Wanted.Menu && plugin->IsShown(); }
 
-static bool HasPluginMenu(const Host& h) { return h.MenuPlugin != nullptr && h.MenuPlugin->Wanted.Menu && h.MenuPlugin->IsShown(); }
+// valid until the next call
+static RasterScene GetMenuScene(const Host& h, bool is_own, const Plugin* plugin)
+{
+    static std::vector<RasterBatch> batches;
+    batches.clear();
+    if (is_own)
+        batches.assign(h.Own.Batches, h.Own.Batches + h.OwnMenuCount);
+    else if (HasMenu(plugin))
+    {
+        const RasterScene scene = plugin->Picture.GetScene();
+        std::copy_if(scene.Batches, scene.Batches + scene.Count, std::back_inserter(batches), [&](const RasterBatch& batch) { return IsFromMenu(*plugin, batch); });
+    }
+    for (RasterBatch& batch : batches)
+        batch.Layer = Layer_Menu;
+    return { batches.data(), (int)batches.size() };
+}
+static RasterScene GetMenuScene(const Host& h) { return GetMenuScene(h, h.IsOwnShown, h.MenuPlugin); }
 
 // from back to front
 static RasterScene GetScene(const Host& h)
 {
-    static ImVector<RasterBatch> batches;
-    batches.resize(0);
-    const auto add_batch = [&](RasterBatch batch, u8 layer, float opacity)
+    static std::vector<RasterBatch> batches;
+    static RasterFade fade;
+    batches.clear();
+    const auto to_opacity = [](float v) { return (u8)(v * 255 + 0.5f); };
+    const auto add = [](RasterBatch batch)
     {
-        batch.Layer = layer;
-        batch.Opacity = (u8)(opacity * 255 + 0.5f);
         if (batch.Opacity != 0)
             batches.push_back(batch);
     };
-    const auto add = [&](const RasterScene& scene)
+    const auto add_huds = [&](const Plugin& plugin)
     {
+        const RasterScene scene = plugin.Picture.GetScene();
         for (int i = 0; i < scene.Count; i++)
-            add_batch(scene.Batches[i], Layer_None, 1);
+            if (!plugin.Wanted.Menu || !IsFromMenu(plugin, scene.Batches[i]))
+            {
+                RasterBatch batch = scene.Batches[i];
+                batch.Layer = Layer_None;
+                add(batch);
+            }
     };
-    const float opacity = h.ContentFade.GetIn();
     for (const Plugin& plugin : g_Plugins)
         if (plugin.IsShown() && !plugin.Wanted.Menu)
-            add(plugin.Picture.GetScene());
-    for (const RasterBatch& batch : h.Left.Batches)
-        if (HasTexture(batch.Tex))
-            add_batch(batch, Layer_Left, h.Left.GetOpacity());
-    if (HasPluginMenu(h))
+            add_huds(plugin);
+    if (HasMenu(h.MenuPlugin))
+        add_huds(*h.MenuPlugin);
+    const u8 opacity = to_opacity(h.Fade.GetIn());
+    if (!h.Left.IsEmpty() || !h.Next.IsEmpty())
     {
-        const RasterScene scene = h.MenuPlugin->Picture.GetScene();
-        for (int i = 0; i < scene.Count; i++)
-            add_batch(scene.Batches[i], Layer_Menu, IsFromMenu(*h.MenuPlugin, scene.Batches[i]) ? opacity : 1);
+        fade = { h.Left.IsEmpty() ? nullptr : &h.Left, h.Next.IsEmpty() ? nullptr : &h.Next, to_opacity(h.Left.Opacity * h.Fade.GetOut()), opacity };
+        RasterBatch batch = {};
+        batch.Fade = &fade;
+        batches.push_back(batch);
+    }
+    if (h.Next.IsEmpty())
+    {
+        const RasterScene menu = GetMenuScene(h);
+        for (int i = 0; i < menu.Count; i++)
+        {
+            RasterBatch batch = menu.Batches[i];
+            batch.Opacity = opacity;
+            add(batch);
+        }
     }
     if (h.IsOwnShown || h.HasNotifications)
-        for (int i = 0; i < h.Own.Count; i++)
-        {
-            const RasterBatch& batch = h.Own.Batches[i];
-            const bool is_menu = i < h.OwnMenuCount;
-            add_batch(batch, is_menu ? Layer_Menu : batch.Layer, is_menu ? opacity : batch.Opacity / 255.0f);
-        }
-    return { batches.Data, batches.Size };
+        std::for_each(h.Own.Batches + h.OwnMenuCount, h.Own.Batches + h.Own.Count, add);
+    return { batches.data(), (int)batches.size() };
 }
 
 // call it before anything of the last picture changes. keeps what was in the place of the menu if that is something else now
@@ -382,45 +469,55 @@ static void FollowMenu(Host& h)
         return;
     h.Content = next;
     const bool was_shown = std::exchange(h.HasContent, false);
-    const float opacity = h.ContentFade.GetIn();
-    h.ContentFade = {};
-    if (!was_shown)
-        return;
-    std::vector<RasterBatch> batches;
-    if (last.IsOwn)
-        batches.assign(h.Own.Batches, h.Own.Batches + h.OwnMenuCount);
-    else if (last.From->Wanted.Menu && last.From->IsShown())
+    // another fade can still go on. this is what both of them cover, so nothing gets brighter or darker all at once
+    const float left = h.Left.Opacity * h.Fade.GetOut(), opacity = left + (was_shown ? h.Fade.GetIn() : 0);
+    // only one of them can go on, so it's the one that covers more
+    const bool keeps_left = was_shown && !h.Left.IsEmpty() && left > h.Fade.GetIn();
+    h.Fade = {};
+    if (was_shown)
     {
-        const RasterScene scene = last.From->Picture.GetScene();
-        std::copy_if(scene.Batches, scene.Batches + scene.Count, std::back_inserter(batches), [&](const RasterBatch& batch) { return IsFromMenu(*last.From, batch); });
+        ScreenBuffer buffer;
+        (void)Screen_GetBuffer(&buffer); // only its strips are needed
+        // what is on screen right now is there already if it was still fading in
+        if (!keeps_left)
+            std::swap(h.Left, h.Next);
+        h.Next.Clear();
+        // without the last one, the next one would only flash
+        if (h.Left.IsEmpty() && !h.Left.Draw(Target, GetMenuScene(h, last.IsOwn, last.From), buffer.Strips))
+            h.Fade.Progress = 1;
     }
-    // without the last one, the next one would only flash
-    if (!h.Left.Take(batches.data(), batches.size(), opacity))
-        h.ContentFade.Progress = 1;
+    h.Left.Opacity = h.Left.IsEmpty() ? 0 : opacity;
+    if (!next.IsOpen)
+        h.Fade.Step(FrameNs / 1e6f); // there is nothing to wait for
+    h.Fades.Start(!next.IsOpen ? "nothing" : next.IsOwn ? (next.From == nullptr ? (next.Page == 0 ? "the list" : "a page of the list") : "waiting") : next.From->Info.Name);
 }
 
-static bool IsFading(const Host& h) { return !h.Left.IsEmpty() || (h.HasContent && !h.ContentFade.IsDone()); }
+// what was left stays until there is something to replace it, unless the menu closes
+static bool IsFading(const Host& h) { return h.HasContent ? !h.Fade.IsDone() : !h.Content.IsOpen && !h.Left.IsEmpty(); }
 
 static void StepFades(Host& h, u64 now)
 {
+    // the picture of the last step isn't drawn yet, and two in one would be a jump. nobody sees it during a screenshot, but a
+    // menu that closes has to be gone after that
+    if (IsFading(h) && h.NeedsDraw && now >= h.CaptureUntil)
+        return;
     const float ms = std::min(now - std::exchange(h.SteppedAt, now), MaxStepMs);
     if (!IsFading(h))
         return;
     h.NeedsDraw = true;
-    if (h.HasContent)
-        h.ContentFade.Step(ms);
-    h.Left.Time.Step(ms);
-    if (h.Left.Time.IsDone())
+    h.Fade.Step(ms);
+    if (h.Fade.IsDone())
         h.Left.Clear();
 }
 
 // it only starts once there is something to see
 static void StartFade(Host& h)
 {
-    if (h.HasContent || !h.Content.IsOpen || !(h.Content.IsOwn || HasPluginMenu(h)))
+    if (h.HasContent || !h.Content.IsOpen || !(h.Content.IsOwn || HasMenu(h.MenuPlugin)))
         return;
     h.HasContent = h.NeedsDraw = true;
-    h.ContentFade.Step(FrameNs / 1e6f);
+    h.Fade.Step(FrameNs / 1e6f);
+    h.SteppedAt = NowMs(); // opening the layer or drawing the first picture can take long
 }
 
 // false if it has to be tried again soon
@@ -446,14 +543,28 @@ static bool Draw(Host& h)
     h.BufferWaitSince = 0;
     h.NeedsDraw = false;
 
-    static constexpr RasterTarget target = { ScreenWidth, ScreenHeight };
+    // without memory for it, a menu that opens is drawn each time, and pages just change
+    const bool is_fading = IsFading(h);
+    if (h.HasContent && (is_fading || !h.Next.IsEmpty()) && !h.Next.Draw(Target, GetMenuScene(h), buffer.Strips) && !h.Left.IsEmpty())
+    {
+        h.Left.Clear();
+        h.Fade.Progress = 1;
+    }
     const RasterScene scene = GetScene(h);
     static RasterContent content; // too large for the stack
-    Raster_GetContent(target, scene, &content);
+    Raster_GetContent(Target, scene, &content);
+    const auto end_fade = [&]
+    {
+        if (!is_fading)
+            h.Next.Clear();
+    };
     if (h.HasPicture && content == h.OnScreen)
+    {
+        end_fade();
         return true;
+    }
     // the buffer can be more than one picture behind
-    Strips_Draw(target, scene, Raster_FindChanges(target, h.Buffers[buffer.Index], content), buffer.Strips);
+    Strips_Draw(Target, scene, Raster_FindChanges(Target, h.Buffers[buffer.Index], content), buffer.Strips);
     h.Buffers[buffer.Index] = content;
     const u64 draw_done = NowNs();
 
@@ -471,9 +582,11 @@ static bool Draw(Host& h)
         h.NeedsDraw = true;
     }
     const u64 present_done = NowNs();
+    end_fade();
     const Timing timing = { (start - h.AskedAtNs) / 1e6f, (draw_done - start) / 1e6f, (present_done - draw_done) / 1e6f };
     h.Session.Add(timing);
     h.Second.Sum.Add(timing);
+    h.Fades.Add(timing, present_done, is_fading);
     return R_SUCCEEDED(rc);
 }
 
@@ -492,6 +605,7 @@ static const char* ShowLayer(Host& h, u64 now)
     if (!h.HasPicture || now < h.CaptureUntil || (h.OnScreen == nothing && Screen_GetBuffer(&next)))
     {
         Screen_Hide();
+        h.IsVisible = false;
         return nullptr;
     }
     if (const Result rc = Screen_Show(h.Game.InFrontPid(), h.Game.Programs.Home); R_FAILED(rc))
@@ -499,6 +613,12 @@ static const char* ShowLayer(Host& h, u64 now)
         Overlay_Log("can't show the layer: 0x%x", rc);
         h.OpenAfter = now + RetryMs;
         return "the system doesn't show the layer";
+    }
+    // the first picture of a fade can only be seen from now on
+    if (!std::exchange(h.IsVisible, true))
+    {
+        h.SteppedAt = now;
+        h.Fades.LastNs = NowNs();
     }
     return nullptr;
 }
@@ -820,13 +940,19 @@ static void ReplaceOwnMenu(Host& h)
         DrawOwn(h, {}, NowMs());
 }
 
+// what is on screen can be drawn again without waiting for new pictures. a fade changes it anyway, and would only get slower
+static bool CanFadeNow(const Host& h)
+{
+    return IsFading(h) && std::all_of(g_Plugins, g_Plugins + MaxPlugins, [](const Plugin& plugin) { return plugin.Wanted.IsEmpty() || plugin.IsShown(); });
+}
+
 static void WaitAndDraw(Host& h, u64 deadline)
 {
     bool drawn = h.Shown == View_None;
     do
     {
         // a plugin that takes longer keeps its last picture
-        if (!drawn && !Plugins_AreDrawing())
+        if (!drawn && (!Plugins_AreDrawing() || CanFadeNow(h)))
         {
             ReplaceOwnMenu(h);
             drawn = Draw(h);
@@ -844,6 +970,7 @@ static void WaitAndDraw(Host& h, u64 deadline)
 
 static void RunLoop(Host& h)
 {
+    u64 deadline = 0;
     while (!Control_IsExitRequested())
     {
         const u64 start = NowNs(), now = start / 1000000;
@@ -869,7 +996,10 @@ static void RunLoop(Host& h)
         if (h.Shown != View_None)
             Screen_Ask120Hz(std::any_of(g_Plugins, g_Plugins + MaxPlugins, [](const Plugin& plugin) { return plugin.Wanted.Hud && plugin.Asks120Hz; }));
         const bool is_moving = h.Shown == View_Menu || IsFading(h) || (h.HasNotifications && Notifications_AreMoving());
-        WaitAndDraw(h, start + (is_moving ? FrameNs : IdleNs));
+        // from the last deadline, because waiting ends a bit late each time. that would add up until a picture comes too late
+        const u64 length = is_moving ? FrameNs : IdleNs;
+        deadline = (start < deadline + length ? std::min(start, deadline) : start) + length;
+        WaitAndDraw(h, deadline);
     }
     if (h.Shown != View_None)
         Close(h, "stopped");

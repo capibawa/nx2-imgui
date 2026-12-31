@@ -19,8 +19,6 @@ struct PluginPicture
     RasterScene GetScene() const { return { Batches, BatchCount }; }
     // it has a hud and a menu, and tells them apart. pictures of older plugins don't
     bool        HasMarks() const { return Marks != nullptr; }
-    // a texture that was drawn before is still there
-    bool        HasTexture(const RasterTexture& texture) const;
 
 private:
     // the font has a few. images that were just replaced are still here when the new ones arrive

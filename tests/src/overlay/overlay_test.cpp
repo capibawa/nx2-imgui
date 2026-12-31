@@ -93,6 +93,7 @@ static struct
     int        Inits, Presents;
     int        HiddenPresents, Refused; // since it was hidden, and what the display didn't take
     u64        PresentedAt, TakeNs;     // how long the display needs for a picture
+    u64        OpenNs, PresentNs;       // how long opening the layer and drawing a picture take
     bool       KeptOld;                 // it was hidden before the display took an empty one
     bool       BlockedAtClose;
     u64        ClosedOver;              // the program behind it
@@ -167,7 +168,7 @@ int pluginRunWithStack(int (*entry)(void* context), void* context, size_t stack_
 
 void Overlay_Log(const char* fmt, ...)
 {
-    char line[256];
+    static char line[0x4000];
     va_list args;
     va_start(args, fmt);
     vsnprintf(line, sizeof(line), fmt, args);
@@ -466,6 +467,7 @@ Result Screen_Init() { return 0; }
 Result Screen_Open()
 {
     g_Console.Inits++;
+    g_Console.Ns += g_Console.OpenNs;
     if (R_FAILED(g_Console.InitResult))
         return g_Console.InitResult;
     g_Console.Pixels.assign(ScreenWidth * ScreenStripHeight, 0);
@@ -513,6 +515,7 @@ Result Screen_Present()
 {
     if (R_FAILED(g_Console.PresentResult))
         return g_Console.PresentResult;
+    g_Console.Ns += g_Console.PresentNs;
     // it doesn't give a buffer back while it's hidden, and one is on screen
     if (!g_Console.Route && g_Console.HiddenPresents++ >= 1)
     {
@@ -1036,7 +1039,7 @@ static void TestTheme()
         // opens it, closes it, and opens it again after the theme was changed
         g_Console.In.Chat = HoldC(ms, 1000) || HoldC(ms, 2000) || HoldC(ms, 3000);
         g_Console.LightTheme = ms > 2500;
-        if (ms > 1500 && ms < 2000)
+        if (ms > 1500 && ms < 1950)
             dark = IsMenuShown(100) && !Plugin0().Last.Status.LightTheme;
         light = IsMenuShown(100) && Plugin0().Last.Status.LightTheme;
         return ms < 3800;
@@ -1312,7 +1315,7 @@ static void TestSeveralPlugins()
             plugin->Hangs = ms > 5500;
         if (ms > 6100)
             closed = !IsOwnMenuShown();
-        return ms < 6150;
+        return ms < 6250;
     });
     Check(closed, "the list disappears right away");
 
@@ -1343,7 +1346,7 @@ static void TestClosingPlugin()
             stays &= IsHudShown(100);
         if (ms > 6100 && ms < 6500)
             held &= g_Console.Blocked;
-        if (ms > 6600 && ms < 7000)
+        if (ms > 6600 && ms < 6950)
             released = !g_Console.Blocked;
         again = IsMenuShown(100) && g_Console.Blocked;
         return ms < 7500;
@@ -2352,10 +2355,10 @@ static void TestNotifications()
             sent_twice++;
             SendNotification({ .DurationMs = 1000, .Title = "one after another" });
         }
-        seen.Add(ms, IsNotificationShown());
+        seen.Add(ms, IsNotificationShown()); // not while it's more than half gone
         return ms < 12000;
     });
-    Check(is_near(seen.From, 5000) && is_near(seen.To, 7500) && is_near(seen.Ms, 2000), "the next one doesn't wait because the last one is gone");
+    Check(is_near(seen.From, 5000) && is_near(seen.To, 7500) && is_near(seen.Ms, 1800), "the next one doesn't wait because the last one is gone");
 
     // over a plugin's menu and hud, and over the list
     bool over_menu = false, over_list = false;
@@ -2553,7 +2556,7 @@ static void TestFades()
                 released |= !g_Console.Blocked;
             if (ms > 4500)
                 hud &= IsHudShown(100);
-            all_gone = g_Host.Left.IsEmpty();
+            all_gone = g_Host.Left.IsEmpty() && g_Host.Next.IsEmpty();
             return ms < 6500;
         });
         Check(opens.IsFade(0, 255) && closes.IsFade(255, 0) && all_gone, is_list ? "the list fades in and out" : "so does the menu of a plugin");
@@ -2588,8 +2591,9 @@ static void TestFades()
     // from the list to a plugin, back to the list, and to the settings
     FakePlugin first = { "first", DrawFullMenu<100> }, second = { "second", DrawFullMenu<200> };
     first.GoesBackWithB = true;
-    const auto change_pages = [&]
+    const auto change_pages = [&](u64 draw_ms = 0)
     {
+        first.DrawMs = draw_ms;
         u32 least = 255;
         std::set<u32> plugin_colors;
         bool is_there = false;
@@ -2601,17 +2605,132 @@ static void TestFades()
                 least = std::min(least, PixelAt(640, 360) >> 24);
             if (ms > 5490 && ms < 5800)
                 plugin_colors.insert(PixelAt(640, 360));
-            is_there = g_Page == Page_Settings && g_Host.Left.IsEmpty() && !IsFading(g_Host);
+            is_there = g_Page == Page_Settings && g_Host.Left.IsEmpty() && g_Host.Next.IsEmpty() && !IsFading(g_Host);
             return ms < 7500;
         });
         return std::tuple(least, plugin_colors.size(), is_there);
     };
     const auto [least, colors, is_there] = change_pages();
-    Check(least > 230 && colors > 4 && is_there, "one page fades into the next one, and the game hardly shows through them");
+    Check(least == 255 && colors > 4 && is_there, "one page fades into the next one, and the game doesn't show through them");
+    const auto [slow_least, slow_colors, is_slow_there] = change_pages(80);
+    Check(slow_least == 255 && slow_colors > 4 && is_slow_there, "also if the next one takes long, then the last one stays until it's there");
     g_HasRoom = false;
     const auto [solid, no_colors, is_there_too] = change_pages();
     g_HasRoom = true;
     Check(solid == 255 && no_colors == 2 && is_there_too, "without memory for the last one, they just change");
+
+    // to the settings, and back before they are all there
+    first.DrawMs = 0;
+    u32 least_solid = 255;
+    std::vector<u32> reopened;
+    Run({ first, second }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A) | Press(ms, 5580, HidNpadButton_B) |
+                                   ((ms >= 6500 && ms < 6540) || (ms >= 6580 && ms < 6620) ? (u64)OpenCombo : 0);
+        if (ms > 5400 && ms < 6400)
+            least_solid = std::min(least_solid, PixelAt(640, 360) >> 24);
+        if (ms > 6500 && ms < 6900)
+            reopened.push_back(PixelAt(640, 360) >> 24);
+        return ms < 7000;
+    });
+    Check(least_solid == 255, "going back while it still fades doesn't let the game shine through either");
+    int largest_step = 0;
+    for (size_t i = 1; i < reopened.size(); i++)
+        largest_step = std::max(largest_step, std::abs((int)reopened[i] - (int)reopened[i - 1]));
+    Check(!reopened.empty() && reopened.back() == 255 && largest_step > 0 && largest_step < 70, "opening it again while it closes goes on from there");
+
+    // details have other sizes of text, so the font's texture gets larger while they fade out
+    u32 least_of_pages = 255;
+    std::set<u32> looks[2]; // of a line in the middle, on the way there and back
+    Run({ first, second }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_Down) | Press(ms, 5700, HidNpadButton_Down) | Press(ms, 6000, HidNpadButton_A) | Press(ms, 6500, HidNpadButton_B);
+        if (ms > 5950 && ms < 6900)
+        {
+            u32 sum = 0;
+            for (int x = 420; x < 860; x++)
+            {
+                least_of_pages = std::min(least_of_pages, PixelAt(x, 360) >> 24);
+                sum += PixelAt(x, 360) & 0xFF;
+            }
+            looks[ms > 6450].insert(sum);
+        }
+        return ms < 7000;
+    });
+    Check(least_of_pages == 255 && looks[0].size() > 6 && looks[1].size() > 6, "the list and its pages fade into each other, whatever happens to their textures");
+
+    // a slow console
+    std::vector<int> slow_steps = { 0 };
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.OpenNs = 60000000;
+        g_Console.PresentNs = 22000000;
+        g_Console.TakeNs = 16666667;
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo);
+        if (const int alpha = g_Console.Route ? PixelAt(640, 360) >> 24 : 0; alpha != slow_steps.back())
+            slow_steps.push_back(alpha);
+        return ms < 6500;
+    });
+    largest_step = 0;
+    for (size_t i = 1; i < slow_steps.size(); i++)
+        largest_step = std::max(largest_step, slow_steps[i] - slow_steps[i - 1]);
+    Check(slow_steps.size() > 7 && slow_steps.back() == 255 && largest_step < 60, "if opening and drawing take long, it still fades");
+
+    // one that changes all the time, also while it fades. Screen_Present compares each picture
+    FakePlugin moving = { "moving", []
+    {
+        const float x = (float)(g_Console.Ns / 1000000 % 400);
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(300, 100), ImVec2(980, 620), IM_COL32(100, 0, 0, 255));
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(300 + x, 330), ImVec2(500 + x, 390), IM_COL32(0, 200, 0, 255));
+    } };
+    moving.GoesBackWithB = true;
+    std::set<u32> moving_colors;
+    u32 least_moving = 255;
+    Run({ moving, second }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A) | Press(ms, 6000, HidNpadButton_B) | Press(ms, 6500, HidNpadButton_B);
+        if (ms > 5400 && ms < 6400)
+            least_moving = std::min(least_moving, PixelAt(640, 360) >> 24);
+        if (ms > 5490 && ms < 5700)
+            moving_colors.insert(PixelAt(640, 360));
+        return ms < 7000;
+    });
+    Check(least_moving == 255 && moving_colors.size() > 6 && g_IsUpToDate, "a page can change while it fades");
+    const size_t fades = g_Console.Log.find("fades:\n  to the list: first after ");
+    Check(g_Console.Log.find(" 0 late", fades) != std::string::npos && g_Console.Log.find(" 1 late", fades) == std::string::npos, "none is late if drawing takes no time");
+    Check(fades != std::string::npos && g_Console.Log.find("\n  to moving: first after ", fades) != std::string::npos && g_Console.Log.find("\n  to nothing: first after ", fades) != std::string::npos,
+          "the log tells how smooth each fade was");
+
+    // the message that it waits for a plugin is much smaller than the list. here it's replaced again right away
+    std::vector<int> last_edges;
+    int largest_drop = 0;
+    Run({ first, second }, [&](u64 ms)
+    {
+        Plugin0().DrawMs = ms > 5400 && ms < 6200 ? 530 : 0; // the message is only there for a moment
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 5500, HidNpadButton_A);
+        if (ms > 5450)
+        {
+            std::vector<int> edges;
+            for (int y = 110; y < 610; y += 20)
+                for (int x = 310; x < 980; x += 20)
+                    edges.push_back(PixelAt(x, y) >> 24);
+            for (size_t i = 0; i < last_edges.size(); i++)
+                largest_drop = std::max(largest_drop, last_edges[i] - edges[i]);
+            last_edges = edges;
+        }
+        return ms < 7000;
+    });
+    Check(largest_drop > 0 && largest_drop < 70, "what covers most of the screen doesn't disappear at once if a fade is interrupted");
+
+    bool comes_back = false;
+    Run({ first }, [&](u64 ms)
+    {
+        g_Console.In.Buttons = Press(ms, 5000, OpenCombo) | Press(ms, 6200, HidNpadButton_B);
+        g_Console.In.Capture = ms >= 6000 && ms < 6080;
+        comes_back |= ms > 6300 && g_Console.Route;
+        return ms < 7500;
+    });
+    Check(!comes_back && !g_Console.ScreenOpen, "a menu that is closed during a screenshot doesn't come back");
 
     u64 hidden_after = 0;
     Run({ first }, [&](u64 ms)
@@ -2644,7 +2763,7 @@ static void TestFades()
             SendNotification({ .DurationMs = 1000, .Title = "first" });
             SendNotification({ .DurationMs = 2000, .Title = "second" });
         }
-        if (ms > 5900 && ms < 6500 && g_Console.Route)
+        if (ms > 5750 && ms < 6500 && g_Console.Route)
         {
             // from below, the bottom edge of the last one
             int y = 200;

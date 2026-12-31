@@ -1,10 +1,10 @@
 // how see-through the menu is while it opens, closes or changes to another page
 #pragma once
 #include "../common/raster.h"
-#include <vector>
+#include "screen.h"
 
 // short enough that nobody has to wait for it
-static constexpr float MenuFadeMs = 130;
+static constexpr float MenuFadeMs = 160;
 
 struct FadeTime
 {
@@ -12,25 +12,21 @@ struct FadeTime
 
     void Step(float ms) { Progress = std::min(Progress + ms / MenuFadeMs, 1.0f); }
     bool IsDone() const { return Progress >= 1; }
-    // most of it happens at the start, and while one page replaces another the game hardly shows through both
+    // how much of the new one is there, the rest is still what was left. most of it happens at the start
     float GetIn() const { return 1 - (1 - Progress) * (1 - Progress); }
-    float GetOut() const { return 1 - Progress * Progress; }
+    float GetOut() const { return 1 - GetIn(); }
 };
 
-// what was in the place of the menu until now. a plugin or imgui only have the last picture, so this has its own copy
-struct LeftMenu
+// a page of the menu while it fades. drawing two of them again and again would take too long
+struct FadePage : RasterLayer
 {
-    // false if there is not enough memory. the textures aren't copied
-    bool  Take(const RasterBatch* batches, int count, float opacity);
-    void  Clear();
-    bool  IsEmpty() const { return Batches.empty(); }
-    float GetOpacity() const { return Opacity * Time.GetOut(); }
+    float Opacity; // that it had when it started to leave
 
-    std::vector<RasterBatch> Batches;
-    FadeTime                 Time;
+    // only what changed. false if there is not enough memory, then it's empty. all batches have to be solid
+    bool Draw(const RasterTarget& target, const RasterScene& scene, ScreenStrip* strips);
+    void Clear();
+    bool IsEmpty() const { return !IsDrawn; }
 
 private:
-    std::vector<ImDrawVert> Vtx;
-    std::vector<ImDrawIdx>  Idx;
-    float                   Opacity; // when it was left
+    bool IsDrawn;
 };

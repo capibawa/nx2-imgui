@@ -14,6 +14,7 @@ struct Job
     RasterScene      Scene;
     RasterChanges    Changes;
     ScreenStrip*     Strips;
+    StripCopy        Copy;
     std::atomic<int> Next;
 };
 
@@ -27,7 +28,7 @@ static void Draw(ScreenStrip& strip)
 {
     static_assert(ScreenStripHeight % RasterTileSize == 0 && ScreenLayerHeight == RasterTileSize);
     Raster_Draw(g_Job.Target, g_Job.Scene, g_Job.Changes, strip.Pixels, strip.Layer, ScreenStripHeight, g_Job.Next,
-                [&](int x0, int y0, int x1, int y1) { Screen_Copy(strip, x0, y0, x1, y1); });
+                [&](int x0, int y0, int x1, int y1) { g_Job.Copy(strip, x0, y0, x1, y1); });
 }
 
 static void RunHelper(void*)
@@ -52,12 +53,13 @@ Result Strips_Init()
     return rc;
 }
 
-void Strips_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, ScreenStrip* strips)
+void Strips_Draw(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, ScreenStrip* strips, StripCopy copy)
 {
     g_Job.Target = target;
     g_Job.Scene = scene;
     g_Job.Changes = changes;
     g_Job.Strips = strips;
+    g_Job.Copy = copy;
     g_Job.Next = 0;
     if (g_HasHelper)
         semaphoreSignal(&g_HasJob);

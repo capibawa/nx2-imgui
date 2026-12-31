@@ -59,14 +59,6 @@ PluginPicture::Texture* PluginPicture::FindTexture(uint32_t plugin_id)
     return nullptr;
 }
 
-bool PluginPicture::HasTexture(const RasterTexture& texture) const
-{
-    for (const Texture& tex : Textures)
-        if (tex.PluginId != 0 && tex.Raster.Id == texture.Id && tex.Raster.Pixels == texture.Pixels)
-            return true;
-    return false;
-}
-
 bool PluginPicture::MissesImage() const
 {
     for (const Texture& tex : Textures)

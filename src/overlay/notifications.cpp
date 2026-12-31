@@ -11,7 +11,7 @@ static constexpr size_t MaxShown = 3, MaxWaiting = 16; // together with those th
 static constexpr u32 UsualMs = 4000, ErrorMs = 8000, MaxMs = 30000;
 
 static constexpr u32 ComeMs = 220, LeaveMs = 180; // part of the time that they are on screen
-static constexpr u64 MaxStepMs = 33;              // so that nobody misses how it comes if the first picture takes long
+static constexpr u64 MaxStepMs = 20;              // so that nobody misses how it comes if the first picture takes long
 static constexpr float MoveBy = 10;               // they come from above, and leave that way
 static constexpr float BadgeRadius = 18;          // around the icon
 
@@ -106,7 +106,7 @@ static void DrawIcon(ImDrawList* list, ImVec2 center, OverlayNotificationType ty
 {
     static constexpr float width = 2.6f;
     const ImU32 color = GetColor(type);
-    list->AddCircleFilled(center, BadgeRadius, Mix(Theme::Detail::MenuColor, color, 0.2f));
+    list->AddCircleFilled(center, BadgeRadius, Mix(Theme::Detail::PanelColor, color, 0.2f));
     const auto at = [&](float x, float y) { return center + ImVec2(x, y); };
     if (type == OverlayNotification_Good)
     {
@@ -146,9 +146,9 @@ static float DrawCard(const LinkNotification& notification, float y)
     ImDrawList* list = ImGui::GetForegroundDrawList();
     Theme::Detail::DrawShadow(list, ImRect(min, max), radius);
     // the border is a larger one behind it. a line on top of the corners would let the color below shine through
-    const float border = Theme::GetPixelSize();
+    const float border = 2 * Theme::GetPixelSize();
     list->AddRectFilled(min, max, Theme::Detail::EdgeColor, radius);
-    list->AddRectFilled(min + ImVec2(border, border), max - ImVec2(border, border), Theme::Detail::MenuColor, radius - border);
+    list->AddRectFilled(min + ImVec2(border, border), max - ImVec2(border, border), Theme::Detail::PanelColor, radius - border); // a bit lighter than a menu below it
     DrawIcon(list, ImVec2(min.x + 16 + BadgeRadius, min.y + height / 2), notification.Type);
     list->AddText(font, title_size, start, Theme::TextColor, notification.Title, nullptr, max_text_width);
     if (text.y > 0)
@@ -166,12 +166,15 @@ void Notifications_Draw()
     g_Cards.clear();
     const auto round = [](float y) { return ImFloor(y / Theme::GetPixelSize() + 0.5f) * Theme::GetPixelSize(); };
     // quick at first, and then slower and slower
-    const auto ease = [](u64 ms, u32 all) { const float left = 1 - ImMin((float)ms / all, 1.0f); return 1 - left * left * left; };
+    const auto ease_in = [](float t) { return 1 - (1 - t) * (1 - t) * (1 - t); };
+    // slow at both ends, or those below would stop all at once
+    const auto ease_out = [](float t) { return t * t * (3 - 2 * t); };
+    const auto get_part = [](u64 ms, u32 all) { return ImMin((float)ms / all, 1.0f); };
     float y = 16; // like Theme::BeginHud
     for (const Entry& entry : g_Shown)
     {
         // the first picture already shows a bit of it
-        const float comes = ease(entry.ComesMs + 16, ComeMs), stays = ease(entry.GetLeftMs(), LeaveMs);
+        const float comes = ease_in(get_part(entry.ComesMs + 16, ComeMs)), stays = ease_out(get_part(entry.GetLeftMs(), LeaveMs));
         const float height = DrawCard(entry.What, round(y - MoveBy * (2 - comes - stays)));
         // those below follow while it leaves
         y += (height + gap) * stays;

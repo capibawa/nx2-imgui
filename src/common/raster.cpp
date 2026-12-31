@@ -2,6 +2,7 @@
 #include "raster.h"
 #include "imgui_internal.h"
 #include <string.h>
+#include <utility>
 
 uint64_t Raster_NewTextureId()
 {
@@ -100,8 +101,8 @@ ImVec2 Raster_GetMoveToPixels(ImVec2 pos, ImVec2 end, ImVec2 uv, ImVec2 uv_end)
 }
 
 // those that can touch the rows from y0 to y1, from back to front
-template <typename F>
-static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, int y0, int y1, F&& draw)
+template <typename F, typename G>
+static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scene, int y0, int y1, G&& draw_fade, F&& draw)
 {
     const ImVec2 scale(target.Width / 1280.0f, target.Height / 720.0f);
     // each strip goes through all of them, so most have to be skipped quickly. text can still move by a pixel
@@ -109,6 +110,11 @@ static void ForEachPrimitive(const RasterTarget& target, const RasterScene& scen
 
     for (const RasterBatch* batch = scene.Batches; batch < scene.Batches + scene.Count; batch++)
     {
+        if (batch->Fade != nullptr)
+        {
+            draw_fade(*batch->Fade);
+            continue;
+        }
         Primitive prim;
         prim.Clip = Intersect(PixelsBetween(ImVec2(batch->ClipRect.x, batch->ClipRect.y) * scale, ImVec2(batch->ClipRect.z, batch->ClipRect.w) * scale),
                               { 0, 0, target.Width, target.Height });
@@ -181,7 +187,20 @@ static uint64_t HashOf(const Primitive& prim)
 void Raster_GetContent(const RasterTarget& target, const RasterScene& scene, RasterContent* out)
 {
     memset(out, 0, sizeof(*out));
-    ForEachPrimitive(target, scene, 0, target.Height, [&](const Primitive& prim)
+    const auto add_fade = [&](const RasterFade& fade)
+    {
+        for (int y = 0; y < IM_COUNTOF(out->Tiles); y++)
+            for (int x = 0; x < IM_COUNTOF(out->Tiles[y]); x++)
+            {
+                const uint64_t from = fade.From != nullptr ? fade.From->Content.Tiles[y][x] : 0, to = fade.To != nullptr ? fade.To->Content.Tiles[y][x] : 0;
+                // the same as if it was drawn, so nothing has to be drawn again once the fade is over
+                if (from == 0 && out->Tiles[y][x] == 0 && fade.ToOpacity == 255)
+                    out->Tiles[y][x] = to;
+                else if ((from | to) != 0)
+                    out->Tiles[y][x] = Mix(Mix(Mix(out->Tiles[y][x], from), to), (uint64_t)fade.FromOpacity << 8 | fade.ToOpacity) | 1;
+            }
+    };
+    ForEachPrimitive(target, scene, 0, target.Height, add_fade, [&](const Primitive& prim)
     {
         const uint64_t hash = HashOf(prim);
         for (int y = prim.Bounds.Y0 / RasterTileSize; y <= (prim.Bounds.Y1 - 1) / RasterTileSize; y++)
@@ -509,6 +528,133 @@ struct Painter
     }
 };
 
+// ---- finished pictures
+
+static bool IsOneColor(const uint32_t* pixels, int width)
+{
+    uint32_t others = 0;
+    for (int y = 0; y < RasterLayer::BlockHeight; y++)
+        for (int x = 0; x < RasterLayer::BlockWidth; x++)
+            others |= pixels[y * width + x] ^ pixels[0];
+    return others == 0;
+}
+
+// how many lines of a block have to be kept
+static int CountLines(const uint32_t* pixels, int width)
+{
+    if (IsOneColor(pixels, width))
+        return 0;
+    uint32_t others = 0;
+    for (int y = 1; y < RasterLayer::BlockHeight; y++)
+        for (int x = 0; x < RasterLayer::BlockWidth; x++)
+            others |= pixels[y * width + x] ^ pixels[x];
+    return others == 0 ? 1 : RasterLayer::BlockHeight;
+}
+
+size_t Raster_GetKeptSize(const uint32_t* pixels, int width, int x0, int x1, int height)
+{
+    size_t lines = 0;
+    for (int y = 0; y < height; y += RasterLayer::BlockHeight)
+        for (int x = x0; x < x1; x += RasterLayer::BlockWidth)
+            lines += CountLines(pixels + (size_t)y * width + x, width);
+    return sizeof(RasterLayer::Row) + lines * sizeof(RasterLayer::Line);
+}
+
+void Raster_Keep(const uint32_t* pixels, int width, int x0, int x1, int height, RasterLayer::Row* out)
+{
+    memset(out, 0, sizeof(*out));
+    RasterLayer::Line* const lines = (RasterLayer::Line*)(out + 1);
+    int used = 0;
+    for (int y = 0; y < height; y += RasterLayer::BlockHeight)
+        for (int x = x0; x < x1; x += RasterLayer::BlockWidth)
+        {
+            const uint32_t* const src = pixels + (size_t)y * width + x;
+            RasterLayer::Block& block = out->Blocks[y / RasterLayer::BlockHeight][x / RasterLayer::BlockWidth];
+            block.Color = src[0];
+            const int count = CountLines(src, width);
+            if (count == 0)
+                continue;
+            block.First = used + 1;
+            block.Step = count > 1;
+            for (int i = 0; i < count; i++)
+                memcpy(lines[used++], src + (size_t)i * width, sizeof(lines[0]));
+        }
+}
+
+// a line of a block. what is only in one of both pictures becomes see-through, and what is in both stays solid
+static void MixPart(uint32_t* dst, const uint32_t* from, uint32_t from_opacity, const uint32_t* to, uint32_t to_opacity)
+{
+    static constexpr int count = RasterLayer::BlockWidth;
+    uint32_t below = 0, from_solid = 0xFFFFFFFF, from_any = 0, to_solid = 0xFFFFFFFF, to_any = 0;
+    for (int i = 0; i < count; i++)
+    {
+        below |= dst[i];
+        from_solid &= from[i];
+        from_any |= from[i];
+        to_solid &= to[i];
+        to_any |= to[i];
+    }
+    if ((from_any | to_any) == 0)
+        return;
+    const uint32_t sum = ImMin(from_opacity + to_opacity, 255u);
+    // most of a menu is solid and has nothing below. these loops can use vector instructions
+    if ((from_solid & to_solid) >> 24 == 255 && sum != 0 && (below == 0 || sum == 255))
+    {
+        const uint32_t weight = (to_opacity * 255 + sum / 2) / sum;
+        for (int i = 0; i < count; i++)
+            dst[i] = MixRgb(from[i], to[i], weight) | sum << 24;
+    }
+    else if (to_solid >> 24 == 255 && from_any == 0 && below == 0)
+        for (int i = 0; i < count; i++)
+            dst[i] = (to[i] & 0xFFFFFF) | to_opacity << 24;
+    else if (from_solid >> 24 == 255 && to_any == 0 && below == 0)
+        for (int i = 0; i < count; i++)
+            dst[i] = (from[i] & 0xFFFFFF) | from_opacity << 24;
+    else
+        for (int i = 0; i < count; i++)
+        {
+            const uint32_t a = Div255((from[i] >> 24) * from_opacity), b = Div255((to[i] >> 24) * to_opacity), both = ImMin(a + b, 255u);
+            if (both != 0)
+                Blend(dst[i], MixRgb(from[i], to[i], ImMin((b * 255 + both / 2) / both, 255u)), both);
+        }
+}
+
+static void DrawFade(const Painter& painter, const RasterFade& fade)
+{
+    static constexpr int width = RasterLayer::BlockWidth, height = RasterLayer::BlockHeight;
+    const auto find_row = [](const RasterLayer* layer, int tile) { return layer != nullptr ? layer->Rows[tile] : nullptr; };
+    for (int y = painter.Y0; y < painter.Y1; y += height)
+    {
+        const int tile = y / RasterTileSize, block_y = y % RasterTileSize / height;
+        const RasterLayer::Row* const from_row = find_row(fade.From, tile), *const to_row = find_row(fade.To, tile);
+        if (from_row == nullptr && to_row == nullptr)
+            continue;
+        for (int x = painter.Changes.X0[tile]; x < painter.Changes.X1[tile]; x += width)
+        {
+            const auto find_block = [&](const RasterLayer::Row* row) { return row != nullptr ? row->Blocks[block_y][x / width] : RasterLayer::Block{}; };
+            const RasterLayer::Block from = find_block(from_row), to = find_block(to_row);
+            if ((from.Color | from.First | to.Color | to.First) == 0)
+                continue;
+            uint32_t from_color[width], to_color[width];
+            std::fill_n(from_color, width, from.Color);
+            std::fill_n(to_color, width, to.Color);
+            const auto find_line = [](const RasterLayer::Row* row, const RasterLayer::Block& block, const uint32_t* color, int i)
+            {
+                return block.First != 0 ? ((const RasterLayer::Line*)(row + 1))[block.First - 1 + i * block.Step] : color;
+            };
+            // most lines are the same as the one before, if nothing is below
+            const bool is_same = (from.Step | to.Step) == 0 && IsOneColor(painter.Row(y, x), painter.Width);
+            for (int i = 0; i < height; i++)
+                if (is_same && i > 0)
+                    memcpy(painter.Row(y + i, x), painter.Row(y, x), sizeof(RasterLayer::Line));
+                else
+                    MixPart(painter.Row(y + i, x), find_line(from_row, from, from_color, i), fade.FromOpacity, find_line(to_row, to, to_color, i), fade.ToOpacity);
+        }
+    }
+}
+
+// ---- strips
+
 // what is on layer goes on top of pixels, and is empty after that
 static void AddLayer(const Painter& pixels, const Painter& layer, const IntRect& rect, uint32_t opacity)
 {
@@ -541,7 +687,12 @@ static void DrawRows(const RasterTarget& target, const RasterScene& scene, const
             AddLayer(painter, on_layer, used, last->Opacity);
         last = nullptr;
     };
-    ForEachPrimitive(target, scene, painter.Y0, painter.Y1, [&](const Primitive& prim)
+    const auto draw_fade = [&](const RasterFade& fade)
+    {
+        add_layer();
+        DrawFade(painter, fade);
+    };
+    ForEachPrimitive(target, scene, painter.Y0, painter.Y1, draw_fade, [&](const Primitive& prim)
     {
         const RasterBatch* const batch = layer != nullptr && prim.Batch->Opacity != 255 ? prim.Batch : nullptr;
         if (last != nullptr && (batch == nullptr || batch->Layer != last->Layer))

@@ -284,6 +284,58 @@ static void TestLayers()
     batches[2].Opacity = 51;
     Raster_DrawStrip(target, { batches.data(), 3 }, Raster_FindChanges(target, nothing, content), pixels.data(), layer.data(), 0, 720);
     Check(at(170, 10) >> 24 > 80, "two layers are on top of each other");
+
+    // red fades into green, which also covers a part of it. blue is below both
+    for (RasterBatch& batch : batches)
+        batch.Opacity = 255;
+    static RasterLayer pages[2];
+    std::vector<std::vector<uint64_t>> memory;
+    size_t size = 0;
+    for (int i = 0; i < 2; i++)
+    {
+        const RasterScene page = { &batches[1 + i], 1 };
+        Raster_GetContent(target, page, &pages[i].Content);
+        Raster_DrawStrip(target, page, Raster_FindChanges(target, nothing, pages[i].Content), pixels.data(), layer.data(), 0, 720);
+        for (int y = 0; y < 720; y += RasterTileSize)
+        {
+            const u32* const row = &pixels[y * 1280];
+            const int height = std::min(720 - y, RasterTileSize);
+            // nothing clears what isn't in the page
+            const RasterChanges changes = Raster_FindChanges(target, nothing, pages[i].Content);
+            const int x0 = changes.X0[y / RasterTileSize], x1 = changes.X1[y / RasterTileSize];
+            if (x0 >= x1)
+                continue;
+            const size_t row_size = Raster_GetKeptSize(row, 1280, x0, x1, height);
+            size += row_size - sizeof(RasterLayer::Row);
+            memory.emplace_back(row_size / 8);
+            pages[i].Rows[y / RasterTileSize] = (RasterLayer::Row*)memory.back().data();
+            Raster_Keep(row, 1280, x0, x1, height, pages[i].Rows[y / RasterTileSize]);
+        }
+    }
+    Check(size > 0 && size < 100000, "a finished picture only needs memory for what isn't in one color");
+    RasterFade fade = { &pages[0], &pages[1], 155, 100 };
+    RasterBatch fading = {};
+    fading.Fade = &fade;
+    const auto draw_fade = [&](std::vector<RasterBatch> scene)
+    {
+        std::fill(pixels.begin(), pixels.end(), 0);
+        Raster_GetContent(target, { scene.data(), (int)scene.size() }, &content);
+        Raster_DrawStrip(target, { scene.data(), (int)scene.size() }, Raster_FindChanges(target, nothing, content), pixels.data(), layer.data(), 0, 720);
+    };
+    draw_fade({ batches[0], fading });
+    Check(Near(at(170, 10), IM_COL32(155, 100, 0, 255), 1) && at(120, 10) == IM_COL32(255, 0, 0, 155) && Near(at(70, 10), IM_COL32(155, 0, 100, 255), 1) && at(20, 10) == blue &&
+          Near(at(170, 299), IM_COL32(155, 100, 0, 255), 1) && at(170, 300) == 0,
+          "when one picture fades into another, it stays solid where both are, and only fades where one is");
+    other = content;
+    fade.ToOpacity = 99;
+    draw_fade({ batches[0], fading });
+    Check(content != other && content.Tiles[0][0] == other.Tiles[0][0], "each step is a change, but only where the pictures are");
+    fade = { nullptr, &pages[1], 0, 51 };
+    draw_fade({ fading });
+    const bool comes = at(170, 10) == IM_COL32(0, 255, 0, 51) && at(120, 10) == 0;
+    fade = { &pages[0], nullptr, 51, 0 };
+    draw_fade({ fading, batches[2] });
+    Check(comes && at(120, 10) == IM_COL32(255, 0, 0, 51) && at(170, 10) == green, "one alone fades too, and others can be in front of it");
     ImGui::DestroyContext();
 }
 

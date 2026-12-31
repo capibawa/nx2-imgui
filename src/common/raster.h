@@ -51,6 +51,35 @@ struct RasterTexture
     bool           IsImage; // 4 bytes per pixel, red, green, blue and alpha. otherwise only alpha
 };
 
+// a finished picture, so that what is in it doesn't have to be drawn again while it fades. large parts of a menu have one
+// color, and take almost no memory this way
+struct RasterLayer
+{
+    static constexpr int BlockWidth = 16, BlockHeight = 8;
+    using Line = uint32_t[BlockWidth];
+    struct Block
+    {
+        uint32_t Color;
+        uint16_t First; // of its lines, from 1. 0 if all of it has this color
+        uint16_t Step;  // to the next line. 0 if all are the same, like next to a window
+    };
+    struct Row // of tiles. the lines come right after it
+    {
+        Block Blocks[RasterTileSize / BlockHeight][RasterMaxWidth / BlockWidth];
+    };
+    RasterContent Content;
+    Row*          Rows[RasterMaxHeight / RasterTileSize]; // null for nothing
+};
+
+// one picture takes the place of another one. their opacities add up, so nothing shows through where both are solid.
+// either can be null
+struct RasterFade
+{
+    const RasterLayer* From;
+    const RasterLayer* To;
+    uint8_t            FromOpacity, ToOpacity;
+};
+
 // triangles that share a texture and a clip rect
 struct RasterBatch
 {
@@ -62,6 +91,7 @@ struct RasterBatch
     // those next to each other with the same layer become see-through together, as if they were one picture. otherwise what a
     // window covers would show through it. 255 for solid, then the layer doesn't matter
     uint8_t           Opacity = 255, Layer = 0;
+    const RasterFade* Fade = nullptr; // is drawn instead of triangles
 };
 
 // from back to front
@@ -84,6 +114,11 @@ RasterChanges Raster_FindChanges(const RasterTarget& target, const RasterContent
 // only draws what changed in the rows from y0 to y1. pixels starts with row y0, and is rgba8 with alpha not premultiplied.
 // layer is for one that isn't solid, as wide as the target and RasterTileSize high. without it, all of them are
 void Raster_DrawStrip(const RasterTarget& target, const RasterScene& scene, const RasterChanges& changes, uint32_t* pixels, uint32_t* layer, int y0, int y1);
+
+// for a row of tiles of a RasterLayer: how much memory it needs, and copies it there. pixels starts with the row, and x0 and
+// x1 are multiples of RasterTileSize
+size_t Raster_GetKeptSize(const uint32_t* pixels, int width, int x0, int x1, int height);
+void   Raster_Keep(const uint32_t* pixels, int width, int x0, int x1, int height, RasterLayer::Row* out);
 
 // the whole picture has 8 MB, so it's drawn in strips, one after another into the same pixels. strip_height is a multiple
 // of RasterTileSize. copy gets x0, y0, x1, y1 of the changes in each row of tiles. several threads can share the work, with

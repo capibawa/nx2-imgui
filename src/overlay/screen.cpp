@@ -346,9 +346,37 @@ bool Screen_GetBuffer(ScreenBuffer* out)
 
 // the display adds the color as it is to what alpha leaves of the game, and it does that with linear light. everyone
 // else mixes the values themselves. this looks the same as that on a dark and on a white game
+static constexpr float Gamma = 2.2f;
+
+// powf is far too slow for all pixels of a menu that fades
+struct LightTables
+{
+    static constexpr int Size = 512;
+    float Light[Size + 2], Value[Size + 2]; // the second one by the square root of the light, or dark colors would be off
+
+    LightTables()
+    {
+        for (int i = 0; i < Size + 2; i++)
+        {
+            Light[i] = powf((float)i / Size, Gamma);
+            Value[i] = 255 * powf((float)i / Size, 2 / Gamma);
+        }
+    }
+    static float Find(const float* table, float v) // from 0 to 1
+    {
+        const float at = v * Size;
+        const int i = (int)at;
+        return table[i] + (table[i + 1] - table[i]) * (at - i);
+    }
+};
+static const LightTables g_Tables;
+
+static float ToLight(float value) { return LightTables::Find(g_Tables.Light, value / 255); }
+static float FromLight(float light) { return LightTables::Find(g_Tables.Value, sqrtf(light)); }
+
 static u32 ToDisplay(ScreenStrip& strip, u32 pixel)
 {
-    static constexpr float Gamma = 2.2f, Dark = 38;
+    static constexpr float Dark = 38;
     const u32 alpha = pixel >> 24;
     if (alpha == 0)
         return 0; // any color would still be added
@@ -357,19 +385,18 @@ static u32 ToDisplay(ScreenStrip& strip, u32 pixel)
     auto& result = strip.Known[pixel * 0x9E3779B1u >> 22];
     if (result.In == pixel)
         return result.Out;
-    const auto to_light = [](float v) { return powf(v / 255, Gamma); };
-    const float solid = alpha / 255.0f, dark = to_light(Dark);
+    const float solid = alpha / 255.0f, dark = ToLight(Dark);
     float on_dark[3];
     for (int i = 0; i < 3; i++)
         on_dark[i] = (pixel >> i * 8 & 0xFF) * solid + Dark * (1 - solid);
     const float average = (on_dark[0] + on_dark[1] + on_dark[2]) / 3, on_white = average + (255 - Dark) * (1 - solid);
-    const u32 out_alpha = (u32)ceilf((1 - (to_light(on_white) - to_light(average)) / (1 - dark)) * 255);
+    const u32 out_alpha = (u32)ceilf((1 - (ToLight(on_white) - ToLight(average)) / (1 - dark)) * 255);
     const float behind = dark * (1 - out_alpha / 255.0f);
     u32 out = out_alpha << 24;
     for (int i = 0; i < 3; i++)
     {
-        const float light = std::max(to_light(on_dark[i]) - behind, 0.0f);
-        out |= (u32)(powf(light, 1 / Gamma) * 255 + 0.5f) << i * 8;
+        const float light = std::max(ToLight(on_dark[i]) - behind, 0.0f);
+        out |= (u32)(FromLight(light) + 0.5f) << i * 8;
     }
     result = { pixel, out };
     return out;
@@ -377,6 +404,7 @@ static u32 ToDisplay(ScreenStrip& strip, u32 pixel)
 
 static void CopyGob(ScreenStrip& strip, u8* gob, const u32* pixels)
 {
+    u32 last = 0, last_out = 0; // while a menu fades, most pixels are like the one before
     // 4 pixels at a time, in groups of 4 rows
     for (int i = 0; i < GobSize / 16; i++)
     {
@@ -385,7 +413,14 @@ static void CopyGob(ScreenStrip& strip, u8* gob, const u32* pixels)
         // most are solid or empty
         if ((group[0] & group[1] & group[2] & group[3]) >> 24 != 255 && (group[0] | group[1] | group[2] | group[3]) != 0)
             for (u32& pixel : group)
-                pixel = ToDisplay(strip, pixel);
+            {
+                if (pixel != last)
+                {
+                    last = pixel;
+                    last_out = ToDisplay(strip, pixel);
+                }
+                pixel = last_out;
+            }
         memcpy(gob + i * 16, group, 16);
     }
 }

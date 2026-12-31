@@ -101,11 +101,13 @@ int main()
     Game(PdmAppletEventType_OutOfFocus);
     HomeMenu(PdmAppletEventType_InFocus);
     Check(!System_FindFocus().Game, "the home menu is in front of it");
+    const u32 sleeps = System_FindFocus().Sleeps;
     Power(2);
     Power(3);
     HomeMenu(PdmAppletEventType_InFocus);
     Check(!System_FindFocus().Game, "it still is after the console slept");
     Check(System_FindFocus().Unlocked, "and it was unlocked");
+    Check(System_FindFocus().Sleeps == sleeps + 1, "it's still known that it slept");
     Game(PdmAppletEventType_InFocus);
     Check(System_FindFocus().Game, "back in the game");
     Power(2);
@@ -113,6 +115,9 @@ int main()
     Power(3);
     Check(!System_FindFocus().Game, "the lock screen is in front");
     Check(!System_FindFocus().Unlocked, "windows outside games know that too");
+    Check(System_FindFocus().Sleeps == sleeps + 2, "waking up isn't counted again");
+    Power(2);
+    Check(System_FindFocus().Sleeps == sleeps + 3, "but going back to sleep on the lock screen is");
     Game(PdmAppletEventType_InFocus);
     Check(System_FindFocus().Game, "unlocked");
     Game(PdmAppletEventType_Exit);

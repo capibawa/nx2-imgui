@@ -154,6 +154,8 @@ struct Host
     bool          HasNotifications; // on screen
     HudGate       Hud;
     bool          WasWatching; // what runs below. nothing needed to know it otherwise
+    u32           Sleeps;      // the last known ones
+    bool          HasSlept;    // so the menu closes
     View          Shown;
     bool          GameBlocked;
     u64           BlockAt;
@@ -442,6 +444,10 @@ static View FindView(Host& h, const InputState& in, u64 now)
             h.Hud.Hide(was_watching ? now : Control_GetLastGameChange());
     }
     h.Hud.Update(now, in.Home || in.Power);
+    // the power button closes the menu, but the console can also go to sleep by itself. without the menu, nobody may have looked for long
+    h.HasSlept = std::exchange(h.Sleeps, h.Game.Focus.Sleeps) != h.Game.Focus.Sleeps && was_open;
+    if (h.HasSlept)
+        h.Menu.Close();
     if (h.Menu.Open)
         return View_Menu;
     const bool has_hud = (!Notifications_IsEmpty() && CanShow(h, true)) || std::any_of(g_Plugins, g_Plugins + MaxPlugins, [&](const Plugin& plugin) { return FitsHud(h, plugin); });
@@ -513,7 +519,7 @@ static void UpdateView(Host& h, View view, u64 now)
 {
     const char* close_reason = nullptr;
     if (h.Shown != View_None)
-        close_reason = view == View_None ? (h.Shown == View_Menu ? "buttons" : "hidden") : CheckSystem(h, now);
+        close_reason = view == View_None ? (h.Shown != View_Menu ? "hidden" : h.HasSlept ? "sleep mode" : "buttons") : CheckSystem(h, now);
     else if (view != View_None && !TryOpen(h, view, now))
     {
         h.Menu.Close();

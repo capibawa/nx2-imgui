@@ -80,6 +80,7 @@ static struct
     u64        Ns;
     InputState In;
     bool       Handheld, LightTheme, GameInFront, Locked;
+    u32        Sleeps;
     bool       HasLooked, HasMissedUnlock; // for the lock screen
     u64        GamePid;
     int        FailedLooks; // the next ones for the game
@@ -193,7 +194,7 @@ Result System_IsLight(bool* out)
 SystemFocus System_FindFocus()
 {
     g_Console.HasLooked = true;
-    return { g_Console.GameInFront && !g_Console.Locked, !g_Console.Locked && !g_Console.HasMissedUnlock };
+    return { g_Console.GameInFront && !g_Console.Locked, !g_Console.Locked && !g_Console.HasMissedUnlock, g_Console.Sleeps };
 }
 Result Input_Init() { return 0; }
 void Input_Exit() {}
@@ -705,6 +706,16 @@ static void TestSystem()
 {
     Check(ClosesAfter([] { g_Console.In.Home = true; g_Console.In.Buttons = HidNpadButton_A; }), "home closes it and gives the input back, even with a button held");
     Check(ClosesAfter([] { g_Console.In.Power = true; }), "power closes it");
+    Check(ClosesAfter([] { g_Console.Sleeps = 1; }) && g_Console.Log.find("close: sleep mode") != std::string::npos, "it closes too if the console goes to sleep by itself");
+    bool stays_open = false;
+    RunPlugin([&](u64 ms)
+    {
+        g_Console.Sleeps = 5;
+        g_Console.In.Buttons = ms > 3000 && ms < 3200 ? (u64)OpenCombo : 0;
+        stays_open = g_Console.Route && g_Console.Blocked;
+        return ms < 6000;
+    });
+    Check(stays_open, "but not because it slept before the menu was opened");
     Check(ClosesAfter([] { g_Console.GamePid = 200; }), "a new game closes it");
     Check(ClosesAfter([] { g_Console.Handheld = true; }), "undocking closes it");
     Check(ClosesAfter([] { g_Console.PresentResult = 1; g_Console.In.Buttons = HidNpadButton_A; }) == false, "a held button keeps the input blocked");

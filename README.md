@@ -19,7 +19,7 @@ If you're looking for an overlay menu with themes and packages, use [Ultrahand](
 
 ### Using the menu
 
-Press **ZL + ZR + -** to open the list of plugins. If your controller has a **C** button, you can also hold that for half a second. Either one closes the menu again. **B** takes you back a page, and closes the menu when there's nothing left to go back to. You can also use touch, or the Joy-Con 2 as a mouse.
+Press **ZL + ZR + -** to open the list of plugins. If your controller has a **C** button, you can also hold that for half a second. Either one closes the menu again, and so does sleep mode. **B** takes you back a page, and closes the menu when there's nothing left to go back to. You can also use touch, or the Joy-Con 2 as a mouse.
 
 ![The list of plugins, with Plugin details and Settings below it](docs/menu.png)
 

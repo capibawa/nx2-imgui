@@ -48,7 +48,8 @@ SystemFocus System_FindFocus()
     // the play log has an entry for each change of focus, and for sleep and wake
     static s32 next = 0;
     static bool in_front = true, asleep = false, seen_focus = false;
-    const auto get = [] { return SystemFocus{ in_front && !asleep, seen_focus && !asleep }; };
+    static u32 sleeps = 0;
+    const auto get = [] { return SystemFocus{ in_front && !asleep, seen_focus && !asleep, sleeps }; };
     if (R_FAILED(pdmqryInitialize()))
         return get();
 
@@ -78,7 +79,9 @@ SystemFocus System_FindFocus()
             if (event.play_event_type == PdmPlayEventType_PowerStateChange)
             {
                 const u8 state = event.event_data.power_state_change.value;
-                asleep |= state == 2 || state == 3; // going to sleep, waking up
+                // going to sleep, waking up. it can sleep again before it's unlocked
+                sleeps += state == 2 || (state == 3 && !asleep);
+                asleep |= state == 2 || state == 3;
             }
             if (event.play_event_type != PdmPlayEventType_Applet)
                 continue;

@@ -18,6 +18,7 @@ struct SystemFocus
 {
     bool Game;     // it's in front, if one is running
     bool Unlocked; // the lock screen is gone. after this program started, only known once something comes to the front
+    u32  Sleeps;   // how often the console went to sleep. it can be awake and unlocked again when that's known
 };
 // a second or two late
 SystemFocus System_FindFocus();

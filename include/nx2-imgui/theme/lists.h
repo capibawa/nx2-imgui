@@ -286,18 +286,25 @@ template<typename F, typename G = NoControls> inline bool Page(const RowInfo& ti
     static constexpr float space = (RowHeight - ControlHeight) / 2;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const bool replaces_title = CanReplaceTitle();
-    const ImRect clip = replaces_title ? window->Rect() : window->ClipRect;
+    // once the window scrolls, its own title is there again, or that place would be empty
+    const bool covers_title = replaces_title && window->Scroll.y == 0;
+    const ImRect clip = covers_title ? window->Rect() : window->ClipRect;
     // then the space above the button is the same as next to it
     ImGui::SetCursorPosY(replaces_title ? WindowPadding - space : ImGui::GetCursorPosY() - space);
     const ImVec2 start = ImGui::GetCursorPos();
     const float controls = width - button_width - (controls_width > 0 ? controls_width + Gap : 0);
     ImGui::PushClipRect(clip.Min, clip.Max, false);
-    if (replaces_title)
+    if (covers_title)
     {
         const ImRect bar = window->TitleBarRect();
         window->DrawList->AddRectFilled(ImVec2(bar.Min.x + WindowRadius, bar.Min.y + 2), ImVec2(bar.Max.x - WindowRadius, bar.Max.y), ImGui::GetColorU32(ImGuiCol_TitleBgActive));
     }
-    DrawPageTitle(title, ImGui::GetCursorScreenPos(), controls - Gap);
+    const ImVec2 title_pos = ImGui::GetCursorScreenPos();
+    // two large titles below each other would look the same
+    if (replaces_title || window->TitleBarHeight == 0)
+        DrawPageTitle(title, title_pos, controls - Gap);
+    else
+        DrawRowInfo(title, title_pos, controls - Gap);
     ImGui::PopClipRect();
     ImGui::SetCursorPos(ImVec2(start.x, start.y + RowHeight + (replaces_title ? TitleSpace : 0)));
     draw();

@@ -360,7 +360,7 @@ static bool ValueButton(const char* label, ImVec2 size, ImVec2 inset, bool is_ch
     const ImRect box(pos.x + inset.x, pos.y + inset.y, pos.x + size.x - inset.x, pos.y + size.y - inset.y);
     ImDrawList* list = ImGui::GetWindowDrawList();
     if (is_viewed)
-        list->AddRectFilled(box.Min, box.Max, Theme::ButtonColor, Theme::ControlRadius);
+        list->AddRect(box.Min, box.Max, Theme::DimColor, Theme::ControlRadius, 2 * Theme::GetPixelSize());
     if (is_changed)
         list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(Theme::EditedColor, 0.12f), Theme::ControlRadius);
     return Theme::FlatButton(label, size, inset);
@@ -755,25 +755,32 @@ static void DrawCodes(const Cheats& cheats)
     if (!can_use_saved)
         Theme::TextColored(Theme::ErrorColor, "Couldn't read your saved selection:\n%s", codes.SavedPath.c_str());
     ImGui::PopFont();
+    if (can_use_saved) // the text would no longer fit on the screen
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (Theme::RowHeight - Theme::ControlHeight) / 2);
     Theme::Footer([&] { can_use_saved ? DrawSaveAndLoad(codes) : DrawRetry(codes); });
 }
 
 static constexpr float TabHeight = 44;
 
-// both are in one bar, and the open one looks raised
+// both are in one bar, and the open one looks like other buttons that are chosen
 static bool Tab(const char* label, bool is_open)
 {
     static constexpr float width = Width / 2, space = 3; // between it and the bar's edges
-    static constexpr Theme::Color open_color = { IM_COL32(62, 67, 79, 255), IM_COL32_WHITE };
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    if (is_open)
-        list->AddRectFilled(ImVec2(pos.x + space, pos.y + space), ImVec2(pos.x + width - space, pos.y + TabHeight - space), open_color, Theme::ControlRadius);
     bool highlighted;
     const bool pressed = Theme::FlatButton(label, ImVec2(width, TabHeight), ImVec2(space, space), &highlighted);
+    if (is_open)
+    {
+        const ImU32 color = !highlighted ? Theme::MainColor : ImGui::IsItemActive() ? Theme::MainActiveColor : Theme::MainHoveredColor;
+        list->AddRectFilled(ImVec2(pos.x + space, pos.y + space), ImVec2(pos.x + width - space, pos.y + TabHeight - space), color, Theme::ControlRadius);
+        // with a gap, or it couldn't be seen on blue
+        if (highlighted)
+            list->AddRect(pos, ImVec2(pos.x + width, pos.y + TabHeight), Theme::Detail::FocusColor, Theme::ControlRadius + space, 2 * Theme::GetPixelSize());
+    }
     const ImVec2 text = ImGui::CalcTextSize(label);
     list->AddText(ImVec2(pos.x + (width - text.x) / 2, pos.y + (TabHeight - text.y) / 2),
-                  ImGui::GetColorU32(is_open || highlighted ? Theme::TextColor : Theme::DimColor), label);
+                  ImGui::GetColorU32(is_open ? Theme::Detail::MainTextColor : highlighted ? ImU32(Theme::TextColor) : ImU32(Theme::DimColor)), label);
     return pressed;
 }
 

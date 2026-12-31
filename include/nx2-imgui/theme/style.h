@@ -28,14 +28,15 @@ struct Color
 inline void SetLight(bool light) { Detail::g_WantsLight = light; }
 
 inline constexpr Color TextColor = { IM_COL32_WHITE, IM_COL32(28, 31, 36, 255) };
+// blue text, and icons made of lines. MainColor is for everything that is filled
 inline constexpr Color AccentColor = { IM_COL32(103, 186, 255, 255), IM_COL32(0, 93, 187, 255) };
 inline constexpr Color EditedColor = { IM_COL32(210, 190, 255, 255), IM_COL32(87, 53, 159, 255) };
 inline constexpr Color HighlightColor = { IM_COL32(33, 54, 79, 255), IM_COL32(224, 238, 253, 255) };
-// text on these three is always white
-inline constexpr Color MainColor = { IM_COL32(47, 116, 208, 255), IM_COL32(24, 106, 201, 255) };
-inline constexpr Color MainHoveredColor = { IM_COL32(58, 128, 220, 255), IM_COL32(14, 90, 180, 255) };
-inline constexpr Color MainActiveColor = { IM_COL32(36, 96, 180, 255), IM_COL32(10, 74, 150, 255) };
-inline constexpr Color ButtonColor = { IM_COL32(43, 46, 55, 255), IM_COL32(232, 235, 240, 255) };
+// what is on, chosen or the main button. text on these three is always white
+inline constexpr Color MainColor = { IM_COL32(44, 108, 196, 255), IM_COL32(24, 106, 201, 255) };
+inline constexpr Color MainHoveredColor = { IM_COL32(50, 118, 206, 255), IM_COL32(14, 90, 180, 255) };
+inline constexpr Color MainActiveColor = { IM_COL32(32, 88, 164, 255), IM_COL32(10, 74, 150, 255) };
+inline constexpr Color ButtonColor = { IM_COL32(52, 56, 66, 255), IM_COL32(222, 227, 234, 255) };
 inline constexpr Color ErrorColor = { IM_COL32(255, 130, 110, 255), IM_COL32(180, 34, 24, 255) };
 inline constexpr Color GoodColor = { IM_COL32(110, 210, 130, 255), IM_COL32(15, 110, 48, 255) };
 inline constexpr Color BusyColor = { IM_COL32(240, 190, 90, 255), IM_COL32(136, 80, 0, 255) };
@@ -53,17 +54,16 @@ inline constexpr float LetterOffset = 1; // letters are a bit below the middle o
 inline constexpr float HandleSize = 20;  // of sliders, and the smallest one of scrollbars
 inline constexpr Color MenuColor = { IM_COL32(19, 21, 26, 255), IM_COL32(252, 252, 253, 255) };
 inline constexpr Color PanelColor = { IM_COL32(27, 30, 36, 255), IM_COL32(243, 245, 248, 255) };
-inline constexpr Color FieldColor = { IM_COL32(33, 36, 44, 255), IM_COL32(237, 240, 245, 255) };
-inline constexpr Color TrackColor = { IM_COL32(58, 63, 74, 255), IM_COL32(218, 223, 231, 255) }; // the empty part of a slider or a thin progress bar
-inline constexpr Color SwitchOffColor = { IM_COL32(66, 71, 83, 255), IM_COL32(190, 197, 208, 255) };
+inline constexpr Color FieldColor = { IM_COL32(36, 40, 48, 255), IM_COL32(232, 236, 242, 255) };
+inline constexpr Color OffColor = { IM_COL32(78, 84, 98, 255), IM_COL32(128, 137, 152, 255) }; // what is off or empty: switches, sliders and thin progress bars. also the scrollbar of a list without the focus
 inline constexpr Color HandleOffColor = { IM_COL32(196, 202, 213, 255), IM_COL32_WHITE }; // the handle of a switch that is off
 inline constexpr Color HeldColor = { IM_COL32(25, 44, 67, 255), IM_COL32(205, 227, 250, 255) }; // for everything but blue buttons
 inline constexpr Color ChosenColor = { MainColor.Dark, IM_COL32(178, 211, 245, 255) }; // the selected line of a list
 inline constexpr Color ChosenHoveredColor = { MainHoveredColor.Dark, IM_COL32(155, 197, 240, 255) };
 inline constexpr ImU32 MainTextColor = IM_COL32_WHITE, MainIconColor = IM_COL32(225, 235, 250, 255); // on blue
-inline constexpr Color OutlineColor = { IM_COL32(84, 90, 104, 255), IM_COL32(172, 180, 193, 255) }; // of empty checkboxes, and for the scrollbar of a list without the focus
+inline constexpr Color ControlEdgeColor = { IM_COL32(112, 119, 134, 255), OffColor.Light }; // of empty checkboxes, and in the light theme of the handle of sliders
 inline constexpr Color EdgeColor = { IM_COL32(50, 54, 64, 255), IM_COL32(214, 218, 225, 255) }; // of windows. also visible on the gray of the home menu
-inline constexpr Color FocusColor = { IM_COL32(75, 133, 185, 255), IM_COL32(114, 165, 224, 255) }; // around the highlight, which is hard to see without it
+inline constexpr Color FocusColor = { IM_COL32(75, 133, 185, 255), IM_COL32(64, 130, 200, 255) }; // around the highlight, which is hard to see without it
 
 struct StyleColor { ImGuiCol Id; Theme::Color Color; };
 inline constexpr StyleColor Colors[] =

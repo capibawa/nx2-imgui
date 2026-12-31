@@ -1084,13 +1084,13 @@ static void TestNestedScrollbars()
     };
     reset();
     press(HidNpadButton_Down, 2);
-    Check(has_colors(Theme::DimColor, Theme::Detail::OutlineColor), "the bar of the list is lighter while the highlight is in it");
+    Check(has_colors(Theme::DimColor, Theme::Detail::OffColor), "the bar of the list is lighter while the highlight is in it");
     press(HidNpadButton_Down, 12);
-    Check(has_colors(Theme::Detail::OutlineColor, Theme::DimColor), "and that of the window once it's below the list");
+    Check(has_colors(Theme::Detail::OffColor, Theme::DimColor), "and that of the window once it's below the list");
     reset();
     for (int i = 0; i < 4; i++)
         DrawPicture({ .Touching = true, .TouchX = list_bar, .TouchY = list->Pos.y + 30 }, draw);
-    Check(has_colors(Theme::AccentColor, Theme::Detail::OutlineColor), "one that a finger holds is blue");
+    Check(has_colors(Theme::AccentColor, Theme::Detail::OffColor), "one that a finger holds is blue");
     DrawPicture({}, draw);
     DrawPicture({ .Mouse = MouseSide_Right, .MouseX = window_bar, .MouseY = list->Pos.y + 30 }, draw);
     DrawPicture({ .Mouse = MouseSide_Right, .MouseX = window_bar, .MouseY = list->Pos.y + 30 }, draw);

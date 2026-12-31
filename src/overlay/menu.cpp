@@ -15,8 +15,9 @@ static constexpr float Width = 480, ShownButtons = 9.5f; // half of one shows th
 static constexpr float DetailsWidth = 760, DetailsListWidth = 260, ShownDetails = 8.5f;
 
 static constexpr float MenuWidth = Width + 2 * Theme::WindowPadding, HeaderHeight = 64, PluginHeight = 56, FooterHeight = 68;
-// where a list of 5 starts. in the middle, the buttons would move from page to page, and with each step of an update
-static constexpr float PageTop = (720 - HeaderHeight - 5 * PluginHeight - FooterHeight) / 2;
+// where the list starts, so that nothing jumps while one fades into the other. in the middle, the buttons would move from page
+// to page, and with each step of an update. until there was a list, that of one with 5
+static float g_PageTop = (720 - HeaderHeight - 5 * PluginHeight - FooterHeight) / 2;
 // of the details and the logs, which are higher
 static constexpr float DetailsTop = 44;
 
@@ -56,14 +57,14 @@ static void DrawMenuHeader()
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRect(pos + ImVec2(24, 20), pos + ImVec2(37, 38), Theme::AccentColor, 3, 2.3f);
-    list->AddRect(pos + ImVec2(32, 27), pos + ImVec2(45, 45), Theme::AccentColor, 3, 2.3f);
+    list->AddRect(pos + ImVec2(20, 20), pos + ImVec2(33, 38), Theme::AccentColor, 3, 2.3f);
+    list->AddRect(pos + ImVec2(28, 27), pos + ImVec2(41, 45), Theme::AccentColor, 3, 2.3f);
     ImGui::PushFont(nullptr, 26);
-    list->AddText(pos + ImVec2(60, 18), Theme::TextColor, "nx2-imgui");
+    list->AddText(pos + ImVec2(56, 18), Theme::TextColor, "nx2-imgui");
     ImGui::PopFont();
     ImGui::PushFont(nullptr, Theme::Detail::MenuTextSize);
     const char* version = "v" APP_VERSION;
-    list->AddText(pos + ImVec2(MenuWidth - 24 - ImGui::CalcTextSize(version).x, 22), Theme::DimColor, version);
+    list->AddText(pos + ImVec2(MenuWidth - Theme::WindowPadding - ImGui::CalcTextSize(version).x, 22), Theme::DimColor, version);
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(MenuWidth, HeaderHeight));
 }
@@ -112,11 +113,11 @@ static ImU32 GetDotColor(OverlayDot dot)
 
 static void DrawPluginText(const ListItem& item, ImVec2 pos, float width, bool highlighted)
 {
-    const ImVec2 arrow = pos + ImVec2(width - 22, PluginHeight / 2);
+    const ImVec2 arrow = pos + ImVec2(width - Theme::RowPadding - 3, PluginHeight / 2);
     Theme::DrawChevron(arrow, highlighted);
 
     const char* title = item.Info->GetTitle();
-    const float left = pos.x + 18, right = arrow.x - 28;
+    const float left = pos.x + Theme::RowPadding, right = arrow.x - 28;
     float end = right;
     if (*item.Text)
     {
@@ -141,8 +142,8 @@ static Plugin* DrawPlugins(const Updater& u)
     const auto& items = GetItems(true);
     if (items.empty())
     {
-        ImGui::SetCursorPosX(30);
-        const float width = MenuWidth - 60;
+        ImGui::SetCursorPosX(Theme::WindowPadding);
+        const float width = MenuWidth - 2 * Theme::WindowPadding;
         Theme::Detail::DrawRowText(ImGui::GetCursorScreenPos(), 0, width, Theme::DimColor,
                                    "No plugin menus", "Add plugins to /kaihen/plugins and restart kaiHEN.");
         ImGui::Dummy(ImVec2(width, Theme::RowHeight));
@@ -150,9 +151,10 @@ static Plugin* DrawPlugins(const Updater& u)
     }
 
     const ListItem* chosen = nullptr;
-    // this window has no padding, so the space at both sides is up to the list
-    const float count = items.size(), width = MenuWidth - Theme::Gap - (count > ShownButtons ? ImGui::GetStyle().ScrollbarSize : Theme::Gap);
-    ImGui::SetCursorPosX(Theme::Gap);
+    // this window has no padding, so the space at both sides is up to the list. the highlight and the names are where those of the pages are
+    static constexpr float side = Theme::WindowPadding - Theme::RowPadding;
+    const float count = items.size(), width = MenuWidth - side - (count > ShownButtons ? ImGui::GetStyle().ScrollbarSize : side);
+    ImGui::SetCursorPosX(side);
     Theme::BeginScrollArea("list", ImVec2(width, std::min(count, ShownButtons) * PluginHeight));
     for (const ListItem& item : items)
     {
@@ -223,7 +225,8 @@ static bool DrawFooterButton(Page page, ImU32 dot_color = 0)
     bool highlighted;
     const bool pressed = Theme::Detail::FlatButtonBehavior(ImGui::GetID(label), ImRect(pos, pos + ImVec2(MenuWidth / 2, FooterHeight)), 0, &highlighted);
     const bool is_left = page == Page_Details;
-    const ImRect box(ImGui::GetItemRectMin() + ImVec2(is_left ? Theme::Gap : Theme::Gap / 2, 10), ImGui::GetItemRectMax() - ImVec2(is_left ? Theme::Gap / 2 : Theme::Gap, 14));
+    static constexpr float side = Theme::WindowPadding - Theme::RowPadding; // and below
+    const ImRect box(ImGui::GetItemRectMin() + ImVec2(is_left ? side : Theme::Gap / 2, 14), ImGui::GetItemRectMax() - ImVec2(is_left ? Theme::Gap / 2 : side, side));
     const ImVec2 center = box.GetCenter();
     ImDrawList* list = ImGui::GetWindowDrawList();
     if (highlighted)
@@ -637,7 +640,7 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings, bool* out_goes_back)
     Theme::Push();
     const Page page = open == nullptr ? g_Page : Page_List;
     const bool is_centered = page == Page_List;
-    const float top = page == Page_Details || page == Page_Log ? DetailsTop : PageTop;
+    const float top = page == Page_Details || page == Page_Log ? DetailsTop : g_PageTop;
     ImGui::SetNextWindowPos(ImVec2(640, is_centered ? 360 : top), ImGuiCond_Always, ImVec2(0.5f, is_centered ? 0.5f : 0));
     const bool is_list = open == nullptr && page == Page_List;
     if (is_list)
@@ -667,6 +670,7 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings, bool* out_goes_back)
         DrawLog(opening);
     else
     {
+        g_PageTop = ImFloor(ImGui::GetWindowPos().y / 2) * 2; // whole pixels
         DrawMenuHeader();
         open = DrawPlugins(u);
         DrawFooter(u);

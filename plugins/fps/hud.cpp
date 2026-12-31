@@ -19,8 +19,8 @@ static constexpr float SlowFrameMs = 4; // more than the average around it, then
 
 static constexpr ImU32 EmptyColor = IM_COL32(255, 255, 255, 30);
 static constexpr ImU32 SeparatorColor = IM_COL32(255, 255, 255, 60);
-static constexpr ImU32 GraphColor = IM_COL32(90, 200, 250, 255);
-static constexpr ImU32 GraphFillColor = IM_COL32(90, 200, 250, 80);
+static constexpr ImU32 GraphColor = Theme::AccentColor.Dark;
+static constexpr ImU32 GraphFillColor = (GraphColor & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 80);
 static constexpr ImU32 TextColor = IM_COL32_WHITE;
 
 static ImDrawList* g_List; // null while the size is measured
@@ -125,7 +125,7 @@ static int GetRowTextY(int y, int height)
 
 // ---- parts
 
-static ImU32 GetLoadColor(int load) { return load >= 90 ? IM_COL32(210, 60, 60, 255) : load >= 70 ? IM_COL32(190, 130, 30, 255) : IM_COL32(50, 140, 80, 255); }
+static ImU32 GetLoadColor(int load) { return load >= 90 ? IM_COL32(210, 60, 60, 255) : load >= 70 ? IM_COL32(190, 130, 30, 255) : ImU32(Theme::MainColor); }
 static ImU32 GetChipColor(int temp) { return temp >= 85 ? Theme::ErrorColor : temp >= 75 ? Theme::BusyColor : TextColor; }
 
 static int GetOverallLoad(const GameStats& stats)

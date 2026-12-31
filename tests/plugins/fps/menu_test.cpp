@@ -181,11 +181,11 @@ int main()
     Frames(4);
     Check(g_Settings.Graph == 1, "a finger that moves doesn't press a row");
 
-    const bool was_on = !HasColor(Theme::Detail::SwitchOffColor);
+    const bool was_on = !HasColor(Theme::Detail::HandleOffColor);
     Frames(2, { .Touching = true, .TouchX = name.x, .TouchY = GetRowY(Row_Show) });
     while (g_Settings.Shown)
         Frames(1);
-    Check(was_on && HasColor(Theme::Detail::SwitchOffColor), "a switch is off in the same picture as the rows below it");
+    Check(was_on && HasColor(Theme::Detail::HandleOffColor), "a switch is off in the same picture as the rows below it");
     Frames(4);
     TapName(Row_Graph);
     Check(g_Settings.Graph == 1 && !g_HudShown && IsSaved(), "without the hud, the rest is off too, and that is saved");

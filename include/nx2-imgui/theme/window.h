@@ -46,7 +46,7 @@ namespace Detail
 // if two are next to each other, the one that the controller scrolls is lighter
 inline void PushScrollbarColor(const ImGuiWindow* window)
 {
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, window == ImGui::GetCurrentContext()->NavWindow ? DimColor : OutlineColor);
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, window == ImGui::GetCurrentContext()->NavWindow ? DimColor : OffColor);
 }
 
 // a soft shadow around a box, a bit lower than the box itself. the part that the box covers is left out, because the cpu would
@@ -85,7 +85,16 @@ inline void DrawShadow(ImDrawList* list, const ImRect& box, float rounding, floa
 // for dropdown lists and other popups. they open on top of a menu, and a light menu would look dirty with the usual shadow
 inline void DrawPopupShadow()
 {
-    DrawShadow(ImGui::GetWindowDrawList(), ImGui::GetCurrentWindow()->Rect(), ImGui::GetStyle().PopupRounding, g_WantsLight ? 0.16f : 0.3f);
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const ImRect box = ImGui::GetCurrentWindow()->Rect();
+    const float rounding = ImGui::GetStyle().PopupRounding, pixel = GetPixelSize();
+    // it starts below the outline, or its smooth corners would have gaps
+    ImRect inner = box;
+    inner.Expand(-pixel);
+    DrawShadow(list, inner, rounding - pixel, g_WantsLight ? 0.16f : 0.3f);
+    list->PushClipRect(box.Min, box.Max);
+    list->AddRect(box.Min, box.Max, EdgeColor, rounding, 2 * pixel);
+    list->PopClipRect();
 }
 
 inline ImU32 GetBackColor(const ImGuiWindow* area)
@@ -97,7 +106,7 @@ inline ImU32 GetBackColor(const ImGuiWindow* area)
 // lets the rows at the top or bottom fade out if there are more behind them. never over the highlight, which has to stay readable
 inline void DrawFades(const ImGuiWindow* area)
 {
-    static constexpr float height = 26, space = 8; // what the highlight can need around its row
+    static constexpr float height = 14, space = 8; // the letters of a half row stay readable. space is what the highlight can need around its row
     const ImRect inner = area->InnerRect;
     float above = ImMin(area->Scroll.y * 2, height), below = ImMin((area->ScrollMax.y - area->Scroll.y) * 2, height);
     const ImGuiContext& g = *ImGui::GetCurrentContext();

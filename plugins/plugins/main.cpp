@@ -148,7 +148,7 @@ static void DrawList(Manager& m)
     ImGui::Text("At boot");
     ImGui::PopStyleColor();
 
-    Theme::BeginList("list", Width, rows, ShownRows);
+    Theme::BeginList("list", Width, rows, ShownRows - (m.HasMore && m.CantSave ? 1 : 0)); // or both messages wouldn't fit
     for (int i = 0; i < m.Count; i++)
         if (!is_hidden(m.Plugins[i]))
             DrawPlugin(m, m.Plugins[i]);

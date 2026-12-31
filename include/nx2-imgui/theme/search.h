@@ -48,15 +48,15 @@ inline std::string GetPlainText(const char* text)
 inline void DrawMagnifier(ImVec2 center)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddCircle(ImVec2(center.x - 2, center.y - 2), 6, DimColor, 0, 2);
-    list->AddLine(ImVec2(center.x + 2, center.y + 2), ImVec2(center.x + 8, center.y + 8), DimColor, 2);
+    list->AddCircle(ImVec2(center.x - 2, center.y - 2), 6, ImGui::GetColorU32(DimColor), 0, 2);
+    list->AddLine(ImVec2(center.x + 2, center.y + 2), ImVec2(center.x + 8, center.y + 8), ImGui::GetColorU32(DimColor), 2);
 }
 
 inline void DrawCross(ImVec2 center)
 {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddLine(ImVec2(center.x - 5, center.y - 5), ImVec2(center.x + 5, center.y + 5), TextColor, 2);
-    list->AddLine(ImVec2(center.x - 5, center.y + 5), ImVec2(center.x + 5, center.y - 5), TextColor, 2);
+    list->AddLine(ImVec2(center.x - 5, center.y - 5), ImVec2(center.x + 5, center.y + 5), ImGui::GetColorU32(TextColor), 2);
+    list->AddLine(ImVec2(center.x - 5, center.y + 5), ImVec2(center.x + 5, center.y - 5), ImGui::GetColorU32(TextColor), 2);
 }
 
 inline bool SearchField(const char* hint, char* text, size_t size, float width)
@@ -85,10 +85,13 @@ inline bool SearchField(const char* hint, char* text, size_t size, float width)
     }
     ImGui::SetNextItemWidth(text_width);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0);
     ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, ControlHeight);
     const bool has_changed = ImGui::InputTextWithHint("##Search", hint, text, size) || was_cleared;
     ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
+    ImGui::PopStyleColor(2);
+    // around the cross too
+    ImGui::RenderNavCursor(ImRect(pos.x, pos.y, pos.x + width, pos.y + ControlHeight), ImGui::GetItemID());
     ImGui::GetCurrentWindow()->DC.CursorPosPrevLine.x = pos.x + width; // so that ImGui::SameLine() continues after the cross
     if (has_changed)
         ImGui::SetNextWindowScroll(ImVec2(0, 0));

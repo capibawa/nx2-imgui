@@ -307,7 +307,7 @@ static void DrawContents(Speed& speed)
         ImGui::EndDisabled();
     }
     DrawSpeed(speed);
-    ImGui::Separator();
+    Theme::Separator();
     ImGui::Spacing();
     // it's saved, but a choice that does nothing until the restart looks broken
     ImGui::BeginDisabled(!speed.CanChange());
@@ -325,6 +325,8 @@ static void DrawMenu()
     {
         Speed& speed = UpdateSpeed();
         DrawContents(speed);
+        ImGui::Spacing();
+        Theme::Separator(); // or it would look like the end of the text above it
         Theme::Footer([&] { DrawFooter(speed); });
     }
     Bundled::EndWindow();

@@ -212,7 +212,7 @@ static void Browse(const std::string& path, bool opening = false)
     std::sort(g_Browser.Names.begin(), g_Browser.Names.end(), [](const std::string& a, const std::string& b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
 }
 
-// the end of a path says the most
+// the end of a path says the most. width is for the current font
 static std::string ShortenPath(const std::string& path, float width)
 {
     const char* first = path.c_str(), *end = first + path.size();
@@ -358,7 +358,10 @@ static void DrawFolders()
     static constexpr float path_width = 448; // next to the button
     const char* text = !b.CanRead ? "Can't read this folder" : b.MissingFolder ? "Saved folder missing. Choose another." : "Only this folder and its contents are shared.";
     const ImU32 color = !b.CanRead ? Theme::ErrorColor : b.MissingFolder ? Theme::BusyColor : Theme::DimColor;
-    if (Theme::Page({ ShortenPath(b.Path, path_width).c_str(), text, color }, Width, draw))
+    ImGui::PushFont(nullptr, Theme::Detail::TitleTextSize);
+    const std::string path = ShortenPath(b.Path, path_width);
+    ImGui::PopFont();
+    if (Theme::Page({ path.c_str(), text, color }, Width, draw))
         g_Page = Page_Main;
     if (!next.empty())
         Browse(next);

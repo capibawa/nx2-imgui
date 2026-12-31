@@ -284,7 +284,7 @@ static bool DrawValue(int index, u64 address, u64 value, ImVec2 size)
     const bool is_pointer = type.Type == ImGuiDataType_U64, is_likely = IsLikely(g.Type, value);
     const ImVec2 pos = ImGui::GetCursorScreenPos(), end(pos.x + size.x, pos.y + size.y);
     if (g.Target >= address && g.Target - address < type.Size)
-        ImGui::GetWindowDrawList()->AddRectFilled(pos, end, Theme::ButtonColor, ImGui::GetStyle().SelectableRounding);
+        ImGui::GetWindowDrawList()->AddRect(pos, end, Theme::DimColor, ImGui::GetStyle().SelectableRounding, 2 * Theme::GetPixelSize());
     // the keyboard shows the address, but the id is the same on each page, so that the highlight stays
     char label[40], text[32];
     snprintf(label, sizeof(label), "##%lX###%d", (unsigned long)address, index);

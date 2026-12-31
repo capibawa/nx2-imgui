@@ -7,16 +7,17 @@ namespace Theme
 // imgui's own looks like it's off while it's highlighted
 inline bool Checkbox(const char* label, bool* value)
 {
-    const int colors = *value ? 2 : 0;
-    if (*value)
+    const bool is_filled = *value || (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_MixedValue);
+    if (is_filled)
     {
         ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, MainHoveredColor);
         ImGui::PushStyleColor(ImGuiCol_FrameBgActive, MainActiveColor);
     }
     // without a border, an empty one is hard to see
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, *value ? 0 : 2 * GetPixelSize());
+    ImGui::PushStyleColor(ImGuiCol_Border, Detail::ControlEdgeColor);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, is_filled ? 0 : 2 * GetPixelSize());
     const bool pressed = ImGui::Checkbox(label, value);
-    ImGui::PopStyleColor(colors);
+    ImGui::PopStyleColor(is_filled ? 3 : 1);
     ImGui::PopStyleVar();
     return pressed;
 }
@@ -28,7 +29,7 @@ inline void DrawSwitch(ImVec2 center, bool is_on)
     static constexpr float space = 4, radius = SwitchSize.y / 2;
     ImDrawList* list = ImGui::GetWindowDrawList();
     const ImVec2 pos(center.x - SwitchSize.x / 2, center.y - radius), end(pos.x + SwitchSize.x, pos.y + SwitchSize.y);
-    list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainHoveredColor : Detail::SwitchOffColor), radius);
+    list->AddRectFilled(pos, end, ImGui::GetColorU32(is_on ? MainColor : Detail::OffColor), radius);
     list->AddCircleFilled(ImVec2(is_on ? end.x - radius : pos.x + radius, center.y), radius - space, ImGui::GetColorU32(is_on ? Detail::MainTextColor : ImU32(Detail::HandleOffColor)));
 }
 
@@ -102,15 +103,16 @@ template<typename T, typename F> inline bool SliderTrack(const char* id, T* valu
     static constexpr float covered = handle / 2 - 0.5f; // the handle is round, so there would be a gap without the half
     const float start = left + padding, end = left + width - padding;
     if (start + 1 < x - covered) // at the ends, that half is all there is
-        list->AddRectFilled(ImVec2(start, y - half), ImVec2(x - covered, y + half), ImGui::GetColorU32(AccentColor), half, ImDrawFlags_RoundCornersLeft);
+        list->AddRectFilled(ImVec2(start, y - half), ImVec2(x - covered, y + half), ImGui::GetColorU32(MainColor), half, ImDrawFlags_RoundCornersLeft);
     if (x + covered + 1 < end)
-        list->AddRectFilled(ImVec2(x + covered, y - half), ImVec2(end, y + half), ImGui::GetColorU32(TrackColor), half, ImDrawFlags_RoundCornersRight);
-    // without its shadow, nobody would see the white handle in the light theme. when disabled, the shadow would show through it,
-    // so then it's gray instead
-    static constexpr Color disabled = { IM_COL32_WHITE, IM_COL32(146, 156, 172, 255) };
+        list->AddRectFilled(ImVec2(x + covered, y - half), ImVec2(end, y + half), ImGui::GetColorU32(OffColor), half, ImDrawFlags_RoundCornersRight);
+    // the handle is white, so it needs an edge in the light theme, and a shadow in the dark one. when disabled, that would show
+    // through it, so then it's gray instead
+    static constexpr Color around = { IM_COL32(0, 0, 0, 56), ControlEdgeColor.Light };
+    static constexpr Color disabled = { IM_COL32_WHITE, OffColor.Light };
     const bool is_disabled = ImGui::GetStyle().Alpha < 1;
     if (!is_disabled)
-        list->AddCircleFilled(ImVec2(x, y + 1), handle / 2 + 1.4f, IM_COL32(0, 0, 0, 56));
+        list->AddCircleFilled(ImVec2(x, y + (around == around.Dark ? 1 : 0)), handle / 2 + 1.4f, around);
     list->AddCircleFilled(ImVec2(x, y), handle / 2, ImGui::GetColorU32(is_disabled ? ImU32(disabled) : IM_COL32_WHITE));
     return changed;
 }
@@ -297,12 +299,17 @@ inline void ProgressBar(float start, float end, float width, const char* text, P
         const ImRect shown = has_text ? bar : ImRect(bar.Min.x, y - half, bar.Max.x, y + half);
         const float inset = ImMax(Gap / 2, ImFloor((bar_width - size.x) / 2));
         const ImVec2 text_pos(pos.x + inset, pos.y + ImFloor((ControlHeight - size.y) / 2));
-        list->AddRectFilled(shown.Min, shown.Max, ImGui::GetColorU32(has_text ? FieldColor : TrackColor), radius);
+        list->AddRectFilled(shown.Min, shown.Max, ImGui::GetColorU32(has_text ? FieldColor : OffColor), radius);
         if (has_text)
             Theme::DrawText(text_pos, bar_width - 2 * inset, text);
         if (left < right)
         {
-            ImGui::RenderRectFilledInRangeH(list, shown, ImGui::GetColorU32(has_text ? MainColor : AccentColor), left, right, radius);
+            const ImU32 color = ImGui::GetColorU32(MainColor);
+            // round at both ends, if there is enough of it
+            if (!has_text && right - left >= 2 * half)
+                list->AddRectFilled(ImVec2(left, shown.Min.y), ImVec2(right, shown.Max.y), color, half);
+            else
+                ImGui::RenderRectFilledInRangeH(list, shown, color, left, right, radius);
             // again in white, because dark letters are hard to read on blue
             if (has_text)
             {

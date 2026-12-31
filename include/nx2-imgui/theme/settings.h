@@ -137,9 +137,12 @@ public:
         ImGui::SetNextItemWidth(width);
         if (tapped)
             ImGui::SetKeyboardFocusHere();
+        // in the light theme, the usual color is nearly that of the highlight
+        static constexpr Color on_highlight = { Detail::FieldColor.Dark, Detail::MenuColor.Light };
         ImGui::PushStyleColor(ImGuiCol_NavCursor, 0);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, highlighted ? on_highlight : Detail::FieldColor);
         const bool changed = draw(label.c_str());
-        ImGui::PopStyleColor();
+        ImGui::PopStyleColor(2);
         EndRow();
         return changed;
     }

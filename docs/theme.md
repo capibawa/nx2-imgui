@@ -315,7 +315,7 @@ In C++17, leave out the `.Name =` and keep the order of the fields: `{ name, tex
 ### Around a list
 
 - `Theme::EmptyList(name, width, text)` takes the place of the list when there are no rows. You can leave out the smaller text below the name. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window that says what the window is about. The last two are for buttons, and you can leave them out. If you want a line below it, call `Theme::HeaderLine(width)` next. See [FTP](../plugins/ftp/main.cpp).
+- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window that says what the window is about. The last two are for buttons, and you can leave them out. See [FTP](../plugins/ftp/main.cpp). If you want a line below it, call `Theme::HeaderLine(width)` next.
 - `Theme::Footer(draw)` is a row at the bottom of the window, for buttons that are about the whole list. Draw it last. If you want to explain something there, `Theme::FooterHint(text, width)` puts one or two lines of small text to the left of the buttons. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
 
@@ -503,9 +503,10 @@ static void DrawDeleteAll(std::vector<Backup>* backups)
 | `BusyColor` | What is still changing, or a warning. |
 | `ErrorColor` | What failed. |
 | `DimColor` | What is off, and less important text. |
-| `AccentColor` | What is highlighted or chosen. |
+| `AccentColor` | Blue text and thin icons. For blue areas, use `MainColor`. |
 | `EditedColor` | Values that the user has changed. |
-| `HighlightColor`, `MainColor`, `ButtonColor`, `LineColor` | The background of the highlight, of blue and gray buttons, and lines. |
+| `MainColor` | Areas that show what is on, chosen or full, such as a switch or a progress bar, and the background of blue buttons. Text on it is white. |
+| `HighlightColor`, `ButtonColor`, `LineColor` | The background of the highlight, of gray buttons, and lines. |
 | `MainHoveredColor`, `MainActiveColor` | Blue buttons with the highlight, and while they are held. |
 
 These colors are different in the dark and the light [menu theme](menu-settings.png). `Overlay_GetStatus().LightTheme` says which one is used.

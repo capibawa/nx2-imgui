@@ -619,7 +619,7 @@ static void DrawKey(const Key& key)
     const bool has_highlight = k.HighlightShown && k.Y == key.Y && k.X >= key.X && k.X < key.X + key.Width;
     const bool is_touched = k.WasTouching && key.Y == k.TouchedY && k.TouchedX >= key.X && k.TouchedX < key.X + key.Width;
     const bool is_blue = is_main && !has_highlight && !is_touched;
-    const ImU32 color = is_accent ? Theme::MainActiveColor : is_main ? Theme::MainColor : key.Label != nullptr ? Theme::Detail::PanelColor : Theme::ButtonColor;
+    const ImU32 color = is_accent ? Theme::MainActiveColor : is_main ? Theme::MainColor : key.Label != nullptr ? Theme::Detail::FieldColor : Theme::ButtonColor;
     if (has_highlight)
         Theme::Detail::DrawFocus(list, rect, is_touched);
     else

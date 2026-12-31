@@ -421,8 +421,8 @@ static void CheckDisabledSlider()
     {
         static float value = 0.5f;
         ImGui::BeginDisabled();
-        filled = ImGui::GetColorU32(Theme::AccentColor);
-        empty = ImGui::GetColorU32(Theme::Detail::TrackColor);
+        filled = ImGui::GetColorU32(Theme::MainColor);
+        empty = ImGui::GetColorU32(Theme::Detail::OffColor);
         Theme::Slider("Volume", &value, 0.0f, 1.0f);
         box = GetItem();
         ImGui::EndDisabled();
@@ -443,19 +443,17 @@ static void CheckDisabledSlider()
 static void CheckPageTitle()
 {
     static bool is_first;
-    static float page, body, back_middle;
+    static float body;
     static int backs;
     const auto draw = []
     {
         if (!is_first)
             ImGui::TextUnformatted("Above");
-        page = ImGui::GetCursorPosY();
         backs += Theme::Page({ "Page" }, 400, []
         {
             body = ImGui::GetCursorScreenPos().y;
             ImGui::Dummy(ImVec2(400, 100));
         });
-        back_middle = GetItem().GetCenter().y;
     };
     is_first = true;
     Show(draw);

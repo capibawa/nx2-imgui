@@ -1,6 +1,6 @@
 // has a fake kaihen add the module to games, with the files in a temporary folder
 
-#include "../../../plugins/game-speed/modules.cpp"
+#include "../../../plugins/game-tuner/modules.cpp"
 #include "../../check.h"
 #include <stdlib.h>
 
@@ -36,7 +36,7 @@ static Result Restart(const char* text)
 static std::string Read(const char* game)
 {
     char text[64] = "";
-    if (FILE* f = fopen((std::string("sdmc:/config/nx2-imgui-game-speed/games/plugins/") + game + "/game-speed.nso").c_str(), "rb"))
+    if (FILE* f = fopen((std::string("sdmc:/config/nx2-imgui-game-tuner/games/plugins/") + game + "/game-tuner.nso").c_str(), "rb"))
     {
         text[fread(text, 1, sizeof(text) - 1, f)] = 0;
         fclose(f);
@@ -58,7 +58,7 @@ int main()
     Check(Restart("one") == 0x123 && g_Sessions == 0, "there's an error if kaihen refuses it");
     g_AddResult = 0;
     Modules_Start(Make("one"));
-    Check(Modules_GetError() == 0 && g_Sessions == 1 && g_Folder == "/config/nx2-imgui-game-speed/games", "it can be tried again, and the session stays open");
+    Check(Modules_GetError() == 0 && g_Sessions == 1 && g_Folder == "/config/nx2-imgui-game-tuner/games", "it can be tried again, and the session stays open");
     Modules_Start(Make("one"));
     Check(g_Sessions == 1 && g_Logs == 0, "it's only added once, and no games are no problem");
 

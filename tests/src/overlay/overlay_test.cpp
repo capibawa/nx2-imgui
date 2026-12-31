@@ -37,7 +37,7 @@ struct FakePlugin
     void                (*DrawMenu)() = nullptr;
     void                (*DrawHud)() = nullptr;
     u32                   Version = LinkVersion;
-    bool                  HudShown = true, HudOutsideGames = false;
+    bool                  HudShown = true, HudOutsideGames = false, Asks120Hz = false;
     bool                  Hangs = false, Stops = false, ClosesWithB = false, GoesBackWithB = false;
     u64                   DrawMs = 0; // how long it takes
     std::function<void(u8* memory, LinkDone* done)> Damage;
@@ -85,7 +85,7 @@ static struct
     Result     InitResult, PresentResult, ThemeResult;
     bool       RouteBroken, BufferBusy;
 
-    bool       ScreenOpen, Route, PreferHome, HasConsole;
+    bool       ScreenOpen, Asks120Hz, Route, PreferHome, HasConsole;
     int        Inits, Presents;
     int        HiddenPresents, Refused; // since it was hidden, and what the display didn't take
     u64        PresentedAt, TakeNs;     // how long the display needs for a picture
@@ -238,6 +238,7 @@ static void SendDone(FakePlugin& plugin, LinkDone done)
 {
     strncpy(done.Summary, plugin.Summary.c_str(), sizeof(done.Summary) - 1);
     done.Dot = plugin.Dot;
+    done.Asks120Hz = plugin.Asks120Hz;
     // older ones don't know that, but the size of their messages is rounded up
     Send(plugin, LinkCommand_NextRequest, done, INVALID_HANDLE, plugin.Version <= LinkVersion_NoMouse ? 16 : plugin.DoneSize != 0 ? plugin.DoneSize : sizeof(done));
 }
@@ -446,8 +447,10 @@ Result Screen_Open()
     g_Console.ScreenOpen = true;
     return 0;
 }
+void Screen_Ask120Hz(bool ask) { g_Console.Asks120Hz = ask && g_Console.ScreenOpen; }
 void Screen_Close(u64 behind_pid, u64)
 {
+    g_Console.Asks120Hz = false;
     g_Console.ScreenOpen = g_Console.Route = false;
     g_Console.ClosedOver = behind_pid;
     g_Console.BlockedAtClose = g_Console.Blocked;
@@ -862,6 +865,27 @@ static void TestEmptyHud()
     Check(empty && Plugin0().HudShown && Plugin0().Requests > 5, "a hud without anything to show leaves the screens to the console");
     Check(shown && empty_again && g_Console.Refused == 0, "it shows once there is something, and hides again after that");
     Check(menu && closed, "the menu still opens and closes over it");
+
+    // for a game that can't ask for a faster screen
+    bool asks = false, asks_at_home = true, asks_again = false, stopped = false;
+    g_HasHudText = false;
+    FakePlugin asking = { "test", DrawMenu, DrawHudWithText };
+    asking.Asks120Hz = true;
+    Run({ asking }, [&](u64 ms)
+    {
+        g_Console.GameInFront = ms < 5000 || ms > 8000;
+        Plugin0().Asks120Hz = ms < 11000;
+        if (ms > 4500 && ms < 5000)
+            asks = g_Console.Asks120Hz && !g_Console.Route;
+        if (ms > 7500 && ms < 8000)
+            asks_at_home = g_Console.Asks120Hz;
+        if (ms > 10500 && ms < 11000)
+            asks_again = g_Console.Asks120Hz;
+        if (ms > 12500)
+            stopped = g_Console.ScreenOpen && !g_Console.Asks120Hz;
+        return ms < 13000;
+    });
+    Check(asks && !asks_at_home && asks_again && stopped, "an empty hud can ask for 120 hz, but only over the game and as long as it wants to");
 
     // it was hidden before the display took the empty picture
     shown = false;

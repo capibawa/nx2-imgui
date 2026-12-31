@@ -20,6 +20,7 @@ static struct
     Handle LastHandle;
     int    Requests, FailAt;
     u64    FreeSlots, Behind, Console, Top;
+    u64    Rates; // that the screen was asked for
     u64    SessionId;
     int    TakenIds;
     u32    FailRoute; // the value of 526 that doesn't work
@@ -190,6 +191,11 @@ Result tipcDispatchImpl(TipcService* s, u32 id, const void* in, size_t in_size, 
         memcpy(&g_Vi2.Shared, (const u8*)in + 8, 8);
         memcpy(&g_Vi2.SharedSize, (const u8*)in + 16, 8);
         g_Vi2.Visible.assign(g_Vi2.Shared, g_Vi2.Shared + g_Vi2.SharedSize);
+    }
+    if (command == "session 301")
+    {
+        const u64* words = (const u64*)in;
+        g_Vi2.Rates = (g_Vi2.Rates & ~words[2]) | words[1];
     }
     if (command == "manager 241")
         memcpy(g_Vi2.Desc, (const u8*)in + 8, sizeof(g_Vi2.Desc));
@@ -384,6 +390,14 @@ int main()
     Check(Screen_GetBuffer(&second), "until the display is done with it");
     Check(R_SUCCEEDED(Screen_Present()) && g_Vi2.PresentedSlot == 1 && g_Vi2.PresentedImage == 2 && !Screen_GetBuffer(&first) && first.Index == 0, "the buffers take turns");
 
+    const size_t sent_before = g_Vi2.Sent.size();
+    Screen_Ask120Hz(true);
+    Screen_Ask120Hz(true);
+    Check(g_Vi2.Rates == 2 && g_Vi2.Sent.size() == sent_before + 1, "it asks for 120 hz once");
+    Screen_Ask120Hz(false);
+    Check(g_Vi2.Rates == 0, "and takes it back");
+    Screen_Ask120Hz(true);
+
     Check(R_SUCCEEDED(Screen_Show(50, 40)) && g_Vi2.Things.contains("shown") && g_Vi2.Behind == 50, "it shows the layer above a program");
     Check(g_Vi2.Console == 40, "the console's own ui is between them");
     size_t sent = g_Vi2.Sent.size();
@@ -396,7 +410,7 @@ int main()
     (void)Screen_Show(70, 40);
     Check(g_Vi2.Console == 40, "both programs are still behind it when it's shown again");
     Screen_Close(50, 40);
-    Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty(), "it leaves nothing behind");
+    Check(g_Vi2.Things.empty() && g_Vi2.Handles.empty() && g_Vi2.Rates == 0, "it leaves nothing behind");
 
     // a failed request doesn't change what the next layer does
     for (const u32 failed : { 2u, 1u })

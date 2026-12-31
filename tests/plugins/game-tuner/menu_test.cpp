@@ -1,15 +1,15 @@
-// taps through the menu of the game speed plugin
+// taps through the menu of the game tuner plugin
 
 #include "../../check.h"
 #define main RunPlugin
-#include "../../../plugins/game-speed/main.cpp"
+#include "../../../plugins/game-tuner/main.cpp"
 #undef main
 #include "ui.h"
 #include <string.h>
 #include <string>
 
 static u64           g_Ns = 1000000000;
-static OverlayStatus g_Status = { .Width = 1920, .Height = 1080 };
+static OverlayStatus g_Status = { .Handheld = true, .Width = 1920, .Height = 1080 };
 static OverlayInfo   g_Info;
 static std::string   g_File;
 static bool          g_CanWrite = true, g_HudShown, g_CanSetOn = true;
@@ -28,6 +28,8 @@ bool Overlay_SaveSettings(const char* text)
     return g_CanWrite;
 }
 void Overlay_SetHudShown(bool shown) { g_HudShown = shown; }
+static bool g_Asks120Hz;
+void Plugin_Ask120Hz(bool ask) { g_Asks120Hz = ask; }
 const OverlayStatus& Overlay_GetStatus() { return g_Status; }
 void Overlay_GoBack() { g_Backs++; }
 Result Overlay_Run(const OverlayInfo& info) { g_Info = info; Plugin_OnReady(); info.OnStart(); return 0; }
@@ -39,6 +41,8 @@ Speed& Speed_Update(u64) { return g_Speed; }
 void Speed_Send() { g_Sends++; }
 bool Speed_SetOn(bool is_on) { if (g_CanSetOn) g_Speed.IsOn = is_on; return g_CanSetOn; }
 void Speed_Stop() { g_Stops++; }
+static FrameRate g_PatchedRate;
+bool Patches_HasRate(FrameRate rate) { return rate == g_PatchedRate; }
 
 static int  g_HudVertices;
 static bool g_IsMenuOpen = true;
@@ -56,7 +60,7 @@ static void Frames(int count, const InputState& in = {})
     }
 }
 
-static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("Game Speed"); }
+static ImGuiWindow* GetMenu() { return ImGui::FindWindowByName("Game Tuner"); }
 static void Tap(float x, float y)
 {
     Frames(2, { .Touching = true, .TouchX = x, .TouchY = y });
@@ -75,6 +79,15 @@ static void TapSpeed(float place)
 {
     const float track = GetLeft() + Width - Theme::Settings::NumberWidth - Theme::Settings::TrackWidth;
     Tap(track + 12 + place * (Theme::Settings::TrackWidth - 24), GetMenu()->InnerRect.Min.y + 16 + Theme::RowHeight + Theme::Settings::Height / 2);
+}
+
+static void ChooseNextFrameRate()
+{
+    // above two other rows and the footer
+    Tap(GetLeft() + 40, GetMenu()->Pos.y + GetMenu()->Size.y - Theme::RowHeight - 16 - Theme::Settings::Height - Theme::RowHeight * 1.5f);
+    Press(HidNpadButton_Down); // only shows the highlight again
+    Press(HidNpadButton_Down);
+    Press(HidNpadButton_A);
 }
 
 static void Load() { g_Speed = { .State = SpeedState_Ready, .ProgramId = 1, .IsOn = true, .Status = { .FrameCount = 1, .HasClock = true } }; }
@@ -138,6 +151,47 @@ int main()
     Press(HidNpadButton_X);
     Press(HidNpadButton_Y);
     Check(!g_Speed.Command.IsPaused && g_Speed.Command.Percent == SpeedNormal && g_HudVertices == 0, "y brings back the normal one");
+    const int sends = g_Sends;
+    ChooseNextFrameRate();
+    const bool is_30 = g_Speed.Command.FrameRate == FrameRate_30;
+    ChooseNextFrameRate();
+    Check(is_30 && g_Speed.Command.FrameRate == FrameRate_60 && g_Sends == sends + 2 && g_Speed.Command.Percent == SpeedNormal, "the frame rate can change without another speed");
+    static constexpr char saved[] = "shown = 1\nchange_frames = 1\nframe_rate_0000000000000001 = 60\n";
+    Check(g_File == saved && strcmp(g_Info.OnDescribe(), "60 fps") == 0, "it's saved for this game, and the list shows it");
+    const float height = GetMenu()->Size.y;
+    g_Speed.Patch = PatchState_Failed;
+    Frames(2);
+    const int failed = GetMenu()->DrawList->VtxBuffer.Size;
+    g_Speed.Patch = PatchState_Ready;
+    g_PatchedRate = FrameRate_60;
+    Frames(2);
+    const int used = GetMenu()->DrawList->VtxBuffer.Size;
+    g_PatchedRate = FrameRate_120;
+    Frames(2);
+    Check(failed != used && used != GetMenu()->DrawList->VtxBuffer.Size && GetMenu()->Size.y == height, "it says if a patch is used, or can't be");
+    g_Speed.Patch = PatchState_None;
+    TapSpeed(0.25f);
+    Check(strcmp(g_Info.OnDescribe(), "50%, 60 fps") == 0, "next to the speed");
+    Press(HidNpadButton_Y);
+    Check(g_Speed.Command.FrameRate == FrameRate_60 && g_Speed.Command.Percent == SpeedNormal, "it stays when the speed goes back to normal");
+    Load();
+    g_Speed.ProgramId = 2;
+    Frames(2);
+    const bool is_own = g_Speed.Command.FrameRate == FrameRate_Own;
+    Load();
+    g_Info.OnStart(); // it reads the file again
+    Frames(2);
+    Check(is_own && g_Speed.Command.FrameRate == FrameRate_60, "the game has it again the next time, but others don't");
+    g_CanSetOn = true;
+    TapSwitch();
+    Frames(2);
+    const bool is_off = !g_Speed.IsOn && g_Speed.Command.FrameRate == FrameRate_Own;
+    TapSwitch();
+    Frames(2);
+    Check(is_off && g_Speed.Command.FrameRate == FrameRate_60, "and not while the plugin is off in it");
+    g_Settings.SetFrameRate(1, FrameRate_Own);
+    Frames(2);
+    Check(g_Speed.Command.FrameRate == FrameRate_Own && g_File == "shown = 1\nchange_frames = 1\n", "the game's own isn't in the file");
     g_IsMenuOpen = false;
     Frames(3);
     g_IsMenuOpen = true;
@@ -158,6 +212,25 @@ int main()
     g_Speed.Command.Percent = 50;
     Frames(2);
     Check(g_HudVertices == 0, "then it isn't shown at any speed");
+    g_Settings.SetFrameRate(1, FrameRate_30);
+    Frames(2);
+    const bool asks_at_30 = g_Asks120Hz;
+    g_Settings.SetFrameRate(1, FrameRate_60);
+    Frames(2);
+    Check(!asks_at_30 && g_Asks120Hz && g_HudShown && g_HudVertices == 0, "for a higher frame rate, it asks for 120 hz, which needs an empty hud");
+    g_Status.Handheld = false;
+    Frames(2);
+    const bool asks_on_tv = g_Asks120Hz;
+    g_Status.Handheld = true;
+    Frames(2);
+    Check(!asks_on_tv && g_Asks120Hz, "only in handheld");
+    g_Speed.Status.CanAskScreen = true;
+    Frames(2);
+    Check(!g_Asks120Hz && g_HudShown, "but not if the game can do that");
+    g_Speed.Status.CanAskScreen = false;
+    g_Settings.SetFrameRate(1, FrameRate_Own);
+    Frames(2);
+    Check(!g_Asks120Hz && !g_HudShown, "or if it has its own frame rate");
     Tap(GetLeft() + 40, bottom - Theme::Settings::Height - Theme::RowHeight / 2);
     Check(g_File == "shown = 0\nchange_frames = 0\n" && g_Speed.Command.KeepsFrameRate, "the game gets the other setting too");
     Load();
@@ -196,7 +269,28 @@ int main()
         ImGui::PopFont();
     }
     Check(is_same, "the list and the menu say what is wrong");
+    g_Error = 0;
+    g_Speed = ready;
+    for (const FrameRate rate : { FrameRate_Own, FrameRate_Uncapped })
+    {
+        g_Settings.SetFrameRate(1, rate);
+        Frames(3);
+        fits &= GetMenu()->ScrollMax.y == 0;
+    }
+    g_Settings.SetFrameRate(1, FrameRate_Own);
+    Frames(3);
     Check(fits, "and the menu has space for it");
+
+    Settings settings;
+    Check(Settings_Parse("frame_rate_0100000000010000 = uncapped\nframe_rate_01000000000a0000 = 30\nshown = 0", settings).empty() && settings.GetFrameRate(0x0100000000010000) == FrameRate_Uncapped &&
+          settings.GetFrameRate(0x01000000000A0000) == FrameRate_30 && settings.GetFrameRate(5) == FrameRate_Own && settings.Shown == 0, "the frame rates of several games can be read");
+    const std::string text = Settings_Format(settings);
+    Settings again;
+    Check(Settings_Parse(text.c_str(), again).empty() && again == settings, "and written");
+    bool refused = true;
+    for (const char* wrong : { "frame_rate_0100000000010000 = 45", "frame_rate_0100000000010000 =", "frame_rate_123 = 60", "frame_rate_010000000001000x = 60" })
+        refused &= !Settings_Parse(wrong, settings).empty();
+    Check(refused, "a mistake in them is found");
 
     g_File = "shown = 3\n";
     g_Info.OnStart();

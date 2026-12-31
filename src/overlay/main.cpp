@@ -656,6 +656,8 @@ static void RunLoop(Host& h)
         if (h.Shown != View_None)
             h.Second.Update(h.Status, now);
         AskPlugins(h, in, now);
+        if (h.Shown != View_None)
+            Screen_Ask120Hz(std::any_of(g_Plugins, g_Plugins + MaxPlugins, [](const Plugin& plugin) { return plugin.Wanted.Hud && plugin.Asks120Hz; }));
         WaitAndDraw(h, start + (h.Shown == View_Menu ? FrameNs : IdleNs));
     }
     if (h.Shown != View_None)

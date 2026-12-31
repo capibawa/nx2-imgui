@@ -184,6 +184,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
     const bool has_drawn = plugin.State == PluginState_Drawing;
     plugin.State = PluginState_Waiting;
     plugin.HudShown = done.HudShown;
+    plugin.Asks120Hz = done.Asks120Hz;
     plugin.Problem = has_drawn && plugin.Info.Version != LinkVersion_FixedMemory ? done.Problem : LinkProblem_None;
     if (!has_drawn)
         return nullptr;

@@ -26,7 +26,7 @@ struct Plugin
     LinkConnect    Info;    // no version until it's connected
     TransferMemory Shared;
     PluginState    State;
-    bool           HudShown;
+    bool           HudShown, Asks120Hz;
     bool           Describes; // it was asked for that the last time
     char           Summary[sizeof(LinkDone::Summary)];
     OverlayDot     Dot; // next to it

@@ -33,6 +33,9 @@ bool   Screen_GetBuffer(ScreenBuffer* out);
 void   Screen_Copy(ScreenStrip& strip, int x0, int y0, int x1, int y1);
 Result Screen_Present();
 
+// for the program behind it, until the layer closes. the console decides if the screen changes
+void   Screen_Ask120Hz(bool ask);
+
 // call it again when one of the programs behind the layer changes. console_pid draws the volume, notifications and so on
 Result Screen_Show(u64 behind_pid, u64 console_pid);
 // the last picture can stay on screen, but it isn't in screenshots. the display only takes one more until it's shown again

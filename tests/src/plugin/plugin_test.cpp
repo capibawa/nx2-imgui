@@ -12,6 +12,7 @@
 #include "session.h"
 #include "plugin_picture.h"
 #include "ui.h"
+#include "refresh_rate.h"
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -2236,15 +2237,16 @@ int main()
         switch (count)
         {
         case 0:
-            nothing_early = g_Huds == 0 && g_Menus == 0 && g_Host.Done.PictureSize == 0 && g_Host.Done.HudShown;
+            nothing_early = g_Huds == 0 && g_Menus == 0 && g_Host.Done.PictureSize == 0 && g_Host.Done.HudShown && !g_Host.Done.Asks120Hz;
             out->Hud = true;
             return 0u;
         case 1:
             // only a check. another thread could have turned it off
             Overlay_SetHudShown(false);
+            Plugin_Ask120Hz(true);
             return 0u;
         case 2:
-            check = g_Huds == 1 && g_Menus == 0 && g_Host.Done.PictureSize == 0 && !g_Host.Done.HudShown;
+            check = g_Huds == 1 && g_Menus == 0 && g_Host.Done.PictureSize == 0 && !g_Host.Done.HudShown && g_Host.Done.Asks120Hz;
             Overlay_SetHudShown(true);
             out->Hud = true;
             return 0u;

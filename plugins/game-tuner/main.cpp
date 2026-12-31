@@ -1,4 +1,4 @@
-// slows the game down, speeds it up or pauses it, with a module that kaihen adds to the game
+// changes the speed and the frame rate of the game or pauses it, with a module that kaihen adds to it
 
 #include "autosave.h"
 #include "bundled.h"
@@ -6,6 +6,7 @@
 #include "modules.h"
 #include "nx2-imgui/theme/settings.h"
 #include "ready.h"
+#include "refresh_rate.h"
 #include "settings.h"
 #include "speed.h"
 #include <algorithm>
@@ -14,24 +15,36 @@ static constexpr float Width = 520;
 // the normal one is in the middle of the slider
 static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 400 };
 
+// like FrameRate
+static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "60 fps", "120 fps", "Uncapped" };
+
 static Settings           g_Settings;
 static AutoSave<Settings> g_Save;
 static bool               g_HasSwitchFailed;
 
+// without the hud, the plugin wouldn't notice that a game with another frame rate started, and the overlay couldn't ask for
+// 120 hz. it can be empty
+static void UpdateHudShown() { Overlay_SetHudShown(g_Settings.Shown || !g_Settings.FrameRates.empty()); }
+
 static void LoadSettings()
 {
-    g_Save.Load<256>(g_Settings);
-    Overlay_SetHudShown(g_Settings.Shown);
+    g_Save.Load<0x2000>(g_Settings); // for more than 150 games
+    UpdateHudShown();
 }
 
 static Speed& UpdateSpeed()
 {
     Speed& speed = Speed_Update(Overlay_GetStatus().GamePid);
-    if (speed.State == SpeedState_Ready && speed.Command.KeepsFrameRate != !g_Settings.ChangeFrames)
+    SpeedCommand wanted = speed.Command;
+    wanted.KeepsFrameRate = !g_Settings.ChangeFrames;
+    wanted.FrameRate = speed.IsOn ? g_Settings.GetFrameRate(speed.ProgramId) : FrameRate_Own;
+    if (speed.State == SpeedState_Ready && speed.Command != wanted)
     {
-        speed.Command.KeepsFrameRate = !g_Settings.ChangeFrames;
+        speed.Command = wanted;
         Speed_Send();
     }
+    // see GetFrameRate() in the module
+    Plugin_Ask120Hz(Overlay_GetStatus().Handheld && speed.CanChange() && speed.Command.FrameRate >= FrameRate_60 && !speed.Status.CanAskScreen);
     return speed;
 }
 
@@ -39,6 +52,19 @@ static const char* GetPercentText(u32 percent)
 {
     static char text[16];
     snprintf(text, sizeof(text), "%u%%", percent);
+    return text;
+}
+
+// what is different from normal
+static const char* GetChangeText(const SpeedCommand& command)
+{
+    static char text[32];
+    const char* const rate = FrameRates[command.FrameRate];
+    if (command.FrameRate == FrameRate_Own)
+        return command.Percent == SpeedNormal ? "On" : GetPercentText(command.Percent);
+    if (command.Percent == SpeedNormal)
+        return rate;
+    snprintf(text, sizeof(text), "%u%%, %s", command.Percent, rate);
     return text;
 }
 
@@ -55,9 +81,9 @@ static SpeedInfo GetInfo(const Speed& speed)
     if (Modules_GetError() == HenResult_UnknownCommand)
         return { "Old kaiHEN", OverlayDot_Error, "This needs kaiHEN 1.0.0 or later. Update\nit, then start the game again." };
     if (R_FAILED(Modules_GetError()))
-        return { "Failed", OverlayDot_Error, "It can't be added to games. See\n/logs/nx2-imgui-game-speed.log" };
+        return { "Failed", OverlayDot_Error, "It can't be added to games. See\n/logs/nx2-imgui-game-tuner.log" };
     if (speed.State == SpeedState_NoGame)
-        return { "", OverlayDot_None, "Start a game to change its speed." };
+        return { "", OverlayDot_None, "Start a game to change its speed or frame rate." };
     if (speed.State == SpeedState_NoAccess)
         return { "No access", OverlayDot_Error, "No access. Either this is a 32-bit game, or\nkaiHEN's attach module isn't turned on." };
     if (!speed.IsOn)
@@ -69,13 +95,12 @@ static SpeedInfo GetInfo(const Speed& speed)
     if (speed.Status.HasOtherCounter)
         return { "Lite Salt is on", OverlayDot_Error, "It doesn't work together with Lite Salt.\nStop that and restart the game." };
     if (speed.Status.FrameCount == 0)
-        return { "Waiting", OverlayDot_Busy, "Waiting for the first frame. If this doesn't\ngo away, it can't change this game's speed." };
+        return { "Waiting", OverlayDot_Busy, "Waiting for the first frame. If this doesn't\ngo away, it doesn't work with this game." };
     if (speed.Command.IsPaused)
         return { "Paused", OverlayDot_Busy, "Paused. The music keeps playing." };
-    static constexpr char hint[] = "The speed stays when you close the menu.";
-    if (speed.Command.Percent == SpeedNormal)
-        return { "On", OverlayDot_Good, hint };
-    return { GetPercentText(speed.Command.Percent), OverlayDot_Good, speed.Status.HasClock ? hint : "This game doesn't ask for the time, so only\nits frame rate can change." };
+    const bool has_effect = speed.Command.Percent == SpeedNormal || speed.Status.HasClock;
+    return { GetChangeText(speed.Command), OverlayDot_Good, has_effect ? "The speed stays until you close the game.\nThe frame rate is saved for each game." :
+        "This game doesn't ask for the time, so it may\nonly get more or fewer frames." };
 }
 
 static ImU32 GetHelpColor(OverlayDot dot) { return dot == OverlayDot_Error ? Theme::ErrorColor : dot == OverlayDot_Busy ? Theme::BusyColor : Theme::DimColor; }
@@ -120,13 +145,31 @@ static void DrawFooter(const Speed& speed)
 {
     const SpeedInfo info = GetInfo(speed);
     if (g_HasSwitchFailed)
-        Theme::FooterHint("Can't change that. See\n/logs/nx2-imgui-game-speed.log", Width, Theme::ErrorColor);
+        Theme::FooterHint("Can't change that. See\n/logs/nx2-imgui-game-tuner.log", Width, Theme::ErrorColor);
     else if (!g_Save.CanSave())
         Theme::FooterHint(g_Save.LoadError.c_str(), Width, Theme::ErrorColor);
     else if (g_Save.Failed)
-        Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-game-speed.log", Width, Theme::ErrorColor);
+        Theme::FooterHint("Can't save settings. See\n/logs/nx2-imgui-game-tuner.log", Width, Theme::ErrorColor);
     else
         Theme::FooterHint(info.Help, Width, GetHelpColor(info.Dot));
+}
+
+static const char* GetFrameRateHint(const Speed& speed, FrameRate rate)
+{
+    if (speed.Patch == PatchState_Failed)
+        return "Can't use this game's patch, see the log";
+    if (rate > FrameRate_60 && !Overlay_GetStatus().Handheld)
+        return "60 fps at most on a TV";
+    if (speed.Patch == PatchState_Ready && Patches_HasRate(rate))
+        return "Uses the patch for this game";
+    return rate == FrameRate_Own ? "More frames can also make a game faster" : "Wrong speed? Go back to \"Game's own\"";
+}
+
+static void DrawFrameRate(Theme::Settings& rows, const Speed& speed)
+{
+    int rate = g_Settings.GetFrameRate(speed.ProgramId);
+    if (rows.Choice("Frame rate", &rate, IM_COUNTOF(FrameRates), [](int i) { return FrameRates[i]; }, GetFrameRateHint(speed, (FrameRate)rate)))
+        g_Settings.SetFrameRate(speed.ProgramId, (FrameRate)rate);
 }
 
 static void DrawContents(Speed& speed)
@@ -155,9 +198,14 @@ static void DrawContents(Speed& speed)
     ImGui::EndDisabled();
     ImGui::Spacing();
     Theme::Settings rows(Width);
-    rows.Switch("Change the frame rate too", &g_Settings.ChangeFrames, "Some games are smoother without it");
+    ImGui::BeginDisabled(!speed.CanChange());
+    DrawFrameRate(rows, speed);
+    ImGui::EndDisabled();
+    bool keeps_frames = !g_Settings.ChangeFrames;
+    if (rows.Switch("Same frame rate at any speed", &keeps_frames, "Smoother, but some games won't change speed"))
+        g_Settings.ChangeFrames = !keeps_frames;
     rows.Switch("Show the speed during the game", &g_Settings.Shown);
-    Overlay_SetHudShown(g_Settings.Shown);
+    UpdateHudShown();
     g_Save.Update(g_Settings, before);
 }
 
@@ -166,7 +214,7 @@ static void DrawMenu()
     // at the side, to see what the game does
     ImGui::SetNextWindowPos(ImVec2(16, 16));
     ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
-    if (Theme::BeginWindow("Game Speed", nullptr, ImGuiWindowFlags_NoMove))
+    if (Theme::BeginWindow("Game Tuner", nullptr, ImGuiWindowFlags_NoMove))
     {
         Speed& speed = UpdateSpeed();
         DrawContents(speed);
@@ -180,7 +228,7 @@ void Plugin_OnReady() { Modules_Start(SpeedModule); }
 
 int main()
 {
-    OverlayInfo info = Bundled::Info("nx2-imgui-game-speed", "Game Speed", DrawMenu);
+    OverlayInfo info = Bundled::Info("nx2-imgui-game-tuner", "Game Tuner", DrawMenu);
     info.OnDrawHud = DrawHud;
     info.OnOpenMenu = [] { g_HasSwitchFailed = false; };
     info.OnDescribe = [] { return GetInfo(UpdateSpeed()).Text; };

@@ -12,7 +12,7 @@ static constexpr s64 StopWaitNs = 100000000;
 
 static Speed g_Speed;
 static u64   g_Pid, g_Address, g_UpdateAt;
-static bool  g_NeedsSend;
+static bool  g_NeedsSend, g_NeedsPatch; // the game doesn't have it yet
 static int   g_Failures;
 
 static SpeedState Connect(Game& game)
@@ -49,6 +49,9 @@ static SpeedState UpdateGame(Game& game)
     // the game may have just closed
     if (g_NeedsSend || !game.Read(g_Address + offsetof(SpeedLink, Status), &g_Speed.Status, sizeof(g_Speed.Status)))
         return SpeedState_NoModule;
+    Patches_FindGame(game);
+    // with another counter, the module does nothing
+    g_NeedsPatch = !Patches_Apply(game, g_Speed.Status.HasOtherCounter ? FrameRate_Own : (FrameRate)g_Speed.Command.FrameRate);
     return SpeedState_Ready;
 }
 
@@ -60,8 +63,9 @@ Speed& Speed_Update(u64 pid)
     {
         g_Speed = {};
         g_Pid = pid;
-        g_NeedsSend = false;
+        g_NeedsSend = g_NeedsPatch = false;
         g_UpdateAt = 0;
+        Patches_Reset();
     }
     if (pid == 0 || now < g_UpdateAt)
         return g_Speed;
@@ -74,6 +78,8 @@ Speed& Speed_Update(u64 pid)
         state = UpdateGame(game);
         game.Close();
         game.Disconnect();
+        Patches_UseSdCard();
+        g_Speed.Patch = Patches_GetState();
     }
     else if (rc != last_error)
         Overlay_Log("can't reach the game: 0x%x", rc);
@@ -96,6 +102,7 @@ static void SetNormal()
 {
     g_Speed.Command.Percent = SpeedNormal;
     g_Speed.Command.IsPaused = false;
+    g_Speed.Command.FrameRate = FrameRate_Own;
     if (g_Speed.State == SpeedState_Ready)
         Speed_Send();
 }
@@ -113,17 +120,17 @@ bool Speed_SetOn(bool is_on)
 
 void Speed_Stop()
 {
-    if (g_Speed.Command.Percent == SpeedNormal && !g_Speed.Command.IsPaused)
+    if (g_Speed.Command.Percent == SpeedNormal && !g_Speed.Command.IsPaused && g_Speed.Command.FrameRate == FrameRate_Own)
         return;
     SetNormal();
     // nobody else can wake up a paused game, and all plugins stop at once when kaihen restarts. it only lets a few open the game
-    for (int i = 0; i < StopTries && g_NeedsSend; i++)
+    for (int i = 0; i < StopTries && (g_NeedsSend || g_NeedsPatch); i++)
     {
         if (i > 0)
             svcSleepThread(StopWaitNs);
         g_UpdateAt = 0;
         Speed_Update(g_Pid);
     }
-    if (g_NeedsSend)
+    if (g_NeedsSend || g_NeedsPatch)
         Overlay_Log("can't bring back the normal speed");
 }

@@ -100,6 +100,7 @@ static u8*         g_Images; // the pixels in the order the display wants
 static ScreenStrip g_Strips[ScreenStripCount]; // their pixels are behind the images
 static int         g_Index, g_OpenSteps;
 static bool        g_Shown, g_WasShown; // now, and since it was opened
+static bool        g_Asks120Hz;
 
 static constexpr u64 DisplayWaitNs = 50000000; // some pictures at 60 hz
 static constexpr u64 DisplayPollNs = 1000000;
@@ -274,6 +275,7 @@ static void LeaveTopScreen()
 static Result OpenDisplay() { return Send(g_Session, 101, Name(TopDisplay), Notification_Display); }
 static void CloseDisplay()
 {
+    Screen_Ask120Hz(false);
     if (R_SUCCEEDED(Send(g_Session, 102, Name(TopDisplay))) && !WaitForNotification(Notification_Display))
         Overlay_Log("the display didn't say that it's closed");
 }
@@ -315,7 +317,7 @@ static constexpr Step Steps[] =
 Result Screen_Open()
 {
     g_Index = 0;
-    g_Shown = g_WasShown = false;
+    g_Shown = g_WasShown = g_Asks120Hz = false;
     g_Behind.Pid = g_Console.Pid = 0;
     for (const Step& step : Steps)
     {
@@ -416,6 +418,16 @@ Result Screen_Present()
     const Result rc = tipcDispatchInOut(&g_Session, 229, in, out);
     g_Index = (g_Index + 1) % ScreenBufferCount;
     return rc;
+}
+
+void Screen_Ask120Hz(bool ask)
+{
+    static constexpr u64 rate_120hz = 1 << 1;
+    if (ask == g_Asks120Hz)
+        return;
+    g_Asks120Hz = ask; // also if it fails, or it would be in the log for each frame
+    if (const Result rc = Send(g_Session, 301, Name(TopDisplay), ask ? rate_120hz : 0, rate_120hz); R_FAILED(rc))
+        Overlay_Log("can't ask for %s hz: 0x%x", ask ? "120" : "60", rc);
 }
 
 static Result SetShown(bool shown)

@@ -10,6 +10,7 @@
 #include "imgui.h"
 #include "log.h"
 #include "ready.h"
+#include "refresh_rate.h"
 #include "system_fonts.h"
 #include <algorithm>
 #include <kaihen.h>
@@ -44,6 +45,9 @@ static PictureMemory g_Shared;
 static Service      g_Link;
 static u64          g_SafeAt; // the console has started by then
 static bool         g_WasStarted;
+static bool         g_Asks120Hz;
+
+void Plugin_Ask120Hz(bool ask) { g_Asks120Hz = ask; }
 
 static Result OpenLink(Service* out)
 {
@@ -232,6 +236,7 @@ static Result RunConnected()
     while (!IsStopping()) // the overlay answers within a second
     {
         DrawRequest request;
+        done.Asks120Hz = g_Asks120Hz;
         Result rc = serviceDispatchInOut(&g_Link, LinkCommand_NextRequest, done, request);
         if (R_FAILED(rc))
             return rc;

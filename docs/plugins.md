@@ -93,7 +93,7 @@ The game and the controllers:
 
 ### Code in the game
 
-Your plugin runs in its own process. From there it can read and write a game's code and data, but it can't reach the game's heap, or run code of your own in the game. For that you need a module, a small file that gets loaded into the game. It does the work there, while your plugin has the menu and tells it what to do. [Game Speed](../plugins/game-speed) is made like this, and so are our cheats and FPS plugins.
+Your plugin runs in its own process. From there it can read and write a game's code and data, but it can't reach the game's heap, or run code of your own in the game. For that you need a module, a small file that gets loaded into the game. It does the work there, while your plugin has the menu and tells it what to do. [Game Tuner](../plugins/game-tuner) is made like this, and so are our cheats and FPS plugins.
 
 You can get the module into a game in two ways. If your users have kaiHEN 1.0.0 or later, use the first one, because then they don't have to install anything into their games:
 
@@ -139,7 +139,7 @@ static u64 GetTick()
 extern "C" void MyInit() { Links_Replace(&g_Tick, 1, false); }
 ```
 
-The module has no heap, and nothing calls its constructors. [Replacing the game's functions](game-mods.md#replacing-the-games-functions) says how to find other functions. For a whole module, look at [Game Speed's](../plugins/game-speed/module/main.cpp), and at the [Makefile](../Makefile) for how to build it. The linker needs `-init=MyInit` and our [`module.ld`](../src/startup/module.ld), which puts `.data.link` at the start of the data. That's where the plugin looks for it.
+The module has no heap, and nothing calls its constructors. [Replacing the game's functions](game-mods.md#replacing-the-games-functions) says how to find other functions. For a whole module, look at [Game Tuner's](../plugins/game-tuner/module/main.cpp), and at the [Makefile](../Makefile) for how to build it. The linker needs `-init=MyInit` and our [`module.ld`](../src/startup/module.ld), which puts `.data.link` at the start of the data. That's where the plugin looks for it.
 
 #### In the plugin
 

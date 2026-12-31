@@ -3,9 +3,9 @@
 #include "game_modules.h"
 #include <unistd.h>
 
-#define FOLDER "/config/nx2-imgui-game-speed/games"
+#define FOLDER "/config/nx2-imgui-game-tuner/games"
 #define GAMES  "sdmc:" FOLDER "/plugins/"
-#define NAME   "/game-speed.nso"
+#define NAME   "/game-tuner.nso"
 
 static bool   g_IsAdded;
 static Result g_Error;

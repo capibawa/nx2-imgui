@@ -4,6 +4,6 @@
 
 static constexpr u8 Data[] =
 {
-#embed <game_speed.nso>
+#embed <game_tuner.nso>
 };
 const ModuleFile SpeedModule = { Data, sizeof(Data) };

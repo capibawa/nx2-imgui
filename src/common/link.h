@@ -57,7 +57,8 @@ struct LinkDone
     char        Summary[32]; // can be empty, and older plugins don't have it
     OverlayDot  Dot;          // next to the summary. plugins built for 0.10.0 or before don't have it
     bool        HasMoreImages; // the next picture has more of them, so don't wait with it for the next hud
-    u8          Reserved[30]; // or the overlay couldn't tell if there is a dot
+    bool        Asks120Hz;    // while its hud is wanted. it was reserved before, so older ones ignore it or don't ask
+    u8          Reserved[29]; // or the overlay couldn't tell if there is a dot
 };
 
 // DrawRequest up to LinkVersion_NoMouse

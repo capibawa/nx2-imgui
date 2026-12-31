@@ -80,26 +80,36 @@ static void Press(u64 button)
 
 static float GetLeft() { return GetMenu()->Pos.x + Theme::WindowPadding; }
 static void TapSwitch() { Tap(GetLeft() + 40, GetMenu()->InnerRect.Min.y + Theme::Detail::TitleSpace + Theme::RowHeight / 2); }
-static float GetSpeedTop() { return GetMenu()->InnerRect.Min.y + Theme::Detail::TitleSpace + Theme::RowHeight + 8; }
+// of the cards, and from the top of one to the control below its heading
+static constexpr float CardGap = 20, SpeedHeight = 194, FrameRateHeight = 162, HeadingHeight = CardPadding + 34 + 8;
+static float GetSpeedTop() { return GetMenu()->InnerRect.Min.y + Theme::Detail::TitleSpace + Theme::RowHeight + CardGap; }
+static float GetFrameRateTop() { return GetSpeedTop() + SpeedHeight + CardGap; }
 // where on the track, from 0 to 1
 static void TapSpeed(float place)
 {
-    const float track = GetLeft() + Width - Theme::Settings::NumberWidth - Theme::Settings::TrackWidth;
-    Tap(track + 12 + place * (Theme::Settings::TrackWidth - 24), GetSpeedTop() + Theme::Settings::Height / 2);
+    static constexpr float side = CardWidth / IM_COUNTOF(Percents) / 2;
+    Tap(GetLeft() + CardPadding + side + place * (CardWidth - 2 * side), GetSpeedTop() + HeadingHeight + Theme::ControlHeight / 2);
 }
-
-// below the buttons
-static float GetOptionsTop() { return GetSpeedTop() + Theme::Settings::Height + 8 + Theme::ControlHeight + 8; }
-static void TapSameFrameRate() { Tap(GetLeft() + 40, GetOptionsTop() + Theme::RowHeight / 2); }
-static void TapShown() { Tap(GetLeft() + 40, GetOptionsTop() + Theme::RowHeight + Theme::Settings::Height / 2); }
 
 static void TapFrameRate(FrameRate rate)
 {
-    float x = GetLeft() + FrameRateWidths[rate] / 2;
-    for (u32 i = 0; i < rate; i++)
-        x += FrameRateWidths[i] + FrameRateGap;
-    // above the hint and the footer
-    Tap(x, GetMenu()->Pos.y + GetMenu()->Size.y - Theme::RowHeight - 16 - 2 * Theme::SmallTextSize - 8 - Theme::ControlHeight / 2);
+    Tap(GetLeft() + CardPadding + FrameRateInset + ((int)rate + 0.5f) * FrameRateWidth, GetFrameRateTop() + HeadingHeight + FrameRateInset + Theme::ControlHeight / 2);
+}
+
+static void TapOptions() { Tap(GetLeft() + 40, GetFrameRateTop() + FrameRateHeight + 16 + Theme::Settings::Height / 2); }
+// both are on the page with the options, and go back from there
+static float GetOptionsTop() { return GetMenu()->Pos.y + Theme::WindowPadding - 10 + Theme::RowHeight + Theme::Detail::TitleSpace; }
+static void TapSameFrameRate()
+{
+    TapOptions();
+    Tap(GetLeft() + 40, GetOptionsTop() + Theme::RowHeight / 2);
+    Press(HidNpadButton_B);
+}
+static void TapShown()
+{
+    TapOptions();
+    Tap(GetLeft() + 40, GetOptionsTop() + Theme::RowHeight + Theme::Settings::Height / 2);
+    Press(HidNpadButton_B);
 }
 
 static void Load() { g_Speed = { .State = SpeedState_Ready, .ProgramId = 1, .IsOn = true, .Status = { .FrameCount = 1 } }; }
@@ -123,7 +133,7 @@ static void TestPatches()
         Frames(3);
         const PatchInfo info = GetPatchInfo(g_Speed);
         ImGui::PushFont(nullptr, Theme::SmallTextSize);
-        fits &= ImGui::CalcTextSize(GetFrameRateHint(g_Speed, rate).c_str(), nullptr, false, Width).y <= 2 * Theme::SmallTextSize && GetMenu()->Size.y == height;
+        fits &= ImGui::CalcTextSize(GetFrameRateHint(g_Speed, rate).c_str(), nullptr, false, CardWidth).y <= 2 * Theme::SmallTextSize && GetMenu()->Size.y == height;
         ImGui::PopFont();
         return info.Text == state && GetFrameRateHint(g_Speed, rate) == hint && (*state == 0 || HasColor(info.Color));
     };
@@ -155,7 +165,7 @@ static void TestLimits()
     g_Speed.Command.FrameRate = FrameRate_60;
     const std::string tv = hint(FrameRate_120);
     ImGui::PushFont(nullptr, Theme::SmallTextSize);
-    const bool fits = ImGui::CalcTextSize(tv.c_str(), nullptr, false, Width).y <= 2 * Theme::SmallTextSize;
+    const bool fits = ImGui::CalcTextSize(tv.c_str(), nullptr, false, CardWidth).y <= 2 * Theme::SmallTextSize;
     ImGui::PopFont();
     Check(tv == "60 fps at most in TV mode.\nNo change? It may need a patch: 0123456789ABCDEF.txt" && fits, "on a tv, a game can need a patch too");
     g_Speed.Command.FrameRate = FrameRate_Own;
@@ -177,6 +187,39 @@ static void TestLimits()
     Check(faster.find("the screen") != faster.npos && strstr(GetInfo(g_Speed).Help, "Same frame rate") != nullptr, "it says why a game may not get faster");
     g_Speed.Command.KeepsFrameRate = false;
     g_Speed.Command.Percent = SpeedNormal;
+}
+
+static void TestOptions()
+{
+    const float height = GetMenu()->Size.y;
+    const auto is_open = [&] { return GetMenu()->Size.y < height / 2; };
+    // from the speed, over the buttons and the frame rates
+    for (int i = 0; i < 3; i++)
+        Press(HidNpadButton_Down);
+    Press(HidNpadButton_A);
+    const bool was_open = is_open();
+    Press(HidNpadButton_B);
+    Check(was_open && !is_open() && g_Backs == 0, "b goes back from the options, and doesn't leave the menu");
+    Press(HidNpadButton_A);
+    Check(is_open() && g_Speed.IsOn, "the highlight is where it was before");
+    const int keeps = g_Settings.ChangeFrames;
+    Press(HidNpadButton_A);
+    const bool is_first = g_Settings.ChangeFrames != keeps;
+    Press(HidNpadButton_A);
+    Check(is_first && g_Settings.ChangeFrames == keeps, "and in the options, it starts at the first one");
+    g_IsMenuOpen = false;
+    Frames(3);
+    g_IsMenuOpen = true;
+    g_Info.OnOpenMenu();
+    Ui_Reopen();
+    Frames(3);
+    const bool is_main = !is_open();
+    Press(HidNpadButton_A);
+    Press(HidNpadButton_Right);
+    Press(HidNpadButton_A);
+    Check(is_main && g_Speed.IsOn && g_Speed.Command.Percent == 150, "the menu doesn't open with the options");
+    Load();
+    Frames(2);
 }
 
 int main()
@@ -283,6 +326,8 @@ int main()
     Frames(3);
     Check(g_Speed.Command.Percent == 77, "a speed that isn't on the slider stays");
     Load();
+    Frames(2);
+    TestOptions();
 
     TapShown();
     Check(!g_HudShown && g_File == "shown = 0\nchange_frames = 1\n", "the hud can be turned off, and that is saved");
@@ -375,7 +420,9 @@ int main()
     g_Info.OnStart();
     Frames(3);
     g_Info.OnCloseMenu();
-    Check(g_File == "shown = 3\n" && HasColor(Theme::ErrorColor), "a file with a mistake stays as it is, and the menu says so");
+    const bool is_shown = HasColor(Theme::ErrorColor);
+    TapOptions();
+    Check(g_File == "shown = 3\n" && is_shown && HasColor(Theme::ErrorColor), "a file with a mistake stays as it is, and both pages say so");
     ImGui::DestroyContext();
     return CheckResult();
 }

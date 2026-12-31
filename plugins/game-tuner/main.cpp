@@ -10,19 +10,21 @@
 #include "settings.h"
 #include "speed.h"
 #include <algorithm>
+#include <utility>
 
 static constexpr char  OwnName[] = "nx2-imgui-game-tuner";
-static constexpr float Width = 520;
+static constexpr float Width = 520; // any wider, and the menu would cover the speed at the top
+static constexpr float CardPadding = 16, CardWidth = Width - 2 * CardPadding; // the width is of what's in a card
 // the normal one is in the middle of the slider
 static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 400 };
 
 // like FrameRate
-static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "40 fps", "60 fps", "120 fps" };
-static constexpr float FrameRateGap = 8, FrameRateWidths[] = { Width - 3 * 84 - 100 - 4 * FrameRateGap, 84, 84, 84, 100 };
+static constexpr const char* FrameRates[] = { "Game", "30", "40", "60", "120" };
+static constexpr float FrameRateInset = 4, FrameRateWidth = (CardWidth - 2 * FrameRateInset) / IM_COUNTOF(FrameRates); // of the buttons in their field
 
 static Settings           g_Settings;
 static AutoSave<Settings> g_Save(OwnName);
-static bool               g_HasSwitchFailed;
+static bool               g_HasSwitchFailed, g_IsInOptions;
 
 // without the hud, the plugin wouldn't notice that a game with another frame rate started, and the overlay couldn't ask for
 // 120 hz, which faster games need too. it can be empty
@@ -66,8 +68,9 @@ static const char* GetChangeText(const SpeedCommand& command)
     if (command.FrameRate == FrameRate_Own)
         return command.Percent == SpeedNormal ? "On" : GetPercentText(command.Percent);
     if (command.Percent == SpeedNormal)
-        return rate;
-    snprintf(text, sizeof(text), "%u%%, %s", command.Percent, rate);
+        snprintf(text, sizeof(text), "%s fps", rate);
+    else
+        snprintf(text, sizeof(text), "%u%%, %s fps", command.Percent, rate);
     return text;
 }
 
@@ -111,7 +114,7 @@ static SpeedInfo GetInfo(const Speed& speed)
     if (speed.Patch == PatchState_Blocked)
         return { text, OverlayDot_Busy, "The patch isn't in the game yet, because its\ncode can't be changed. It keeps trying." };
     if (speed.Command.Percent != SpeedNormal && speed.Command.KeepsFrameRate)
-        return { text, OverlayDot_Good, "Doesn't get slower or faster? Turn off\n\"Same frame rate at any speed\"." };
+        return { text, OverlayDot_Good, "Doesn't get slower or faster? In the options,\nturn off \"Same frame rate at any speed\"." };
     if (speed.Command.Percent > SpeedNormal)
         return { text, OverlayDot_Good, "Some games can't run faster than the screen:\n120 fps in handheld, 60 fps on a TV." };
     return { text, OverlayDot_Good, "The speed stays until you close the game.\nThe frame rate is saved for each game." };
@@ -133,9 +136,47 @@ static void DrawHud()
     Theme::EndHud();
 }
 
+// a panel that is as high as what draw() adds
+template<typename F> static void DrawCard(F&& draw)
+{
+    static constexpr float radius = 14;
+    ImGui::Dummy(ImVec2(0, 4)); // more space than between controls
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const ImVec2 start = ImGui::GetCursorPos(), min = ImGui::GetCursorScreenPos();
+    list->ChannelsSplit(2);
+    list->ChannelsSetCurrent(1);
+    ImGui::SetCursorPos(ImVec2(start.x + CardPadding, start.y + CardPadding));
+    ImGui::BeginGroup();
+    draw();
+    ImGui::EndGroup();
+    const ImVec2 size(Width, ImGui::GetItemRectSize().y + 2 * CardPadding);
+    list->ChannelsSetCurrent(0);
+    list->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), Theme::Detail::PanelColor, radius);
+    list->ChannelsMerge();
+    ImGui::SetCursorPos(start);
+    ImGui::Dummy(size);
+}
+
+// the value is on the right
+static void DrawHeading(const char* name, const char* value, float value_size, ImU32 color, bool has_dot = false)
+{
+    static constexpr float height = 34, name_size = 20;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::PushFont(nullptr, name_size);
+    Theme::DrawText(ImVec2(pos.x, pos.y + (height - name_size) / 2), CardWidth, name);
+    ImGui::PopFont();
+    ImGui::PushFont(nullptr, value_size);
+    const float width = ImGui::CalcTextSize(value).x, x = pos.x + CardWidth - width;
+    Theme::DrawText(ImVec2(x, pos.y + (height - value_size) / 2), width, value, color);
+    ImGui::PopFont();
+    if (has_dot)
+        Theme::DrawStatusDot(ImVec2(x - 12, pos.y + height / 2 + Theme::Detail::LetterOffset), color);
+    ImGui::Dummy(ImVec2(CardWidth, height));
+}
+
 static void DrawButtons(Speed& speed)
 {
-    static constexpr ImVec2 size((Width - 2 * Theme::Gap) / 3, 0);
+    static constexpr ImVec2 size((CardWidth - 2 * Theme::Gap) / 3, 44);
     SpeedCommand& command = speed.Command;
     const SpeedCommand before = command;
     // blue is for what is on, like the chosen frame rate
@@ -249,56 +290,72 @@ static std::string GetFrameRateHint(const Speed& speed, FrameRate rate)
     return limit + "\n" + (speed.Patch != PatchState_None ? GetPatchHint(speed) : "No change? It may need a patch" + (file.empty() ? "." : ": " + file));
 }
 
-static void DrawFrameRate(const Speed& speed)
+// in one field, because only one of them can be on
+static void DrawFrameRates(u64 program_id, FrameRate chosen)
 {
-    const FrameRate rate = g_Settings.GetFrameRate(speed.ProgramId);
-    Theme::Label("Frame rate", 0);
-    const PatchInfo patch = GetPatchInfo(speed);
-    ImGui::PushStyleColor(ImGuiCol_Text, patch.Color);
-    Theme::TextRight(patch.Text.c_str(), Width);
-    ImGui::PopStyleColor();
+    static constexpr ImVec2 size(CardWidth, Theme::ControlHeight + 2 * FrameRateInset);
+    const ImVec2 start = ImGui::GetCursorPos(), min = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), ImGui::GetColorU32(Theme::Detail::FieldColor), Theme::ControlRadius + FrameRateInset);
+    ImGui::SetCursorPos(ImVec2(start.x + FrameRateInset, start.y + FrameRateInset));
+    ImGui::PushStyleColor(ImGuiCol_Button, 0);
     for (u32 i = 0; i < IM_COUNTOF(FrameRates); i++)
     {
         if (i > 0)
-            ImGui::SameLine(0, FrameRateGap);
-        const ImVec2 size(FrameRateWidths[i], 0);
-        if (i == rate ? Theme::MainButton(FrameRates[i], size) : Theme::Button(FrameRates[i], size))
-            g_Settings.SetFrameRate(speed.ProgramId, (FrameRate)i);
+            ImGui::SameLine(0, 0);
+        static constexpr ImVec2 button(FrameRateWidth, 0);
+        if (i == chosen ? Theme::MainButton(FrameRates[i], button) : Theme::Button(FrameRates[i], button))
+            g_Settings.SetFrameRate(program_id, (FrameRate)i);
     }
+    ImGui::PopStyleColor();
+    ImGui::SetCursorPos(start);
+    ImGui::Dummy(size);
+}
+
+static void DrawFrameRate(const Speed& speed)
+{
+    const FrameRate rate = g_Settings.GetFrameRate(speed.ProgramId);
+    const PatchInfo patch = GetPatchInfo(speed);
+    DrawHeading("Frame rate", patch.Text.c_str(), Theme::SmallTextSize, patch.Color, !patch.Text.empty() && patch.Color != Theme::DimColor);
+    DrawFrameRates(speed.ProgramId, rate);
     // always as high as two lines, or the rows would move when a finger is on them
     const float y = ImGui::GetCursorPosY();
-    Theme::SmallHint(GetFrameRateHint(speed, rate).c_str(), Width);
+    Theme::SmallHint(GetFrameRateHint(speed, rate).c_str(), CardWidth);
     ImGui::SetCursorPosY(y);
-    ImGui::Dummy(ImVec2(Width, 2 * Theme::SmallTextSize));
+    ImGui::Dummy(ImVec2(CardWidth, 2 * Theme::SmallTextSize));
 }
 
 static void DrawSpeed(Speed& speed)
 {
-    ImGui::BeginDisabled(!speed.CanChange());
+    const SpeedCommand& command = speed.Command;
+    const ImU32 color = command.IsPaused ? Theme::BusyColor : command.Percent != SpeedNormal ? Theme::AccentColor : Theme::TextColor;
+    DrawHeading("Speed", command.IsPaused ? "Paused" : GetPercentText(command.Percent), 28, color);
+    static constexpr int count = IM_COUNTOF(Percents);
+    int index = (int)(std::find(std::begin(Percents), std::end(Percents), command.Percent) - std::begin(Percents));
+    ImGui::SetNextItemWidth(CardWidth);
+    if (Theme::Slider("##speed", &index, 0, count - 1, ""))
     {
-        Theme::Settings rows(Width);
-        int index = (int)(std::find(std::begin(Percents), std::end(Percents), speed.Command.Percent) - std::begin(Percents));
-        if (rows.Slider("Speed", &index, 0, IM_COUNTOF(Percents) - 1, [](int i) { return GetPercentText(Percents[std::min<int>(i, IM_COUNTOF(Percents) - 1)]); }))
-        {
-            speed.Command.Percent = Percents[index];
-            Speed_Send();
-        }
-        // or a turns it off when the menu was just opened
-        if (speed.CanChange() && ImGui::IsWindowAppearing())
-            ImGui::SetItemDefaultFocus();
+        speed.Command.Percent = Percents[index];
+        Speed_Send();
     }
+    // or a turns it off when the menu was just opened
+    if (speed.CanChange() && ImGui::IsWindowAppearing())
+        ImGui::SetItemDefaultFocus();
+    // below the places where the handle stops
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
+    for (int i = 0; i < count; i += 2)
+    {
+        const char* const text = GetPercentText(Percents[i]);
+        const float width = ImGui::CalcTextSize(text).x;
+        Theme::DrawText(ImVec2(pos.x + CardWidth * (i + 0.5f) / count - width / 2, pos.y), width, text, Theme::DimColor);
+    }
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(CardWidth, 20));
     DrawButtons(speed);
-    ImGui::EndDisabled();
-    Theme::Settings rows(Width);
-    bool keeps_frames = !g_Settings.ChangeFrames;
-    if (rows.Switch("Same frame rate at any speed", &keeps_frames, "Smoother, but some games won't change speed"))
-        g_Settings.ChangeFrames = !keeps_frames;
-    rows.Switch("Show the speed during the game", &g_Settings.Shown);
 }
 
-static void DrawContents(Speed& speed)
+static void DrawMain(Speed& speed, bool was_in_options)
 {
-    const Settings before = g_Settings;
     {
         Theme::Settings rows(Width);
         ImGui::BeginDisabled(speed.ProgramId == 0 || R_FAILED(Modules_GetError()));
@@ -306,30 +363,59 @@ static void DrawContents(Speed& speed)
             g_HasSwitchFailed = !Speed_SetOn(!speed.IsOn);
         ImGui::EndDisabled();
     }
-    DrawSpeed(speed);
-    Theme::Separator();
-    ImGui::Spacing();
-    // it's saved, but a choice that does nothing until the restart looks broken
+    // the frame rate is saved, but a choice that does nothing until the restart looks broken
     ImGui::BeginDisabled(!speed.CanChange());
-    DrawFrameRate(speed);
+    DrawCard([&] { DrawSpeed(speed); });
+    DrawCard([&] { DrawFrameRate(speed); });
     ImGui::EndDisabled();
-    g_Save.Update(g_Settings, before);
+    ImGui::Dummy(ImVec2(0, 0));
+    if (Theme::Settings(Width).Link("Options"))
+        g_IsInOptions = true;
+    if (was_in_options)
+        ImGui::FocusItem();
+    Theme::Footer([&] { DrawFooter(speed); });
+}
+
+static void DrawOptions()
+{
+    const bool goes_back = Theme::Page({ "Options" }, Width, []
+    {
+        {
+            Theme::Settings rows(Width);
+            bool keeps_frames = !g_Settings.ChangeFrames;
+            if (rows.Switch("Same frame rate at any speed", &keeps_frames, "Smoother, but some games won't change speed"))
+                g_Settings.ChangeFrames = !keeps_frames;
+            rows.Switch("Show the speed during the game", &g_Settings.Shown);
+        }
+        if (const std::string error = g_Save.GetError(); !error.empty())
+            Theme::Footer([&] { Theme::FooterHint(error.c_str(), Width, Theme::ErrorColor); });
+    });
+    if (goes_back)
+        g_IsInOptions = false;
 }
 
 static void DrawMenu()
 {
+    const bool is_in_options = g_IsInOptions;
     // at the side, to see what the game does
     ImGui::SetNextWindowPos(ImVec2(16, 16));
     ImGui::SetNextWindowContentSize(ImVec2(Width, 0));
     if (Theme::BeginWindow("Game Tuner", nullptr, ImGuiWindowFlags_NoMove))
     {
         Speed& speed = UpdateSpeed();
-        DrawContents(speed);
-        ImGui::Spacing();
-        Theme::Separator(); // or it would look like the end of the text above it
-        Theme::Footer([&] { DrawFooter(speed); });
+        const Settings before = g_Settings;
+        static bool was_in_options;
+        const bool is_new_page = std::exchange(was_in_options, is_in_options) != is_in_options;
+        // or it would stay at a button that is gone
+        if (is_new_page)
+            Bundled::FocusFirstItem();
+        if (is_in_options)
+            DrawOptions();
+        else
+            DrawMain(speed, is_new_page && !ImGui::IsWindowAppearing());
+        g_Save.Update(g_Settings, before);
     }
-    Bundled::EndWindow();
+    Bundled::EndWindow(!is_in_options);
 }
 
 // a game only gets the module if kaihen knows about it before the game starts
@@ -339,7 +425,7 @@ int main()
 {
     OverlayInfo info = Bundled::Info(OwnName, "Game Tuner", DrawMenu);
     info.OnDrawHud = DrawHud;
-    info.OnOpenMenu = [] { g_HasSwitchFailed = false; };
+    info.OnOpenMenu = [] { g_HasSwitchFailed = g_IsInOptions = false; };
     info.OnDescribe = [] { return GetInfo(UpdateSpeed()).Text; };
     info.OnGetDot = [] { return GetInfo(UpdateSpeed()).Dot; };
     info.OnStart = []

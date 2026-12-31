@@ -35,15 +35,15 @@ While the menu is open, you can also press **X**, **R** and **Y** for the button
 - **Next frame (R):** shows one more frame while the game is paused. Hold it to keep the game going slowly.
 - **Normal (Y):** back to 100%.
 
-If a game doesn't look smooth when it's slow, try "Same frame rate at any speed". Without it, a game with 60 fps only has 30 at half speed. With it, the game keeps its 60 fps. This only works in games that go by the clock, so if the speed doesn't change anymore, turn it off again.
+If a game doesn't look smooth when it's slow, open "Options" and turn on "Same frame rate at any speed". Without it, a game with 60 fps only has 30 at half speed. With it, the game keeps its 60 fps. This only works in games that go by the clock, so if the speed doesn't change anymore, turn it off again.
 
-The game keeps its speed when you close the menu. Until it's back to normal, the speed is shown at the top of the screen. To hide it, turn off "Show the speed during the game". After you close the game, it starts at its normal speed again.
+The game keeps its speed when you close the menu. Until it's back to normal, the speed is shown at the top of the screen. To hide it, turn off "Show the speed during the game" in "Options". After you close the game, it starts at its normal speed again.
 
 You can also go to the HOME menu while the game is paused, and close the game from there. If you return to the game instead, it's still paused, though some games move on by a few frames first.
 
 ## Frame rate
 
-If a game has 30 fps, tap "60 fps" below "Frame rate" and see how it runs. If it already has 60, there's "120 fps", which is the most that the console's own screen can show. The plugin saves your choice for each game, and "Normal" doesn't change it.
+If a game has 30 fps, tap "60" below "Frame rate" and see how it runs. If it already has 60, there's "120", which is the most that the console's own screen can show. The plugin saves your choice for each game, and "Normal" doesn't change it.
 
 What happens next depends on the game:
 
@@ -51,15 +51,15 @@ What happens next depends on the game:
 | --- | --- |
 | It looks smoother and keeps its speed | That's how it should be. |
 | It stays at 30 or 60 fps | The game may have a limit of its own, and then it needs a [patch](#patches). Or the console can't draw it any faster. |
-| It runs too fast or too slowly | The game goes by its frames. Look for a [patch](#patches), or go back to "Game's own". |
+| It runs too fast or too slowly | The game goes by its frames. Look for a [patch](#patches), or go back to "Game", the game's own frame rate. |
 | You get something in between, like 40 instead of 60 | The console can't draw that many frames. In handheld, the plugin asks for a 120 Hz screen to make that look smoother, and for VRR in Switch 2 games. |
 
-You can also go lower. If a game can't hold 60 fps, try "40 fps". It's smoother than 30, and a steady 40 can look better than a frame rate that keeps changing. With "30 fps", a game that has 60 and goes by its frames runs at half speed.
+You can also go lower. If a game can't hold 60 fps, try "40". It's smoother than 30, and a steady 40 can look better than a frame rate that keeps changing. With "30", a game that has 60 and goes by its frames runs at half speed.
 
 Not every frame rate works everywhere:
 
-- **On a TV,** games get 60 fps at most, even if you choose "120 fps". For more, the console may have to lower the TV's resolution, and then you'd only see part of the picture in some games. "40 fps" needs a 120 Hz screen, so on a TV the game has its own frame rate instead.
-- **In games that use Vulkan or OpenGL,** 60 fps is the most as well, and "40 fps" doesn't work. Most games use NVN, Nintendo's own graphics API, and have all frame rates. You don't have to know which one a game uses, because the menu tells you when you choose 40 or 120.
+- **On a TV,** games get 60 fps at most, even if you choose "120". For more, the console may have to lower the TV's resolution, and then you'd only see part of the picture in some games. "40" needs a 120 Hz screen, so on a TV the game has its own frame rate instead.
+- **In games that use Vulkan or OpenGL,** 60 fps is the most as well, and "40" doesn't work. Most games use NVN, Nintendo's own graphics API, and have all frame rates. You don't have to know which one a game uses, because the menu tells you when you choose 40 or 120.
 
 You can dock or undock the console while you play. The frame rate changes right away, but a patch takes a few seconds to follow. Until then, the game can run too fast or too slowly.
 
@@ -77,7 +77,7 @@ The game only has the changes while you've chosen a frame rate that the patch is
 
 - **No patch:** there's no file for this version of the game.
 - **Patch in use:** the game has the changes for this frame rate.
-- **Patch for 120 fps:** there is one, but not for the frame rate you chose. On a TV, "120 fps" uses the changes for 60.
+- **Patch for 120 fps:** there is one, but not for the frame rate you chose. On a TV, "120" uses the changes for 60.
 - **Patch isn't used yet:** the plugin can't write the changes at the moment, but keeps trying.
 - **Patch failed:** the plugin didn't change anything. The menu says why, and `/logs/nx2-imgui-game-tuner.log` has the details. If the game's code is different, the patch is probably for another version of the game.
 

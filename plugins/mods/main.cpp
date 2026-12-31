@@ -545,7 +545,7 @@ static void DrawMenu()
     const Manager& m = Manager_Lock();
     // the list of games would have to wait until the game was read
     const bool is_first_page = m.Shown == 0 || !m.IsRead;
-    if (Bundled::BeginListWindow("Mods", Width))
+    if (Bundled::BeginListWindow("Mods", Width, ShownRows))
     {
         const auto is_shown = [&](const Mod& mod) { return mod.Name == m.DetailsOf; };
         if (g_Page == Page_Mods && Manager_CanShowDetails())

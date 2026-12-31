@@ -679,7 +679,7 @@ static void DrawMenu()
     const Manager& m = Manager_Lock();
     const Settings before = g_Settings;
     const bool is_first_page = g_Page == Page_Games;
-    if (Bundled::BeginListWindow(Title, Width))
+    if (Bundled::BeginListWindow(Title, Width, ShownRows))
     {
         if (g_Page == Page_Backup && Backups_Find(m.Games, g_Backup) == nullptr)
             g_Page = Page_Backups;

@@ -1586,8 +1586,11 @@ static void TestLog()
     FakePlugin first = First();
     first.Title = "A title"; // it is the first in the list
     bool shown = false, at_end = false, scrolled = false, back = false, moved = false, last = false, missing = false, empty = false, list = false;
+    float details_top = 0, log_top = -1;
     Run({ first, Second(), HudOnly() }, [&](u64 ms)
     {
+        if (ms > 2300 && ms < 3000)
+            (g_Page == Page_Log ? log_top : details_top) = ImGui::FindWindowByName("nx2-imgui")->Pos.y;
         g_Console.In.Buttons = Press(ms, 1000, OpenCombo) | Press(ms, 1500, HidNpadButton_Down) | Press(ms, 1700, HidNpadButton_Down) | Press(ms, 2000, HidNpadButton_A) |
                                Press(ms, 2500, HidNpadButton_X) | (ms >= 3000 && ms < 3500 ? HidNpadButton_Up : 0) | Press(ms, 4000, HidNpadButton_B) | Press(ms, 4250, HidNpadButton_Down);
         // the plugins without lines, one after the other
@@ -1628,6 +1631,7 @@ static void TestLog()
     });
     Check(shown, "x opens the log of the plugin with the highlight");
     Check(at_end && scrolled, "it starts at the newest lines, and the d-pad scrolls up");
+    Check(details_top == log_top, "the window stays where it is, although the log is higher than the details");
     Check(back && last, "b goes back to the details of the same plugin");
     Check(moved, "and the d-pad goes on from it in the list");
     Check(empty && missing, "it says if the log is empty, or if there's none");

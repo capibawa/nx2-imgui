@@ -131,8 +131,10 @@ static void TestPages()
     Check(g_Manager.Games.size() == 3 && GetFooter() == "3 saves backed up.", "all games are backed up");
     Press("Back up all");
     Check(GetFooter() == "Nothing new to back up.", "and not again");
+    const float top = GetWindow(Title)->Pos.y;
     Press(GetGameRow(Rally));
     Check(g_Page == Page_Backups && g_Game == Rally, "a game opens its backups");
+    Check(GetWindow(Title)->Pos.y == top, "the window stays where it is, although this page has another height");
     SetSave("second");
     g_Clock += 3600;
     Press("Back up now");

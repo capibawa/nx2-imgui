@@ -17,6 +17,8 @@ static constexpr float DetailsWidth = 760, DetailsListWidth = 260, ShownDetails 
 static constexpr float MenuWidth = Width + 2 * Theme::WindowPadding, HeaderHeight = 64, PluginHeight = 56, FooterHeight = 68;
 // where a list of 5 starts. in the middle, the buttons would move from page to page, and with each step of an update
 static constexpr float PageTop = (720 - HeaderHeight - 5 * PluginHeight - FooterHeight) / 2;
+// of the details and the logs, which are higher
+static constexpr float DetailsTop = 44;
 
 enum Page
 {
@@ -648,9 +650,9 @@ Plugin* Menu_Draw(Plugin* open, MenuSettings& settings, bool* out_goes_back)
     const Updater& u = Updater_Update();
     Theme::Push();
     const Page page = open == nullptr ? g_Page : Page_List;
-    // the details and logs are too high for that
-    const bool is_centered = page == Page_List || page == Page_Details || page == Page_Log;
-    ImGui::SetNextWindowPos(ImVec2(640, is_centered ? 360 : PageTop), ImGuiCond_Always, ImVec2(0.5f, is_centered ? 0.5f : 0));
+    const bool is_centered = page == Page_List;
+    const float top = page == Page_Details || page == Page_Log ? DetailsTop : PageTop;
+    ImGui::SetNextWindowPos(ImVec2(640, is_centered ? 360 : top), ImGuiCond_Always, ImVec2(0.5f, is_centered ? 0.5f : 0));
     const bool is_list = open == nullptr && page == Page_List;
     if (is_list)
     {

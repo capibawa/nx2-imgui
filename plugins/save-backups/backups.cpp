@@ -197,7 +197,7 @@ static bool RemoveHalf(FsFileSystem* sd, SaveBackups* save)
 static bool RemoveMarker(FsFileSystem* sd, u64 id, const std::string& key)
 {
     const std::string path = GetPath(id, key) + "/";
-    return RemoveFile(sd, path + HalfName) && RemoveFile(sd, path + Marker);
+    return RemoveFile(sd, path + Marker) && RemoveFile(sd, path + HalfName); // without a marker, the other one isn't used
 }
 
 // removes saves without backups. one that is incomplete stays while the game has backups that can be restored in it

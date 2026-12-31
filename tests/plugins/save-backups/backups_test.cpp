@@ -1271,7 +1271,7 @@ static void TestSwapped()
     start();
     Play(Rally);
     g_Saves.pop_back();
-    Check(MakeNow(Rally) == Outcome_Replaced, "the title has another save now");
+    Check(MakeNow(Rally) == Outcome_Replaced && g_LastLog == "Pepper Rally, backing up now: another game is in its place", "the title has another save now, and the log says so");
     SetFile(SwapData + "journal.ini", "");
     g_Program = Bay;
     Run();

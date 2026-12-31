@@ -222,6 +222,8 @@ static void LogResult(const Task& task, const Report& report)
     const std::string name = report.Game.empty() ? GetName(report.Id) : report.Game;
     if (task.Type == Task_Closed)
         Overlay_Log("%s was closed after %u min, backing up: %s", name.c_str(), task.Minutes, texts[report.Result]);
+    else if (task.Type == Task_Make)
+        Overlay_Log("%s, backing up now: %s%s", name.c_str(), texts[report.Result], report.Result == Outcome_Done && report.Replaced != 0 ? ", but another game is in the place of a save" : "");
     else
         Overlay_Log("%s, restoring %s: %s%s%s", name.c_str(), task.Place.Name.c_str(), texts[report.Result],
             report.OldSave.empty() ? "" : ", the save from before is in ", report.OldSave.c_str());
@@ -251,10 +253,13 @@ static Report Run(const Task& task)
             report.Result = Outcome_Failed;
         }
         else if (task.Type == Task_MakeAll)
+        {
             MakeForAll(saves, &report);
+            Overlay_Log("backing up all: %d done, %d failed, %d of a running game, %d with another game in their place", report.Done, report.Failed, report.Skipped, report.Replaced);
+        }
         else if (!MakeForGame(saves, task, &report))
             return {};
-        if (task.Type == Task_Closed)
+        if (task.Type != Task_MakeAll)
             LogResult(task, report);
         break;
     case Task_Restore:

@@ -119,6 +119,12 @@ template<typename F> static Outcome Try(F&& run)
     return Explain(outcome);
 }
 
+static void CheckIncomplete(const std::vector<Save>& saves)
+{
+    // it logs what fails, and those saves stay incomplete
+    (void)Try([&] { return Backups_CheckIncomplete(&g_Library, saves, WhileClosed); });
+}
+
 // the user can have changed it while the new one was made. if the plugin stops, the next backup deletes it
 static bool WillKeep(const BackupPlace& place)
 {
@@ -170,8 +176,8 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         SetWorking(task.Type, name);
         const Outcome outcome = MakeOne(save, name, was_closed ? Reason_Closed : Reason_Asked, task.Minutes, settings.Count);
         report->Done += outcome == Outcome_Done;
-        // what failed is more important than what didn't
-        const auto get_rank = [](Outcome outcome) { return HasFailed(outcome) ? 4 : outcome == Outcome_Stopped ? 3 : outcome == Outcome_Done ? 2 : outcome == Outcome_Same ? 1 : 0; };
+        // what failed is more important than what didn't. but one user can play while the save of another one is incomplete
+        const auto get_rank = [&](Outcome outcome) { return was_closed && outcome == Outcome_Incomplete ? 1 : HasFailed(outcome) ? 4 : outcome == Outcome_Stopped ? 3 : outcome == Outcome_Done ? 2 : outcome == Outcome_Same ? 1 : 0; };
         if (has_any && get_rank(outcome) <= get_rank(report->Result))
             continue;
         report->Result = outcome;
@@ -281,6 +287,8 @@ static Report Run(const Task& task)
             const SavePlace target = task.Target.Key.empty() ? SavePlace{ task.Place.Id, task.Place.Key } : task.Target;
             return Backups_Restore(&g_Library, task.Place, target, report.Game, WhileClosed, &report.OldSave);
         });
+        if (report.Result == Outcome_Incomplete && R_SUCCEEDED(Saves_List(&saves)))
+            CheckIncomplete(saves);
         LogResult(task, report);
         break;
     case Task_Edit:   report.Result = Backups_Edit(&g_Library, task.Place, task.Label, task.IsKept) ? Outcome_Done : Outcome_Failed; break;
@@ -370,7 +378,7 @@ static void ShowIncomplete()
 }
 
 // which games have a save now, and which one is played. returns false if they can't be read
-static bool ReadTargets(std::vector<Save>* out = nullptr)
+static bool ReadTargets(std::vector<Save>* out)
 {
     std::vector<Save> saves;
     const Result rc = Saves_List(&saves);
@@ -402,32 +410,41 @@ static bool ReadTargets(std::vector<Save>* out = nullptr)
     g_Manager.Replaced = std::move(replaced);
     g_Manager.IsClear = is_clear;
     mutexUnlock(&g_Lock);
-    if (out != nullptr)
-        *out = std::move(saves);
+    *out = std::move(saves);
     return R_SUCCEEDED(rc);
 }
 
 static void FindClosedGames()
 {
     AskForGame(AskMs);
+    bool was_closed = false, can_list = false;
+    std::vector<Save> saves;
     for (const Seen& seen : std::exchange(g_Seen, {}))
     {
         const u64 closed = std::exchange(g_Playing, seen.Id), since = std::exchange(g_PlayingSince, seen.At);
-        std::vector<Save> saves;
-        const bool was_incomplete = ReadTargets(&saves) && seen.Id != 0 && Backups_Played(&g_Library, seen.Id, saves);
+        was_closed |= closed != 0;
+        can_list = ReadTargets(&saves);
         mutexLock(&g_Lock);
-        g_NeedsRead |= was_incomplete;
         if (closed != 0 && g_WantedSettings.BacksUp)
             g_Tasks.push_back({ .Type = Task_Closed, .Id = closed, .Minutes = (u32)((seen.At - since) / 60000) });
         mutexUnlock(&g_Lock);
     }
+    if (!was_closed || !can_list)
+        return;
+    CheckIncomplete(saves);
+    mutexLock(&g_Lock);
+    if (g_Tasks.empty())
+        g_Manager.Games = g_Library;
+    mutexUnlock(&g_Lock);
 }
 
 static void Read()
 {
     const bool can_read = Backups_Read(&g_Library, [] { return !g_IsStopping; });
     const std::string now = Backups_GetTime();
-    ReadTargets(); // a game can have been put in another title since
+    std::vector<Save> saves;
+    if (ReadTargets(&saves)) // a game can have been put in another title since
+        CheckIncomplete(saves);
     mutexLock(&g_Lock);
     if (g_Tasks.empty())
         g_Manager.Games = g_Library;

@@ -5,6 +5,7 @@
 // save can be there then
 #pragma once
 #include "saves.h"
+#include <optional>
 
 enum Reason
 {
@@ -34,6 +35,7 @@ struct SaveBackups
     std::string         Key;
     std::vector<Backup> Backups; // the newest one first. only empty if it's incomplete, and another save of the game has some
     bool                IsIncomplete; // only a part of the save was replaced
+    std::optional<Contents> Half; // what was in it then, if that could be read since. only until the plugin ends
     bool                HasUnread;    // backups that are there but can't be read
 };
 
@@ -95,8 +97,9 @@ Outcome       Backups_Restore(Library* library, const BackupPlace& place, const 
 bool          Backups_Edit(Library* library, const BackupPlace& place, const std::string& label, bool is_kept);
 bool          Backups_Delete(Library* library, const BackupPlace& place);
 
-// saves are those that are there now. a game that ran has its own idea of an incomplete save, so it isn't one anymore. returns if there was one
-bool          Backups_Played(Library* library, u64 title, const std::vector<Save>& saves);
+// a save stays incomplete until something else is in it than right after the restore, as its game has saved since then. that it was
+// started isn't enough, it can be another user who played. saves are those that are there now, and the title is asked for like above
+Outcome       Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves, const std::function<CanGoOn(u64)>& get_can_go_on);
 
 // "2026-12-30 19.05.12", or empty if the clock can't be read
 std::string   Backups_GetTime();

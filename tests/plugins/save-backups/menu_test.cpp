@@ -321,7 +321,13 @@ static void TestIncomplete()
     Frames(20);
     g_Program = 0;
     Frames(20);
-    Check(!is_incomplete(), "until the game was played");
+    Check(is_incomplete() && GetFooter() == "Save incomplete\nPepper Rally", "or the game was started");
+    g_Program = Rally;
+    Frames(20);
+    SetSave("half");
+    g_Program = 0;
+    Frames(20);
+    Check(!is_incomplete(), "until it has saved");
 }
 
 // a game is closed while the menu is open, and backed up without being asked

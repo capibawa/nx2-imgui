@@ -259,7 +259,11 @@ static bool ReadSave(FsFileSystem* sd, u64 id, const std::string& key, const Lib
     if (has_marker)
         FindOrAddSave(out, id, key)->IsIncomplete = true;
     if (SaveBackups* save = FindSave(out, id, key); save != nullptr)
+    {
         save->HasUnread = !ok;
+        if (const SaveBackups* before = FindSave(const_cast<Library*>(&known), id, key); before != nullptr)
+            save->Half = before->Half;
+    }
     return ok;
 }
 
@@ -385,7 +389,7 @@ Outcome Backups_Make(Library* library, const Save& save, const std::string& game
     if (!save.Replaced.empty())
         return Outcome_Replaced;
     // it would look like any other backup
-    if (reason == Reason_Asked && IsIncomplete(library, save.Id, save.Key))
+    if ((reason == Reason_Asked || reason == Reason_Closed) && IsIncomplete(library, save.Id, save.Key))
     {
         Overlay_Log("%s is incomplete, so it isn't backed up", GetName(save).c_str());
         return Outcome_Incomplete;
@@ -477,7 +481,7 @@ static bool SetIncomplete(FsFileSystem* sd, Library* library, const Save& save, 
     return backups->IsIncomplete = ReplaceFile(path + "/" + Marker, name);
 }
 
-// if the marker can't be removed, it's tried again when the game is played
+// if the marker can't be removed, it's tried again when the game has saved
 static void SetComplete(FsFileSystem* sd, Library* library, u64 id, const std::string& key)
 {
     SaveBackups* save = FindSave(library, id, key);
@@ -492,24 +496,46 @@ static bool HasTitle(const std::vector<Save>& saves, u64 title, std::string_view
     return std::any_of(saves.begin(), saves.end(), [&](const Save& save) { return save.Title == title && GetUserKey(save.Key) == user; });
 }
 
-bool Backups_Played(Library* library, u64 title, const std::vector<Save>& saves)
+static Result ReadContents(const Save& save, const CanGoOn& can_go_on, Contents* out)
+{
+    if (!can_go_on())
+        return FilesStopped;
+    OpenSave open;
+    const Result rc = open.Open(save, true);
+    return R_SUCCEEDED(rc) ? Files_ReadContents({ &open.Fs, "" }, can_go_on, out) : rc;
+}
+
+Outcome Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves, const std::function<CanGoOn(u64)>& get_can_go_on)
 {
     FsFileSystem* sd = GetSdCard();
-    std::vector<SavePlace> played;
-    for (const GameBackups& game : *library)
-        for (const SaveBackups& save : game.Saves)
+    if (sd == nullptr)
+        return Outcome_Failed;
+    Outcome outcome = Outcome_Done;
+    std::vector<SavePlace> complete;
+    for (GameBackups& game : *library)
+        for (SaveBackups& save : game.Saves)
         {
-            // an edition without a save of its own uses the other one's
-            const bool has_own = HasTitle(saves, title, GetUserKey(save.Key));
-            const bool is_there = std::any_of(saves.begin(), saves.end(), [&](const Save& now) { return now.IsKnown && now.Id == save.Id && now.Key == save.Key && (has_own ? now.Title == title : IsSameGame(now.Title, title)); });
-            // the title can have the save of another game now. or none, if it was deleted
-            const bool was_deleted = !is_there && IsSameGame(save.Id, title) && GetUserKey(save.Key) == save.Key && !HasTitle(saves, save.Id, save.Key);
-            if (sd != nullptr && save.IsIncomplete && (is_there || was_deleted))
-                played.push_back({ save.Id, save.Key });
+            if (!save.IsIncomplete)
+                continue;
+            const auto now = std::find_if(saves.begin(), saves.end(), [&](const Save& now) { return now.IsKnown && now.Replaced.empty() && now.Id == save.Id && now.Key == save.Key; });
+            if (now == saves.end())
+            {
+                // or a tool has put it aside
+                if (GetUserKey(save.Key) == save.Key && !HasTitle(saves, save.Id, save.Key))
+                    complete.push_back({ save.Id, save.Key }); // it was deleted
+                continue;
+            }
+            Contents contents;
+            if (const Result rc = ReadContents(*now, get_can_go_on(now->Title), &contents); R_FAILED(rc))
+                outcome = Fail("read", GetName(*now), rc);
+            else if (!save.Half)
+                save.Half = contents;
+            else if (*save.Half != contents)
+                complete.push_back({ save.Id, save.Key });
         }
-    for (const SavePlace& save : played)
+    for (const SavePlace& save : complete)
         SetComplete(sd, library, save.Id, save.Key);
-    return !played.empty();
+    return outcome;
 }
 
 static constexpr Result OtherGame = MAKERESULT(Module_Libnx, 901);
@@ -643,6 +669,8 @@ Outcome Backups_Restore(Library* library, const BackupPlace& place, const SavePl
     const Result rc = Replace(*save, backup, from, can_go_on, &written, &has_committed);
     if (R_FAILED(rc) && rc != FilesStopped && rc != OtherGame)
         LogFailure("replace", GetName(*save), rc);
+    if (has_committed)
+        FindSave(library, save->Id, save->Key)->Half.reset();
     const bool is_done = R_SUCCEEDED(rc) && written == contents;
     if (is_done || (!has_committed && !was_incomplete))
         set_complete();

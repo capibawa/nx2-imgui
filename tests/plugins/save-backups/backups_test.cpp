@@ -85,6 +85,26 @@ static void Run(int count = 5)
         g_Ns += RunOnce() * 1000000 + 500000000;
 }
 
+static void Play(u64 title)
+{
+    g_Clock += 60;
+    g_Program = title;
+    Run();
+    g_Program = 0;
+    Run();
+}
+
+// a game, and what it saves
+static void PlayAndSave(u64 title, const Tree& files, size_t save = 0)
+{
+    g_Clock += 60;
+    g_Program = title;
+    Run();
+    SetSave(files, save);
+    g_Program = 0;
+    Run();
+}
+
 static const SaveBackups* FindSave(u64 id, const std::string& key)
 {
     for (const GameBackups& game : g_Library)
@@ -561,16 +581,76 @@ static void TestUnfinished()
     Run();
     Check(GetBackups()[0].Made == Reason_Incomplete, "also after a restart");
 
-    leave_half();
-    g_Program = Rally;
-    Run();
-    Check(!HasMarker() && !g_HasMessage && !g_Library[0].Saves[0].IsIncomplete, "if the game was started, it's forgotten");
+    for (const bool backs_up : { true, false })
+    {
+        leave_half();
+        g_WantedSettings.BacksUp = backs_up;
+        Run();
+        const size_t old_count = GetBackups().size();
+        g_HasMessage = false;
+        PlayAndSave(Rally, g_Saves[0].Committed);
+        Check(HasMarker() && GetBackups().size() == old_count, "if the game was started but didn't save, it's still incomplete, and not backed up");
+        Check(g_HasMessage == backs_up && (!backs_up || (g_Message.Type == Task_Closed && g_Message.Result == Outcome_Incomplete)), "the user is told again");
+        PlayAndSave(Rally, GetFiles(3));
+        Check(!HasMarker() && !g_Manager.Games[0].Saves[0].IsIncomplete, "once it has saved, it isn't");
+        Check(GetBackups().size() == old_count + backs_up && (!backs_up || (GetBackups()[0].Made == Reason_Closed && GetBackupFiles(GetPlace(0)) == GetFiles(3))), "and is backed up like others");
+    }
+    g_WantedSettings = {};
     // its switch 2 edition has another id
     leave_half();
     Run();
-    g_Program = 0x0400000000010000;
+    PlayAndSave(0x0400000000010000, GetFiles(3));
+    Check(!HasMarker() && !g_Manager.Games[0].Saves[0].IsIncomplete, "the other edition can save too");
+
+    leave_half();
+    AddSave(Rally, 2, GetFiles(1));
     Run();
-    Check(!HasMarker() && !g_Manager.Games[0].Saves[0].IsIncomplete, "also the other edition");
+    const size_t half_count = GetBackups().size();
+    PlayAndSave(Rally, GetFiles(4), 1);
+    Check(HasMarker() && GetBackups().size() == half_count && GetBackups(Rally, 1).size() == 1, "if another user has played, only their save is backed up");
+    Check(g_Message.Type == Task_Closed && g_Message.Result == Outcome_Done, "and the message is about that");
+
+    // the game was started before the plugin could look at the save
+    leave_half();
+    g_Program = Rally;
+    Run();
+    Check(HasMarker() && g_HasMessage, "it isn't forgotten if the game runs before the plugin does");
+    g_Program = 0;
+    Run();
+    Check(HasMarker(), "or after that");
+    PlayAndSave(Rally, GetFiles(3));
+    Check(!HasMarker(), "but when it saves the next time");
+
+    leave_half();
+    Run();
+    g_Saves.clear();
+    Play(Rally);
+    Check(!HasMarker(), "or if the save was deleted");
+
+    // the game starts while its save is replaced, and then that fails
+    Reset();
+    Restart();
+    AddSave(Rally, 1, GetFiles(1)).Journal = 0x10000;
+    MakeNow(Rally);
+    SetSave(GetOtherFiles(2));
+    const BackupPlace started = GetPlace(0);
+    g_Clock += 60;
+    g_OnRead = []
+    {
+        if (g_Saves[0].Commits == 0 || g_Program != 0)
+            return;
+        g_Program = Rally;
+        g_AtStep = AtStep_Error;
+        g_StepsLeft = 0;
+    };
+    const Outcome cut_off = RunTask({ .Type = Task_Restore, .Place = started }).Result;
+    g_OnRead = nullptr;
+    g_StepsLeft = -1;
+    const size_t cut_off_count = GetBackups().size();
+    Check(cut_off == Outcome_Incomplete && g_Program == Rally && HasMarker(), "if the game started while its save was replaced, it's incomplete");
+    g_Program = 0;
+    Run();
+    Check(HasMarker() && GetBackups().size() == cut_off_count, "also after it was closed");
 
     // it fails again, at any step
     bool ok = true;
@@ -1144,15 +1224,6 @@ static BackupPlace GetNewest(u64 id, const std::string& end)
                 return { id, save.Key, save.Backups[0].Name };
     return {};
 }
-static void Play(u64 title)
-{
-    g_Clock += 60;
-    g_Program = title;
-    Run();
-    g_Program = 0;
-    Run();
-}
-
 // seedswap only swaps the save of one user, but another one starts the game too
 static void TestOtherUsers()
 {
@@ -1503,8 +1574,8 @@ static void TestSwappedEditions()
     RunTask(other);
     g_LosesWrites = false;
     Check(FindSave(new_hidden, user)->IsIncomplete && FindSave(Hidden, user)->IsIncomplete, "or both are");
-    Play(new_hidden);
-    Check(!FindSave(new_hidden, user)->IsIncomplete && FindSave(Hidden, user)->IsIncomplete, "until that edition is played");
+    PlayAndSave(new_hidden, GetFiles(6), 1);
+    Check(!FindSave(new_hidden, user)->IsIncomplete && FindSave(Hidden, user)->IsIncomplete, "until that edition saves");
     RunTask(other);
     Check(!HasMarker(), "or it's restored again");
     SetSave(GetFiles(3));
@@ -1539,8 +1610,8 @@ static void TestUnreadBackups()
     Check(g_Library.size() == 1 && g_Library[0].Saves[0].IsIncomplete, "that's known again when it can be read");
 
     g_CantListSaves = true;
-    Play(Rally);
-    Check(HasMarker(), "or if it isn't known which save was played");
+    PlayAndSave(Rally, GetFiles(3));
+    Check(HasMarker(), "or if it isn't known which saves there are");
     g_CantListSaves = false;
     Play(Rally);
     Check(!HasMarker(), "it's forgotten when that is known");
@@ -1606,8 +1677,8 @@ static void TestSwappedInterruptions()
     Play(Rally);
     Check(HasMarker(), "or the title itself, once the game isn't there");
     SetSwap("01000000000a0000", "title_id=01000000000a0000\n");
-    Play(Rally);
-    Check(!HasMarker(), "playing it there does");
+    PlayAndSave(Rally, GetFiles(2));
+    Check(!HasMarker(), "if it saves there, it does");
     leave_half();
     while (!GetNewest(Hidden, "").Name.empty())
         RunTask({ .Type = Task_Delete, .Place = GetNewest(Hidden, "") });

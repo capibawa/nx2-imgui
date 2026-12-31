@@ -22,6 +22,7 @@ struct Updater
     std::string Summary;    // what's new, for people
     size_t      Size, Received; // of the download
     std::string Error;      // why the last step failed, the state is the one from before it
+    UpdateState LastStep;   // that started
 };
 
 // call it each time the menu is opened. looks for a new version if that's wanted, and the last time is a day ago

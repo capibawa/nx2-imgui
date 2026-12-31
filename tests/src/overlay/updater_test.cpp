@@ -260,7 +260,7 @@ static void TestDaily()
     c.NetworkError = "Can't find the server";
     c.Ns += 25 * Hour * 1000000;
     Updater_Open(settings.ChecksDaily);
-    Check(Work().State == UpdateState_Available, "without a network, it still knows what it found the last time");
+    Check(Work().State == UpdateState_Available && u.LastStep == UpdateState_Checking, "without a network, it still knows what it found the last time, and that only the check failed");
     c.NetworkError.clear();
     Updater_Open(settings.ChecksDaily);
     Check(Work().State == UpdateState_Available && c.Urls.size() == 4, "and looks again the next time");

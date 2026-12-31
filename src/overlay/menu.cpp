@@ -209,12 +209,10 @@ struct UpdateStatus
 
 static UpdateStatus GetUpdateStatus(const Updater& u)
 {
-    // after a failure, State is the step before it, so that the same button tries again
     if (!u.Error.empty())
     {
-        if (u.State == UpdateState_Installed)
-            return { "Restart failed", Theme::ErrorColor };
-        return { u.State == UpdateState_Available ? "Update failed" : "Check failed", Theme::ErrorColor };
+        const UpdateState step = u.LastStep;
+        return { step == UpdateState_Checking ? "Check failed" : step == UpdateState_Downloading ? "Update failed" : "Restart failed", Theme::ErrorColor };
     }
     switch (u.State)
     {

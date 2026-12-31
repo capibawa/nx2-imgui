@@ -311,7 +311,7 @@ static void Start(UpdateState type, const char* url)
         return;
     // nobody knows if it's still the newest one
     w.Before = g_Updater.State == UpdateState_Newest ? UpdateState_Unknown : g_Updater.State;
-    w.Type = g_Updater.State = type;
+    w.Type = g_Updater.State = g_Updater.LastStep = type;
     w.Error.clear();
     g_Updater.Error.clear();
     g_Updater.Received = 0;

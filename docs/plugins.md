@@ -240,7 +240,7 @@ How they look:
 Overlay_Notify({ .Title = "Download finished", .Text = "duck.png", .Type = OverlayNotification_Good });
 ```
 
-Only the title is required. The type sets the icon and its color: a blue i for `OverlayNotification_Info`, a green check mark for `Good`, a yellow exclamation mark for `Warning` and a red cross for `Error`. A message stays for 4 seconds, or 8 if it's an error. For another time, set `DurationMs`, up to 30 seconds.
+Only the title is required. The type decides which icon is next to it: a blue i for `OverlayNotification_Info`, a green check mark for `Good`, a yellow exclamation mark for `Warning` or a red cross for `Error`. A message stays for 4 seconds, and an error for 8. If you need more or less, set `DurationMs`, up to 30 seconds.
 
 - You can call it from any thread, and your plugin doesn't need an `OnDrawHud` for it.
 - It returns as soon as nx2-imgui has the message, which can be before it's on screen. While the console is locked or a game is starting, the message waits.

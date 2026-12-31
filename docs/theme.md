@@ -236,7 +236,7 @@ static void DrawToolbar(bool* is_on, int* mode, float* speed)
 
 ![A bar with its text next to it, and one with its text inside](theme/progress.png)
 
-`Theme::Progress` shows how much is done, from 0 to 1. If you don't know that yet, use `Theme::IndeterminateProgress`, where a part of the bar moves back and forth. For both, the text can be inside the bar or next to it:
+`Theme::Progress` shows how much is done, from 0 to 1. If you don't know that yet, use `Theme::IndeterminateProgress`, where a part of the bar moves back and forth. Both can show a text, either inside the bar or next to it. A bar with text inside is as high as a button, and all others are thin:
 
 ```cpp
 static void DrawProgress(int count, int all)
@@ -291,7 +291,7 @@ static void DrawBackups(std::vector<Backup>* backups)
 
 Each row has its own ID, which comes from its name. Buttons in different rows can have the same label.
 
-`BeginList` takes the width and number of the rows, and how many of them are visible at once. If there are more, the list can be scrolled, and is a bit wider than its rows. End on half a row, like the `3.5f` here, to show that there is more. Always call `EndList`.
+`BeginList` takes the width and number of the rows, and how many of them are visible at once. If there are more, the list can be scrolled, and is a bit wider than its rows. It fades out where it goes on, and people notice that sooner if you end on half a row, like the `3.5f` here. Always call `EndList`.
 
 | Row | Use it for |
 |---|---|
@@ -315,8 +315,8 @@ In C++17, leave out the `.Name =` and keep the order of the fields: `{ name, tex
 ### Around a list
 
 - `Theme::EmptyList(name, width, text)` takes the place of the list when there are no rows. You can leave out the smaller text below the name. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window, for what the window is about. The last two are for buttons, and can be left out. `Theme::HeaderLine(width)` draws a line below it. See [FTP](../plugins/ftp/main.cpp).
-- `Theme::Footer(draw)` is a bar at the bottom of the window, for what is about the whole list. Draw it last. `Theme::FooterHint(text, width)` shows one or two lines of small text in it, to the left of the buttons. See [Mods](../plugins/mods/main.cpp).
+- `Theme::Header(info, width, controls_width, draw)` is a row at the top of the window that says what the window is about. The last two are for buttons, and you can leave them out. If you want a line below it, call `Theme::HeaderLine(width)` next. See [FTP](../plugins/ftp/main.cpp).
+- `Theme::Footer(draw)` is a row at the bottom of the window, for buttons that are about the whole list. Draw it last. If you want to explain something there, `Theme::FooterHint(text, width)` puts one or two lines of small text to the left of the buttons. See [Mods](../plugins/mods/main.cpp).
 - `Theme::Selectable` is `ImGui::Selectable` for long lists with one line each. With `ImGuiSelectableFlags_SelectOnNav`, moving there with the controller is enough to choose it.
 
 ### Searching a list
@@ -403,7 +403,9 @@ static void DrawFiles(const std::vector<std::string>& files, std::string* opened
 
 ![A page with its title, a Back button and three colors](theme/page.png)
 
-`Theme::Page` draws a title and a Back button around your contents. The title can have a smaller text below it, and that can have a color: `{ title, text, color }`. It returns true when someone pressed that button or B. While a list is open or a slider is changed with the controller, B only ends that.
+`Theme::Page` draws a title and a Back button around your contents. The title can have a smaller text below it, and that can have a color: `{ title, text, color }`. `Page` returns true when someone pressed Back or B. While a list is open or a slider is changed with the controller, B only ends that.
+
+If the page is the first thing in the window, you only see the page's title, because it takes the place of the window's. A window with a cross to close it shows both.
 
 You can have more buttons next to Back. Pass the name of the Back button, the width of yours together and a function that draws them: `Theme::Page(title, width, draw, "Back", 140, draw_buttons)`.
 
@@ -519,9 +521,9 @@ These colors are different in the dark and the light [menu theme](menu-settings.
 | `ControlHeight` | 40, of buttons and inputs. |
 | `RowHeight` | 60, of rows in lists. |
 | `Gap` | 12, between two controls. |
-| `WindowPadding` | 16, from the side of a window to its contents. |
+| `WindowPadding` | 20, from the side of a window to its contents. |
 | `RowPadding` | 10, from what is in a row to the sides of its highlight. |
-| `ControlRadius` | 6, of the corners of buttons and inputs. |
+| `ControlRadius` | 10, of the corners of buttons and inputs. |
 | `SmallTextSize` | 16, for `ImGui::PushFont(nullptr, Theme::SmallTextSize)`. |
 
 ## Your own controls

@@ -519,10 +519,7 @@ static void ResetFocus(const Manager& m)
     g_IsNewPage = std::exchange(g_HasLostFocus, false) || (m.IsRead && (!was_read || m.Shown != g_Shown || g_Page != page));
     g_LastPage = page;
     if (g_IsNewPage)
-    {
-        ImGui::FocusWindow(ImGui::GetCurrentWindow());
-        ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
-    }
+        Bundled::FocusFirstItem();
     was_read = m.IsRead;
     if (m.Shown != g_Shown)
         g_ModSearch = {};

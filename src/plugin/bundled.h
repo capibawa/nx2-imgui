@@ -27,6 +27,13 @@ inline bool BeginListWindow(const char* title, float width, float shown_rows = 0
     return Theme::BeginWindow(title, nullptr, ImGuiWindowFlags_NoMove);
 }
 
+// for a new page, or the focus would stay at a button that is gone. call it before the page is drawn
+inline void FocusFirstItem()
+{
+    ImGui::FocusWindow(ImGui::GetCurrentWindow());
+    ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
+}
+
 // is_first_page is from before it was drawn, or b on another page would leave both
 inline void EndWindow(bool is_first_page = true)
 {

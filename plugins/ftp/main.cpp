@@ -377,8 +377,7 @@ static void ResetFocus()
     if (!g_IsNewPage)
         return;
     path = g_Browser.Path;
-    ImGui::FocusWindow(ImGui::GetCurrentWindow());
-    ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
+    Bundled::FocusFirstItem();
 }
 
 static void DrawMenu()

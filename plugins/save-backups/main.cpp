@@ -670,8 +670,7 @@ static void ResetFocus()
     page = g_Page;
     if (!g_IsNewPage)
         return;
-    ImGui::FocusWindow(ImGui::GetCurrentWindow());
-    ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
+    Bundled::FocusFirstItem();
 }
 
 static void DrawMenu()

@@ -139,12 +139,12 @@ static void SetClocks(s64 speed, s64 skipped = 0)
 
 static bool OnTryPopMessage(u32* message);
 static u32 OnPopMessage();
-static void OnGetMessageEvent(void* event);
+static void* OnGetMessageEvent();
 static Link g_MessageLinks[] =
 {
     { "_ZN2nn2oe25TryPopNotificationMessageEPj", (void*)OnTryPopMessage, nullptr },
     { "_ZN2nn2oe22PopNotificationMessageEv", (void*)OnPopMessage, nullptr },
-    { "_ZN2nn2oe27GetNotificationMessageEventEPNS_2os15SystemEventTypeE", (void*)OnGetMessageEvent, nullptr },
+    { "_ZN2nn2oe27GetNotificationMessageEventEv", (void*)OnGetMessageEvent, nullptr },
 };
 static std::atomic<bool> g_HasMessageEvent;
 
@@ -205,10 +205,10 @@ static u32 OnPopMessage()
     return message;
 }
 
-static void OnGetMessageEvent(void* event)
+static void* OnGetMessageEvent()
 {
     g_HasMessageEvent.store(true, std::memory_order_relaxed);
-    ((decltype(&OnGetMessageEvent))g_MessageLinks[2].Original)(event);
+    return ((decltype(&OnGetMessageEvent))g_MessageLinks[2].Original)();
 }
 
 // ---- the game's nvn

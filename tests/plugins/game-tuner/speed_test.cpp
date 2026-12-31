@@ -8,6 +8,7 @@
 #include "nx2-imgui/overlay.h"
 #include <functional>
 #include <kaihen.h>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -162,7 +163,7 @@ static bool TryPopSdkMessage(u32* message)
     g_Messages.erase(g_Messages.begin());
     return true;
 }
-static void GetSdkEvent(void*) {}
+static void* GetSdkEvent() { return &g_Messages; }
 static u32 PopSdkMessage() { u32 message = 0; TryPopSdkMessage(&message); return message; }
 
 static std::pair<int, int> g_Asked; // the interval, and for how many pictures per second
@@ -185,7 +186,15 @@ static void* FindVi(const char* name)
         strstr(name, "SetDisplay120Hz") != nullptr ? (void*)SetSdk120Hz : strstr(name, "SetDisplayVrr") != nullptr ? (void*)SetSdkVrr : nullptr;
 }
 
-static void* g_SwapLink, * g_BootstrapLink, * g_TickLink, * g_SteadyLink, * g_TryPopLink, * g_PopLink, * g_EventLink;
+// with the full names, or a wrong one in the module wouldn't be noticed
+static std::map<std::string, void*> g_Links;
+static void*& g_SwapLink      = g_Links["_ZN2nn2vi6detail13InternalLayer34SetNextSwapIntervalForNativeWindowEi"];
+static void*& g_BootstrapLink = g_Links["nvnBootstrapLoader"];
+static void*& g_TickLink      = g_Links["_ZN2nn2os13GetSystemTickEv"];
+static void*& g_SteadyLink    = g_Links["_ZNSt3__16chrono12steady_clock3nowEv"];
+static void*& g_TryPopLink    = g_Links["_ZN2nn2oe25TryPopNotificationMessageEPj"];
+static void*& g_PopLink       = g_Links["_ZN2nn2oe22PopNotificationMessageEv"];
+static void*& g_EventLink     = g_Links["_ZN2nn2oe27GetNotificationMessageEventEv"];
 static bool  g_HasSteady = true;
 
 static int  g_Focus = 1; // in front
@@ -210,13 +219,11 @@ void Links_Replace(Link* links, int count, bool)
 {
     for (Link* link = links; link < links + count; link++)
     {
-        void** slot = strcmp(link->Name, "nvnBootstrapLoader") == 0 ? &g_BootstrapLink : strstr(link->Name, "SetNextSwapInterval") != nullptr ? &g_SwapLink : strstr(link->Name, "steady_clock") != nullptr ? &g_SteadyLink :
-            strcmp(link->Name, "_ZN2nn2oe25TryPopNotificationMessageEPj") == 0 ? &g_TryPopLink : strcmp(link->Name, "_ZN2nn2oe22PopNotificationMessageEv") == 0 ? &g_PopLink : strstr(link->Name, "GetNotificationMessageEvent") != nullptr ? &g_EventLink :
-            strcmp(link->Name, "_ZN2nn2os13GetSystemTickEv") == 0 ? &g_TickLink : nullptr;
-        if (slot == nullptr)
+        const auto slot = g_Links.find(link->Name);
+        if (slot == g_Links.end())
             continue;
-        link->Original = *slot;
-        *slot = link->Replacement;
+        link->Original = slot->second;
+        slot->second = link->Replacement;
     }
 }
 
@@ -722,7 +729,7 @@ static void TestClosing()
     Check(sleeps == 600 && ReadMessage() == 16 && ReadMessage() == 0, "it stays paused if it doesn't have to close, and gets the message later");
 
     StartGame();
-    ((void (*)(void*))g_EventLink)(nullptr);
+    Check(((void* (*)())g_EventLink)() == &g_Messages, "the game gets the event that it asks for");
     Show(3);
     Update();
     Set(SpeedNormal, true);

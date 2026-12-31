@@ -103,8 +103,11 @@ static const char* GetUserText(const Backup& backup, const BackupPlace& place)
     return !backup.User.empty() ? backup.User.c_str() : place.Key.starts_with("shared") ? "All users" : "Unknown user";
 }
 
-// a game can have more than one save
-static const char* GetToolText(const std::string& tool) { return tool.empty() ? "Installed game" : tool.c_str(); }
+// a game can have more than one save: of the installed one, in both editions, and in other titles
+static std::string GetSaveText(u64 id, const std::string& tool, bool has_editions)
+{
+    return !tool.empty() ? tool : !has_editions ? "Installed game" : id >> 56 == 0x04 ? "Switch 2 edition" : "Switch 1 edition";
+}
 
 static std::string GetReasonText(const Backup& backup)
 {
@@ -218,6 +221,34 @@ static bool IsIncomplete(const GameBackups& game)
     return std::any_of(game.Saves.begin(), game.Saves.end(), [](const SaveBackups& save) { return save.IsIncomplete; });
 }
 
+// a save can be incomplete before it has a backup, so this doesn't only look at those
+static std::string GetTool(const Manager& m, const SaveBackups& save)
+{
+    if (!save.Backups.empty())
+        return save.Backups[0].Tool;
+    const auto target = std::find_if(m.Targets.begin(), m.Targets.end(), [&](const Target& target) { return target.Place == SavePlace{ save.Id, save.Key }; });
+    return target != m.Targets.end() ? target->Tool : GetUserKey(save.Key) != save.Key ? "another title" : "";
+}
+
+// "Save incomplete, ", and which one if there are more
+static std::string GetIncompleteText(const Manager& m, const GameBackups& game)
+{
+    if (game.Saves.size() < 2)
+        return "Save incomplete, ";
+    const SaveBackups& save = *std::find_if(game.Saves.begin(), game.Saves.end(), [](const SaveBackups& save) { return save.IsIncomplete; });
+    std::string user;
+    bool has_users = false, has_editions = false;
+    for (const SaveBackups& other : game.Saves)
+    {
+        const bool is_same_user = GetUserKey(other.Key) == GetUserKey(save.Key);
+        has_users |= !is_same_user;
+        has_editions |= other.Id != save.Id && GetUserKey(other.Key) == other.Key;
+        if (is_same_user && !other.Backups.empty())
+            user = GetUserText(other.Backups[0], { other.Id, other.Key, "" });
+    }
+    return "Save incomplete (" + (has_users && !user.empty() ? user + ", " : "") + GetSaveText(save.Id, GetTool(m, save), has_editions) + "), ";
+}
+
 // the newest one first
 static std::vector<Row> GetRows(const GameBackups* game)
 {
@@ -226,7 +257,7 @@ static std::vector<Row> GetRows(const GameBackups* game)
         return rows;
     for (const SaveBackups& save : game->Saves)
         for (const Backup& backup : save.Backups)
-            rows.push_back({ { game->Id, save.Key, backup.Name }, &backup });
+            rows.push_back({ { save.Id, save.Key, backup.Name }, &backup });
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.What->Name > b.What->Name; });
     return rows;
 }
@@ -377,9 +408,10 @@ static void DrawBackups(const Manager& m)
     const std::vector<Row> rows = GetRows(game);
     const auto differ = [&](auto&& get) { return std::any_of(rows.begin(), rows.end(), [&](const Row& row) { return get(row) != get(rows[0]); }); };
     const bool is_running = Manager_IsRunning(g_Game), has_users = differ([](const Row& row) { return GetUserKey(row.Place.Key); });
-    const bool has_tools = differ([](const Row& row) { return std::string_view(row.What->Tool); });
+    const bool has_editions = std::any_of(rows.begin(), rows.end(), [&](const Row& row) { return row.What->Tool.empty() && std::any_of(rows.begin(), rows.end(), [&](const Row& other) { return other.What->Tool.empty() && other.Place.Id != row.Place.Id; }); });
+    const bool has_tools = has_editions || differ([](const Row& row) { return std::string_view(row.What->Tool); });
     const bool is_incomplete = game != nullptr && IsIncomplete(*game);
-    const std::string name = GetName(m, g_Game), text = rows.empty() ? "No backups yet" : (is_incomplete ? "Save incomplete, " : "") + GetCountText(rows.size()) + ", " + Theme::GetSizeText(GetSize(rows));
+    const std::string name = GetName(m, g_Game), text = rows.empty() ? "No backups yet" : (is_incomplete ? GetIncompleteText(m, *game) : "") + GetCountText(rows.size()) + ", " + Theme::GetSizeText(GetSize(rows));
     const bool goes_back = Theme::Page({ name.c_str(), text.c_str(), is_incomplete ? Theme::ErrorColor : Theme::DimColor }, Width, [&]
     {
         if (rows.empty())
@@ -391,11 +423,11 @@ static void DrawBackups(const Manager& m)
                 const std::string title = !backup.Label.empty() ? backup.Label : GetTimeText(backup.Name, m.Now);
                 std::string text = (!backup.Label.empty() ? GetTimeText(backup.Name, m.Now, true) + ", " : "") + GetReasonText(backup) + (backup.IsKept ? ", kept" : "");
                 if (has_tools)
-                    text = std::string(GetToolText(backup.Tool)) + ", " + text;
+                    text = GetSaveText(rows[i].Place.Id, backup.Tool, has_editions) + ", " + text;
                 if (has_users)
                     text = std::string(GetUserText(backup, rows[i].Place)) + ", " + text;
                 text[0] = ImToUpper(text[0]);
-                const std::string id = rows[i].Place.Key + rows[i].Place.Name;
+                const std::string id = std::to_string(rows[i].Place.Id) + rows[i].Place.Key + rows[i].Place.Name;
                 if (Theme::RowLink({ .Name = title.c_str(), .Text = text.c_str(), .Color = backup.IsKept ? Theme::AccentColor : Theme::DimColor, .Id = id.c_str() }))
                 {
                     g_Backup = last_backup = rows[i].Place;
@@ -425,18 +457,31 @@ static std::vector<Target> GetTargets(const Manager& m, const BackupPlace& place
 {
     std::vector<Target> targets;
     for (const Target& target : m.Targets)
-        if (IsSameGame(target.Id, place.Id) && GetUserKey(target.Key) == GetUserKey(place.Key))
-            targets.insert(target.Key == place.Key ? targets.begin() : targets.end(), target);
+        if (IsSameGame(target.Place.Id, place.Id) && GetUserKey(target.Place.Key) == GetUserKey(place.Key))
+            targets.insert(target.Place == SavePlace{ place.Id, place.Key } ? targets.begin() : targets.end(), target);
     if (targets.empty())
-        targets.push_back({ place.Id, place.Key, tool });
+        targets.push_back({ { place.Id, place.Key }, tool });
     return targets;
+}
+
+static bool IsIncomplete(const Manager& m, const SavePlace& place)
+{
+    const GameBackups* game = FindGame(m, place.Id);
+    return game != nullptr && std::any_of(game->Saves.begin(), game->Saves.end(), [&](const SaveBackups& save) { return save.IsIncomplete && save.Id == place.Id && save.Key == place.Key; });
+}
+
+// the one that needs it, or else the one that the backup is from
+static int GetFirstTarget(const Manager& m, const std::vector<Target>& targets)
+{
+    const auto target = std::find_if(targets.begin(), targets.end(), [&](const Target& target) { return IsIncomplete(m, target.Place); });
+    return target != targets.end() ? target - targets.begin() : 0;
 }
 
 // of seedsow lullaby and smilebasic 4, and their demos. not of a game in their place, as the tool has put their own save aside then
 static bool CanStartKaihen(const Target& target)
 {
     static constexpr u64 ids[] = { 0x0100EE5021C9E000, 0x010042D022AEA000, 0x0100C9100B06A000, 0x0100B4B00F9F6000 };
-    return target.Tool.empty() && std::any_of(std::begin(ids), std::end(ids), [&](u64 id) { return IsSameGame(id, target.Id); });
+    return target.Tool.empty() && std::any_of(std::begin(ids), std::end(ids), [&](u64 id) { return IsSameGame(id, target.Place.Id); });
 }
 
 static void DrawRestoreDialog(const Manager& m, const std::string& label, const std::string& tool)
@@ -449,14 +494,19 @@ static void DrawRestoreDialog(const Manager& m, const std::string& label, const 
     const std::string time = GetTimeText(g_Backup.Name, m.Now, true), target = label.empty() ? time : '"' + label + "\" from " + time;
     Theme::TextWrapped(Theme::TextColor, width, "Your save goes back to %s. The one you have now is backed up first, unless it already is.", target.c_str());
     ImGui::Spacing();
+    const auto get_name = [&](int i)
+    {
+        const bool has_editions = std::any_of(targets.begin(), targets.end(), [&](const Target& other) { return other.Tool.empty() && other.Place.Id != targets[i].Place.Id; });
+        return GetSaveText(targets[i].Place.Id, targets[i].Tool, has_editions) + (IsIncomplete(m, targets[i].Place) ? " (incomplete)" : "");
+    };
     if (targets.size() > 1)
     {
         Theme::Settings rows(width);
-        rows.Choice("Save to replace", &g_Target, targets.size(), [&](int i) { return GetToolText(targets[i].Tool); });
+        rows.Choice("Save to replace", &g_Target, targets.size(), get_name);
     }
-    else if (targets[0].Key != g_Backup.Key)
+    else if (targets[0].Place != SavePlace{ g_Backup.Id, g_Backup.Key })
     {
-        Theme::TextWrapped(Theme::BusyColor, width, "This replaces another save of the game: %s.", GetToolText(targets[0].Tool));
+        Theme::TextWrapped(Theme::BusyColor, width, "This replaces another save of the game: %s.", get_name(0).c_str());
         ImGui::Spacing();
     }
     if (CanStartKaihen(targets[g_Target]))
@@ -468,7 +518,7 @@ static void DrawRestoreDialog(const Manager& m, const std::string& label, const 
     ImGui::BeginDisabled(Manager_IsRunning(g_Backup.Id) || m.Working != Task_None);
     if (Theme::MainButton("Restore", size))
     {
-        Manager_Restore(g_Backup, targets[g_Target].Key);
+        Manager_Restore(g_Backup, targets[g_Target].Place);
         g_Page = Page_Backups;
         ImGui::CloseCurrentPopup();
     }
@@ -520,7 +570,7 @@ static void DrawBackup(const Manager& m)
         ImGui::BeginDisabled(is_running || m.Working != Task_None);
         if (Theme::MainButton("Restore", size))
         {
-            g_Target = 0;
+            g_Target = GetFirstTarget(m, GetTargets(m, g_Backup, backup.Tool));
             ImGui::OpenPopup("Restore this backup?");
         }
         KeepPlace(true); // or a would turn the switch off

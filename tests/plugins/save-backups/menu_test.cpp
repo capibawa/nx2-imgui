@@ -53,6 +53,22 @@ static void Frames(int count)
     while (count-- > 0)
         Frame({});
 }
+// all of the text that is drawn
+static std::string GetText()
+{
+    static std::string text;
+    g_Draw = []
+    {
+        ImGui::LogToBuffer();
+        DrawMenu();
+        text = ImGui::GetCurrentContext()->LogBuffer.c_str();
+        ImGui::LogFinish();
+    };
+    Frame({});
+    g_Draw = DrawMenu;
+    return text;
+}
+static bool Shows(const char* part) { return GetText().find(part) != std::string::npos; }
 static void PressButton(u64 button)
 {
     Frame({ .Buttons = button });
@@ -73,7 +89,7 @@ static ImGuiID GetGameRow(u64 id)
 }
 static ImGuiID GetBackupRow(const BackupPlace& place)
 {
-    const std::string id = place.Key + place.Name;
+    const std::string id = std::to_string(place.Id) + place.Key + place.Name;
     return ImHashStr("row", 0, ImHashData(id.c_str(), id.size(), GetList()->ID));
 }
 static void Open()
@@ -96,7 +112,7 @@ static void TestTexts()
     Check(GetTimeText("2026-03-01 09.05.00", now) == "Today, 09:05" && GetTimeText("2026-02-28 22.41.00", now) == "Yesterday, 22:41", "today and yesterday");
     Check(GetTimeText("2026-02-27 21.15.00-2", now) == "Feb 27, 21:15" && GetTimeText("2025-12-27 21.15.00", now) == "Dec 27 2025, 21:15", "other days");
     Check(GetTimeText("2026-03-01 09.05.00", now, true) == "today at 09:05" && GetTimeText("mine", now) == "mine", "in a sentence, and other names");
-    Check(CanStartKaihen({ .Id = 0x0100C9100B06A000 }) && !CanStartKaihen({ .Id = 0x0100C9100B06A000, .Tool = "SeedSwap" }) && !CanStartKaihen({ .Id = Rally }), "it warns about saves that can start kaihen");
+    Check(CanStartKaihen({ .Place = { 0x0100C9100B06A000 } }) && !CanStartKaihen({ .Place = { 0x0100C9100B06A000 }, .Tool = "SeedSwap" }) && !CanStartKaihen({ .Place = { Rally } }), "it warns about saves that can start kaihen");
     Check(GetTimeText("2026-03-01 09.05.00", "") == "Mar 1 2026, 09:05", "without the clock");
     Check(GetMinutesText(25) == "25 min" && GetMinutesText(60) == "1 h" && GetMinutesText(150) == "2 h 30 min", "how long");
 }
@@ -238,13 +254,12 @@ static void TestGames()
     Check(games.size() == 3 && games[0].Id == Umberfall && games[1].Id == Bay, "the running game is first, then the others by name");
     g_Program = Bay;
     Frames(20);
-    g_Manager.Games.back().Saves[0].Backups[0].Made = Reason_Closed;
-    const u64 last = g_Manager.Games.back().Id;
-    g_Manager.Running = 0;
+    std::find_if(g_Manager.Games.begin(), g_Manager.Games.end(), [](const GameBackups& game) { return game.Id == Umberfall; })->Saves[0].Backups[0].Made = Reason_Closed;
+    g_Manager.Playing = 0;
     games = GetGames(g_Manager);
     SortGames(g_Manager, &games);
-    Check(last != Rally && games[0].Id == last, "or the one that was played last");
-    g_Manager.Running = Bay;
+    Check(games[0].Id == Umberfall && games[1].Id != Umberfall, "or the one that was played last");
+    g_Manager.Playing = Bay;
     Open();
     Press(GetGameRow(Bay));
     const int tasks = g_Manager.Last.Type;
@@ -331,7 +346,7 @@ static void TestSearch()
     Check(GetList()->ContentSize.y < 4 * Theme::RowHeight, "a few games");
     g_IsThreadStuck = true;
     for (u64 i = 0; i < 80; i++)
-        g_Manager.Games.push_back({ 0x0100000001000000 + (i << 16), { { "a", { { .Name = "2026-01-01 00.00.00", .Game = "Game " + std::to_string(i) } } } } });
+        g_Manager.Games.push_back({ 0x0100000001000000 + (i << 16), { { .Key = "a", .Backups = { { .Name = "2026-01-01 00.00.00", .Game = "Game " + std::to_string(i) } } } } });
     Frames(2);
     const float height = GetWindow(Title)->Size.y, all = GetList()->ContentSize.y;
     strcpy(g_Search.Text, "game 42");
@@ -416,13 +431,16 @@ static void TestSwapped()
     const std::vector<Row> rows = GetRows(FindGame(g_Manager, Rally));
     const auto swapped = std::find_if(rows.begin(), rows.end(), [](const Row& row) { return !row.What->Tool.empty(); });
     Check(swapped != rows.end() && swapped->What->Tool == "nx2-layered, slot 2" && FindGame(g_Manager, Rally)->Saves.size() == 2, "both saves of a game are on its page");
+    Check(Shows("Nx2-layered, slot 2, ") && Shows("Installed game, "), "and each backup says which one it's from");
     const BackupPlace place = swapped->Place;
+    g_Manager.Targets.push_back({ { Rally, "00000000000000010000000000000009" }, "" });
     const std::vector<Target> targets = GetTargets(g_Manager, place, "");
-    Check(targets.size() == 2 && targets[0].Key == place.Key && targets[1].Tool.empty(), "a backup can go into both, and first into the one that it's from");
+    g_Manager.Targets.pop_back();
+    Check(targets.size() == 2 && targets[0].Place.Key == place.Key && targets[1].Tool.empty(), "a backup can go into both of the same user, and first into the one that it's from");
 
     Press(GetBackupRow(place));
     Press("Restore");
-    Check(GetFooter().empty() && GetWindow("Restore this backup?") != nullptr && g_Target == 0, "it asks which one");
+    Check(GetFooter().empty() && GetWindow("Restore this backup?") != nullptr && g_Target == 0 && Shows("Save to replace") && !Shows("Do you start kaiHEN"), "it asks which one");
     PressInDialog("Cancel");
     Check(*g_Saves[0].Committed["/save"] == "installed", "and does nothing yet");
     Press("Restore");
@@ -437,15 +455,56 @@ static void TestSwapped()
     PressInDialog("Restore");
     Check(*g_Saves[2].Committed["/save"] == "swapped", "so the save goes back to where it's from");
 
+    // which one is incomplete
+    g_Saves[2].Now = g_Saves[2].Committed = { { "/save", "changed again" } };
+    g_LosesWrites = true;
+    Press(GetBackupRow(place));
+    Press("Restore");
+    PressInDialog("Restore");
+    g_LosesWrites = false;
+    Check(Shows("Save incomplete (nx2-layered, slot 2), "), "the page says which save is incomplete");
+    const auto installed = std::find_if(rows.begin(), rows.end(), [](const Row& row) { return row.What->Tool.empty(); });
+    const BackupPlace other = installed->Place;
+    Press(GetBackupRow(other));
+    Press("Restore");
+    Check(g_Target == 1 && Shows("nx2-layered, slot 2 (incomplete)"), "and that one is replaced, unless another one is chosen");
+    PressInDialog("Restore");
+    Check(!Shows("Save incomplete"), "then it's fine again");
+
     g_Program = Bay;
     Frames(20);
     Open();
     const std::vector<ListedGame> games = GetGames(g_Manager);
     Check(g_Manager.Playing == Rally && std::count_if(games.begin(), games.end(), [](const ListedGame& game) { return game.Id == Rally; }) == 1, "the list says which game is really played");
+    const std::string list = GetText();
+    const size_t name = list.find("Pepper Rally"), playing = list.find("Playing, ");
+    Check(playing != std::string::npos && name < playing && playing < list.find("Umberfall") && playing < list.find("Lantern Bay"), "and only that one");
+    SetFile("/nx2/rally/direct.txt", "01000000000b0000 1 Cinder Vale\n");
+    g_Program = 0;
+    g_Settings.BacksUp = false;
+    Manager_Set(g_Settings);
+    Frames(20);
+    g_Program = Bay;
+    Frames(20);
+    Check(GetGames(g_Manager).back().Id == 0x01000000000b0000 && GetGames(g_Manager).back().Name == "Cinder Vale" && Shows("Cinder Vale"), "also one without backups");
+    g_Settings.BacksUp = true;
+    Manager_Set(g_Settings);
+    SetFile("/nx2/rally/direct.txt", "0100000000010000 1 Pepper Rally\n");
     g_Program = 0;
     Frames(20);
+    Open();
+    Press(GetGameRow(Rally));
+    Press(GetBackupRow(place));
+    Press("Restore");
+    g_Target = 1;
     RemoveFiles("/nx2");
     RemoveFiles("/kaihen");
+    g_Program = Umberfall;
+    Frames(20);
+    g_Program = 0;
+    Frames(20);
+    Check(g_Target == 0 && Shows("This replaces another save of the game: Installed game."), "the game can be switched while it asks");
+    PressInDialog("Cancel");
     Open();
     Press(GetGameRow(Rally));
     Press(GetBackupRow(place));
@@ -453,6 +512,26 @@ static void TestSwapped()
     Press("Restore");
     PressInDialog("Cancel");
     g_Saves[2].Now = g_Saves[2].Committed = { { "/save", "b" } };
+
+    // both editions have a save
+    AddSave(0x0400000000010000, 1, { { "/save", "new edition" } });
+    g_Clock += 3600;
+    Open();
+    Press(GetGameRow(Rally));
+    Press("Back up now");
+    Check(Shows("Switch 1 edition, ") && Shows("Switch 2 edition, "), "backups of both editions say which one they are from");
+    g_Saves.pop_back();
+
+    static constexpr u64 basic = 0x0100C9100B06A000;
+    AddSave(basic, 1, { { "/save", "kaihen" } });
+    Open();
+    Press("Back up all");
+    Press(GetGameRow(basic));
+    Press(GetBackupRow(GetRows(FindGame(g_Manager, basic))[0].Place));
+    Press("Restore");
+    Check(Shows("Do you start kaiHEN with the save of this game?"), "it warns before it replaces a save that can start kaihen");
+    PressInDialog("Cancel");
+    g_Saves.pop_back();
 }
 
 int main()

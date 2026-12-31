@@ -28,8 +28,8 @@ struct Report
 // that a backup can be restored in now
 struct Target
 {
-    u64         Id;
-    std::string Key, Tool;
+    SavePlace   Place;
+    std::string Tool;
 };
 
 struct Manager
@@ -62,7 +62,7 @@ void     Manager_Unlock();
 void     Manager_Dismiss(); // the last report
 void     Manager_Make(u64 id);
 void     Manager_MakeAll();
-void     Manager_Restore(const BackupPlace& place, const std::string& key); // of the save it goes in
+void     Manager_Restore(const BackupPlace& place, const SavePlace& target);
 void     Manager_Edit(const BackupPlace& place, const std::string& label, bool is_kept);
 void     Manager_Delete(const BackupPlace& place);
 // the name that was there when it was backed up. games can be gone

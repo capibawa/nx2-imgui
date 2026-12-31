@@ -85,6 +85,15 @@ static void Run(int count = 5)
         g_Ns += RunOnce() * 1000000 + 500000000;
 }
 
+static const SaveBackups* FindSave(u64 id, const std::string& key)
+{
+    for (const GameBackups& game : g_Library)
+        for (const SaveBackups& save : game.Saves)
+            if (save.Id == id && save.Key == key)
+                return &save;
+    return nullptr;
+}
+
 static Report RunTask(const Task& task)
 {
     mutexLock(&g_Lock);
@@ -937,9 +946,20 @@ static void TestSeedSwap()
     SetSwap("0100000000010000", "title_id=0100000000010000\n");
     Check(IsItself(), "a game in its own title isn't swapped");
 
+    for (const char* file : { "romfs.bin", "exefs.nsp" })
+    {
+        SetSwap("01000000000a0000", "");
+        RemoveFiles(Contents_ + "0100000000010000/" + file);
+        Check(IsUnknown() && IsItself(Rally, 1), "with only one file of the game, something was cut off");
+    }
+    SetSwap("host-0100000000010000", "");
+    RemoveFiles(Contents_ + "0100000000010000/exefs.nsp");
+    Check(IsItself(), "but the title can have mods with such a file");
     SetSwap("01000000000a0000", "");
-    RemoveFiles(Contents_ + "0100000000010000/romfs.bin");
+    RemoveFiles(Contents_ + "0100000000010000");
+    SetFile(Contents_ + "0100000000010000/romfs/a", "mod");
     Check(IsItself(), "without the files of the game, it's the title again");
+    RemoveFiles(Contents_ + "0100000000010000");
     PutSwapGame("0400000000010000");
     Check(FindOwner().Id == Hidden, "they can be in the folder of the switch 2 edition");
     for (const char* game : { "", "host-0100000000010000", "../x" })
@@ -955,6 +975,22 @@ static void TestSeedSwap()
     Check(IsUnknown() && IsItself(Rally, 1) && IsItself(Bay, 2), "a switch that was cut off");
     SetFile(SwapData + "state.ini", "active=\nhost=0100000000010000\n");
     Check(IsUnknown() && IsItself(Bay, 2), "also the first one in a title");
+    RemoveFiles(SwapData + "state.ini");
+    Check(IsUnknown() && IsItself(Bay, 2), "or if it isn't known where");
+    RemoveTools();
+
+    // it writes files as .new first, and can be cut off before it renames them
+    const auto leave_new = [](const std::string& path) { g_Sd.Now[path + ".new"] = g_Sd.Now[path]; g_Sd.Now.erase(path); };
+    for (const std::string& file : { SwapData + "state.ini", SwapSettings, SwapData + "games/kept-1/game.ini" })
+    {
+        SetSwap("kept-1", "name=Moss Harbor\ntitle_id=01000000000a0000\n");
+        leave_new(file);
+        Check(FindOwner().Id == Hidden && FindOwner().Name == "Moss Harbor", "a file that wasn't renamed yet is read");
+        RemoveTools();
+    }
+    SetSwap("01000000000a0000", "");
+    SetFile(SwapData + "journal.ini.new", "from=\nto=x\n");
+    Check(IsUnknown() && IsItself(Bay, 2), "also about a switch");
     RemoveTools();
 
     SetSwap("01000000000a0000", "");
@@ -1012,6 +1048,14 @@ static void TestNx2()
     Check(IsUnknown(), "also if the game is known");
     SetFile(direct, "0100000000010000 1 Pepper Rally\n");
     Check(IsItself(), "but in its own place, it isn't swapped");
+    SetFile("/nx2/moss/donor.cfg", "slot=2\nselfsave=0\n");
+    Check(IsItself(), "that's the setting for it");
+    SetFile("/nx2/moss/donor.cfg", "slot=2\nselfsave=2\n");
+    Check(IsUnknown(), "if it has another save there too, it's being swapped");
+    SetLayered("moss 0100000000010000 0 0100000000010000 1 1\n");
+    RemoveFiles(Contents_ + "0100000000010000");
+    SetFile(Contents_ + "0100000000010000/mods/a", "mod");
+    Check(IsUnknown(), "the folder can stay when the save is put back, with other files in it");
     for (const char* text : { "", "moss", "moss 0100000000010000 0 0100000000010000" })
     {
         SetLayered(text);
@@ -1028,6 +1072,20 @@ static void TestNx2()
     Check(IsUnknown() && IsItself(Bay, 2), "a swap that was cut off there");
     SetFlow(0, "0000000000000000", "");
     Check(IsItself(), "but not if it only has mods");
+    SetFile("/nx2/moss/game.cfg", "selfsave=second\n");
+    Check(IsUnknown(), "or if the installed game gets another save");
+
+    // its own games
+    SetFlow(1, "0100000000010000", "sdmc:/nx2/moss/save-lfs");
+    RemoveFiles("/nx2/moss/direct.txt");
+    SetFile("/nx2/moss/info.txt", "# unpacked\ntitle_id=04000000000a0000\nkind=1\ntitle=Moss Harbor\n");
+    Check(FindOwner().Id == Hidden && FindOwner().Name == "Moss Harbor", "a game that nx2-flow unpacked is known too");
+    SetFlow(0, "0000000000000000", "sdmc:/nx2/moss/save-lfs");
+    RemoveFiles("/nx2/moss/direct.txt");
+    SetFile("/nx2/moss/info.txt", "title_id=0100000000010000\ntitle=Pepper Rally\n");
+    Check(IsItself(), "and has its own save in its own place");
+    SetFile("/nx2-flow/0100000000010000/game.cfg", "selfsave=second\n");
+    Check(IsUnknown(), "or another one, while that is swapped");
     SetFlow(1, "0100000000010000", "sdmc:/nx2/moss/save-lfs", "");
     Check(IsUnknown(), "a file of it that is only half there");
     SetFlow(1, "0100000000010000", "sdmc:/nx2/moss/save-lfs");
@@ -1042,6 +1100,15 @@ static void TestNx2()
     Check(FindOwner().Tool == "nx2-flow", "a game over one of seedswap");
     SetFile("/nx2-flow/.layered", "home\tsdmc:/nx2/moss\nfolder\t0100000000010000\nkept\t1\ndonor\t0100000000010000\nsaves\t0\nslot\tx\nromfs_dir\t0\n");
     Check(FindOwner().Name == "Other", "that saves to the sd card leaves the other save there");
+
+    // or seedswap has put its game over it
+    for (const int swapped : { 0, 1 })
+    {
+        SetLayered("moss 0100000000010000 0 0100000000010000 " + std::to_string(swapped) + " 1\n");
+        SetSwap("kept-1", "name=Other\n");
+        g_Sd.Now[Contents_ + "0100000000010000/exefs.host"] = std::nullopt;
+        Check(swapped ? IsUnknown() : FindOwner().Name == "Other", swapped ? "over one with a swapped save, it isn't clear" : "over one that saves to the sd card, it's that game");
+    }
 }
 
 static size_t CountBackups(u64 id, const std::string& end)
@@ -1067,6 +1134,15 @@ static void Play(u64 title)
     Run();
     g_Program = 0;
     Run();
+}
+
+static size_t CountIn(const Library& library)
+{
+    size_t count = 0;
+    for (const GameBackups& game : library)
+        for (const SaveBackups& save : game.Saves)
+            count += save.Backups.size();
+    return count;
 }
 
 static void TestSwapped()
@@ -1125,7 +1201,7 @@ static void TestSwapped()
     RemoveTools();
     const int commits = g_Saves[0].Commits;
     Check(RunTask({ .Type = Task_Restore, .Place = newest }).Result == Outcome_NotThere && g_Saves[0].Commits == commits, "but not into the title once it's back");
-    Check(RunTask({ .Type = Task_Restore, .Place = newest, .Key = own.Key }).Result == Outcome_NoSave && g_Saves[0].Commits == commits, "or the installed game, as long as that has no save");
+    Check(RunTask({ .Type = Task_Restore, .Place = newest, .Target = { Hidden, own.Key } }).Result == Outcome_NoSave && g_Saves[0].Commits == commits, "or the installed game, as long as that has no save");
 
     // the game is installed too
     AddSave(Hidden, 1, GetFiles(20));
@@ -1136,19 +1212,87 @@ static void TestSwapped()
     Check(MakeNow(Hidden) == Outcome_Done && CountBackups(Hidden, "") == 1 && GetBackupFiles(GetNewest(Hidden, slot)) == GetFiles(9), "both of its saves are backed up");
     const BackupPlace other = GetNewest(Hidden, slot);
     g_Clock += 60;
-    Check(RunTask({ .Type = Task_Restore, .Place = other, .Key = own.Key }).Result == Outcome_Done && g_Saves[2].Committed == GetFiles(9) && g_Saves[0].Committed == GetFiles(9), "one can be restored into the other");
+    Check(RunTask({ .Type = Task_Restore, .Place = other, .Target = { Hidden, own.Key } }).Result == Outcome_Done && g_Saves[2].Committed == GetFiles(9) && g_Saves[0].Committed == GetFiles(9), "one can be restored into the other");
     const BackupPlace installed = GetNewest(Hidden, "");
     SetSave(GetFiles(10));
     g_Clock += 60;
-    Check(RunTask({ .Type = Task_Restore, .Place = installed, .Key = own.Key + slot }).Result == Outcome_Done && g_Saves[0].Committed == GetBackupFiles(installed), "and the other way around");
+    Check(RunTask({ .Type = Task_Restore, .Place = installed, .Target = { Hidden, own.Key + slot } }).Result == Outcome_Done && g_Saves[0].Committed == GetBackupFiles(installed), "and the other way around");
     const std::string other_user = g_Library.back().Saves.back().Key;
-    Check(RunTask({ .Type = Task_Restore, .Place = installed, .Key = other_user }).Result == Outcome_Failed && g_Saves[3].Committed == GetFiles(21), "but not for another user");
+    Check(RunTask({ .Type = Task_Restore, .Place = installed, .Target = { Hidden, other_user } }).Result == Outcome_Failed && g_Saves[3].Committed == GetFiles(21), "but not for another user");
     g_Program = Rally;
     Run();
     SetSave(GetFiles(11), 2);
     Check(MakeNow(Hidden) != Outcome_Failed && !g_HasMisusedSave, "a save that a game uses isn't opened");
     g_Program = 0;
     Run();
+
+    // the title is started while its save is replaced
+    bool ok = true;
+    int stopped = 0;
+    for (int step = 0, is_done = false; !is_done; step++)
+    {
+        start();
+        Play(Rally);
+        const BackupPlace place = GetNewest(Hidden, slot);
+        SetSave(GetFiles(5));
+        g_Clock += 60;
+        g_AtStep = AtStep_GameStarts;
+        g_StartedAtStep = Rally;
+        g_StepsLeft = step;
+        const Outcome outcome = RunTask({ .Type = Task_Restore, .Place = place }).Result;
+        is_done = g_StepsLeft >= 0;
+        g_StepsLeft = -1;
+        g_AtStep = AtStep_PowerCut;
+        stopped += outcome == Outcome_Stopped;
+        ok = ok && (outcome == Outcome_Done ? g_Saves[0].Committed == GetFiles(3) : outcome == Outcome_Stopped && g_Saves[0].Committed == GetFiles(5) && !g_WasCommittedAtStep);
+    }
+    Check(ok && stopped > 5, "starting the title stops a restore into it, if nothing was replaced yet");
+    start();
+    g_Program = Rally;
+    Run();
+    const Report all = RunTask({ .Type = Task_MakeAll });
+    Check(all.Skipped == 2 && all.Done == 0 && !g_HasMisusedSave, "backing up all leaves out what is in the title that runs");
+    Check(std::none_of(g_Manager.Targets.begin(), g_Manager.Targets.end(), [](const Target& target) { return target.Place.Id == Rally && target.Place.Key == GetNewest(Rally, "").Key; }), "the save of the title can't be replaced meanwhile");
+    g_Program = 0;
+    Run();
+    Check(g_Manager.Last.Id == Hidden, "the message is about the game");
+
+    // the game itself runs, from its own title
+    start();
+    AddSave(Hidden, 1, GetFiles(8));
+    g_Program = Hidden;
+    Run();
+    const Report others = RunTask({ .Type = Task_MakeAll });
+    Check(others.Skipped == 1 && CountBackups(Hidden, slot) == 1 && !g_HasMisusedSave, "its save in another title is still backed up");
+    g_Program = 0;
+    Run();
+
+    // why there's nothing to back up
+    start();
+    Play(Rally);
+    g_Saves.pop_back();
+    Check(MakeNow(Rally) == Outcome_NotThere, "the title has another save now");
+    SetFile(SwapData + "journal.ini", "");
+    g_Program = Bay;
+    Run();
+    Check(std::none_of(g_Manager.Targets.begin(), g_Manager.Targets.end(), [](const Target& target) { return target.Place.Id == Rally; }), "a save can't be chosen while it isn't known whose it is");
+    g_Program = 0;
+    Run();
+    Check(MakeNow(Rally) == Outcome_Unclear && MakeNow(Hidden) == Outcome_Unclear && RunTask({ .Type = Task_Restore, .Place = GetNewest(Hidden, slot) }).Result == Outcome_Unclear, "a switch isn't finished");
+    RemoveTools();
+    Check(MakeNow(Hidden) == Outcome_NotThere && MakeNow(Bay) == Outcome_NoSave, "the game isn't there anymore, or never was");
+
+    // the one before is shown, too
+    start();
+    MakeNow(Rally);
+    SetSave(GetFiles(6), 1);
+    g_Clock += 60;
+    g_WantedSettings.SetLeftOut(Bay, true);
+    g_Tasks.push_back({ .Type = Task_Make, .Id = Rally });
+    g_Tasks.push_back({ .Type = Task_Closed, .Id = Bay });
+    Run();
+    Check(g_Manager.Games.size() == g_Library.size() && g_Manager.Games[0].Saves.size() == g_Library[0].Saves.size() && CountIn(g_Manager.Games) == CountIn(g_Library), "the menu has all backups after a game that is left out");
+    g_WantedSettings = {};
 
     // a switch that isn't finished
     start();
@@ -1186,34 +1330,114 @@ static void TestSwapped()
     Check(get_tools() == tools, "the files of the tools don't change");
 }
 
-// saves can have the id of either edition
+// saves can have the id of either edition, and a game can be installed after it was in another title
 static void TestSwappedEditions()
 {
     static constexpr u64 new_hidden = 0x04000000000A0000;
-    const auto count = [](u64 id) { return std::count_if(g_Library.begin(), g_Library.end(), [&](const GameBackups& game) { return IsSameGame(game.Id, id); }); };
+    static const std::string user = "00000000000000010000000000000005";
     for (const u64 installed : { Hidden, new_hidden })
-        for (const char* swapped : { "01000000000a0000", "04000000000a0000" })
-            for (const bool is_first : { false, true })
-            {
-                Reset();
-                Restart();
-                if (is_first)
-                    AddSave(installed, 1, GetFiles(1));
-                AddSave(Rally, 1, GetFiles(2));
-                if (!is_first)
-                    AddSave(installed, 1, GetFiles(1));
-                SetSwap(swapped, "");
-                MakeNow(Hidden);
-                Check(count(Hidden) == 1 && g_Library[0].Id == installed && g_Library[0].Saves.size() == 2, "both editions of a game have one list");
-                const Report report = RunTask({ .Type = Task_Restore, .Place = GetNewest(installed, swapped), .Key = std::string(GetUserKey(GetNewest(installed, swapped).Key)) });
-                Check(report.Result == Outcome_Done && g_Saves[is_first ? 0 : 1].Committed == GetFiles(2), "and its saves can replace each other");
-            }
+        for (const std::string swapped : { "01000000000a0000", "04000000000a0000" })
+        {
+            const std::string key = user + "@seedswap-" + swapped;
+            Reset();
+            Restart();
+            AddSave(Rally, 1, GetFiles(2)).Journal = 0x10000;
+            SetSwap(swapped, "");
+            MakeNow(Hidden);
+            AddSave(installed, 1, {}).Journal = 0x10000;
+            Check(g_Library.size() == 1 && g_Library[0].Saves[0].Id == Hidden && g_Library[0].Saves[0].Key == key, "a game in another title always has the same folder");
+            Restart();
+            Run();
+            const Task task = { .Type = Task_Restore, .Place = { Hidden, key, GetBackups(Hidden)[0].Name }, .Target = { installed, user } };
+            // cut off, in the empty save of the game that was installed later
+            g_AtStep = AtStep_PowerCut;
+            for (int step = 0; g_Saves[1].Commits == 0; step++)
+                try
+                {
+                    g_StepsLeft = step;
+                    RunTask(task);
+                }
+                catch (PowerCut&)
+                {
+                    Restart();
+                    Run();
+                }
+            g_StepsLeft = -1;
+            Restart();
+            Run();
+            const SaveBackups* save = FindSave(installed, user);
+            Check(HasMarker() && save != nullptr && save->IsIncomplete && !FindSave(Hidden, key)->IsIncomplete && g_Library.size() == 1, "if restoring it there is cut off, that's known after a restart");
+            Check(RunTask(task).Result == Outcome_Done && g_Saves[1].Committed == GetFiles(2) && !HasMarker(), "and it can be done again");
+            SetSave(GetFiles(3), 1);
+            g_Clock += 60;
+            MakeNow(new_hidden);
+            Check(g_Library.size() == 1 && g_Library[0].Saves.size() == 2, "both saves are in one list");
+        }
+
+    // both editions have a save
     Reset();
     Restart();
-    AddSave(Rally, 1, GetFiles(2));
-    SetSwap("04000000000a0000", "");
+    AddSave(Hidden, 1, GetFiles(1));
+    AddSave(new_hidden, 1, GetFiles(2));
+    MakeNow(Hidden);
+    Check(g_Library.size() == 1 && g_Library[0].Saves.size() == 2, "two editions with a save each have one list");
+    SetSave(GetFiles(3));
+    SetSave(GetFiles(4), 1);
+    const Task task = { .Type = Task_Restore, .Place = { new_hidden, user, FindSave(new_hidden, user)->Backups[0].Name } };
+    g_Clock += 60;
+    Check(RunTask(task).Result == Outcome_Done && g_Saves[1].Committed == GetFiles(2) && g_Saves[0].Committed == GetFiles(3), "a backup goes back to the edition that it's from");
+    SetSave(GetFiles(5), 1);
+    g_Clock += 60;
+    g_LosesWrites = true;
+    RunTask(task);
+    g_LosesWrites = false;
+    Check(FindSave(new_hidden, user)->IsIncomplete && !FindSave(Hidden, user)->IsIncomplete, "only one of them is incomplete");
+    const Task other = { .Type = Task_Restore, .Place = { Hidden, user, FindSave(Hidden, user)->Backups.back().Name } };
+    g_LosesWrites = true;
+    RunTask(other);
+    g_LosesWrites = false;
+    Check(FindSave(new_hidden, user)->IsIncomplete && FindSave(Hidden, user)->IsIncomplete, "or both are");
+    Play(new_hidden);
+    Check(!FindSave(new_hidden, user)->IsIncomplete && FindSave(Hidden, user)->IsIncomplete, "until that edition is played");
+    RunTask(other);
+    Check(!HasMarker(), "or it's restored again");
+    SetSave(GetFiles(3));
+    g_Saves.pop_back();
+    Check(RunTask(task).Result == Outcome_NoSave && g_Saves[0].Committed == GetFiles(3), "without its save, the other one isn't replaced");
+}
+
+// backups that can't be read are still there
+static void TestUnreadBackups()
+{
+    Reset();
+    Restart();
+    AddSave(Rally, 1, GetFiles(1));
+    AddSave(Bay, 1, GetFiles(2));
+    MakeNow(Rally);
+    MakeNow(Bay);
+    const BackupPlace place = GetPlace(0);
+    SetSave({});
+    g_LosesWrites = true;
+    RunTask({ .Type = Task_Restore, .Place = place });
+    g_LosesWrites = false;
+    const std::string path = GetFolder(place) + "/info.ini", info = *g_Sd.Now[path];
+    g_Sd.Now[path] = "size = x\n";
+    Restart();
+    Run();
+    Check(HasMarker() && g_Library.size() == 1, "a backup with a mistake isn't listed");
+    RunTask({ .Type = Task_Delete, .Place = GetPlace(0, Bay) });
+    Check(HasMarker() && g_Library.empty(), "deleting another one doesn't forget that its save is incomplete");
+    g_Sd.Now[path] = info;
+    Restart();
+    Run();
+    Check(g_Library.size() == 1 && g_Library[0].Saves[0].IsIncomplete, "that's known again when it can be read");
+
+    g_CantListSaves = true;
     Play(Rally);
-    Check(g_Library.size() == 1 && g_Library[0].Id == new_hidden, "without an installed one, it has the id that the tool says");
+    Check(HasMarker(), "or if it isn't known which save was played");
+    g_CantListSaves = false;
+    Play(Rally);
+    Check(!HasMarker(), "it's forgotten when that is known");
 }
 
 // a backup of the installed game goes into its empty save in another title, and that is cut off
@@ -1231,7 +1455,7 @@ static void TestSwappedInterruptions()
         SetSwap("01000000000a0000", "title_id=01000000000a0000\n");
         MakeNow(Hidden);
         const BackupPlace place = GetNewest(Hidden, "");
-        const Task task = { .Type = Task_Restore, .Place = place, .Key = place.Key + slot };
+        const Task task = { .Type = Task_Restore, .Place = place, .Target = { Hidden, place.Key + slot } };
         g_AtStep = AtStep_PowerCut;
         g_StepsLeft = steps;
         try
@@ -1265,7 +1489,7 @@ static void TestSwappedInterruptions()
         MakeNow(Hidden);
         const BackupPlace place = GetNewest(Hidden, "");
         g_LosesWrites = true;
-        RunTask({ .Type = Task_Restore, .Place = place, .Key = place.Key + slot });
+        RunTask({ .Type = Task_Restore, .Place = place, .Target = { Hidden, place.Key + slot } });
         g_LosesWrites = false;
         Check(HasMarker(), "a save in another title is incomplete");
     };
@@ -1299,6 +1523,7 @@ int main()
     TestNx2();
     TestSwapped();
     TestSwappedEditions();
+    TestUnreadBackups();
     TestSwappedInterruptions();
     return CheckResult();
 }

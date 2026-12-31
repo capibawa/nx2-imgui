@@ -7,7 +7,7 @@
 struct Owner
 {
     bool        IsKnown = true; // or a tool has started something and not finished it, or its files can't be read
-    u64         Id = 0;         // of the game, in any edition, or 0 if it's the title itself
+    u64         Id = 0;         // of the first edition of the game, or 0 if it's the title itself
     std::string Slot;           // which save of the game it is. for a folder, and empty for the title itself
     std::string Name, Tool;     // for the menu. the name can be empty
 
@@ -28,7 +28,7 @@ private:
     // of nx2-layered or nx2-flow
     struct Place
     {
-        Swap  Swaps = Swap_Unknown;
+        Swap  Swaps = Swap_Unknown; // also while it does it, or if that was cut off
         u64   Title = 0;  // or 0 if the file can't be read
         u64   Folder = 0; // with the files of the game. another edition of the title can have it
         bool  HasKept = false; // what was in that folder before
@@ -38,6 +38,8 @@ private:
     std::optional<Place> ReadLayered(const std::string& root) const;
     std::optional<Place> ReadFlow() const;
     void  ReadGame(const std::string& home, const std::string& slot, const char* tool, Place* out) const;
+    bool  HasOwnSlot(const std::string& settings) const;
+    bool  IsInPlace(const Place& place) const;
     void  ReadSeedSwap();
     Owner FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) const;
     bool  HasFolder(u64 title, const char* end = "") const;
@@ -50,5 +52,5 @@ private:
     std::string              m_Data; // its folder, or empty if it isn't used
     std::string              m_State;
     std::optional<AccountUid> m_PlayUser; // the only one whose save is swapped
-    bool                     m_CanReadState = true, m_IsSwitching = false;
+    bool                     m_HasState = false, m_CanReadState = true, m_IsSwitching = false;
 };

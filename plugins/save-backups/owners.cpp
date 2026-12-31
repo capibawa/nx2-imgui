@@ -19,6 +19,9 @@ static std::string GetIdText(u64 id)
     return text;
 }
 
+// the same one for all editions, or a game would lose its backups when it's installed later
+static u64 GetFirstEdition(u64 id) { return (GetGameId(id) & ~EditionBits) | (0x01ul << 56); }
+
 static bool ParseId(std::string_view text, u64* out)
 {
     const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, 16);
@@ -34,6 +37,11 @@ static u64 MakeId(const std::string& text)
     return 0x01FF000000000000 | (hash & 0xFFFFFFFFF000);
 }
 
+static bool HasName(const std::vector<FileEntry>& files, const char* name)
+{
+    return std::any_of(files.begin(), files.end(), [&](const FileEntry& file) { return strcasecmp(file.Name.c_str(), name) == 0; });
+}
+
 // false if it's there but can't be read
 static bool ReadText(FsFileSystem* sd, const std::string& path, std::optional<std::string>* out)
 {
@@ -44,6 +52,12 @@ static bool ReadText(FsFileSystem* sd, const std::string& path, std::optional<st
     else if (rc != FsNotFound)
         Overlay_Log("can't read %s: 0x%x", path.c_str(), rc);
     return R_SUCCEEDED(rc) || rc == FsNotFound;
+}
+
+// seedswap writes a file as .new, deletes the old one and renames it. it reads .new too if that was cut off
+static bool ReadSwapText(FsFileSystem* sd, const std::string& path, std::optional<std::string>* out)
+{
+    return ReadText(sd, path, out) && (*out || ReadText(sd, path + ".new", out));
 }
 
 // the first one, or none
@@ -89,24 +103,34 @@ void Owners::ReadGame(const std::string& home, const std::string& slot, const ch
 {
     const auto get_path = [](const std::string& path) { return path.substr(path.starts_with("sdmc:") ? 5 : 0); };
     const std::string folder = get_path(home), name = folder.substr(folder.rfind('/') + 1);
-    std::optional<std::string> direct;
+    // nx2-flow writes info.txt, and nx2-layered direct.txt
+    std::optional<std::string> info, direct;
     // or it would be another game each time this fails
-    if (!ReadText(m_Sd, folder + "/direct.txt", &direct))
+    if (!ReadText(m_Sd, folder + "/info.txt", &info) || !ReadText(m_Sd, folder + "/direct.txt", &direct))
     {
         out->Swaps = Swap_Unknown;
         return;
     }
-    out->Game = { .Name = name, .Tool = tool };
-    unsigned long id = 0;
+    out->Game = { .Name = info ? FindValue(*info, "title").value_or("") : "", .Tool = tool };
+    u64 id = 0;
+    if (info)
+        ParseId(FindValue(*info, "title_id").value_or(""), &id);
+    unsigned long direct_id = 0;
     int kind = 0;
     char title[256] = "";
-    if (direct && sscanf(direct->c_str(), "%lx %d %255[^\r\n]", &id, &kind, title) >= 1)
-        out->Game.Name = *title != 0 ? title : name;
-    else if (u64 named = 0; ParseId(name, &named))
-        id = named;
-    out->Game.Id = id != 0 ? GetGameId(id) : MakeId(folder);
-    // what is in its own place has its own save, if none was swapped yet
-    if (out->Swaps == Swap_Unknown && id != 0 && IsSameGame(GetGameId(id), out->Title))
+    if (id == 0 && direct && sscanf(direct->c_str(), "%lx %d %255[^\r\n]", &direct_id, &kind, title) >= 1)
+    {
+        id = direct_id;
+        if (out->Game.Name.empty())
+            out->Game.Name = title;
+    }
+    if (id == 0)
+        ParseId(name, &id);
+    if (out->Game.Name.empty())
+        out->Game.Name = name;
+    out->Game.Id = id != 0 ? GetFirstEdition(id) : MakeId(folder);
+    // a game in its own place keeps its own save, if the user hasn't chosen another one for that. with one, it's being swapped
+    if (out->Swaps == Swap_Unknown && id != 0 && IsSameGame(GetGameId(id), out->Title) && !HasOwnSlot(std::string_view(tool) == "nx2-flow" ? "/nx2-flow/" + GetIdText(id) + "/game.cfg" : folder + "/donor.cfg"))
         out->Swaps = Swap_No;
     std::string key = get_path(slot);
     key.erase(0, key.find_first_not_of('/'));
@@ -116,6 +140,16 @@ void Owners::ReadGame(const std::string& home, const std::string& slot, const ch
     const size_t number = slot.rfind("save-lfs-");
     if (number != std::string::npos)
         out->Game.Tool += ", slot " + slot.substr(number + 9);
+}
+
+// of nx2-layered or nx2-flow
+bool Owners::HasOwnSlot(const std::string& settings) const
+{
+    std::optional<std::string> text;
+    if (!ReadText(m_Sd, settings, &text))
+        return true;
+    const std::string slot = text ? FindValue(*text, "selfsave").value_or("") : "";
+    return !slot.empty() && slot != "0";
 }
 
 // "<name> <folder> <has kept> <title> <is swapped> <slot> <is on the sd card>". only the first three are there until the save was
@@ -186,8 +220,9 @@ std::optional<Owners::Place> Owners::ReadFlow() const
     place.Title = title != 0 ? GetGameId(title) : place.Folder;
     if (title != 0)
         place.Swaps = is_swapped ? Swap_Yes : Swap_No;
-    else if (slot.empty())
-        place.Swaps = Swap_No; // only mods of an installed game
+    // only mods of an installed game. home is the folder with its settings then
+    else if (slot.empty() && !HasOwnSlot(home.substr(home.starts_with("sdmc:") ? 5 : 0) + "/game.cfg"))
+        place.Swaps = Swap_No;
     ReadGame(home, slot, "nx2-flow", &place);
     return place;
 }
@@ -207,13 +242,14 @@ void Owners::ReadSeedSwap()
     const bool is_old = has_folder("/seedswap") && !entries.empty() && !has_folder("/config/seedswap");
     const std::string data = is_old ? "/seedswap" : "/switch/seedswap", config = is_old ? "/seedswap" : "/config/seedswap";
     std::optional<std::string> state, journal, settings;
-    m_CanReadState = ReadText(m_Sd, data + "/state.ini", &state) && m_CanReadState;
-    m_IsSwitching = !ReadText(m_Sd, data + "/journal.ini", &journal) || journal;
+    m_CanReadState = ReadSwapText(m_Sd, data + "/state.ini", &state) && m_CanReadState;
+    m_IsSwitching = !ReadSwapText(m_Sd, data + "/journal.ini", &journal) || journal;
     if (!state && !m_IsSwitching && m_CanReadState)
         return;
     m_Data = data;
+    m_HasState = state.has_value();
     m_State = state.value_or("");
-    ReadText(m_Sd, config + "/config.ini", &settings);
+    ReadSwapText(m_Sd, config + "/config.ini", &settings);
     const std::string user = settings ? FindValue(*settings, "play_user").value_or("") : "";
     AccountUid uid = {};
     // the bytes in the order they have in memory
@@ -228,7 +264,10 @@ void Owners::ReadSeedSwap()
         m_PlayUser = uid;
 }
 
-// is_covered means that nx2-layered or nx2-flow has put what was there aside
+// seedswap renames the exefs folder that was there before its own game
+static bool HasParked(const std::vector<FileEntry>& files) { return HasName(files, "exefs.nsp") && HasName(files, "exefs.host"); }
+
+// is_covered means that nx2-layered or nx2-flow has a game there, and what was there before in .kept
 Owner Owners::FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) const
 {
     const Owner itself, unknown = { .IsKnown = false, .Tool = "SeedSwap" };
@@ -251,35 +290,48 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) c
             is_host = true; // the first switch in it can have been cut off
         return true;
     });
-    if (m_IsSwitching && is_host)
+    const auto has_folder = [&](const char* end) { return HasFolder(title, end) || HasFolder((title & ~EditionBits) | Switch2, end); };
+    // without a state, it isn't known for which title
+    if (m_IsSwitching && (is_host || (!m_HasState && (!m_CanRead || has_folder("")))))
         return unknown;
     if (m_CanReadState && !active)
         return itself;
 
-    // without the files of a game, seedswap takes it for the title itself too
+    // without any files of a game, seedswap takes it for the title itself too. with only some of them, it was cut off
     u64 program = 0;
+    bool is_whole = false;
     for (const u64 id : { title, (title & ~EditionBits) | Switch2 })
     {
-        const char* end = is_covered ? ".kept" : "";
         if (!m_CanRead)
             return unknown;
-        if (!HasFolder(id, end))
-            continue;
-        std::vector<FileEntry> files;
-        if (R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(id)) + end, &files)))
-            return unknown;
-        const auto has = [&](const char* name) { return std::any_of(files.begin(), files.end(), [&](const FileEntry& file) { return strcasecmp(file.Name.c_str(), name) == 0; }); };
-        if (has("exefs.nsp") && has("romfs.bin"))
+        for (const char* end : { "", ".kept" })
+        {
+            if (!HasFolder(id, end) || (*end != 0 && !is_covered))
+                continue;
+            std::vector<FileEntry> files;
+            if (R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(id)) + end, &files)))
+                return unknown;
+            // the other tool's files are there, but seedswap can put its own over them
+            if (*end == 0 && is_covered && !HasParked(files))
+                continue;
+            const bool has_code = HasName(files, "exefs.nsp"), has_files = HasName(files, "romfs.bin");
+            if (!has_code && !has_files && !HasName(files, "exefs.seedswap"))
+                continue;
             program = id;
+            is_whole = has_code && has_files;
+            break;
+        }
     }
-    if (program == 0)
+    const bool is_named = active && !active->empty() && *active != "seedsow" && !active->starts_with("host-") && !active->starts_with('.') && active->find('/') == std::string::npos;
+    // the title can have mods with one of these files
+    if (program == 0 || (!is_whole && !is_named && m_CanReadState))
         return itself;
     // files of a game, but it isn't known which one
-    if (!m_CanReadState || !m_PlayUser || !active || active->empty() || *active == "seedsow" || active->starts_with("host-") || active->starts_with('.') || active->find('/') != std::string::npos)
+    if (!is_whole || !m_CanReadState || !m_PlayUser || !is_named)
         return unknown;
 
     std::optional<std::string> info;
-    if (!ReadText(m_Sd, m_Data + "/games/" + *active + "/game.ini", &info))
+    if (!ReadSwapText(m_Sd, m_Data + "/games/" + *active + "/game.ini", &info))
         return unknown;
     const std::string text = info.value_or("");
     u64 id = 0;
@@ -289,7 +341,19 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) c
     if (id != 0 && (id == program || ((id & EditionBits) == Switch2 && GetGameId(id) == program)))
         return itself;
     std::string name = FindValue(text, "name").value_or("");
-    return { .Id = id != 0 ? GetGameId(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
+    return { .Id = id != 0 ? GetFirstEdition(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
+}
+
+// both tools move the files of the game back before the save is, and also what was there before. so if they are gone, it's not clear
+// which save is there. the folder itself can stay, with files that aren't from them
+bool Owners::IsInPlace(const Place& place) const
+{
+    std::vector<FileEntry> files;
+    if (!m_CanRead || !HasFolder(place.Folder) || (place.HasKept && !HasFolder(place.Folder, ".kept")) || R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(place.Folder)), &files)))
+        return false;
+    static constexpr const char* names[] = { "exefs", "exefs.nsp", "romfs", "romfs.bin", "romfs.layer.bin", "romfs.whole", "romfs.replace", "nx2.ini" };
+    // an installed game with another save can have nothing in it
+    return files.empty() || std::any_of(std::begin(names), std::end(names), [&](const char* name) { return HasName(files, name); });
 }
 
 Owner Owners::Find(u64 title, const AccountUid& user, int index) const
@@ -302,8 +366,7 @@ Owner Owners::Find(u64 title, const AccountUid& user, int index) const
         const bool can_be = place.Title == 0 && (!m_CanRead || HasFolder(title) || HasFolder((title & ~EditionBits) | Switch2));
         if (!can_be && (place.Title == 0 || !IsSameGame(place.Title, title)))
             continue;
-        // its files are moved back before the save is, so without them it's doing that. what was there before comes back then too
-        const bool is_there = m_CanRead && HasFolder(place.Folder) && (!place.HasKept || HasFolder(place.Folder, ".kept"));
+        const bool is_there = IsInPlace(place);
         // two of them can't both be right
         if (place.Swaps == Swap_Unknown || (place.Swaps == Swap_Yes && (!is_there || swapped != nullptr)))
             return { .IsKnown = false, .Tool = place.Game.Tool };
@@ -312,6 +375,12 @@ Owner Owners::Find(u64 title, const AccountUid& user, int index) const
         is_covered = is_covered || is_there;
     }
     if (swapped != nullptr)
+    {
+        std::vector<FileEntry> files;
+        // a game of seedswap was put over it since
+        if (R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(swapped->Folder)), &files)) || HasParked(files))
+            return { .IsKnown = false, .Tool = "SeedSwap" };
         return swapped->Game;
+    }
     return index == 0 ? FindSeedSwap(title, user, is_covered) : Owner();
 }

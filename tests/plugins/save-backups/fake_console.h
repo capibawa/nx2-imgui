@@ -47,6 +47,7 @@ static bool   g_IsStorageFull;     // the console's
 static bool   g_HasUnmarkedCommit; // of a save, without a restoring.txt
 static int    g_InUse;             // how often opening a save still fails
 static int    g_OpenFiles, g_OpenClocks, g_OpenAccounts;
+static bool   g_CantListSaves;
 static bool   g_HasMisusedSave;    // a game has the save, but it was opened
 
 static constexpr Result FakeNotFound = MAKERESULT(2, 1), FakeExists = MAKERESULT(2, 2), FakeInUse = MAKERESULT(2, 7), FakeError = MAKERESULT(2, 5000);
@@ -303,7 +304,7 @@ static Result OpenFakeSave(FsFileSystem* out, const FsSaveDataAttribute* attribu
 }
 Result fsOpenSaveDataFileSystem(FsFileSystem* out, FsSaveDataSpaceId, const FsSaveDataAttribute* attribute) { return OpenFakeSave(out, attribute, false); }
 Result fsOpenReadOnlySaveDataFileSystem(FsFileSystem* out, FsSaveDataSpaceId, const FsSaveDataAttribute* attribute) { return OpenFakeSave(out, attribute, true); }
-Result fsOpenSaveDataInfoReader(FsSaveDataInfoReader* out, FsSaveDataSpaceId) { out->Next = 0; return 0; }
+Result fsOpenSaveDataInfoReader(FsSaveDataInfoReader* out, FsSaveDataSpaceId) { out->Next = 0; return g_CantListSaves ? FakeError : 0; }
 Result fsSaveDataInfoReaderRead(FsSaveDataInfoReader* reader, FsSaveDataInfo* out, size_t max, s64* out_count)
 {
     for (*out_count = 0; *out_count < (s64)max && reader->Next < g_Saves.size(); (*out_count)++)

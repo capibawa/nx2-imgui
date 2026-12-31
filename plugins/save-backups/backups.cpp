@@ -149,7 +149,7 @@ static SaveBackups* FindSave(Library* library, u64 id, const std::string& key)
 {
     for (GameBackups& game : *library)
         for (SaveBackups& save : game.Saves)
-            if (game.Id == id && save.Key == key)
+            if (save.Id == id && save.Key == key)
                 return &save;
     return nullptr;
 }
@@ -169,10 +169,10 @@ static SaveBackups* FindOrAddSave(Library* library, u64 id, const std::string& k
 {
     if (SaveBackups* save = FindSave(library, id, key); save != nullptr)
         return save;
-    auto game = std::find_if(library->begin(), library->end(), [&](const GameBackups& game) { return game.Id == id; });
+    auto game = std::find_if(library->begin(), library->end(), [&](const GameBackups& game) { return IsSameGame(game.Id, id); });
     if (game == library->end())
         game = library->insert(game, GameBackups{ id, {} });
-    return &game->Saves.emplace_back(SaveBackups{ key, {}, false });
+    return &game->Saves.emplace_back(SaveBackups{ .Id = id, .Key = key });
 }
 
 // newest first
@@ -202,8 +202,8 @@ static bool RemoveEmpty(FsFileSystem* sd, Library* library)
     {
         const bool is_empty = std::all_of(game.Saves.begin(), game.Saves.end(), [](const SaveBackups& save) { return save.Backups.empty(); });
         for (const SaveBackups& save : game.Saves)
-            if (is_empty && save.IsIncomplete)
-                ok = RemoveMarker(sd, game.Id, save.Key) && ok; // or it would be about the next backups
+            if (is_empty && save.IsIncomplete && !save.HasUnread)
+                ok = RemoveMarker(sd, save.Id, save.Key) && ok; // or it would be about the next backups
         std::erase_if(game.Saves, [&](const SaveBackups& save) { return save.Backups.empty() && (is_empty || !save.IsIncomplete); });
     }
     std::erase_if(*library, [](const GameBackups& game) { return game.Saves.empty(); });
@@ -270,6 +270,8 @@ static bool ReadSave(FsFileSystem* sd, u64 id, const std::string& key, const Lib
     const bool ok = ForEachFolder(sd, GetPath(id, key), can_go_on, [&](const std::string& name) { return ReadBackup(sd, { id, key, name }, known, out); }, &has_marker);
     if (has_marker)
         FindOrAddSave(out, id, key)->IsIncomplete = true;
+    if (SaveBackups* save = FindSave(out, id, key); save != nullptr)
+        save->HasUnread = !ok;
     return ok;
 }
 
@@ -289,7 +291,7 @@ bool Backups_Read(Library* library, const CanGoOn& can_go_on)
     if (!can_go_on())
         return false;
     // the backups can have been deleted by hand
-    const bool is_clean = !ok || RemoveEmpty(sd, &read);
+    const bool is_clean = RemoveEmpty(sd, &read);
     *library = std::move(read);
     return ok && is_clean;
 }
@@ -493,21 +495,29 @@ static void SetComplete(FsFileSystem* sd, Library* library, u64 id, const std::s
     RemoveEmpty(sd, library);
 }
 
+// also if it has the save of another game now
+static bool HasTitle(const std::vector<Save>& saves, u64 title, std::string_view user)
+{
+    return std::any_of(saves.begin(), saves.end(), [&](const Save& save) { return save.Title == title && GetUserKey(save.Key) == user; });
+}
+
 bool Backups_Played(Library* library, u64 title, const std::vector<Save>& saves)
 {
     FsFileSystem* sd = GetSdCard();
-    std::vector<std::pair<u64, std::string>> played;
+    std::vector<SavePlace> played;
     for (const GameBackups& game : *library)
         for (const SaveBackups& save : game.Saves)
         {
-            const auto now = std::find_if(saves.begin(), saves.end(), [&](const Save& other) { return IsSameGame(other.Title, title) && GetUserKey(other.Key) == GetUserKey(save.Key); });
+            // an edition without a save of its own uses the other one's
+            const bool has_own = HasTitle(saves, title, GetUserKey(save.Key));
+            const bool is_there = std::any_of(saves.begin(), saves.end(), [&](const Save& now) { return now.IsKnown && now.Id == save.Id && now.Key == save.Key && (has_own ? now.Title == title : IsSameGame(now.Title, title)); });
             // the title can have the save of another game now. or none, if it was deleted
-            const bool was_played = now != saves.end() ? now->IsKnown && now->Id == game.Id && now->Key == save.Key : IsSameGame(game.Id, title) && GetUserKey(save.Key) == save.Key;
-            if (sd != nullptr && save.IsIncomplete && was_played)
-                played.push_back({ game.Id, save.Key });
+            const bool was_deleted = !is_there && IsSameGame(save.Id, title) && GetUserKey(save.Key) == save.Key && !HasTitle(saves, save.Id, save.Key);
+            if (sd != nullptr && save.IsIncomplete && (is_there || was_deleted))
+                played.push_back({ save.Id, save.Key });
         }
-    for (const auto& [id, key] : played)
-        SetComplete(sd, library, id, key);
+    for (const SavePlace& save : played)
+        SetComplete(sd, library, save.Id, save.Key);
     return !played.empty();
 }
 
@@ -538,19 +548,37 @@ static Result Replace(const Save& save, const Backup& backup, const Folder& from
     return R_SUCCEEDED(rc) ? Files_ReadContents({ &open.Fs, "" }, [] { return true; }, out) : rc;
 }
 
-// why there is no save to restore in
-static Outcome ExplainMissing(FsFileSystem* sd, Library* library, const std::vector<Save>& saves, u64 id, const std::string& key)
+Outcome Backups_ExplainMissing(const Library& library, const std::vector<Save>& saves, u64 id)
 {
-    if (GetUserKey(key) != key)
-        return Outcome_NotThere;
-    const auto now = std::find_if(saves.begin(), saves.end(), [&](const Save& save) { return IsSameGame(save.Title, id) && GetUserKey(save.Key) == key; });
-    if (now != saves.end())
-        return now->IsKnown ? Outcome_NotThere : LogUnclear(*now);
-    SetComplete(sd, library, id, key); // it was deleted
+    bool is_replaced = false;
+    for (const Save& save : saves)
+    {
+        if (!IsSameGame(save.Title, id))
+            continue;
+        if (!save.IsKnown)
+            return LogUnclear(save);
+        is_replaced = true;
+    }
+    const bool was_elsewhere = std::any_of(library.begin(), library.end(), [&](const GameBackups& game)
+    {
+        return IsSameGame(game.Id, id) && std::any_of(game.Saves.begin(), game.Saves.end(), [](const SaveBackups& save) { return GetUserKey(save.Key) != save.Key; });
+    });
+    if (!is_replaced && !was_elsewhere)
+        return Outcome_NoSave;
+    // it can be the game that a tool is putting somewhere right now
+    const auto unclear = std::find_if(saves.begin(), saves.end(), [](const Save& save) { return !save.IsKnown; });
+    return !is_replaced && unclear != saves.end() ? LogUnclear(*unclear) : Outcome_NotThere;
+}
+
+static Outcome ExplainMissing(FsFileSystem* sd, Library* library, const std::vector<Save>& saves, const SavePlace& target)
+{
+    if (GetUserKey(target.Key) != target.Key || HasTitle(saves, target.Id, target.Key))
+        return Backups_ExplainMissing(*library, saves, target.Id);
+    SetComplete(sd, library, target.Id, target.Key); // it was deleted
     return Outcome_NoSave;
 }
 
-Outcome Backups_Restore(Library* library, const BackupPlace& place, const std::string& key, const std::string& game, const std::function<CanGoOn(u64)>& get_can_go_on, std::string* out_old)
+Outcome Backups_Restore(Library* library, const BackupPlace& place, const SavePlace& target, const std::string& game, const std::function<CanGoOn(u64)>& get_can_go_on, std::string* out_old)
 {
     FsFileSystem* sd = GetSdCard();
     Backup backup;
@@ -564,11 +592,11 @@ Outcome Backups_Restore(Library* library, const BackupPlace& place, const std::s
     std::vector<Save> saves;
     if (const Result rc = Saves_List(&saves); R_FAILED(rc))
         return Fail("list", "the saves", rc);
-    const auto save = std::find_if(saves.begin(), saves.end(), [&](const Save& save) { return save.IsKnown && IsSameGame(save.Id, place.Id) && save.Key == key; });
-    if (GetUserKey(key) != GetUserKey(place.Key))
+    const auto save = std::find_if(saves.begin(), saves.end(), [&](const Save& save) { return save.IsKnown && save.Id == target.Id && save.Key == target.Key; });
+    if (!IsSameGame(target.Id, place.Id) || GetUserKey(target.Key) != GetUserKey(place.Key))
         return Outcome_Failed;
     if (save == saves.end())
-        return ExplainMissing(sd, library, saves, place.Id, key);
+        return ExplainMissing(sd, library, saves, target);
     const auto set_complete = [&] { SetComplete(sd, library, save->Id, save->Key); };
     const CanGoOn can_go_on = get_can_go_on(save->Title);
 

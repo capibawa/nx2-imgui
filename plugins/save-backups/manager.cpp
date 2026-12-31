@@ -28,7 +28,7 @@ struct Task
     BackupPlace Place;
     std::string Label;
     bool        IsKept;
-    std::string Key; // to restore in, or empty for the save it is from
+    SavePlace   Target; // to restore in, or without a key for the save it is from
 };
 
 static Thread            g_Thread;
@@ -144,7 +144,6 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
     const bool was_closed = task.Type == Task_Closed;
     const Settings settings = GetSettings();
     bool has_any = false, is_left_out = settings.IsLeftOut(task.Id);
-    report->Result = Outcome_NoSave;
     for (const Save& save : saves)
     {
         if (!IsSameGame(was_closed ? save.Title : save.Id, task.Id))
@@ -166,6 +165,8 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         report->Game = name;
         has_any = true;
     }
+    if (!has_any)
+        report->Result = was_closed ? Outcome_NoSave : Backups_ExplainMissing(g_Library, saves, task.Id);
     return has_any || !was_closed || !is_left_out;
 }
 
@@ -244,7 +245,11 @@ static Report Run(const Task& task)
     case Task_Restore:
         report.Game = GetName(task.Place);
         SetWorking(task.Type, report.Game);
-        report.Result = Try([&] { return Backups_Restore(&g_Library, task.Place, task.Key.empty() ? task.Place.Key : task.Key, report.Game, WhileClosed, &report.OldSave); });
+        report.Result = Try([&]
+        {
+            const SavePlace target = task.Target.Key.empty() ? SavePlace{ task.Place.Id, task.Place.Key } : task.Target;
+            return Backups_Restore(&g_Library, task.Place, target, report.Game, WhileClosed, &report.OldSave);
+        });
         LogResult(task, report);
         break;
     case Task_Edit:   report.Result = Backups_Edit(&g_Library, task.Place, task.Label, task.IsKept) ? Outcome_Done : Outcome_Failed; break;
@@ -275,6 +280,9 @@ static void Finish(const Report& report, bool was_asked)
     g_Manager.Working = Task_None;
     if (report.Type == Task_None)
     {
+        // what was done before it
+        if (g_Tasks.empty())
+            g_Manager.Games = g_Library;
         mutexUnlock(&g_Lock);
         return;
     }
@@ -311,11 +319,12 @@ static void ShowIncomplete()
             }
 }
 
-// which games have a save now, and which one is played
-static std::vector<Save> ReadTargets()
+// which games have a save now, and which one is played. returns false if they can't be read
+static bool ReadTargets(std::vector<Save>* out = nullptr)
 {
     std::vector<Save> saves;
-    if (const Result rc = Saves_List(&saves); R_FAILED(rc))
+    const Result rc = Saves_List(&saves);
+    if (R_FAILED(rc))
         Overlay_Log("can't list the saves: 0x%x", rc);
     std::vector<Target> targets;
     u64 playing = g_Playing;
@@ -323,7 +332,7 @@ static std::vector<Save> ReadTargets()
     for (const Save& save : saves)
     {
         if (save.IsKnown)
-            targets.push_back({ save.Id, save.Key, save.Tool });
+            targets.push_back({ { save.Id, save.Key }, save.Tool });
         if (g_Playing != 0 && IsSameGame(save.Title, g_Playing) && save.IsKnown && save.Id != save.Title)
         {
             playing = save.Id;
@@ -336,7 +345,9 @@ static std::vector<Save> ReadTargets()
     g_Manager.RunningName = name;
     g_Manager.Targets = std::move(targets);
     mutexUnlock(&g_Lock);
-    return saves;
+    if (out != nullptr)
+        *out = std::move(saves);
+    return R_SUCCEEDED(rc);
 }
 
 static void FindClosedGames()
@@ -345,8 +356,8 @@ static void FindClosedGames()
     for (const Seen& seen : std::exchange(g_Seen, {}))
     {
         const u64 closed = std::exchange(g_Playing, seen.Id), since = std::exchange(g_PlayingSince, seen.At);
-        const std::vector<Save> saves = ReadTargets();
-        const bool was_incomplete = seen.Id != 0 && Backups_Played(&g_Library, seen.Id, saves);
+        std::vector<Save> saves;
+        const bool was_incomplete = ReadTargets(&saves) && seen.Id != 0 && Backups_Played(&g_Library, seen.Id, saves);
         mutexLock(&g_Lock);
         g_NeedsRead |= was_incomplete;
         if (closed != 0 && g_WantedSettings.BacksUp)
@@ -469,14 +480,14 @@ static void Add(Task task)
 void Manager_Dismiss() { g_Manager.Last = {}; }
 void Manager_Make(u64 id) { Add({ .Type = Task_Make, .Id = id }); }
 void Manager_MakeAll() { Add({ .Type = Task_MakeAll }); }
-void Manager_Restore(const BackupPlace& place, const std::string& key) { Add({ .Type = Task_Restore, .Place = place, .Key = key }); }
+void Manager_Restore(const BackupPlace& place, const SavePlace& target) { Add({ .Type = Task_Restore, .Place = place, .Target = target }); }
 
 // calls change with the list that has it
 template<typename F> static void Change(const BackupPlace& place, F&& change)
 {
     for (GameBackups& game : g_Manager.Games)
         for (SaveBackups& save : game.Saves)
-            if (game.Id == place.Id && save.Key == place.Key)
+            if (save.Id == place.Id && save.Key == place.Key)
                 change(save.Backups);
 }
 

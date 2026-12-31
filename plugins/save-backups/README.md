@@ -33,13 +33,15 @@ If you deleted your save, the plugin has nothing to replace. Start the game once
 
 A backup always goes back to the user it was made from. You can't use it for someone else, or for a user you added again after a reset or on another console.
 
+Some games have two saves, one for the Switch 1 edition and one for the Switch 2 edition. Their backups are on the same page, and each one says which edition it's from. It goes back to that edition unless you choose the other one.
+
 If you start kaiHEN with a save of Seedsow Lullaby or SmileBASIC 4, be careful with backups of that game. One from before you set it up doesn't have what kaiHEN needs, so kaiHEN won't start after you restore it. The menu reminds you of this before it replaces the save.
 
 Be careful with games you play online. If your save suddenly goes back to an earlier point, the game may take that for cheating.
 
 ## Games in another title's place
 
-SeedSwap, nx2-layered and nx2-flow can start a game in the place of one you have installed. While it's there, its save is in the save of the installed game. The plugin reads the files of these tools to find out which game a save is from, so the backup is listed under the game you played.
+SeedSwap, nx2-layered and nx2-flow can start a game in the place of one you have installed. While it's there, its save is in the save of the installed game. The plugin reads the files of these tools to find out which game a save is from, so the backup is listed under the game you played. The tool has put the installed game's own save away until then, so you can't back that one up before you switch back.
 
 You can only restore a backup like that while its game is in place. If the menu says that another game is there, switch to yours first.
 
@@ -67,14 +69,14 @@ Copy the folder `/config/nx2-imgui-save-backups/backups`, for example with the [
 ## If something doesn't work
 
 - **Save not backed up:** something went wrong after you closed the game. The SD card may be full. To find out what it is, open the menu, choose the game and press "Back up now".
-- **Can't tell which game has this save:** SeedSwap, nx2-layered or nx2-flow was interrupted while it switched games, so the save could be from either one. The plugin leaves it alone until that's sorted out. Open the tool you used and switch again, then try the backup once more.
-- **Save incomplete:** a restore was cut off, for example because the power went out, so only a part of the save was replaced. Restore a backup before you start the game. The save you had before is in the list too. If you've already played the game with the plugin turned off and your save was fine, you can ignore this. The message goes away when you start the game.
+- **Can't tell which game has this save:** SeedSwap, nx2-layered or nx2-flow was interrupted while it switched games, so the save could be from either one. The plugin leaves it alone until that's sorted out. With nx2-layered or nx2-flow, open the tool again so that it can put the save back. SeedSwap doesn't switch anymore until the interrupted switch is fixed, and its Log tab tells you what happened. After that, try the backup once more.
+- **Save incomplete:** a restore was cut off, for example because the power went out, so only a part of the save was replaced. Restore a backup before you start the game. The save you had before is in the list too. If the game has more than one save, the menu tells you which one it is, and already has it chosen when you press "Restore". If you've already played the game with the plugin turned off and your save was fine, you can ignore this. The message goes away when you start the game with that save.
 
 For anything else, look at the log, `/logs/nx2-imgui-save-backups.log`.
 
 ## Editing a save
 
-Each game has a folder in `backups`, named after its title ID. In it, there's one for each user, and in there one for each backup, with the save in `files`. If a game was in another title's place, the name of the user's folder has an `@` in it, followed by the name of its save. When a tool doesn't know the title ID of a game, the game's folder has a made-up one that starts with `01ff`.
+Each game has a folder in `backups`, named after its title ID. In it, there's one for each user, and in there one for each backup, with the save in `files`. A game with a save for each edition has two folders. If a game was in another title's place, the name of the user's folder has an `@` in it, followed by the name of its save. When a tool doesn't know the title ID of a game, the game's folder has a made-up one that starts with `01ff`.
 
 You can edit those files and then restore the backup. Also delete the line that starts with `hash` in its `info.ini`, because the plugin uses it to check that a backup isn't damaged, and wouldn't restore yours.
 

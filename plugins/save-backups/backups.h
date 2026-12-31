@@ -30,18 +30,29 @@ struct Backup
 
 struct SaveBackups
 {
+    u64                 Id; // with the key, its folder. the editions of a game can each have a save
     std::string         Key;
     std::vector<Backup> Backups; // the newest one first. only empty if it's incomplete, and another save of the game has some
     bool                IsIncomplete; // only a part of the save was replaced
+    bool                HasUnread;    // backups that are there but can't be read
 };
 
+// all editions of a game
 struct GameBackups
 {
-    u64                      Id;
+    u64                      Id; // of one of them
     std::vector<SaveBackups> Saves;
 };
 
 using Library = std::vector<GameBackups>;
+
+struct SavePlace
+{
+    u64         Id;
+    std::string Key;
+
+    bool operator==(const SavePlace&) const = default;
+};
 
 struct BackupPlace
 {
@@ -72,16 +83,18 @@ enum Outcome
 bool          Backups_Read(Library* library, const CanGoOn& can_go_on);
 const Backup* Backups_Find(const Library& library, const BackupPlace& place);
 // out is the backup with what is in the save now, a new one or one that was there. not if it fails, and without a name if the save is empty
+// why a game has no save that can be backed up, or a place none to restore in
+Outcome       Backups_ExplainMissing(const Library& library, const std::vector<Save>& saves, u64 id);
 Outcome       Backups_Make(Library* library, const Save& save, const std::string& game, Reason reason, u32 minutes, const CanGoOn& can_go_on, Backup* out);
 // all but max_count of the save, and those that are kept or that is_wanted returns true for
 void          Backups_DeleteOld(Library* library, const BackupPlace& newest, int max_count, const std::function<bool(const BackupPlace&)>& is_wanted);
-// into the save of the same game and user with that key. backs up what is there first. out_old is the name of the backup with it, or
+// into that save, of the same game and user. backs up what is there first. out_old is the name of the backup with it, or
 // empty if it was empty or incomplete. get_can_go_on is asked with the title that has the save
-Outcome       Backups_Restore(Library* library, const BackupPlace& place, const std::string& key, const std::string& game, const std::function<CanGoOn(u64)>& get_can_go_on, std::string* out_old);
+Outcome       Backups_Restore(Library* library, const BackupPlace& place, const SavePlace& target, const std::string& game, const std::function<CanGoOn(u64)>& get_can_go_on, std::string* out_old);
 bool          Backups_Edit(Library* library, const BackupPlace& place, const std::string& label, bool is_kept);
 bool          Backups_Delete(Library* library, const BackupPlace& place);
 
-// a game that ran has its own idea of an incomplete save, so it isn't one anymore. returns if there was one
+// saves are those that are there now. a game that ran has its own idea of an incomplete save, so it isn't one anymore. returns if there was one
 bool          Backups_Played(Library* library, u64 title, const std::vector<Save>& saves);
 
 // "2026-12-30 19.05.12", or empty if the clock can't be read

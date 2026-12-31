@@ -5,7 +5,8 @@
 
 struct Save
 {
-    u64                 Id;    // of the game that it is from. it can be in the save of another title, see owners.h
+    u64                 Id;    // of the game that it is from. it can be in the save of another title, see owners.h. that game has
+                               // the id of its first edition then, whatever is installed, and else it's the title
     std::string         Key;   // whose it is in that game. for a folder
     u64                 Title; // that has it on the console
     bool                IsKnown; // or it isn't known which game it is from, and nobody may touch it
@@ -44,7 +45,7 @@ Result      Saves_GetSpace(const Save& save, SaveSpace* out);
 Result      Saves_Extend(const Save& save, const SaveSpace& space);
 std::string Saves_GetUserName(const Save& save); // empty if it's shared, or if the user is gone
 
-// a switch 2 edition runs with another id than the game it belongs to, and can use its save
+// a switch 2 edition runs with another id than the game it belongs to, and can use its save or have one of its own
 constexpr bool IsSameGame(u64 a, u64 b) { return ((a ^ b) & 0x00FFFFFFFFFFFFFF) == 0; }
 
 // a key is the user, and @ with the slot if it's the save of a game in another title

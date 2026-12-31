@@ -6,7 +6,7 @@
 #include <stdio.h>
 
 #define FOLDER "/config/nx2-imgui-save-backups"
-static constexpr char Root[] = FOLDER "/backups", Marker[] = "restoring.txt"; // in the folder of a save
+static constexpr char Root[] = FOLDER "/backups", Marker[] = "restoring.txt", HalfName[] = "half.txt"; // in the folder of a save
 static constexpr char Unfinished[] = ".tmp";
 static constexpr int  ClockTries = 10;
 static constexpr s64  ClockAgainNs = 100000000;
@@ -74,6 +74,14 @@ std::string Backups_GetTime()
 
 static constexpr const char* ReasonNames[] = { "closed", "asked", "restoring", "incomplete" };
 
+static void AddContents(std::string& text, const Contents& contents, bool has_hash)
+{
+    Config::Add(text, "files", (int)contents.Files);
+    Config::Add(text, "size", std::to_string(contents.Size));
+    if (has_hash)
+        Config::Add(text, "hash", GetIdText(contents.Hash));
+}
+
 static std::string FormatInfo(const Backup& backup)
 {
     std::string text;
@@ -85,10 +93,7 @@ static std::string FormatInfo(const Backup& backup)
     Config::Add(text, "made", ReasonNames[backup.Made]);
     Config::Add(text, "minutes", (int)backup.Minutes);
     Config::Add(text, "keep", backup.IsKept);
-    Config::Add(text, "files", (int)backup.What.Files);
-    Config::Add(text, "size", std::to_string(backup.What.Size));
-    if (backup.HasHash)
-        Config::Add(text, "hash", GetIdText(backup.What.Hash));
+    AddContents(text, backup.What, backup.HasHash);
     Config::Add(text, "save_size", std::to_string(backup.Space.Data));
     Config::Add(text, "journal_size", std::to_string(backup.Space.Journal));
     return text;
@@ -171,15 +176,28 @@ static void Add(Library* library, u64 id, const std::string& key, const Backup& 
     save->Backups.insert(place, backup);
 }
 
-static bool RemoveMarker(FsFileSystem* sd, u64 id, const std::string& key)
+static bool RemoveFile(FsFileSystem* sd, const std::string& path)
 {
     bool ok = true;
-    const std::string path = GetPath(id, key) + "/" + Marker;
     for (const std::string& file : { path, path + Unfinished })
         if (const Result rc = Files_RemoveFile(sd, file); R_FAILED(rc) && rc != FsNotFound)
             ok = LogFailure("remove", file, rc);
     Commit(sd);
     return ok;
+}
+
+static bool RemoveHalf(FsFileSystem* sd, SaveBackups* save)
+{
+    if (!RemoveFile(sd, GetPath(save->Id, save->Key) + "/" + HalfName))
+        return false;
+    save->Half.reset();
+    return true;
+}
+
+static bool RemoveMarker(FsFileSystem* sd, u64 id, const std::string& key)
+{
+    const std::string path = GetPath(id, key) + "/";
+    return RemoveFile(sd, path + HalfName) && RemoveFile(sd, path + Marker);
 }
 
 // removes saves without backups. one that is incomplete stays while the game has backups that can be restored in it
@@ -252,18 +270,32 @@ static bool ReadBackup(FsFileSystem* sd, const BackupPlace& place, const Library
     return true;
 }
 
+static std::optional<Contents> ReadHalf(FsFileSystem* sd, u64 id, const std::string& key)
+{
+    const std::string path = GetPath(id, key) + "/" + HalfName;
+    std::string text;
+    if (const Result rc = Files_ReadText(sd, path, &text); R_FAILED(rc))
+    {
+        if (rc != FsNotFound)
+            LogFailure("read", path, rc);
+        return std::nullopt;
+    }
+    Backup half = {};
+    return ParseInfo(text, &half).empty() && half.HasHash ? std::optional(half.What) : std::nullopt;
+}
+
 static bool ReadSave(FsFileSystem* sd, u64 id, const std::string& key, const Library& known, const CanGoOn& can_go_on, Library* out)
 {
     bool has_marker = false;
     const bool ok = ForEachFolder(sd, GetPath(id, key), can_go_on, [&](const std::string& name) { return ReadBackup(sd, { id, key, name }, known, out); }, &has_marker);
     if (has_marker)
-        FindOrAddSave(out, id, key)->IsIncomplete = true;
-    if (SaveBackups* save = FindSave(out, id, key); save != nullptr)
     {
-        save->HasUnread = !ok;
-        if (const SaveBackups* before = FindSave(const_cast<Library*>(&known), id, key); before != nullptr)
-            save->Half = before->Half;
+        SaveBackups* save = FindOrAddSave(out, id, key);
+        save->IsIncomplete = true;
+        save->Half = ReadHalf(sd, id, key);
     }
+    if (SaveBackups* save = FindSave(out, id, key); save != nullptr)
+        save->HasUnread = !ok;
     return ok;
 }
 
@@ -474,6 +506,9 @@ static bool SetIncomplete(FsFileSystem* sd, Library* library, const Save& save, 
 {
     SaveBackups* backups = FindOrAddSave(library, save.Id, save.Key);
     const std::string path = GetPath(save.Id, save.Key);
+    // or if this is cut off, it would look like the game has saved
+    if (!RemoveHalf(sd, backups))
+        return false;
     if (backups->IsIncomplete)
         return true;
     if (const Result rc = Files_MakeFolder(sd, path); R_FAILED(rc))
@@ -505,7 +540,7 @@ static Result ReadContents(const Save& save, const CanGoOn& can_go_on, Contents*
     return R_SUCCEEDED(rc) ? Files_ReadContents({ &open.Fs, "" }, can_go_on, out) : rc;
 }
 
-Outcome Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves, const std::function<CanGoOn(u64)>& get_can_go_on)
+Outcome Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves, bool has_played, const std::function<CanGoOn(u64)>& get_can_go_on)
 {
     FsFileSystem* sd = GetSdCard();
     if (sd == nullptr)
@@ -517,7 +552,7 @@ Outcome Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves
         {
             if (!save.IsIncomplete)
                 continue;
-            const auto now = std::find_if(saves.begin(), saves.end(), [&](const Save& now) { return now.IsKnown && now.Replaced.empty() && now.Id == save.Id && now.Key == save.Key; });
+            const auto now = std::find_if(saves.begin(), saves.end(), [&](const Save& now) { return now.IsKnown && now.Id == save.Id && now.Key == save.Key; });
             if (now == saves.end())
             {
                 // or a tool has put it aside
@@ -525,11 +560,28 @@ Outcome Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves
                     complete.push_back({ save.Id, save.Key }); // it was deleted
                 continue;
             }
+            // what another game writes into it doesn't make it complete
+            if (!now->Replaced.empty())
+            {
+                if (save.Half)
+                    RemoveHalf(sd, &save);
+                continue;
+            }
+            if (save.Half && !has_played)
+                continue;
             Contents contents;
             if (const Result rc = ReadContents(*now, get_can_go_on(now->Title), &contents); R_FAILED(rc))
                 outcome = Fail("read", GetName(*now), rc);
+            else if (!Saves_IsStillFrom(*now))
+                continue;
             else if (!save.Half)
+            {
                 save.Half = contents;
+                std::string text;
+                AddContents(text, contents, true);
+                const std::string path = GetPath(save.Id, save.Key) + "/" + HalfName;
+                (void)ReplaceFile(path, text); // or it's only known until the list is read again
+            }
             else if (*save.Half != contents)
                 complete.push_back({ save.Id, save.Key });
         }
@@ -660,7 +712,8 @@ Outcome Backups_Restore(Library* library, const BackupPlace& place, const SavePl
 
     if (!SetIncomplete(sd, library, *save, place.Name))
     {
-        RemoveMarker(sd, save->Id, save->Key);
+        if (!was_incomplete)
+            RemoveMarker(sd, save->Id, save->Key);
         RemoveEmpty(sd, library);
         return Outcome_Failed;
     }
@@ -669,8 +722,6 @@ Outcome Backups_Restore(Library* library, const BackupPlace& place, const SavePl
     const Result rc = Replace(*save, backup, from, can_go_on, &written, &has_committed);
     if (R_FAILED(rc) && rc != FilesStopped && rc != OtherGame)
         LogFailure("replace", GetName(*save), rc);
-    if (has_committed)
-        FindSave(library, save->Id, save->Key)->Half.reset();
     const bool is_done = R_SUCCEEDED(rc) && written == contents;
     if (is_done || (!has_committed && !was_incomplete))
         set_complete();

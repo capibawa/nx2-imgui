@@ -621,6 +621,64 @@ static void TestUnfinished()
     PlayAndSave(Rally, GetFiles(3));
     Check(!HasMarker(), "but when it saves the next time");
 
+    // the console can be turned off without closing the game
+    leave_half();
+    Run();
+    Restart();
+    Run();
+    Check(HasMarker() && g_HasMessage, "another start doesn't make it complete");
+    g_Program = Rally;
+    Run();
+    SetSave(GetFiles(3));
+    Restart();
+    g_Program = 0;
+    Run();
+    Check(!HasMarker() && !g_HasMessage, "if the game has saved before the console was turned off, it's known at the next start");
+
+    // it's cut off again after what was in it is known
+    leave_half();
+    Run();
+    const BackupPlace again = FindBackupOf(GetFiles(1));
+    const int commits = g_Saves[0].Commits;
+    g_AtStep = AtStep_PowerCut;
+    for (int step = 0; g_Saves[0].Commits == commits; step++)
+        try
+        {
+            g_StepsLeft = step;
+            Run({ .Type = Task_Restore, .Place = again });
+        }
+        catch (PowerCut&)
+        {
+            Reboot();
+        }
+    g_StepsLeft = -1;
+    const bool is_whole = g_Saves[0].Committed == GetFiles(1);
+    Restart();
+    Run();
+    Check(!is_whole && HasMarker() && g_HasMessage, "if restoring it is cut off again, that isn't taken for a change by the game");
+
+    // seedswap replaces the save before it says so
+    leave_half();
+    Run();
+    const Tree half_save = g_Saves[0].Committed;
+    SetSave(GetFiles(5));
+    Manager_Open();
+    Run();
+    Check(HasMarker(), "opening the menu while a tool replaces the save doesn't make it complete");
+    SetSave(half_save);
+    Play(Rally);
+    Check(HasMarker(), "it's still incomplete when it's back");
+    SetFile("/nx2/.layered", "moss 0100000000010000 0 0100000000010000 0 1\n");
+    SetFile("/nx2/moss/direct.txt", "01000000000a0000 1 Moss Harbor\n");
+    SetFile("/kaihen/contents/0100000000010000/exefs/main", "code");
+    PlayAndSave(Rally, GetFiles(6));
+    RemoveFiles("/nx2");
+    RemoveFiles("/kaihen");
+    Play(Rally);
+    Check(HasMarker(), "or if only another game has written into it");
+    PlayAndSave(Rally, GetFiles(3));
+    Check(!HasMarker(), "until its own game saves");
+
     leave_half();
     Run();
     g_Saves.clear();

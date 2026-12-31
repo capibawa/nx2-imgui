@@ -119,10 +119,10 @@ template<typename F> static Outcome Try(F&& run)
     return Explain(outcome);
 }
 
-static void CheckIncomplete(const std::vector<Save>& saves)
+static void CheckIncomplete(const std::vector<Save>& saves, bool has_played)
 {
     // it logs what fails, and those saves stay incomplete
-    (void)Try([&] { return Backups_CheckIncomplete(&g_Library, saves, WhileClosed); });
+    (void)Try([&] { return Backups_CheckIncomplete(&g_Library, saves, has_played, WhileClosed); });
 }
 
 // the user can have changed it while the new one was made. if the plugin stops, the next backup deletes it
@@ -287,8 +287,8 @@ static Report Run(const Task& task)
             const SavePlace target = task.Target.Key.empty() ? SavePlace{ task.Place.Id, task.Place.Key } : task.Target;
             return Backups_Restore(&g_Library, task.Place, target, report.Game, WhileClosed, &report.OldSave);
         });
-        if (report.Result == Outcome_Incomplete && R_SUCCEEDED(Saves_List(&saves)))
-            CheckIncomplete(saves);
+        if (R_SUCCEEDED(Saves_List(&saves)))
+            CheckIncomplete(saves, false);
         LogResult(task, report);
         break;
     case Task_Edit:   report.Result = Backups_Edit(&g_Library, task.Place, task.Label, task.IsKept) ? Outcome_Done : Outcome_Failed; break;
@@ -431,20 +431,20 @@ static void FindClosedGames()
     }
     if (!was_closed || !can_list)
         return;
-    CheckIncomplete(saves);
+    CheckIncomplete(saves, true);
     mutexLock(&g_Lock);
     if (g_Tasks.empty())
         g_Manager.Games = g_Library;
     mutexUnlock(&g_Lock);
 }
 
-static void Read()
+static void Read(bool is_start)
 {
     const bool can_read = Backups_Read(&g_Library, [] { return !g_IsStopping; });
     const std::string now = Backups_GetTime();
     std::vector<Save> saves;
     if (ReadTargets(&saves)) // a game can have been put in another title since
-        CheckIncomplete(saves);
+        CheckIncomplete(saves, is_start); // the console can have been turned off in a game
     mutexLock(&g_Lock);
     if (g_Tasks.empty())
         g_Manager.Games = g_Library;
@@ -459,7 +459,7 @@ static u64 RunOnce()
 {
     const bool has_started = std::exchange(g_HasStarted, true);
     if (!has_started)
-        Read(); // removes backups that aren't complete, too
+        Read(true); // removes backups that aren't complete, too
     FindClosedGames();
     if (!has_started)
         ShowIncomplete();
@@ -479,7 +479,7 @@ static u64 RunOnce()
     if (has_task)
         Finish(Run(task), task.Type != Task_Closed);
     else if (needs_read)
-        Read();
+        Read(false);
     return has_task ? 0 : is_open ? OpenPollMs : ClosedPollMs;
 }
 

@@ -2,7 +2,7 @@
 // files of the save in files/ and what is known about it in info.ini. <game> is the one that the save is from, also if it was in the
 // save of another title. a folder that isn't complete, or is about to be deleted, ends
 // with .tmp. while a save is replaced, restoring.txt is next to its backups. it stays if the power goes out, as only a part of the
-// save can be there then
+// save can be there then. half.txt says what was in it, to find out if the game has saved since
 #pragma once
 #include "saves.h"
 #include <optional>
@@ -35,7 +35,7 @@ struct SaveBackups
     std::string         Key;
     std::vector<Backup> Backups; // the newest one first. only empty if it's incomplete, and another save of the game has some
     bool                IsIncomplete; // only a part of the save was replaced
-    std::optional<Contents> Half; // what was in it then, if that could be read since. only until the plugin ends
+    std::optional<Contents> Half; // what was in it then, if that could be read since
     bool                HasUnread;    // backups that are there but can't be read
 };
 
@@ -98,8 +98,9 @@ bool          Backups_Edit(Library* library, const BackupPlace& place, const std
 bool          Backups_Delete(Library* library, const BackupPlace& place);
 
 // a save stays incomplete until something else is in it than right after the restore, as its game has saved since then. that it was
-// started isn't enough, it can be another user who played. saves are those that are there now, and the title is asked for like above
-Outcome       Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves, const std::function<CanGoOn(u64)>& get_can_go_on);
+// started isn't enough, it can be another user who played. saves are those that are there now, and the title is asked for like above.
+// has_played is false if no game can have saved since the last time. a tool can be replacing the save then, before it says so
+Outcome       Backups_CheckIncomplete(Library* library, const std::vector<Save>& saves, bool has_played, const std::function<CanGoOn(u64)>& get_can_go_on);
 
 // "2026-12-30 19.05.12", or empty if the clock can't be read
 std::string   Backups_GetTime();

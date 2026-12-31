@@ -47,6 +47,7 @@ private:
     void  ReadGame(const std::string& home, const std::string& slot, const char* tool, Place* out) const;
     bool  HasOwnSlot(const std::string& settings) const;
     bool  IsInPlace(const Place& place) const;
+    bool  IsGone(const Place& place) const;
     void  ReadSeedSwap();
     Owner FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) const;
     bool  HasFolder(u64 title, const char* end = "") const;

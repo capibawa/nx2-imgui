@@ -1029,6 +1029,8 @@ static void TestSeedSwap()
     Check(IsSameGame(FindOwner().Id, Hidden), "a switch 2 edition is the same game");
     SetSwap("0100000000010000", "title_id=0100000000010000\n");
     Check(IsItself(), "a game in its own title isn't swapped");
+    SetFile(SwapSettings, "play_user=\n");
+    Check(IsItself() && IsItself(Rally, 3), "also if no user was chosen for that");
 
     for (const char* file : { "romfs.bin", "exefs.nsp" })
     {
@@ -1109,6 +1111,7 @@ static void TestNx2()
     AddSave(Rally, 1, {});
     AddSave(Rally, 2, {});
     AddSave(Bay, 1, {});
+    AddSave(Rally, 0, {}, FsSaveDataType_Device);
     const std::string direct = "/nx2/moss/direct.txt", title = "01000000000a0000 1 Moss Harbor\nsave 1 2\n";
     SetLayered("moss 0100000000010000 0 0100000000010000 1 1\n");
     SetFile(direct, title);
@@ -1131,6 +1134,17 @@ static void TestNx2()
     Check(IsReplaced("Moss Harbor") && IsReplaced("Moss Harbor", Rally, 1) && IsItself(Bay, 2), "or use the saves of the title, if they weren't swapped");
     SetFile(direct, "0100000000010000 1 Pepper Rally\n");
     Check(IsItself(), "which are its own in its own place");
+    SetLayered("moss 0100000000010000 0 0100000000010000 0 1\n");
+    SetFile(direct, title);
+    RemoveFiles(Contents_ + "0100000000010000");
+    const bool is_itself = IsItself() && IsItself(Rally, 3);
+    SetFile(Contents_ + "0100000000010000/mods/a", "mod");
+    Check(is_itself && IsItself(), "once the game's files were deleted, nothing writes into them, also before the tool knows");
+    SetLayered("moss 0100000000010000 0 0100000000010000 1 2\n");
+    SetFile(direct, "0100000000010000 1 Pepper Rally\n");
+    Check(FindOwner().Slot == "nx2-moss-save-lfs-2" && IsItself(Rally, 3), "a game with another save in its own place still has the one of all users");
+    SetFile(direct, title);
+    Check(IsReplaced("Moss Harbor", Rally, 3), "but another game writes into that");
     SetLayered("moss 0100000000010000 0\n");
     Check(IsUnknown() && IsItself(Bay, 2), "a swap that was cut off");
     SetFile(direct, title);
@@ -1157,6 +1171,8 @@ static void TestNx2()
     Check(FindOwner().Id == first.Id && FindOwner().Slot == first.Slot && FindOwner().Tool == "nx2-flow", "nx2-flow can swap the same save");
     SetFlow(0, "0100000000010000", "sdmc:/nx2/moss/save-lfs");
     Check(IsReplaced("Moss Harbor") && IsReplaced("Moss Harbor", Rally, 1), "it doesn't say if the game uses the save of the title, or has its own on the sd card");
+    RemoveFiles(Contents_ + "0100000000010000");
+    Check(IsItself(), "that doesn't matter once its files were deleted");
     SetFlow(0, "0000000000000000", "sdmc:/nx2/moss/save-lfs");
     Check(IsUnknown() && IsItself(Bay, 2), "a swap that was cut off there");
     SetFlow(0, "0000000000000000", "");

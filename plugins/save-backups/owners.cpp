@@ -326,7 +326,7 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) c
     if (program == 0 || (!is_whole && !is_named && m_CanReadState))
         return itself;
     // files of a game, but it isn't known which one
-    if (!is_whole || !m_CanReadState || !m_PlayUser || !is_named)
+    if (!is_whole || !m_CanReadState || !is_named)
         return unknown;
 
     std::optional<std::string> info;
@@ -339,10 +339,26 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) c
     // its save isn't swapped then
     if (id != 0 && (id == program || ((id & EditionBits) == Switch2 && GetGameId(id) == program)))
         return itself;
+    if (!m_PlayUser)
+        return unknown;
     std::string name = FindValue(text, "name").value_or("");
     const Owner game = { .Id = id != 0 ? GetFirstEdition(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
     // it only swaps the save of this user, but the others can start the game too
     return !is_other && user != nullptr && memcmp(&*m_PlayUser, user, sizeof(*user)) == 0 ? game : GetReplaced(game);
+}
+
+// of nx2-layered or nx2-flow
+static bool HasGame(const std::vector<FileEntry>& files)
+{
+    static constexpr const char* names[] = { "exefs", "exefs.nsp", "romfs", "romfs.bin", "romfs.layer.bin", "romfs.whole", "romfs.replace", "nx2.ini" };
+    return std::any_of(std::begin(names), std::end(names), [&](const char* name) { return HasName(files, name); });
+}
+
+// the user can delete the files of the game, and the tools only notice that when they are opened again
+bool Owners::IsGone(const Place& place) const
+{
+    std::vector<FileEntry> files;
+    return m_CanRead && (!HasFolder(place.Folder) || (R_SUCCEEDED(Files_List(m_Sd, Contents + ("/" + GetIdText(place.Folder)), &files)) && !HasGame(files)));
 }
 
 // both tools move the files of the game back before the save is, and also what was there before. so if they are gone, it's not clear
@@ -352,9 +368,8 @@ bool Owners::IsInPlace(const Place& place) const
     std::vector<FileEntry> files;
     if (!m_CanRead || !HasFolder(place.Folder) || (place.HasKept && !HasFolder(place.Folder, ".kept")) || R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(place.Folder)), &files)))
         return false;
-    static constexpr const char* names[] = { "exefs", "exefs.nsp", "romfs", "romfs.bin", "romfs.layer.bin", "romfs.whole", "romfs.replace", "nx2.ini" };
     // an installed game with another save can have nothing in it
-    return files.empty() || std::any_of(std::begin(names), std::end(names), [&](const char* name) { return HasName(files, name); });
+    return files.empty() || HasGame(files);
 }
 
 Owner Owners::Find(u64 title, const AccountUid* user, int index) const
@@ -373,7 +388,7 @@ Owner Owners::Find(u64 title, const AccountUid* user, int index) const
             return { .IsKnown = false, .Tool = place.Game.Tool };
         if (place.Swaps == Swap_Yes)
             swapped = &place;
-        else if (place.Swaps == Swap_Shared)
+        else if (place.Swaps == Swap_Shared && !IsGone(place))
             shared = &place;
         is_covered = is_covered || is_there;
     }
@@ -385,8 +400,11 @@ Owner Owners::Find(u64 title, const AccountUid* user, int index) const
         const bool is_below = R_SUCCEEDED(rc) && HasParked(files);
         if ((R_FAILED(rc) && rc != FsNotFound) || (is_below && swapped != nullptr))
             return { .IsKnown = false, .Tool = "SeedSwap" };
+        if (!is_below && swapped != nullptr && user != nullptr && place->Title == title)
+            return place->Game;
+        // in its own place, the game only gets another save for the users
         if (!is_below)
-            return swapped != nullptr && user != nullptr && place->Title == title ? place->Game : GetReplaced(place->Game);
+            return IsSameGame(GetGameId(place->Game.Id), title) ? Owner() : GetReplaced(place->Game);
     }
     return FindSeedSwap(title, index == 0 ? user : nullptr, is_covered);
 }

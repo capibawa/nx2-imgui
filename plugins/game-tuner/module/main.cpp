@@ -249,7 +249,7 @@ static int PaceFrame(int interval, s64 speed)
     const u64 now = armGetSystemTick();
     if (Get(g_Link.Command.KeepsFrameRate) || speed == PausedSpeed)
         speed = NormalSpeed;
-    if (rate == FrameRate_Uncapped || (speed == NormalSpeed && rate != FrameRate_120))
+    if (speed == NormalSpeed && rate != FrameRate_120)
     {
         left = 0;
         next = now;
@@ -275,11 +275,10 @@ static int ChooseInterval(int interval)
 {
     switch (GetFrameRate())
     {
-        case FrameRate_30:       return 2;
-        case FrameRate_60:       return 1;
-        case FrameRate_120:
-        case FrameRate_Uncapped: return 0;
-        default:                 return interval;
+        case FrameRate_30:  return 2;
+        case FrameRate_60:  return 1;
+        case FrameRate_120: return 0;
+        default:            return interval;
     }
 }
 

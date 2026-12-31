@@ -60,14 +60,14 @@ static std::string_view Parse(const char* text)
         if (name[0] == '[')
         {
             rate = FrameRate_30;
-            while (rate <= FrameRate_Uncapped && name != "[" + std::string(FrameRateValues[rate]) + "]")
+            while (rate <= FrameRate_120 && name != "[" + std::string(FrameRateValues[rate]) + "]")
                 rate++;
-            return rate <= FrameRate_Uncapped;
+            return rate <= FrameRate_120;
         }
         value = Config::Trim(value);
         const size_t space = std::min(value.find(' '), value.size());
         Change change = { (FrameRate)rate, 0, 0, 0 };
-        if (rate == FrameRate_Own || rate > FrameRate_Uncapped || !Config::ParseWhole(name, &change.Offset, 16) || change.Offset % 4 != 0 || change.Offset >= g_Size ||
+        if (rate == FrameRate_Own || rate > FrameRate_120 || !Config::ParseWhole(name, &change.Offset, 16) || change.Offset % 4 != 0 || change.Offset >= g_Size ||
             !ParseCode(value.substr(0, space), &change.Own) || !ParseCode(Config::Trim(value.substr(space)), &change.Wanted))
             return false;
         // the game only has one own value there

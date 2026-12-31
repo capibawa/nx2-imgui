@@ -169,7 +169,7 @@ int main()
     Check(Code(0x1000) == 0x60606060 && Code(0x2000) == 0x11111111 && Code(0x3000) == 0x11111111, "another frame rate has its own changes");
     Update(FrameRate_120);
     g_Written.clear();
-    Update(FrameRate_Uncapped);
+    Update(FrameRate_30);
     Check(HasOwnCode() && g_Written == std::vector<u64>{ Main + 0x3000, Main + 0x2000, Main + 0x1000 }, "one without any gives the game its own code again, from bottom to top");
 
     Update(FrameRate_120);

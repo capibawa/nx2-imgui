@@ -37,13 +37,13 @@ You can also go to the HOME menu while the game is paused, and close the game fr
 
 ## Changing the frame rate
 
-If a game has 30 fps, you can choose "60 fps" under "Frame rate" and see how it runs. For a game that already has 60, there's "120 fps", or "Uncapped" for as many as the console can draw. The console's own screen can show up to 120 per second.
+If a game has 30 fps, you can choose "60 fps" under "Frame rate" and see how it runs. For a game that already has 60, there's "120 fps", which is the most that the console's own screen can show.
 
 What happens next depends on the game. Some keep their speed and look smoother. Others move everything by the same amount in each frame, so with twice the frames, they run twice as fast. If a game gets too fast, go back to "Game's own".
 
 Often the console can't draw that many frames, and you get something in between, like 40 instead of 60. To make that look smoother in handheld, the plugin also asks for a 120 Hz screen, and for VRR in Switch 2 games.
 
-On a TV, games get 60 fps at most, also with "120 fps" or "Uncapped". For more, the console may have to lower the TV's resolution, and then you'd only see a part of some games.
+On a TV, games get 60 fps at most, even if you choose "120 fps". For more, the console may have to lower the TV's resolution, and then you'd only see a part of some games.
 
 If nothing changes, the game either has a limit that the plugin can't reach, or the console can't draw it any faster.
 
@@ -59,7 +59,7 @@ Some games need a few changes to their code before they can run faster, for exam
 
 Its name is the first 16 digits of the game's build ID, like `0123456789ABCDEF.txt`. If you add it while the game is running, restart the game.
 
-The game only gets the changes while you've chosen a frame rate that the patch is for. The menu then says "Uses the patch for this game". With any other frame rate, the game has its own code again. On a TV, where games get 60 fps at most, "120 fps" and "Uncapped" use the changes for 60, but the menu then says "60 fps at most on a TV" instead. If the patch doesn't fit the game, the plugin doesn't change anything, and `/logs/nx2-imgui-game-tuner.log` says why. If the menu says "Can't change the game's code yet", the plugin can't write the changes at the moment, but it keeps trying.
+The game only gets the changes while you've chosen a frame rate that the patch is for. The menu then says "Uses the patch for this game". With any other frame rate, the game has its own code again. On a TV, where games get 60 fps at most, "120 fps" uses the changes for 60, but the menu then says "60 fps at most on a TV" instead. If the patch doesn't fit the game, the plugin doesn't change anything, and `/logs/nx2-imgui-game-tuner.log` says why. If the menu says "Can't change the game's code yet", the plugin can't write the changes at the moment, but it keeps trying.
 
 Only use patches from people you trust. A bad one can crash the game or damage its save data.
 
@@ -71,7 +71,7 @@ To write one yourself, list the changes below the frame rate that they're for:
 1a2b3c = 7100111f 7100211f
 ```
 
-- The frame rate can be `[30]`, `[60]`, `[120]` or `[uncapped]`, and a file can have several of them.
+- The frame rate can be `[30]`, `[60]` or `[120]`, and a file can have several of them.
 - Each line has a place in the game's main code file, then the four bytes the game has there, then the ones it gets. All of them are hexadecimal, and the bytes are written as one number, the way a disassembler shows an instruction.
 - The game keeps running in the meantime. The changes are made one by one from top to bottom, and taken back from bottom to top, so put those first that the others need.
 

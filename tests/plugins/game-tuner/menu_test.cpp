@@ -277,7 +277,7 @@ int main()
     Check(is_same, "the list and the menu say what is wrong");
     g_Error = 0;
     g_Speed = ready;
-    for (const FrameRate rate : { FrameRate_Own, FrameRate_Uncapped })
+    for (const FrameRate rate : { FrameRate_Own, FrameRate_120 })
     {
         g_Settings.SetFrameRate(1, rate);
         Frames(3);
@@ -288,7 +288,7 @@ int main()
     Check(fits, "and the menu has space for it");
 
     Settings settings;
-    Check(Settings_Parse("frame_rate_0100000000010000 = uncapped\nframe_rate_01000000000a0000 = 30\nshown = 0", settings).empty() && settings.GetFrameRate(0x0100000000010000) == FrameRate_Uncapped &&
+    Check(Settings_Parse("frame_rate_0100000000010000 = 120\nframe_rate_01000000000a0000 = 30\nshown = 0", settings).empty() && settings.GetFrameRate(0x0100000000010000) == FrameRate_120 &&
           settings.GetFrameRate(0x01000000000A0000) == FrameRate_30 && settings.GetFrameRate(5) == FrameRate_Own && settings.Shown == 0, "the frame rates of several games can be read");
     const std::string text = Settings_Format(settings);
     Settings again;

@@ -400,19 +400,13 @@ static void TestFrameRate()
     g_IsOnTv = true;
     g_Status.Handheld = false;
     Update();
-    const bool has_tv_rate = HasRates(1, 1) && g_PatchedRate == FrameRate_60;
-    SetFrameRate(FrameRate_Uncapped);
-    Check(has_tv_rate && HasRates(1, 1) && g_PatchedRate == FrameRate_60, "on a tv, both are 60, also for the patch");
+    Check(HasRates(1, 1) && g_PatchedRate == FrameRate_60, "on a tv, that's 60, also for the patch");
     SetFrameRate(FrameRate_30);
     Check(g_PatchedRate == FrameRate_30, "but not a lower one");
     g_IsOnTv = false;
     g_Status.Handheld = true;
-    SetFrameRate(FrameRate_Uncapped);
-    Check(g_PatchedRate == FrameRate_Uncapped, "in handheld, it's the chosen one again");
-    Show(4);
-    const u64 now = g_Ns;
-    Show(10);
-    Check(g_Ns == now && g_Intervals.back() == 0, "uncapped, nothing makes the game wait");
+    SetFrameRate(FrameRate_120);
+    Check(g_PatchedRate == FrameRate_120, "in handheld, it's the chosen one again");
     SetFrameRate(FrameRate_Own);
     Check(HasRates(0.5, 1) && g_Intervals.back() == 2, "the game can have its own again");
 
@@ -448,8 +442,6 @@ static void TestOldGames()
     Check(ask(0) == Asked(0, 60), "also at 60 fps");
     SetFrameRate(FrameRate_120);
     Check(ask(0) == Asked(1, 120) && ask(1) == Asked(1, 60), "above that, it can show 120 pictures");
-    SetFrameRate(FrameRate_Uncapped);
-    Check(ask(0) == Asked(1, 120), "also uncapped");
     g_HasExtended = false;
     StartGame();
     Show(3);
@@ -480,7 +472,7 @@ static void TestScreen()
     Check(choose(FrameRate_30).empty(), "or for fewer frames");
     Check(choose(FrameRate_60) == List{ "120 hz 7: on", "vrr 7: on" }, "for more, the game asks for 120 hz and vrr");
     Check(choose(FrameRate_120) == List{ "layer 9: 1/120" }, "above 60, each picture can be shorter too");
-    Check(choose(FrameRate_Uncapped).empty(), "it only asks once");
+    Check(choose(FrameRate_120).empty(), "it only asks once");
     Check(choose(FrameRate_Own) == List{ "120 hz 7: off", "vrr 7: off", "layer 9: own" }, "and then everything is as before");
 
     OnSetVrr(display, true);

@@ -13,7 +13,6 @@ enum FrameRate : u32
     FrameRate_30,
     FrameRate_60,
     FrameRate_120,
-    FrameRate_Uncapped,
 };
 
 // from the plugin. each of them works without the others, so it doesn't matter if the game sees one of them a frame later

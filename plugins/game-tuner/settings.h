@@ -29,14 +29,14 @@ struct Settings
 };
 
 // in the file, like frame_rate_0100000000010000 = 60
-static constexpr std::string_view FrameRatePrefix = "frame_rate_", FrameRateValues[] = { "", "30", "60", "120", "uncapped" };
+static constexpr std::string_view FrameRatePrefix = "frame_rate_", FrameRateValues[] = { "", "30", "60", "120" };
 
 inline bool Settings_ParseFrameRate(std::string_view id, std::string_view value, Settings& settings)
 {
     u64 program_id;
     if (id.size() != 16 || !Config::ParseWhole(id, &program_id, 16))
         return false;
-    for (u32 rate = FrameRate_30; rate <= FrameRate_Uncapped; rate++)
+    for (u32 rate = FrameRate_30; rate <= FrameRate_120; rate++)
         if (value == FrameRateValues[rate])
         {
             settings.SetFrameRate(program_id, (FrameRate)rate);

@@ -17,7 +17,7 @@ static constexpr float Width = 520;
 static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 400 };
 
 // like FrameRate
-static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "60 fps", "120 fps", "Uncapped" };
+static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "60 fps", "120 fps" };
 
 static Settings           g_Settings;
 static AutoSave<Settings> g_Save(OwnName);

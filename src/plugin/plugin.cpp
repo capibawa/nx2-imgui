@@ -294,7 +294,9 @@ static Result Run(const OverlayInfo& info)
         info.OnStop();
         Control_Stop();
     }
-    Overlay_Log("stopped");
+    // or the console may still be starting
+    if (was_connected)
+        Overlay_Log("stopped");
     Log_Exit();
     pluginRuntimeExit();
     return 0;

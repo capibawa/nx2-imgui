@@ -26,7 +26,7 @@ Result Overlay_Notify(const OverlayNotification& notification)
     return g_NotifyResult;
 }
 static std::string g_Config;
-bool Overlay_LoadSettings(char* out, size_t size) { snprintf(out, size, "%s", g_Config.c_str()); return true; }
+bool Overlay_LoadSettings(char* out, size_t size) { return (size_t)snprintf(out, size, "%s", g_Config.c_str()) < size; }
 bool Overlay_SaveSettings(const char* text) { g_Config = text; return true; }
 
 static ImGuiWindow* GetWindow(const char* name)
@@ -370,6 +370,12 @@ static void TestWrongSettings()
     g_Config = "count = 1000\n";
     Start();
     Check(g_WantedSettings.Count == 0, "with a mistake in the settings, no backup is deleted");
+    Settings many;
+    for (u64 i = 0; i < 300; i++)
+        many.LeftOut.push_back(0x0100000000000000 + (i << 16));
+    g_Config = Settings_Format(many);
+    Start();
+    Check(g_Settings == many, "a lot of games can be left out");
 }
 
 static void TestMessages()

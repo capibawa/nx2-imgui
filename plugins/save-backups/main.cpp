@@ -732,7 +732,7 @@ static void CloseMenu()
 
 static void Start()
 {
-    g_Save.Load<4096>(g_Settings);
+    g_Save.Load<0x4000>(g_Settings); // with space for a few hundred games that are left out
     // or a mistake in config.ini could delete backups
     if (!g_Save.CanSave())
         g_Settings.Count = 0;

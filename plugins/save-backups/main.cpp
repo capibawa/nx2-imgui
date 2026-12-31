@@ -127,14 +127,14 @@ static std::string GetLogText(const char* text) { return std::string(text) + " S
 static bool HasFailed(const Report& report) { return report.Result != Outcome_Done || report.Failed != 0; }
 
 // a save was backed up, but another game is in the place of others
-static bool HasSkipped(const Report& report) { return report.Type == Task_Make && report.Result == Outcome_Done && report.Skipped != 0; }
+static bool IsPartial(const Report& report) { return report.Type == Task_Make && report.Result == Outcome_Done && report.Replaced != 0; }
 
 // in notifications, and with a name in the list of games
 static const char* GetShortText(const Report& report)
 {
     if (report.Type == Task_MakeAll)
         return HasFailed(report) ? "Not all saves backed up" : "All saves backed up";
-    if (HasSkipped(report))
+    if (IsPartial(report))
         return "Not all saves backed up";
     const bool restores = report.Type == Task_Restore;
     switch (report.Result)
@@ -158,10 +158,10 @@ static StateText GetReportText(const Report& report, const std::string& now)
     {
         if (report.Failed != 0 || report.Result != Outcome_Done)
             return bad(GetLogText(report.Result != Outcome_Done ? "Can't read the saves." : (std::to_string(report.Failed) + (report.Failed == 1 ? " save" : " saves") + " can't be backed up.").c_str()));
-        const std::string rest = report.Skipped != 0 ? "\nClose your game to back it up too." : "";
+        const std::string rest = report.Skipped != 0 ? "\nClose your game to back it up too." : report.Replaced == 1 ? "\nAnother game is in place of one save." : report.Replaced != 0 ? "\nOther games are in place of some saves." : "";
         return report.Done == 0 ? StateText{ Theme::DimColor, "Nothing new to back up." + rest } : good(std::to_string(report.Done) + (report.Done == 1 ? " save" : " saves") + " backed up." + rest);
     }
-    if (HasSkipped(report))
+    if (IsPartial(report))
         return { Theme::BusyColor, "Only some saves could be backed up.\nSwitch to this game first for the rest." };
     switch (report.Result)
     {
@@ -715,7 +715,7 @@ static void DrawMenu()
 static bool ShowReport(const Report& report)
 {
     static Result last;
-    const OverlayNotificationType type = HasFailed(report) ? OverlayNotification_Error : HasSkipped(report) ? OverlayNotification_Warning : OverlayNotification_Good;
+    const OverlayNotificationType type = HasFailed(report) ? OverlayNotification_Error : IsPartial(report) ? OverlayNotification_Warning : OverlayNotification_Good;
     const Result rc = Overlay_Notify({ .Title = GetShortText(report), .Text = report.Game.c_str(), .Type = type });
     if (R_FAILED(rc) && rc != last)
         Overlay_Log("can't show \"%s\": 0x%x", GetShortText(report), rc);

@@ -333,7 +333,7 @@ static void TestWidths()
         for (int result = 0; result <= Outcome_Failed; result++)
             for (const int count : { 0, 1, 2, 100, 101 })
             {
-                const std::string text = GetReportText({ .Type = type, .Result = (Outcome)result, .Game = "Game", .OldSave = "2025-12-27 21.15.00", .Done = count, .Failed = count / 2, .Skipped = count }, "2026-01-01 00.00.00").Text;
+                const std::string text = GetReportText({ .Type = type, .Result = (Outcome)result, .Game = "Game", .OldSave = "2025-12-27 21.15.00", .Done = count, .Failed = count / 2, .Skipped = count == 101 ? count : 0, .Replaced = count }, "2026-01-01 00.00.00").Text;
                 const size_t end = text.find('\n');
                 const bool fits = std::min(end, text.size()) <= max && (end == std::string::npos || (text.size() - end - 1 <= max && text.find('\n', end + 1) == std::string::npos));
                 if (!fits)
@@ -545,7 +545,7 @@ static void TestSwapped()
 }
 
 // seedswap has another game in the place of rally, but only for its first user
-static void TestSkipped()
+static void TestReplaced()
 {
     AddSave(Rally, 2, { { "/save", "other user" } });
     SetSave("replaced");
@@ -564,12 +564,24 @@ static void TestSkipped()
     SetFile("/kaihen/contents/0100000000010000/romfs.bin", "files");
     g_Clock += 3600;
     Open();
+    Press("Back up all");
+    Check(GetFooter() == "2 saves backed up.\nAnother game is in place of one save.", "backing up all says that one was left out");
+    Press("Back up all");
+    Check(GetFooter() == "Nothing new to back up.\nAnother game is in place of one save.", "also if there's nothing new");
+    g_Settings.SetLeftOut(Rally, true);
+    Manager_Set(g_Settings);
+    Press("Back up all");
+    Check(GetFooter() == "Nothing new to back up.", "but not if it isn't wanted anyway");
+    g_Settings.SetLeftOut(Rally, false);
+    Manager_Set(g_Settings);
+    g_Saves.back().Now = g_Saves.back().Committed = { { "/save", "other user again" } };
+    g_Clock += 3600;
     Press(GetGameRow(Rally));
     Press("Back up now");
     Check(GetFooter() == "Only some saves could be backed up.\nSwitch to this game first for the rest.", "it says that the save of one user was skipped");
     g_Page = Page_Games;
     Check(GetFooter() == "Not all saves backed up\nPepper Rally", "and in the list of games, after going back before it was done");
-    ShowReport({ .Type = Task_Make, .Result = Outcome_Done, .Game = "Pepper Rally", .Skipped = 1 });
+    ShowReport({ .Type = Task_Make, .Result = Outcome_Done, .Game = "Pepper Rally", .Replaced = 1 });
     Check(g_Message == "Not all saves backed up, Pepper Rally" && g_MessageType == OverlayNotification_Warning, "or in a notification, if the menu was closed");
     Open();
     Press(GetGameRow(Rally));
@@ -582,6 +594,8 @@ static void TestSkipped()
         RemoveFiles(folder);
     Press("Back up now");
     Check(GetFooter() == "Save backed up.", "once it's switched back, none is skipped");
+    Manager_Delete(GetRows(FindGame(g_Manager, 0x01000000000a0000))[0].Place);
+    Frames(4);
     g_Saves.pop_back();
 }
 
@@ -605,7 +619,7 @@ int main()
     TestIncomplete();
     TestMessages();
     TestSwapped();
-    TestSkipped();
+    TestReplaced();
     TestWidths();
     TestSearch();
     TestWrongSettings();

@@ -152,13 +152,22 @@ static void TestLimits()
 {
     const auto hint = [](FrameRate rate) { return GetFrameRateHint(g_Speed, rate); };
     g_Speed.Status.IsOnTv = true;
+    g_Speed.Command.FrameRate = FrameRate_60;
+    const std::string tv = hint(FrameRate_120);
+    ImGui::PushFont(nullptr, Theme::SmallTextSize);
+    const bool fits = ImGui::CalcTextSize(tv.c_str(), nullptr, false, Width).y <= 2 * Theme::SmallTextSize;
+    ImGui::PopFont();
+    Check(tv == "60 fps at most in TV mode.\nNo change? It may need a patch: 0123456789ABCDEF.txt" && fits, "on a tv, a game can need a patch too");
+    g_Speed.Command.FrameRate = FrameRate_Own;
     Check(hint(FrameRate_40) == "40 fps only works in handheld." && hint(FrameRate_120) == "60 fps at most in TV mode.", "the menu says if a frame rate doesn't work on a tv");
     g_Speed.Status.IsOnTv = false;
     g_Status.Handheld = false;
     g_Speed.Patch = PatchState_Ready;
+    g_Speed.Command.FrameRate = FrameRate_60;
     Check(hint(FrameRate_120) == "60 fps at most in TV mode.\nUses the patch for this game.", "and if a patch is used there");
     g_Status.Handheld = true;
     g_Speed.Patch = PatchState_None;
+    g_Speed.Command.FrameRate = FrameRate_Own;
     g_Speed.Status.IsWithoutNvn = true;
     Check(hint(FrameRate_40) == "40 fps doesn't work in this game." && hint(FrameRate_120) == "This game can only get 60 fps at most.", "or in this game");
     g_Speed.Status.IsWithoutNvn = false;

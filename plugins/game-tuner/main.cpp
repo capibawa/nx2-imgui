@@ -238,11 +238,14 @@ static std::string GetFrameRateHint(const Speed& speed, FrameRate rate)
 {
     if (!speed.CanChange())
         return speed.State == SpeedState_NoModule && rate != FrameRate_Own ? "Restart the game to use it." : GetPatchHint({});
-    const std::string limit = GetLimitHint(speed, rate), patch = GetPatchHint(speed);
-    // with both, each has one line
+    const std::string limit = GetLimitHint(speed, rate);
     if (limit.empty())
-        return patch;
-    return limit + (speed.Patch == PatchState_None ? "" : "\n" + patch);
+        return GetPatchHint(speed);
+    // with both, each has one line
+    if (speed.Command.FrameRate == FrameRate_Own)
+        return limit;
+    const std::string& file = Patches_GetFileName();
+    return limit + "\n" + (speed.Patch != PatchState_None ? GetPatchHint(speed) : "No change? It may need a patch" + (file.empty() ? "." : ": " + file));
 }
 
 static void DrawFrameRate(const Speed& speed)

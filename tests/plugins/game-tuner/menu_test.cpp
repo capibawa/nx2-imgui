@@ -172,7 +172,7 @@ int main()
     const int used = GetMenu()->DrawList->VtxBuffer.Size;
     g_PatchedRate = FrameRate_120;
     Frames(2);
-    Check(failed != used && blocked != failed && blocked != used && used != GetMenu()->DrawList->VtxBuffer.Size && GetMenu()->Size.y == height, "it says if a patch is used, or can't be");
+    Check(failed != used && blocked != failed && blocked != used && blocked != GetMenu()->DrawList->VtxBuffer.Size && used != GetMenu()->DrawList->VtxBuffer.Size && GetMenu()->Size.y == height, "it says if a patch is used, or can't be");
     g_Speed.Patch = PatchState_None;
     TapSpeed(0.25f);
     Check(strcmp(g_Info.OnDescribe(), "50%, 60 fps") == 0, "next to the speed");

@@ -1,40 +1,43 @@
-You can now slow games down, speed them up or pause them, with the new Game Speed plugin. The FPS plugin shows the frame rate without Lite Salt, and the CPU load is back.
+There's a new plugin, Save Backups, which backs up your save each time you close a game. Game Speed is now called Game Tuner and can change the frame rate too, but you have to replace the old plugin yourself. All menus have a new look.
 
 ## Updating
 
-If you have 0.10.0 or later, open "Settings" in the menu and then "Updates". When the update is installed, press "Restart plugins" there. If a game is open, close it and start it again, or you won't see its frame rate. In 0.10.0, you find the updates by choosing the version at the bottom of the menu.
+Open "Settings" in the menu and then "Updates". When the update is installed, press "Restart plugins" there. If a game is open, close it and start it again. If you have 0.11.0 or older, [the 0.12.0 notes](https://github.com/capibawa/nx2-imgui/releases/tag/v0.12.0) say how to update.
 
-In 0.10.0 and 0.11.0, you can't get to the updates if only one of your plugins has a menu. Then replace all files in `kaihen/plugins` with the ones from the zip, and restart kaiHEN. Your settings and saved codes stay as they are. Do the same if you have a version before 0.10.0, and read [the 0.10.0 notes](https://github.com/capibawa/nx2-imgui/releases/tag/v0.10.0) too.
+The menu only updates plugins you already have, so you have to copy these two from the zip to `kaihen/plugins` yourself:
 
-**To get Game Speed**, copy `nx2-imgui-game-speed.nso` from the zip to `kaihen/plugins` and restart kaiHEN. The menu only updates the plugins you already have.
+- **Save Backups:** `nx2-imgui-save-backups.nso`
+- **Game Tuner:** `nx2-imgui-game-tuner.nso`. If you have Game Speed, delete `nx2-imgui-game-speed` from that folder first, because the two get in each other's way.
 
-**If you only installed Lite Salt for the frame rate**, you can remove it. The FPS plugin doesn't need it anymore, and Game Speed doesn't work while it's on.
+Restart kaiHEN afterwards. Game Tuner doesn't take over your settings from Game Speed, so turn on "Use in this game" again in each game and restart it.
 
 ## What's new
 
-- **Game Speed:** choose a speed from 10% to 400%, or pause the game and go through it one frame at a time. The first time you use it in a game, turn on "Use in this game" and restart the game. Turn it off again before you play online. [Its page](https://github.com/capibawa/nx2-imgui/blob/v0.12.0/plugins/game-speed/README.md) has the rest.
-- **Frame rate without Lite Salt:** the FPS plugin has its own frame counter now. It's for 64-bit games, and that includes games for the first Switch.
-- **CPU load:** you can see it again, for each core that the game can use or as an average.
-- **Smoother games:** a large menu could take frames from the game while it was open. Now the game goes first.
-- **Volume and notifications:** the overlay no longer hides them, or other things that the console shows on top of a game.
-- **Crashes with the cheat helper or the ImGui Demo mod:** some games crashed with one of them installed, and that's fixed. If that happened to you with the cheat helper, close the game, press "Remove helper" in the cheats menu and install it again. This takes it out of all your games, so install it again in the others too. If you use the ImGui Demo mod, replace it with the one from the zip.
+- **Save Backups:** when you close a game, its save is backed up, and you can restore it from the menu later. The last 20 backups of each save are kept, and you can keep others for good. If you swap games with SeedSwap, nx2-layered or nx2-flow, a backup is listed under the game you played. After you install the plugin, press "Back up all" to have a backup of every game. [Its page](https://github.com/capibawa/nx2-imgui/blob/v0.13.0/plugins/save-backups/README.md) explains the rest.
+- **Frame rate:** in Game Tuner, you can choose 60 or 120 fps for a game, or hold it at 30 or 40. Some games limit the frame rate themselves or run at the wrong speed when you change it, and those need a [patch](https://github.com/capibawa/nx2-imgui/blob/v0.13.0/plugins/game-tuner/README.md#patches). The plugin doesn't come with any.
+- **Speed in more games:** Game Tuner also works with games that use Vulkan or OpenGL, and with some others that Game Speed couldn't change.
+- **New look:** the menus are redesigned, and they fade in and out.
+- **Sleep mode:** the menu closes when the console goes to sleep.
+- **Crashes:** some games crashed with the FPS plugin, Game Speed or the ImGui Demo mod, and that's fixed. The menu doesn't update mods, so if you use the ImGui Demo mod, replace it with the one from the zip.
 
 ## Limitations
 
-- 32-bit games have no frame rate, and you can't change their speed either.
-- The frame counter and Game Speed don't work with every game. If the FPS menu still says "No counter" after you've restarted the game, try [Lite Salt](https://github.com/ppkantorski/Lite-Salt). If a game has problems with the counter, you can [leave it out of that game](https://github.com/capibawa/nx2-imgui/blob/v0.12.0/plugins/fps/README.md#frame-rate).
+- On a TV, and in games that use Vulkan or OpenGL, 60 fps is the most you can get, and 40 fps doesn't work.
+- The frame counter and Game Tuner don't work with 32-bit games and some others.
+- Save Backups only backs up saves that are on the console. With nx2-layered and nx2-flow, games normally save to the SD card, and those saves aren't backed up.
 
 ## Download
 
-If you're new here, extract the zip, copy `kaihen` and `switch` to the SD card and restart kaiHEN. You can leave out what you don't need. The [README](https://github.com/capibawa/nx2-imgui/blob/v0.12.0/README.md#installing) says what each file does.
+If you're new here, extract the zip, copy `kaihen` and `switch` to the SD card and restart kaiHEN. You can leave out what you don't need. The [README](https://github.com/capibawa/nx2-imgui/blob/v0.13.0/README.md#plugins) says what each file does.
 
 - You need [kaiHEN 1.0.0](https://github.com/ouncebrew/kaihen/releases/latest) or later.
 - Ultrahand doesn't work together with this menu, so remove it first. If you only want the demo app or game mods, you can keep it.
 
 ## For developers
 
-- **Images in plugins:** `Overlay_CreateImage` turns pixels into an image for `ImGui::Image`. [The guide](https://github.com/capibawa/nx2-imgui/blob/v0.12.0/docs/plugins.md#images) has the details, and the [image example](https://github.com/capibawa/nx2-imgui/blob/v0.12.0/examples/plugin/image/main.cpp) shows a PNG file.
-- **Code in games:** if a plugin needs more of a game than it can reach from outside, it can put a module in the game, like Game Speed does. [The guide](https://github.com/capibawa/nx2-imgui/blob/v0.12.0/docs/plugins.md#code-in-the-game) now shows how.
-- **Your users need 0.12.0 too:** plugins that you build with this version don't work with an older `nx2-imgui.nso`. Plugins that are already built still work.
+- **Notifications:** with `Overlay_Notify`, a plugin, game mod or app can show a short message at the top of the screen. Your users need 0.13.0 to see it. [The guide](https://github.com/capibawa/nx2-imgui/blob/v0.13.0/docs/plugins.md#notifications) has the details.
+- **Theme:** your windows get the new look when you rebuild your project. `Theme::WindowPadding` is now 20 instead of 16, so check windows that have a fixed size.
+- **Game mods:** the fix for the crashes is in `src/mod/`, so copy the new version and rebuild your mod.
+- **Compatibility:** existing plugins keep working without a rebuild. Plugins that you build with 0.13.0 also run with `nx2-imgui.nso` 0.12.0, but can't show notifications there.
 
-To update your own project, delete `include/nx2-imgui/`, `src/common/`, and `src/plugin/` or `src/mod/`, and copy them again. If your game mod uses `src/startup/`, copy that too and rebuild the mod, because it has the fix for the crashes.
+To update your own project, delete `include/nx2-imgui/`, `src/common/`, and `src/plugin/` or `src/mod/`, and copy the new ones. An app that shows notifications [needs `src/app/` too](https://github.com/capibawa/nx2-imgui/blob/v0.13.0/docs/apps.md#notifications).

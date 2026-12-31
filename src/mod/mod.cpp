@@ -163,7 +163,7 @@ static const char* FindPicture(const NvnWindow* window, int index)
     auto& g = g_Mod;
     const GameWindow* known = FindWindow(window);
     if (known == nullptr || known->Device == nullptr || known->Textures[index] == nullptr)
-        return "the game set up nvn in a way that isn't known";
+        return "the game set up nvn in an unknown way";
     // games can use another one after a video
     if (known->Device != g.Device)
     {
@@ -363,6 +363,6 @@ Result Overlay_Run(const OverlayInfo& info)
         LogFile_Start();
     Result rc = ReplaceLinks();
     if (R_SUCCEEDED(rc) && info.OnDrawMenu != nullptr && R_FAILED(rc = Input_Init()))
-        SetError("the game doesn't read controllers in a known way");
+        SetError("the game reads controllers in an unknown way");
     return rc;
 }

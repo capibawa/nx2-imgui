@@ -178,12 +178,12 @@ static StateText GetReportText(const Report& report, const std::string& now)
         if (!report.OldSave.empty())
             return good("Backup restored. Your old save is in\nthe backup from " + GetTimeText(report.OldSave, now, true) + ".");
         return good(restores ? "Backup restored." : "Save backed up.");
-    case Outcome_Same:       return { Theme::DimColor, restores ? "Your save is the same as this backup." : "There's a backup of this save already." };
+    case Outcome_Same:       return { Theme::DimColor, restores ? "Your save is the same as this backup." : "There's already a backup of this save." };
     case Outcome_NoSave:     return { Theme::BusyColor, restores ? "There's no save to replace. Start the\ngame once, then try again." : "This game has no save yet." };
-    case Outcome_Stopped:    return { Theme::BusyColor, "Stopped, because the game was started." };
+    case Outcome_Stopped:    return { Theme::BusyColor, "Stopped because the game was started." };
     case Outcome_InUse:      return bad("Something else is using this save.\nTry again.");
     case Outcome_CardFull:   return bad(restores ? "The SD card is full, so your save can't\nbe backed up first. Nothing changed." : "The SD card is full.");
-    case Outcome_Changed:    return bad("Files of this backup were changed or\nare missing. Your save is as it was.");
+    case Outcome_Changed:    return bad("Files in this backup were changed or\nare missing. Your save is untouched.");
     case Outcome_Incomplete: return { Theme::ErrorColor, IncompleteText };
     case Outcome_Replaced:   return { Theme::BusyColor, "Another game is in its place now.\nSwitch to this one first." };
     case Outcome_NotInPlace: return { Theme::BusyColor, "This game isn't in place now.\nSwitch to it first." };
@@ -215,7 +215,7 @@ static StateText GetFooterText(const Manager& m, u64 id, StateText otherwise)
     if (!m.CanRead)
         return { Theme::ErrorColor, GetLogText("Can't read all backups.") };
     if (id == 0 && g_IsOverlayOld)
-        return { Theme::BusyColor, "Messages after a game was closed\nneed nx2-imgui 0.13.0 or later." };
+        return { Theme::BusyColor, "Messages after closing a game\nneed nx2-imgui 0.13.0 or later." };
     return otherwise;
 }
 
@@ -570,7 +570,7 @@ static void DrawRestoreDialog(const Manager& m, const std::string& label, const 
     }
     if (CanStartKaihen(targets[g_Target]))
     {
-        Theme::TextWrapped(Theme::BusyColor, width, "Do you start kaiHEN with the save of this game? If this backup is from before you set that up, kaiHEN won't start anymore.");
+        Theme::TextWrapped(Theme::BusyColor, width, "Do you start kaiHEN with this game's save? If this backup is from before you set that up, kaiHEN won't start anymore.");
         ImGui::Spacing();
     }
     const ImVec2 size((width - Theme::Gap) / 2, 0);

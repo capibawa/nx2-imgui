@@ -144,7 +144,7 @@ static Result OpenSockets()
             continue;
         g_Shared.MaxSocketBuffer = size;
         if (sessions != wanted[0].Sessions)
-            Overlay_Log("the network is slower, it only gets %u sessions and buffers of %u KB", sessions, size / 1024);
+            Overlay_Log("the network is slower than usual, with only %u sessions and buffers of %u KB", sessions, size / 1024);
         break;
     }
     return rc;

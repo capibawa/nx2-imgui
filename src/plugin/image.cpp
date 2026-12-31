@@ -15,10 +15,10 @@ static constexpr char NoMemory[] = "there isn't enough memory";
 static const char* FindProblem(int width, int height)
 {
     if (width < 2 || height < 2 || width > RasterMaxTextureSize || height > RasterMaxTextureSize)
-        return "each side has to have 2 to 1024 pixels";
+        return "each side must have 2 to 1024 pixels";
     const size_t size = (size_t)width * height * 4;
     if (size > PictureMaxImageSize)
-        return "it can have at most 262144 pixels, like 512x512";
+        return "the limit is 262144 pixels, like 512x512";
     size_t all = size;
     int count = 1;
     for (const ImTextureData* image : g_Images)
@@ -27,9 +27,9 @@ static const char* FindProblem(int width, int height)
         count += !image->WantDestroyNextFrame;
     }
     if (count > PictureMaxImages || g_Images.Size >= 2 * PictureMaxImages)
-        return "there are too many";
+        return "there are too many images";
     if (all > PictureMaxImagesSize)
-        return "all together have more than 2 MB";
+        return "all images together would need more than 2 MB";
     // imgui stops the plugin if there is none left for what it draws next
     return Heap_HasRoom(size + ImGuiOpenSize) ? nullptr : NoMemory;
 }

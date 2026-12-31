@@ -33,7 +33,7 @@ static bool Load(char* out, size_t size)
     if (R_SUCCEEDED(rc) && memchr(out, 0, file_size))
     {
         out[0] = 0;
-        Overlay_Log("invalid text in %s, changes won't be saved", path.Text);
+        Overlay_Log("invalid text in %s, so changes won't be saved", path.Text);
         return false;
     }
     out[R_SUCCEEDED(rc) ? file_size : 0] = 0;

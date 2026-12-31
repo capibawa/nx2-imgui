@@ -407,7 +407,7 @@ void Ui_Render()
 {
     static bool was_logged;
     if (g_FontTextureFull && !was_logged)
-        Overlay_Log("letters are missing, they don't all fit into the font texture");
+        Overlay_Log("some letters are missing, because the font texture is full");
     was_logged |= g_FontTextureFull;
     g_LostFocus = HasLostFocus() ? g_LostFocus + 1 : 0;
     ImGui::Render();

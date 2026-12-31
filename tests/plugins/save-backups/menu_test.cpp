@@ -356,7 +356,7 @@ static void TestClosed()
     Press(GetGameRow(Umberfall));
     Press("Back up now");
     run(0);
-    Check(GetFooter() == "There's a backup of this save already.", "the answer for one game stays too");
+    Check(GetFooter() == "There's already a backup of this save.", "the answer for one game stays too");
     run(Rally);
     SetSave("full");
     g_Clock += 3600;
@@ -461,7 +461,7 @@ static void TestMessages()
     };
     g_NotifyResult = MAKERESULT(Module_Libnx, LibnxError_BadInput);
     close_game("fifth");
-    Check(GetFooter() == "Messages after a game was closed\nneed nx2-imgui 0.13.0 or later.", "the menu says if nx2-imgui is too old for them");
+    Check(GetFooter() == "Messages after closing a game\nneed nx2-imgui 0.13.0 or later.", "the menu says if nx2-imgui is too old for them");
     g_NotifyResult = 0;
     close_game("sixth");
     Check(GetFooter().find("0.13.0") == std::string::npos, "until it's updated");
@@ -602,7 +602,7 @@ static void TestSwapped()
     Press(GetGameRow(basic));
     Press(GetBackupRow(GetRows(FindGame(g_Manager, basic))[0].Place));
     Press("Restore");
-    Check(Shows("Do you start kaiHEN with the save of this game?"), "it warns before it replaces a save that can start kaihen");
+    Check(Shows("Do you start kaiHEN with this game's save?"), "it warns before it replaces a save that can start kaihen");
     PressInDialog("Cancel");
     g_Saves.pop_back();
 }

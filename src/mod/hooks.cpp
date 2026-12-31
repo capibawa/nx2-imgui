@@ -89,7 +89,7 @@ void* Code_At(u64 offset, u32 expected)
         return nullptr;
     if (expected != 0 && *code != expected)
     {
-        Overlay_Log("the game has %08x at 0x%lx, and not %08x", *code, (unsigned long)offset, expected);
+        Overlay_Log("the game has %08x at 0x%lx instead of %08x", *code, (unsigned long)offset, expected);
         return nullptr;
     }
     return code;
@@ -147,7 +147,7 @@ void* Code_Find(const char* text)
     Pattern pattern;
     if (!ReadPattern(&pattern, text))
     {
-        Overlay_Log("isn't a pattern of up to 128 bytes: %.40s", text);
+        Overlay_Log("invalid pattern, or longer than 128 bytes: %.40s", text);
         return nullptr;
     }
     const MemoryInfo main = Code_GetMain();
@@ -241,10 +241,10 @@ static Slot* FindSpace(const MemoryInfo& main)
 static const char* FindProblem(const Hook* hooks, int i)
 {
     if (hooks[i].Original != nullptr)
-        return "it's installed already";
+        return "it's already installed";
     for (int other = 0; other < i; other++)
         if (hooks[other].Function == hooks[i].Function)
-            return "another one replaces the same function";
+            return "another hook replaces the same function";
     MemoryInfo region;
     u32 page;
     if (R_FAILED(svcQueryMemory(&region, &page, (u64)hooks[i].Function)) || (region.perm & Perm_R) == 0)
@@ -263,7 +263,7 @@ Result Hooks_Install(Hook* hooks, int count)
         // what looked for it said why
         if (hooks[i].Function == nullptr)
             return MAKERESULT(Module_Libnx, LibnxError_NotFound);
-        const char* error = i < MaxHooks ? FindProblem(hooks, i) : "there are too many";
+        const char* error = i < MaxHooks ? FindProblem(hooks, i) : "there are too many hooks";
         if (error == nullptr)
         {
             error = near < g_Slots + MaxHooks ? MakeChange(&changes[i], hooks[i], near) : TooFar;

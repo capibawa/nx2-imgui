@@ -79,7 +79,7 @@ int main()
     g_Console.Error = 0x123;
     Mouse_Start();
     Mouse_Start();
-    Check(!g_Console.Log.empty() && g_Console.Log.find("no mouse") == g_Console.Log.rfind("no mouse") && Read().Mouse == MouseSide_None, "an error is only logged once");
+    Check(!g_Console.Log.empty() && g_Console.Log.find("can't use the mouse") == g_Console.Log.rfind("can't use the mouse") && Read().Mouse == MouseSide_None, "an error is only logged once");
     g_Console.Error = 0;
     Mouse_Start();
     Check(g_Console.Memory != nullptr && Read().Mouse == MouseSide_None, "it tries again");

@@ -470,7 +470,7 @@ static void DrawHoldChoice(Theme::Settings& rows, MenuSettings& settings)
     const std::vector<ListItem>& items = GetItems(true);
     Theme::Settings::Hint hint = *settings.HoldPlugin ? "Not running, so C opens the plugin list" : "";
     if (!*settings.HoldPlugin && items.size() == 1 && !items[0].IsRefused())
-        hint = { combo, "always opens the list, C the only menu" };
+        hint = "Only one plugin has a menu, so C opens it";
     for (const ListItem& item : items)
     {
         const bool is_chosen = strcmp(item.Info->Name, settings.HoldPlugin) == 0;

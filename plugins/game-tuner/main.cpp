@@ -92,13 +92,13 @@ static SpeedInfo GetInfo(const Speed& speed)
     if (speed.State == SpeedState_NoAccess)
         return { "No access", OverlayDot_Error, "No access. Either this is a 32-bit game, or\nkaiHEN's attach module isn't turned on." };
     if (!speed.IsOn)
-        return { "Off", OverlayDot_None, "Off in this game. Restart the game after\nyou turn it on." };
+        return { "Off", OverlayDot_None, "Off in this game. After turning it on,\nrestart the game." };
     if (speed.State == SpeedState_NoModule)
         return { "Restart the game", OverlayDot_Busy, "Restart the game to load it. If you already\ndid, kaiHEN didn't add it to this game." };
     if (speed.State == SpeedState_OldModule)
         return { "Restart the game", OverlayDot_Busy, "The game still has another version of it.\nRestart the game to update it." };
     if (speed.Status.HasOtherCounter)
-        return { "Lite Salt is on", OverlayDot_Error, "It doesn't work together with Lite Salt.\nStop that and restart the game." };
+        return { "Lite Salt is on", OverlayDot_Error, "It doesn't work together with Lite Salt.\nStop Lite Salt and restart the game." };
     if (speed.HasNoFrames)
         return { "Doesn't work", OverlayDot_Error, "It doesn't work with this game." };
     if (speed.Status.FrameCount == 0)
@@ -113,7 +113,7 @@ static SpeedInfo GetInfo(const Speed& speed)
     if (speed.Command.Percent != SpeedNormal && speed.Command.KeepsFrameRate)
         return { text, OverlayDot_Good, "Doesn't get slower or faster? Turn off\n\"Same frame rate at any speed\"." };
     if (speed.Command.Percent > SpeedNormal)
-        return { text, OverlayDot_Good, "Some games can't get faster than the screen\nis: 120 fps in handheld, 60 on a TV." };
+        return { text, OverlayDot_Good, "Some games can't run faster than the screen:\n120 fps in handheld, 60 fps on a TV." };
     return { text, OverlayDot_Good, "The speed stays until you close the game.\nThe frame rate is saved for each game." };
 }
 
@@ -207,7 +207,7 @@ static const char* GetLimitHint(const Speed& speed, FrameRate rate)
     if (!Needs120Hz(rate))
         return "";
     if (speed.Status.IsWithoutNvn)
-        return rate == FrameRate_40 ? "40 fps doesn't work in this game." : "This game can only get 60 fps at most.";
+        return rate == FrameRate_40 ? "40 fps doesn't work in this game." : "This game can't go above 60 fps.";
     if (!Overlay_GetStatus().Handheld || speed.Status.IsOnTv)
         return rate == FrameRate_40 ? "40 fps only works in handheld." : "60 fps at most in TV mode.";
     return "";

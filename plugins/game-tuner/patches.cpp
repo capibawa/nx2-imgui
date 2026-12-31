@@ -111,9 +111,9 @@ static void Load()
     if (!ok)
         return Fail("it can't be read", ", or is too large");
     if (text.find('\0') != text.npos)
-        return Fail("it has a mistake", ", there's a zero in it");
+        return Fail("it has a mistake", ", there's a zero byte in it");
     if (const std::string_view wrong = Parse(text.c_str()); !wrong.empty())
-        return Fail("it has a mistake", ", wrong line: " + std::string(wrong));
+        return Fail("it has a mistake", ", invalid line: " + std::string(wrong));
     if (g_Changes.empty())
         return Fail("it has a mistake", ", there are no changes in it");
     g_State = PatchState_Ready;
@@ -191,7 +191,7 @@ bool Patches_Apply(Game& game, FrameRate rate)
 {
     const bool ok = Apply(game, rate);
     if (!ok && !g_IsBlocked)
-        g_Error = "can't change the game's code, it tries again";
+        g_Error = "can't change the game's code yet, trying again";
     g_IsBlocked = !ok;
     return ok;
 }

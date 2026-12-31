@@ -26,7 +26,7 @@ static ImTextureData* CreateEnlarged(const ImU32* pixels, int width, int height)
     ImU32* enlarged = (ImU32*)malloc((size_t)new_width * new_height * 4);
     if (enlarged == nullptr)
     {
-        Overlay_Log("there isn't enough memory for the picture");
+        Overlay_Log("not enough memory for the picture");
         return nullptr;
     }
     for (int y = 0; y < new_height; y++)

@@ -99,7 +99,7 @@ static void Check()
     if (Release_Parse(g_Work.Download->Body, &found))
         g_Work.Found = found;
     else
-        Fail("GitHub sent an answer that isn't valid");
+        Fail("GitHub sent an invalid response");
 }
 
 static bool Exists(const std::string& path)
@@ -115,7 +115,7 @@ static bool Replace(const ZipFile& file, const std::string& path, const std::str
 {
     std::string data;
     if (!Zip_Unpack(file, &data))
-        return Fail("The download is broken");
+        return Fail("The download is damaged");
     // half of one can be left from the last time
     if ((remove(temporary.c_str()) != 0 && errno != ENOENT) || !Overlay_ReplaceFile(path.c_str(), temporary.c_str(), data.data(), data.size()))
         return Fail("Can't write to the SD card. Is it full?");
@@ -146,12 +146,12 @@ static bool InstallFiles()
     const std::string& zip = g_Work.Download->Body;
     sha256CalculateHash(hash, zip.data(), zip.size());
     if (zip.size() != g_Work.Found.Size || memcmp(hash, g_Work.Found.Hash, sizeof(hash)) != 0 || !Zip_Read(zip, &files))
-        return Fail("The download is broken");
+        return Fail("The download is damaged");
     // the overlay is the last one. if this is cut off, its version is still the old one, and the update is offered again
     const std::string own_file = "kaihen/plugins/" + std::string(LinkPluginName) + ".nso";
     std::stable_partition(files.begin(), files.end(), [&](const ZipFile& file) { return file.Name != own_file; });
     if (files.empty() || files.back().Name != own_file)
-        return Fail("The download is broken");
+        return Fail("The download is damaged");
     g_Work.Plugins.clear();
     g_Work.KnowsStopped = false;
     for (const ZipFile& file : files)

@@ -318,7 +318,7 @@ bool Install_Add(u64 program_id, const HelperFile& helper)
         return false;
     if (ReadSlot(path, helper) != Slot_Helper)
     {
-        Overlay_Log("%s is broken", path);
+        Overlay_Log("%s is damaged", path);
         remove(path);
         fsdevCommitDevice("sdmc");
         return false;

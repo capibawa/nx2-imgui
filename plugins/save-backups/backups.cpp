@@ -245,7 +245,7 @@ static bool ReadInfo(FsFileSystem* sd, const BackupPlace& place, Backup* out)
     *out = { .Name = place.Name };
     const std::string wrong = ParseInfo(text, out);
     if (!wrong.empty())
-        Overlay_Log("wrong '%s' in %s", wrong.c_str(), path.c_str());
+        Overlay_Log("invalid '%s' in %s", wrong.c_str(), path.c_str());
     return wrong.empty();
 }
 
@@ -456,7 +456,7 @@ Outcome Backups_Make(Library* library, const Save& save, const std::string& game
                 *out = other;
                 return Outcome_Same;
             }
-            Overlay_Log("%s isn't what was backed up: 0x%x", path.c_str(), rc);
+            Overlay_Log("%s has changed since the backup: 0x%x", path.c_str(), rc);
         }
 
     BackupPlace place = { save.Id, save.Key, Backups_GetTime() };
@@ -698,7 +698,7 @@ Outcome Backups_Restore(Library* library, const BackupPlace& place, const SavePl
             return Fail("read", path, rc);
         if (there != now.What)
         {
-            Overlay_Log("%s isn't what was backed up", path.c_str());
+            Overlay_Log("%s doesn't match the save", path.c_str());
             return Outcome_Failed;
         }
     }

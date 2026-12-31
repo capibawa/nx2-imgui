@@ -84,7 +84,7 @@ void Mouse_Start()
     g_Control = {};
     static Result last_error;
     if (R_FAILED(rc) && rc != last_error)
-        Overlay_Log("the menu has no mouse: 0x%x", rc);
+        Overlay_Log("the menu can't use the mouse: 0x%x", rc);
     last_error = rc;
 }
 

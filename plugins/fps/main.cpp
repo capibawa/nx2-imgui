@@ -81,7 +81,7 @@ static const char* GetCounterHelp()
     switch (GameCounter_GetState())
     {
     case GameCounterState_Failed:  return "No counter. It can't be added to games, see\n/logs/nx2-imgui-fps.log";
-    case GameCounterState_TooOld:  return "No counter. That needs kaiHEN 1.0.0 or later.\nUpdate it, then start the game again.";
+    case GameCounterState_TooOld:  return "No counter. It needs kaiHEN 1.0.0 or later.\nUpdate it, then start the game again.";
     default:                       return "No counter yet. If it stays like this, close\nthe game and open it again.";
     }
 }
@@ -103,7 +103,7 @@ static FpsStatus GetStatus()
     // the game isn't read for this, it can be behind the home menu
     switch (pid != 0 && pid == g_DataPid ? g_Data.Game.Stats.State : GameStatsState_Ok)
     {
-    case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. No frames in the last second. Some\nhomebrew never says how many it draws." };
+    case GameStatsState_NoFrames: return { "Waiting", OverlayDot_Busy, Theme::BusyColor, "Waiting. No frames in the last second. Some\nhomebrew never reports its frames." };
     case GameStatsState_NoData:   return { "No counter", OverlayDot_Busy, Theme::BusyColor, GetCounterHelp() };
     case GameStatsState_NoAccess: return { "No access", OverlayDot_Error, Theme::ErrorColor, "No access. Either this is a 32-bit game, or\nkaiHEN's attach module isn't turned on." };
     default:                      return { "On", OverlayDot_Good, Theme::DimColor, pid == 0 ? "Start a game to see the HUD." : "" };

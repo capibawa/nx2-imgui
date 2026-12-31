@@ -178,5 +178,5 @@ void Speed_Stop()
         Speed_Update(g_Pid);
     }
     if (g_NeedsSend || g_NeedsPatch)
-        Overlay_Log("can't bring back the normal speed");
+        Overlay_Log("can't restore the normal speed");
 }

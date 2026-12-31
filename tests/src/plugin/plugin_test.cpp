@@ -1583,8 +1583,8 @@ static void TestLargePictures()
     };
     const Result rc = Overlay_Run({ .Name = "large", .OnDrawHud = DrawLargeHud });
     Check(sizes[0] == LinkFirstMemorySize && sizes[1] == 4 * LinkFirstMemorySize && sizes[2] == sizes[1], "it shares more memory when a picture needs it, and keeps that");
-    const size_t logged = g_Host.Log.find("there is too much");
-    Check(same && works && logged != std::string::npos && g_Host.Log.rfind("there is too much") == logged, "one that is still too large isn't sent, the overlay knows why, and it logs that once");
+    const size_t logged = g_Host.Log.find("there's too much");
+    Check(same && works && logged != std::string::npos && g_Host.Log.rfind("there's too much") == logged, "one that is still too large isn't sent, the overlay knows why, and it logs that once");
     Check(R_SUCCEEDED(rc) && g_Host.OpenMemory == 0, "it leaves no memory shared");
 }
 

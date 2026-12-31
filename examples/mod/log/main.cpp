@@ -26,6 +26,6 @@ int main()
 {
     Links_Replace(&g_OpenFile, 1, false);
     if (g_OpenFile.Original == nullptr)
-        Overlay_Log("the game doesn't open files in a known way");
+        Overlay_Log("the game opens files in an unknown way");
     return Overlay_Run({ .Name = "nx2-imgui-log", .OnDrawMenu = DrawMenu });
 }

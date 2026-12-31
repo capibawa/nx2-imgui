@@ -169,7 +169,7 @@ static void TestLimits()
     g_Speed.Patch = PatchState_None;
     g_Speed.Command.FrameRate = FrameRate_Own;
     g_Speed.Status.IsWithoutNvn = true;
-    Check(hint(FrameRate_40) == "40 fps doesn't work in this game." && hint(FrameRate_120) == "This game can only get 60 fps at most.", "or in this game");
+    Check(hint(FrameRate_40) == "40 fps doesn't work in this game." && hint(FrameRate_120) == "This game can't go above 60 fps.", "or in this game");
     g_Speed.Status.IsWithoutNvn = false;
     g_Speed.Command.Percent = 200;
     const std::string faster = GetInfo(g_Speed).Help;

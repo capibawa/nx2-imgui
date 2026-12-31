@@ -37,7 +37,7 @@ Result Service_OpenRo(Service* out)
     if (R_FAILED(rc))
     {
         serviceClose(out);
-        Overlay_Log("kaihen doesn't take the game: 0x%x", rc);
+        Overlay_Log("kaihen can't attach to the game: 0x%x", rc);
     }
     return rc;
 }

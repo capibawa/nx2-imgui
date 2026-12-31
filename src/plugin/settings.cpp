@@ -35,7 +35,7 @@ static bool Load(char* out, size_t size)
     if (!ok)
     {
         out[0] = 0;
-        Overlay_Log("can't read %s, changes won't be saved", path);
+        Overlay_Log("can't read %s, so changes won't be saved", path);
     }
     return ok;
 }

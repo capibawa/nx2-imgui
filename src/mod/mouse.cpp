@@ -161,7 +161,7 @@ static bool FindFunctions()
     g_Sdk.GetState = (decltype(g_Sdk.GetState))Links_Find(STATE_NAME);
     is_found = g_Sdk.Initialize != nullptr && g_Sdk.Finalize != nullptr && g_Sdk.GetHandles != nullptr && g_Sdk.GetTypes != nullptr && g_Sdk.GetState != nullptr;
     if (!is_found)
-        Overlay_Log("the menu has no mouse, the game's sdk doesn't have it");
+        Overlay_Log("the menu can't use the mouse, because the game's sdk doesn't support it");
     return is_found;
 }
 
@@ -175,7 +175,7 @@ void Mouse_Start()
     {
         if (const Result rc = g_Sdk.Initialize(g_Memory, MemorySize, RangeX, RangeY, 0); R_FAILED(rc))
         {
-            Overlay_Log("the menu has no mouse: 0x%x", rc);
+            Overlay_Log("the menu can't use the mouse: 0x%x", rc);
             has_failed = true;
             return;
         }

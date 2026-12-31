@@ -116,7 +116,7 @@ u64 TimeZone::GetUtc(u64 local)
         m_IsOpen = R_SUCCEEDED(rc);
         static std::atomic<bool> was_logged; // programs can ask for thousands of times
         if (!m_IsOpen && !was_logged.exchange(true))
-            Overlay_Log("can't use the clock, files have no times: 0x%x", rc);
+            Overlay_Log("can't use the clock, so files have no times: 0x%x", rc);
     }
     if (!m_IsOpen)
         return 0;
@@ -174,11 +174,11 @@ std::string GetErrorText(Result rc)
 {
     const u32 error = GetFsError(rc);
     if (error == 1)
-        return "It isn't there";
+        return "The file or folder doesn't exist";
     if (error == 2)
-        return "There is something with that name already";
+        return "The name is already in use";
     if (error == 7)
-        return "Something else uses it now";
+        return "It's in use by something else";
     if (error == 8)
         return "The folder isn't empty";
     if (IsCardFull(rc))
@@ -186,6 +186,6 @@ std::string GetErrorText(Result rc)
     if (error >= 6002 && error <= 6029)
         return "That name can't be used";
     char text[48];
-    snprintf(text, sizeof(text), "The SD card has error 0x%x", rc);
+    snprintf(text, sizeof(text), "SD card error 0x%x", rc);
     return text;
 }

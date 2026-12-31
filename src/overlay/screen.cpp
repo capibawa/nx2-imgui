@@ -280,13 +280,13 @@ static void CloseDisplay()
 {
     Screen_Ask120Hz(false);
     if (R_SUCCEEDED(Send(g_Session, 102, Name(TopDisplay))) && !WaitForNotification(Notification_Display))
-        Overlay_Log("the display didn't say that it's closed");
+        Overlay_Log("the display didn't confirm that it's closed");
 }
 static Result OpenLayer() { return Send(g_Session, 201, LayerId, Notification_LayerDestroyed, Notification_LayerFree); }
 static void CloseLayer()
 {
     if (R_SUCCEEDED(Send(g_Session, 202, LayerId)) && !WaitForNotification(Notification_LayerDestroyed))
-        Overlay_Log("the display didn't say that the layer is gone");
+        Overlay_Log("the display didn't confirm that the layer is gone");
 }
 static Result AttachLayer() { return Send(g_Session, 251, LayerId, Name(TopDisplay)); }
 static void DetachLayer()
@@ -465,7 +465,7 @@ void Screen_Ask120Hz(bool ask)
         return;
     g_Asks120Hz = ask; // also if it fails, or it would be in the log for each frame
     if (const Result rc = Send(g_Session, 301, Name(TopDisplay), ask ? rate_120hz : 0, rate_120hz); R_FAILED(rc))
-        Overlay_Log("can't ask for %s hz: 0x%x", ask ? "120" : "60", rc);
+        Overlay_Log("can't request %s hz: 0x%x", ask ? "120" : "60", rc);
 }
 
 static Result SetShown(bool shown)
@@ -524,13 +524,13 @@ static void RetirePictures(u64 behind_pid, u64 console_pid)
                 return;
             }
     };
-    wait("an old picture");
+    wait("an old frame");
     // or the last one can flash up the next time
     u8* image = g_Images + g_Index * ImageSize;
     memset(image, 0, ImageSize);
     armDCacheFlush(image, ImageSize);
     (void)Screen_Present();
-    wait("the last picture");
+    wait("the last frame");
     Vi2PresentOptions options;
     vi2MakeBasicPresentOptions(&options, ScreenWidth, ScreenHeight, armGetSystemTick());
     options.flags &= ~1ull; // no picture
@@ -538,11 +538,11 @@ static void RetirePictures(u64 behind_pid, u64 console_pid)
     PresentOut out;
     if (const Result rc = tipcDispatchInOut(&g_Session, 228, in, out); R_FAILED(rc))
     {
-        Overlay_Log("can't take the pictures from the display: 0x%x", rc);
+        Overlay_Log("can't take the frames back from the display: 0x%x", rc);
         return;
     }
     g_Index = (g_Index + 1) % ScreenBufferCount;
-    wait("the empty picture");
+    wait("the empty frame");
     svcSleepThread(3 * PictureNs);
 }
 

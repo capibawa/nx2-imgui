@@ -35,7 +35,7 @@ static constexpr size_t SlowSendSize = 0x8000;
 static constexpr int    MaxRingSize = 0x100000;
 static constexpr int    MaxWrongLogins = 3;
 static constexpr s64    ListReadCount = 64;
-static constexpr char   NoDataReply[] = "425 There was no data connection";
+static constexpr char   NoDataReply[] = "425 No data connection";
 
 struct ListBuffer
 {
@@ -215,16 +215,16 @@ const Session::Command Session::Commands[] =
     { "QUIT", Command_BeforeLogin, nullptr, &Session::Quit },
     { "SYST", Command_BeforeLogin, "215 UNIX Type: L8" },
     { "NOOP", Command_BeforeLogin, "200 OK" },
-    { "FEAT", Command_BeforeLogin, "211-It can do this:\r\n EPSV\r\n MDTM\r\n MLST type*;size*;modify*;\r\n PASV\r\n REST STREAM\r\n SIZE\r\n TVFS\r\n UTF8\r\n211 End" },
+    { "FEAT", Command_BeforeLogin, "211-Features:\r\n EPSV\r\n MDTM\r\n MLST type*;size*;modify*;\r\n PASV\r\n REST STREAM\r\n SIZE\r\n TVFS\r\n UTF8\r\n211 End" },
     { "OPTS", Command_BeforeLogin, nullptr, &Session::Opts },
-    { "AUTH", Command_BeforeLogin, "502 There is no encryption" },
+    { "AUTH", Command_BeforeLogin, "502 Encryption isn't supported" },
     { "TYPE", Command_KeepsRest, nullptr, &Session::Type },
     { "MODE", 0, nullptr, &Session::Mode },
     { "STRU", 0, nullptr, &Session::Stru },
     { "PASV", Command_KeepsRest, nullptr, &Session::Pasv },
     { "EPSV", Command_KeepsRest, nullptr, &Session::Epsv },
-    { "PORT", 0, "502 Only passive mode works" },
-    { "EPRT", 0, "502 Only passive mode works" },
+    { "PORT", 0, "502 Only passive mode is supported" },
+    { "EPRT", 0, "502 Only passive mode is supported" },
     { "PWD",  0, nullptr, &Session::Pwd },
     { "XPWD", 0, nullptr, &Session::Pwd },
     { "CWD",  0, nullptr, &Session::Cwd },
@@ -249,8 +249,8 @@ const Session::Command Session::Commands[] =
     { "RNFR", Command_Writes, nullptr, &Session::Rnfr },
     { "RNTO", Command_Writes, nullptr, &Session::Rnto },
     { "ABOR", 0, nullptr, &Session::Abor },
-    { "STAT", 0, "211 It works" },
-    { "ALLO", 0, "202 That isn't needed" },
+    { "STAT", 0, "211 The server is running" },
+    { "ALLO", 0, "202 Not needed" },
 };
 
 // ---- the control connection
@@ -269,11 +269,11 @@ void Session::Run()
     {
         const u64 now = NowMs(), idle_ms = m_Shared.IdleMinutes * 60000ull;
         if (m_Connection.IsEnded)
-            End("421 The console ended the connection");
+            End("421 Disconnected by the console");
         else if (!m_IsLoggedIn && now >= connected_at + LoginMs)
-            End("421 That took too long");
+            End("421 Logging in took too long");
         else if (idle_ms != 0 && now >= m_ActiveAt + idle_ms)
-            End("421 Nothing happened for too long");
+            End("421 Idle for too long");
         else
         {
             if (now >= m_ActiveAt + KeepRingMs)
@@ -302,7 +302,7 @@ void Session::ReadLines()
         const std::string line = m_Input.substr(0, end);
         m_Input.erase(0, end + 1);
         if (std::exchange(m_IsTooLong, false) || line.size() > MaxLineSize)
-            Reply("500 That line is too long");
+            Reply("500 The line is too long");
         else
             HandleLine(line);
     }
@@ -317,7 +317,7 @@ void Session::ReadLines()
 void Session::HandleLine(const std::string& text)
 {
     if (text.find('\0') != std::string::npos)
-        return Reply("501 There is a zero in that line");
+        return Reply("501 The line contains a zero byte");
     const CommandLine line = ParseLine(text);
     const auto command = std::find_if(std::begin(Commands), std::end(Commands), [&](const Command& c) { return line.Name == c.Name; });
     const bool is_known = command != std::end(Commands);
@@ -335,13 +335,13 @@ void Session::RunCommand(const Command* command, const CommandLine& line)
     if (!m_IsLoggedIn && (flags & Command_BeforeLogin) == 0)
         return Reply("530 Log in first");
     if (command == nullptr)
-        return Reply("502 That command doesn't exist here");
+        return Reply("502 Unknown command");
     if ((flags & Command_Writes) != 0 && m_Shared.IsReadOnly)
-        return Reply("550 The console only lets you read");
+        return Reply("550 The files are read-only");
     if ((flags & Command_Writes) != 0 && line.Argument.empty())
-        return Reply("501 The name is missing");
+        return Reply("501 Missing name");
     if ((flags & Command_UsesData) != 0 && m_Listener < 0)
-        return Reply("425 There is no port for the data yet");
+        return Reply("425 Use PASV or EPSV first");
     if (command->Reply != nullptr)
         return Reply(command->Reply);
     (this->*command->Run)(line.Argument);
@@ -517,7 +517,7 @@ bool Session::PrepareRing()
 {
     if (m_Ring.Prepare(GetShare(MaxRingSize)))
         return true;
-    Reply("451 The console doesn't have enough memory now");
+    Reply("451 Not enough memory on the console");
     return false;
 }
 
@@ -595,7 +595,7 @@ static std::string GetTransferReply(Result rc, bool is_complete)
 {
     if (R_FAILED(rc))
         return (IsCardFull(rc) ? "452 " : "451 ") + GetErrorText(rc);
-    return is_complete ? "226 Done" : "426 It was stopped";
+    return is_complete ? "226 Done" : "426 Transfer stopped";
 }
 
 void Session::Retr(const std::string& argument)
@@ -611,7 +611,7 @@ void Session::Retr(const std::string& argument)
     if (R_FAILED(rc))
         return ReplyError(rc);
     if (m_Rest > size)
-        return Reply("550 The file is shorter than that");
+        return Reply("550 The position is past the end of the file");
     if (!PrepareRing())
         return;
     m_Ring.StartReading(file.Fs, m_Rest, size);
@@ -646,11 +646,11 @@ void Session::Store(const std::string& name, bool appends)
     const s64 position = appends ? size : m_Rest;
     std::string problem;
     if (!is_new && rc == FsNotFound)
-        problem = "550 That's a folder";
+        problem = "550 This is a folder";
     else if (R_FAILED(rc))
         problem = GetErrorReply(rc);
     else if (position > size)
-        problem = "550 The file is shorter than that";
+        problem = "550 The position is past the end of the file";
     else if (!OpenData())
         problem = NoDataReply;
     if (!problem.empty())
@@ -742,7 +742,7 @@ void Session::SendList(ListFormat format, const std::string& name)
         return;
     const std::unique_ptr<ListBuffer> list(new (std::nothrow) ListBuffer);
     if (list == nullptr)
-        return Reply("451 The console doesn't have enough memory now");
+        return Reply("451 Not enough memory on the console");
     FsDir folder;
     Result rc = fsFsOpenDirectory(g_SdCard, path.Real, FsDirOpenMode_ReadDirs | FsDirOpenMode_ReadFiles, &folder);
     const bool is_folder = R_SUCCEEDED(rc);
@@ -751,7 +751,7 @@ void Session::SendList(ListFormat format, const std::string& name)
     if (R_FAILED(rc))
         return ReplyError(rc);
     if (!is_folder && format == ListFormat_Facts)
-        return Reply("501 That isn't a folder");
+        return Reply("501 This isn't a folder");
     const bool is_open = OpenData();
     const bool is_complete = is_open && SendEntries(format, path, is_folder ? &folder : nullptr, *list, &rc);
     if (is_folder)
@@ -781,18 +781,18 @@ void Session::Mlsd(const std::string& argument) { SendList(ListFormat_Facts, arg
 void Session::User(const std::string& argument)
 {
     m_User = argument;
-    Reply(m_IsLoggedIn ? "230 You're logged in" : "331 Now the password");
+    Reply(m_IsLoggedIn ? "230 Logged in" : "331 Enter your password");
 }
 
 void Session::Pass(const std::string& argument)
 {
     m_IsLoggedIn = m_IsLoggedIn || (m_User == m_Settings.User && argument == m_Settings.Password);
     if (m_IsLoggedIn)
-        return Reply("230 You're logged in");
+        return Reply("230 Logged in");
     Sleep(1000); // or many could be tried
     if (++m_WrongLogins == MaxWrongLogins)
-        return End("421 That was wrong too often");
-    Reply("530 The name or the password is wrong");
+        return End("421 Too many failed logins");
+    Reply("530 Wrong user name or password");
 }
 
 void Session::Quit(const std::string&) { End("221 Bye"); }
@@ -800,18 +800,18 @@ void Session::Quit(const std::string&) { End("221 Bye"); }
 void Session::Opts(const std::string& argument)
 {
     const std::string option = ToUpper(argument);
-    Reply(option.starts_with("UTF8") || option.starts_with("MLST") ? "200 OK" : "501 There is no such option");
+    Reply(option.starts_with("UTF8") || option.starts_with("MLST") ? "200 OK" : "501 Unknown option");
 }
 
 // files are always sent as they are
 void Session::Type(const std::string& argument)
 {
     const std::string type = ToUpper(argument.substr(0, argument.find(' ')));
-    Reply(type == "A" || type == "I" || type == "L" ? "200 OK" : "504 There is no such type");
+    Reply(type == "A" || type == "I" || type == "L" ? "200 OK" : "504 Unknown type");
 }
 
-void Session::Mode(const std::string& argument) { Reply(ToUpper(argument) == "S" ? "200 OK" : "504 Only mode S works"); }
-void Session::Stru(const std::string& argument) { Reply(ToUpper(argument) == "F" ? "200 OK" : "504 Only structure F works"); }
+void Session::Mode(const std::string& argument) { Reply(ToUpper(argument) == "S" ? "200 OK" : "504 Only mode S is supported"); }
+void Session::Stru(const std::string& argument) { Reply(ToUpper(argument) == "F" ? "200 OK" : "504 Only structure F is supported"); }
 
 void Session::Pasv(const std::string&)
 {
@@ -830,7 +830,7 @@ void Session::Epsv(const std::string& argument)
     if (ToUpper(argument) == "ALL")
         return Reply("200 OK");
     if (!argument.empty() && argument != "1")
-        return Reply("522 Only IPv4 works, use (1)");
+        return Reply("522 Only IPv4 is supported, use (1)");
     if (u16 port; Listen(&port))
         Reply("229 Connect to (|||" + std::to_string(port) + "|)");
 }
@@ -847,7 +847,7 @@ void Session::Cwd(const std::string& argument)
     if (R_FAILED(rc))
         return ReplyError(rc);
     if (type != FsDirEntryType_Dir)
-        return Reply("550 That isn't a folder");
+        return Reply("550 This isn't a folder");
     m_Folder = path.Shown;
     Reply("250 OK");
 }
@@ -864,7 +864,7 @@ void Session::Mlst(const std::string& argument)
         return ReplyError(rc);
     TimeZone zone;
     const u64 utc = entry.type != FsDirEntryType_Dir ? zone.GetUtc(GetLocalTime(path.Real)) : 0;
-    Reply("250-It has this:\r\n " + FormatFacts(entry, utc) + ' ' + path.Shown + "\r\n250 End");
+    Reply("250-Details:\r\n " + FormatFacts(entry, utc) + ' ' + path.Shown + "\r\n250 End");
 }
 
 void Session::Size(const std::string& argument)
@@ -889,14 +889,14 @@ void Session::Mdtm(const std::string& argument)
         return;
     TimeZone zone;
     const u64 utc = zone.GetUtc(GetLocalTime(path.Real));
-    Reply(utc != 0 ? "213 " + FormatTime(utc) : "550 The time isn't known");
+    Reply(utc != 0 ? "213 " + FormatTime(utc) : "550 The time is unknown");
 }
 
 void Session::Rest(const std::string& argument)
 {
     s64 position;
     if (!Config::ParseWhole(argument, &position) || position < 0)
-        return Reply("501 That isn't a position");
+        return Reply("501 Invalid position");
     m_Rest = position;
     Reply("350 OK");
 }
@@ -914,7 +914,7 @@ void Session::Change(Result rc, const std::string& reply)
 void Session::Dele(const std::string& argument)
 {
     if (Path path; Resolve(argument, &path))
-        Change(fsFsDeleteFile(g_SdCard, path.Real), "250 It's gone");
+        Change(fsFsDeleteFile(g_SdCard, path.Real), "250 Deleted");
 }
 
 void Session::Mkd(const std::string& argument)
@@ -929,8 +929,8 @@ void Session::Rmd(const std::string& argument)
     if (!Resolve(argument, &path))
         return;
     if (path.Shown == "/")
-        return Reply("550 This folder has to stay");
-    Change(fsFsDeleteDirectory(g_SdCard, path.Real), "250 It's gone");
+        return Reply("550 This folder can't be deleted");
+    Change(fsFsDeleteDirectory(g_SdCard, path.Real), "250 Deleted");
 }
 
 void Session::Rnfr(const std::string& argument)
@@ -940,30 +940,30 @@ void Session::Rnfr(const std::string& argument)
     if (!Resolve(argument, &path))
         return;
     if (path.Shown == "/")
-        return Reply("550 This folder has to stay");
+        return Reply("550 This folder can't be renamed");
     if (const Result rc = GetType(path, &m_RenameType); R_FAILED(rc))
         return ReplyError(rc);
     m_RenameFrom = path.Shown;
-    Reply("350 Now the new name");
+    Reply("350 Send the new name");
 }
 
 void Session::Rnto(const std::string& argument)
 {
     if (m_RenameFrom.empty())
-        return Reply("503 There is nothing to rename yet");
+        return Reply("503 Use RNFR first");
     Path from, to;
     MakePath(m_Root, "/", m_RenameFrom, &from);
     if (!Resolve(argument, &to))
         return;
     const auto rename = m_RenameType == FsDirEntryType_Dir ? fsFsRenameDirectory : fsFsRenameFile;
-    Change(rename(g_SdCard, from.Real, to.Real), "250 It's moved");
+    Change(rename(g_SdCard, from.Real, to.Real), "250 Renamed");
 }
 
 // during a transfer, this only runs after it was stopped
 void Session::Abor(const std::string&)
 {
     CloseListener();
-    Reply("226 Nothing moves now");
+    Reply("226 No transfer is running");
 }
 
 void Session_Run(Connection& connection, const ServerSettings& settings, const SharedState& shared)

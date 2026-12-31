@@ -99,7 +99,7 @@ void Touch_Start()
     if (initialize == nullptr || g_GetState == nullptr)
     {
         g_GetState = nullptr;
-        Overlay_Log("the menu has no touch, the game's sdk doesn't have it");
+        Overlay_Log("the menu can't use touch, because the game's sdk doesn't support it");
     }
     // again would change the range of a game that chose one
     else if (g_Range.load().Width == 0)

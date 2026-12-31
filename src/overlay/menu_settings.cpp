@@ -55,7 +55,7 @@ void MenuSettings::Load()
     if (!Parse(text, choices))
     {
         Error = "Invalid settings in /config/nx2-imgui/config.ini";
-        Overlay_Log("%s, changes won't be saved", Error);
+        Overlay_Log("%s, so changes won't be saved", Error);
         return;
     }
     static_cast<MenuChoices&>(*this) = choices;

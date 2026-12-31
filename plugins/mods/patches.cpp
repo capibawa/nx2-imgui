@@ -125,7 +125,7 @@ std::vector<PatchUse> Patches_Check(u64 pid, const std::vector<std::vector<std::
     for (const GameModule& module : game.FindModules())
         modules.push_back({ module.Start, module.CodeEnd, game.ReadBuildId(module) });
     game.Close();
-    Overlay_Log("looked for patches in the game, it has %zu parts with code", modules.size());
+    Overlay_Log("looked for patches in the game, which has %zu modules with code", modules.size());
     bool has_large = false, knows_all = true; // the homebrew menu only has a small part
     for (const Module& module : modules)
     {

@@ -52,12 +52,12 @@ static inline std::string ReadWav(const std::string& file, Sound* out)
         {
             const bool is_float = format == 3 && bits == 32;
             if (!is_float && (format != 1 || (bits != 8 && bits != 16 && bits != 24 && bits != 32)))
-                return "Only WAV files with PCM or float samples work";
+                return "Only WAV files with PCM or float samples are supported";
             if (out->Channels != 1 && out->Channels != 2)
-                return "Only mono and stereo files work, this one has " + std::to_string(out->Channels) + " channels";
+                return "Only mono and stereo files are supported. This one has " + std::to_string(out->Channels) + " channels";
             const size_t sample_size = bits / 8, count = size / sample_size / out->Channels * out->Channels;
             if (count == 0 || out->Rate <= 0)
-                return "There is no sound in this WAV file";
+                return "This WAV file has no sound";
             out->Samples.resize(count);
             for (size_t i = 0; i < count; i++)
             {
@@ -73,7 +73,7 @@ static inline std::string ReadWav(const std::string& file, Sound* out)
         }
         start += 8 + part_size + part_size % 2;
     }
-    return "There is no sound in this WAV file";
+    return "This WAV file has no sound";
 }
 
 // the same for a path

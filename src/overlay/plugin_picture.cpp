@@ -8,7 +8,7 @@
 static constexpr float MaxArea = 32.0f * 1280 * 720; // or drawing it could take seconds
 // images don't get this, or there would be none left for a large picture, or for imgui here
 static constexpr size_t MemoryWithoutImages = 0x200000 + ImGuiOpenSize;
-static constexpr char NoMemory[] = "there is no memory left for its picture";
+static constexpr char NoMemory[] = "there's no memory left for its picture";
 
 template <typename T>
 static bool Reserve(T** data, size_t bytes)
@@ -111,7 +111,7 @@ size_t PluginPicture::GetTexturesSize() const
 
 const char* PluginPicture::ReadTextures(const char*& p, const char* end, uint32_t count)
 {
-    static constexpr char broken[] = "it has a broken texture";
+    static constexpr char broken[] = "it has an invalid texture";
     for (uint32_t i = 0; i < count; i++)
     {
         PictureTexture change;
@@ -174,7 +174,7 @@ static float AreaOf(const ImVec4& clip, const ImDrawVert& a, const ImDrawVert& b
 
 const char* PluginPicture::ReadCommands(const PictureCmd* cmds, const ImDrawVert* vtx, const ImDrawIdx* idx, const PictureHeader& header)
 {
-    static constexpr char broken[] = "it has broken triangles";
+    static constexpr char broken[] = "it has invalid triangles";
     // drawing stays inside of the texture. much larger ones don't fit into its numbers
     const auto is_uv = [](float v) { return v >= -4.0f && v <= 4.0f; };
     for (uint32_t i = 0; i < header.VtxCount; i++)
@@ -209,7 +209,7 @@ const char* PluginPicture::ReadCommands(const PictureCmd* cmds, const ImDrawVert
             area += AreaOf(cmd->ClipRect, v[p[0]], v[p[1]], v[p[2]]);
         }
         if (area > MaxArea)
-            return "it draws too much on top of each other";
+            return "it draws too many things on top of each other";
         // there can be no memory for an image, or not all of it is here yet
         const Texture* tex = cmd->Texture != 0 ? FindTexture(cmd->Texture) : nullptr;
         if (tex != nullptr && tex->Raster.Pixels != nullptr)

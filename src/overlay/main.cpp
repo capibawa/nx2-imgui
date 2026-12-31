@@ -211,7 +211,7 @@ struct FadeLog
         for (const FadeTiming& fade : Fades)
         {
             char line[200];
-            snprintf(line, sizeof(line), "\n  to %s: first after %.1f ms, then %d pictures, %d late, longest ms: apart %.1f, ui %.1f, draw %.1f", fade.Name, fade.First,
+            snprintf(line, sizeof(line), "\n  to %s: first after %.1f ms, then %d frames, %d late, longest ms: apart %.1f, ui %.1f, draw %.1f", fade.Name, fade.First,
                      std::max(fade.Pictures - 1, 0), fade.Late, fade.Longest, fade.Ui, fade.Draw);
             text += line;
         }
@@ -378,7 +378,7 @@ static void Close(Host& h, const char* reason)
     SetWanted(h);
 
     const Timing average = h.Session.Average(), max = h.Session.Max;
-    Overlay_Log("close: %s, took %.1f ms. %d pictures, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f, second thread 0x%x", reason, took, h.Session.Count,
+    Overlay_Log("close: %s, took %.1f ms. %d frames, average/max ms: ui %.2f/%.2f, draw %.2f/%.2f, present %.2f/%.2f, second thread 0x%x", reason, took, h.Session.Count,
         average.Ui, max.Ui, average.Draw, max.Draw, average.Present, max.Present, h.HelperResult);
     h.Input.Log("while it was open");
     h.Fades.Write();
@@ -578,7 +578,7 @@ static bool Draw(Host& h)
     else
     {
         if (h.FailedPresents++ == 0)
-            Overlay_Log("can't show a picture: 0x%x", rc);
+            Overlay_Log("can't show a frame: 0x%x", rc);
         h.NeedsDraw = true;
     }
     const u64 present_done = NowNs();
@@ -596,7 +596,7 @@ static const char* ShowLayer(Host& h, u64 now)
     if (h.FailedPresents >= MaxFailedPresents)
     {
         h.OpenAfter = now + RetryMs;
-        return "the screen stopped taking pictures";
+        return "the display stopped accepting frames";
     }
     // a hud can be on without anything to show. then the console shows its own ui by itself, which is safer. but only once
     // the display is done with the picture before that, or it stays on screen
@@ -760,7 +760,7 @@ static Plugin* FindFirstMenu(const Host& h)
     for (Plugin& plugin : g_Plugins)
         if (plugin.HasMenu() && strcmp(plugin.Info.Name, name) == 0)
             return &plugin;
-    Overlay_Log("holding c opens the list, %s isn't connected", name);
+    Overlay_Log("holding c opens the list, because %s isn't connected", name);
     return nullptr;
 }
 

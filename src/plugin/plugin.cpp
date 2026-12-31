@@ -127,7 +127,7 @@ static bool CanOpen()
     static bool was_logged;
     const bool has_room = Heap_HasRoom(ImGuiOpenSize);
     if (!has_room && !was_logged)
-        Overlay_Log("can't open, there isn't enough memory. stop another plugin");
+        Overlay_Log("can't open, because there isn't enough memory. stop another plugin");
     was_logged = !has_room;
     return has_room;
 }
@@ -163,7 +163,7 @@ static LinkDone Draw(DrawRequest request)
         const size_t windows = Picture_GetSize(0);
         const bool too_large = windows > LinkMaxMemorySize;
         if (too_large && !was_too_large)
-            Overlay_Log("can't show the windows, there is too much in them");
+            Overlay_Log("can't show the windows, because there's too much in them");
         was_too_large = too_large;
         if (too_large)
             return { 0, !g_Overlay.HudOff, LinkProblem_TooLarge };
@@ -239,7 +239,7 @@ static Result Run(const OverlayInfo& info)
     // or a plugin that stops because of this would leave no trace
     std::set_new_handler([]
     {
-        Overlay_Log("stopped, there isn't enough memory");
+        Overlay_Log("stopped, because there isn't enough memory");
         abort();
     });
     // without the service, hen ends the plugin at once

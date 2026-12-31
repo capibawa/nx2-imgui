@@ -36,7 +36,7 @@ u64 FindRunningGame(u64* out_pid)
         return R_SUCCEEDED(rc) ? GetGameId(program_id) : 0;
     }
     if (rc != last_error)
-        Overlay_Log("can't ask which game runs: 0x%x", rc);
+        Overlay_Log("can't find the running game: 0x%x", rc);
     last_error = rc;
     return UnknownGame;
 }

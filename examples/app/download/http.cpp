@@ -74,7 +74,7 @@ struct Connection
         return false;
     }
 
-    bool FailBad() { return Fail("%s sent an answer that isn't valid", To.Host.c_str()); }
+    bool FailBad() { return Fail("%s sent an invalid response", To.Host.c_str()); }
     bool FailEarly() { return Fail("%s closed the connection too early", To.Host.c_str()); }
     bool FailSize() { return Fail("The file is larger than %zu MB", HttpDownload::MaxSize / 1000000); }
 
@@ -393,12 +393,12 @@ struct Connection
         {
             *redirect = CompleteUrl(answer.Location);
             return !To.IsSecure || strncasecmp(redirect->c_str(), "https://", 8) == 0 ||
-                Fail("%s sends us to an address that isn't secure", To.Host.c_str());
+                Fail("%s redirects to an address that isn't secure", To.Host.c_str());
         }
         if (answer.Code / 100 != 2)
             return Fail("%s answered: %.100s", To.Host.c_str(), answer.Status.c_str());
         if (!answer.Encoding.empty() && strcasecmp(answer.Encoding.c_str(), "identity") != 0)
-            return Fail("%s only has the file compressed", To.Host.c_str());
+            return Fail("%s only offers a compressed file", To.Host.c_str());
         Download->Type = answer.Type.substr(0, answer.Type.find(';'));
         if (!answer.Transfer.empty())
             return strcasecmp(answer.Transfer.c_str(), "chunked") == 0 ? ReadChunks() : FailBad();
@@ -424,7 +424,7 @@ bool Http_Get(HttpDownload* download)
             return true;
         download->Url = redirect;
     }
-    download->Error = "The server sends us from one address to the next";
+    download->Error = "The server redirects too many times";
     return false;
 }
 

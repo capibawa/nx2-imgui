@@ -779,7 +779,7 @@ static ModError MoveOut(GameMods& game, Mod& mod, const PathHashes& leaving, con
     const size_t missing = GetWithout(leaving, Join(mod.Own, mod.GetPatchHashes())).size();
     if (missing == 0)
         return ModError_None;
-    Overlay_Log("%zu files of %s were gone", missing, folder.c_str());
+    Overlay_Log("%zu files of %s were missing", missing, folder.c_str());
     return ModError_Incomplete;
 }
 

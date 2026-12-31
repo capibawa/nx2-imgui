@@ -122,7 +122,7 @@ static const char* HandleDone(Plugin& plugin, const Message& message)
 {
     LinkDone done;
     if (!ReadOlder(message, { offsetof(LinkDone, Summary), offsetof(LinkDone, Dot) }, &done) || !plugin.IsConnected() || plugin.State == PluginState_Waiting)
-        return "it sent a wrong message";
+        return "it sent an invalid message";
     EndText(done.Summary);
     if (plugin.Describes)
     {
@@ -178,7 +178,7 @@ static void HandlePlugin(Plugin& plugin, Message& message)
             Remove(plugin);
         }
         else if (plugin.Picture.MissesImage())
-            LogError(plugin, "can't show an image of", "there is no memory left for it");
+            LogError(plugin, "can't show an image of", "there's no memory left for it");
         return;
     }
     Result rc = BadInput;

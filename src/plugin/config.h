@@ -31,11 +31,15 @@ template<typename F> std::string_view Read(const char* text, F&& field)
     return invalid;
 }
 
-// nothing else can be in the text
+// nothing else can be in the text. leaves out as it is if it fails
 template<typename T> bool ParseWhole(std::string_view text, T* out, int base = 10)
 {
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), *out, base);
-    return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+    T value;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value, base);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size())
+        return false;
+    *out = value;
+    return true;
 }
 
 template<typename T> bool ParseNumber(std::string_view text, unsigned min, unsigned max, T* out)

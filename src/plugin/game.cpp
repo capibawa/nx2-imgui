@@ -89,11 +89,18 @@ std::vector<GameModule> Game::FindModules()
     std::vector<GameModule> modules;
     Walk([&](const MemoryInfo& region)
     {
+        const u64 end = region.addr + region.size;
         if (region.type == MemType_CodeStatic && (region.perm & Perm_X) != 0)
-            modules.push_back({ region.addr, region.addr + region.size, region.addr + region.size, {} });
+        {
+            // changed code can be a region of its own
+            if (modules.empty() || modules.back().CodeEnd != region.addr)
+                modules.push_back({ region.addr, end, end, {} });
+            else
+                modules.back().CodeEnd = modules.back().End = end;
+        }
         else if ((region.type == MemType_CodeStatic || region.type == MemType_CodeMutable) && !modules.empty() && modules.back().End == region.addr)
         {
-            modules.back().End += region.size;
+            modules.back().End = end;
             if (region.type == MemType_CodeStatic && region.perm == Perm_R)
                 modules.back().Constants.push_back(region);
         }

@@ -20,10 +20,10 @@ enum FrameRate : u32
 constexpr bool Needs120Hz(FrameRate rate) { return rate == FrameRate_40 || rate == FrameRate_120; }
 
 // for 120 hz, the console can change the resolution of a tv. games don't expect that, and then only a part of their picture is
-// visible. so they stay at 60 hz there
-constexpr FrameRate LimitFrameRate(FrameRate rate, bool is_on_tv)
+// visible. so they stay at 60 hz there, and so do games that don't use nvn
+constexpr FrameRate LimitFrameRate(FrameRate rate, bool has_60_hz)
 {
-    if (!is_on_tv || !Needs120Hz(rate))
+    if (!has_60_hz || !Needs120Hz(rate))
         return rate;
     return rate == FrameRate_120 ? FrameRate_60 : FrameRate_Own;
 }

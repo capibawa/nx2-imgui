@@ -1,6 +1,6 @@
 // kaihen loads this into the game, next to its code. slows the game down, speeds it up or pauses it, as the plugin says.
-// the game asks the sdk for the time, and gets one that runs at another speed. only the game does: the sdk and its sound keep the
-// real one. games compare it with nvn's time and with the pictures of the screen, so those have to follow.
+// the game asks the sdk for the time, and gets one that runs at another speed. so do the modules that come with it, but the sdk and
+// its sound keep the real one. games compare it with nvn's time and with the pictures of the screen, so those have to follow.
 // it has no thread and needs no memory
 
 #include "../../../src/common/module_data.h"

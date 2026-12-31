@@ -1,12 +1,12 @@
 # Examples
 
-These are small programs that you can learn from and copy code from. Only the demo is in our releases, so build the others with [`make`](../README.md#building). They use the overlay's [theme and controls](../docs/theme.md).
+These are small programs to learn from and copy code from. Only the demo is in the releases, so build the others with [`make`](../README.md#building). They use the overlay's [theme and controls](../docs/theme.md).
 
 - [Apps](#apps) for hbmenu
 - [Plugins](#plugins) for kaiHEN, which draw on top of games
-- [Game mods](#game-mods), which run inside of a game
+- [Game mods](#game-mods), which run inside a game
 
-The Dear ImGui demo is there as [an app](app/demo/main.cpp), [a plugin](plugin/demo/README.md) and a game mod. The last two are built from the same code.
+The Dear ImGui demo is available as [an app](app/demo/main.cpp), [a plugin](plugin/demo/README.md) and a game mod. The last two are built from the same code.
 
 ## Apps
 
@@ -38,25 +38,25 @@ Plays WAV files with the console's audio renderer. For sound in your own app, co
 
 ### [Folder Sizes](app/folder-sizes/main.cpp)
 
-Adds up the files of each folder in a thread, with progress and a cancel button.
+Adds up the files in each folder on another thread, with progress and a cancel button.
 
 ![Counting the files on the SD card](../docs/examples/folder-sizes.webp)
 
 ### [File Picker](app/file-picker/main.cpp)
 
-Shows a dialog to choose a file. It's all in [one header](app/file-picker/file_picker.h) that you can copy.
+Shows a dialog for choosing a file. All of it is in [one header](app/file-picker/file_picker.h) that you can copy.
 
 ![Choosing a text file in a folder](../docs/examples/file-picker.webp)
 
 ### [Text Editor](app/text-editor/main.cpp)
 
-Changes text files line by line with the console's keyboard. If the console is turned off while it saves, the old file isn't lost. The code for that is in [one header](app/text-editor/text_file.h) that you can copy.
+Edits text files line by line with the console's keyboard. If the console turns off while it's saving, the old file isn't lost. The code for that is in [one header](app/text-editor/text_file.h) that you can copy.
 
 ![Changing a line of a settings file, adding another one and saving it](../docs/examples/text-editor.webp)
 
 ### [Download](app/download/main.cpp)
 
-Gets a picture or a text from the internet, over HTTPS.
+Downloads a picture or text over HTTPS.
 
 ![Downloading a picture](../docs/examples/download.webp)
 
@@ -66,7 +66,7 @@ Gets a picture or a text from the internet, over HTTPS.
 
 ### [Clock](plugin/clock/main.cpp)
 
-Shows the time during games, in a corner that you choose, and saves that setting.
+Shows the time during games, in a corner of your choice, and saves that setting.
 
 ![Moving the clock to another corner](../docs/examples/clock.webp)
 
@@ -84,21 +84,21 @@ Shows the IDs and modules of the running game, and reads its memory.
 
 ### [Image](plugin/image/main.cpp)
 
-Shows a PNG file in its menu, in different sizes and also see-through.
+Shows a PNG file in its menu, in different sizes and see-through.
 
 ### [Notifications](plugin/notifications/main.cpp)
 
-Sends a [notification](../docs/plugins.md#notifications) of each type. It can wait 5 seconds before that, so you have time to go back to the game or the HOME menu.
+Sends a [notification](../docs/plugins.md#notifications) of each type. It can wait 5 seconds first, so that you have time to go back to the game or the HOME menu.
 
 ### [Stopwatch](plugin/stopwatch/main.cpp)
 
-Starts, stops and clears the time when you press L + R + d-pad down, also during a game. The controller you see in the clip is the Controller Display example.
+Starts, stops and clears the time when you press L + R + d-pad down, even during a game. The controller in the clip is from the Controller Display example.
 
 ![Stopping, clearing and starting the time with the buttons](../docs/examples/stopwatch.webp)
 
 ## Game mods
 
-[ImGui inside of a game](../docs/game-mods.md) explains how to make your own.
+[ImGui inside a game](../docs/game-mods.md) explains how to make your own.
 
 ### [Function Calls](mod/function-calls/main.cpp)
 
@@ -120,7 +120,7 @@ Darkens the edges of the game's picture with its own shaders.
 
 ### [Memory Viewer](mod/memory-viewer/main.cpp)
 
-Opens our [memory viewer](../docs/game-mods.md#memory-viewer) at one of the mod's own structs.
+Opens the [memory viewer](../docs/game-mods.md#memory-viewer) at one of the mod's own structs.
 
 ![Changing a number in the memory](../docs/examples/memory-viewer.webp)
 

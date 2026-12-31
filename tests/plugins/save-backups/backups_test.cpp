@@ -1202,6 +1202,52 @@ static size_t CountIn(const Library& library)
     return count;
 }
 
+// a title can have a save for each edition, but a tool only swaps the one of the edition that it was told
+static void TestEditionsOfTitle()
+{
+    static constexpr u64 new_rally = 0x0400000000010000;
+    static const std::string user = "00000000000000010000000000000005";
+    const auto set_tool = [](int tool)
+    {
+        if (tool == 0)
+        {
+            SetSwap("01000000000a0000", "name=Moss Harbor\ntitle_id=01000000000a0000\n");
+            RemoveFiles(Contents_ + "0100000000010000");
+            PutSwapGame("0400000000010000");
+            SetFile(SwapData + "state.ini", "active=\nactive.0100000000010000=\nactive.0400000000010000=01000000000a0000\nhost=0400000000010000\n");
+            return;
+        }
+        if (tool == 1)
+            SetLayered("moss 0100000000010000 0 0400000000010000 1 1\n");
+        else
+            SetFlow(1, "0400000000010000", "sdmc:/nx2/moss/save-lfs");
+        SetFile("/nx2/moss/direct.txt", "01000000000a0000 1 Moss Harbor\n");
+    };
+    static constexpr const char* tools[] = { "seedswap", "nx2-layered", "nx2-flow" };
+    for (int tool = 0; tool < 3; tool++)
+        for (const bool is_old_first : { true, false }) // the console lists them in any order
+        {
+            const size_t old_save = is_old_first ? 0 : 1, new_save = 1 - old_save;
+            Reset();
+            Restart();
+            AddSave(is_old_first ? Rally : new_rally, 1, GetFiles(1));
+            AddSave(is_old_first ? new_rally : Rally, 1, GetFiles(2));
+            Play(Rally);
+            const BackupPlace own = { Rally, user, FindSave(Rally, user)->Backups[0].Name };
+            set_tool(tool);
+            Check(IsReplaced("Moss Harbor", Rally, old_save) && FindOwner(new_rally, new_save).Id == Hidden, tools[tool]);
+            SetSave(GetFiles(3), new_save);
+            Play(new_rally);
+            const Tree before = g_Saves[old_save].Committed;
+            Check(CountIn(g_Library) == 3 && GetBackupFiles(GetPlace(0, Hidden)) == GetFiles(3), "only the swapped save is backed up as the other game");
+            SetSave(GetFiles(4), new_save);
+            g_Clock += 60;
+            Check(RunTask({ .Type = Task_Restore, .Place = GetPlace(0, Hidden) }).Result == Outcome_Done && g_Saves[new_save].Committed == GetFiles(3) && g_Saves[old_save].Committed == before, "and replaced by its backup");
+            Check(RunTask({ .Type = Task_Restore, .Place = own }).Result == Outcome_Replaced && g_Saves[old_save].Commits == 0, "the save of the other edition stays as it is");
+        }
+    RemoveTools();
+}
+
 static void TestSwapped()
 {
     static const std::string slot = "@seedswap-01000000000a0000", info = "name=Moss Harbor\ntitle_id=01000000000a0000\n";
@@ -1582,6 +1628,7 @@ int main()
     TestSeedSwap();
     TestNx2();
     TestOtherUsers();
+    TestEditionsOfTitle();
     TestSwapped();
     TestSwappedEditions();
     TestUnreadBackups();

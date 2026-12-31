@@ -268,7 +268,8 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) c
     if (m_Data.empty())
         return itself;
 
-    std::optional<std::string> active;
+    // the other edition can have a game too. its save isn't this one, but it's used if that edition has none
+    std::optional<std::string> active, other;
     bool is_host = IsSameGame(title, Seedsow);
     Config::Read(m_State.c_str(), [&](std::string_view name, std::string_view raw)
     {
@@ -277,13 +278,17 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) c
         if (name == "active" ? IsSameGame(title, Seedsow) : name.starts_with("active.") && ParseId(name.substr(7), &id) && IsSameGame(id, title))
         {
             is_host = true;
-            if (!active)
-                active = value;
+            std::optional<std::string>& found = (name == "active" ? Seedsow : GetGameId(id)) == title ? active : other;
+            if (!found || found->empty())
+                found = value;
         }
         else if (name == "host" && ParseId(value, &id) && IsSameGame(id, title))
             is_host = true; // the first switch in it can have been cut off
         return true;
     });
+    const bool is_other = other && !other->empty() && (!active || active->empty());
+    if (is_other || !active)
+        active = other;
     const auto has_folder = [&](const char* end) { return HasFolder(title, end) || HasFolder((title & ~EditionBits) | Switch2, end); };
     // without a state, it isn't known for which title
     if (m_IsSwitching && (is_host || (!m_HasState && (!m_CanRead || has_folder("")))))
@@ -337,7 +342,7 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) c
     std::string name = FindValue(text, "name").value_or("");
     const Owner game = { .Id = id != 0 ? GetFirstEdition(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
     // it only swaps the save of this user, but the others can start the game too
-    return user != nullptr && memcmp(&*m_PlayUser, user, sizeof(*user)) == 0 ? game : GetReplaced(game);
+    return !is_other && user != nullptr && memcmp(&*m_PlayUser, user, sizeof(*user)) == 0 ? game : GetReplaced(game);
 }
 
 // both tools move the files of the game back before the save is, and also what was there before. so if they are gone, it's not clear
@@ -381,7 +386,7 @@ Owner Owners::Find(u64 title, const AccountUid* user, int index) const
         if ((R_FAILED(rc) && rc != FsNotFound) || (is_below && swapped != nullptr))
             return { .IsKnown = false, .Tool = "SeedSwap" };
         if (!is_below)
-            return swapped != nullptr && user != nullptr ? place->Game : GetReplaced(place->Game);
+            return swapped != nullptr && user != nullptr && place->Title == title ? place->Game : GetReplaced(place->Game);
     }
     return FindSeedSwap(title, index == 0 ? user : nullptr, is_covered);
 }

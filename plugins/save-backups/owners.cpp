@@ -347,18 +347,21 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid* user, bool is_covered) c
     return !is_other && user != nullptr && memcmp(&*m_PlayUser, user, sizeof(*user)) == 0 ? game : GetReplaced(game);
 }
 
-// of nx2-layered or nx2-flow
-static bool HasGame(const std::vector<FileEntry>& files)
-{
-    static constexpr const char* names[] = { "exefs", "exefs.nsp", "romfs", "romfs.bin", "romfs.layer.bin", "romfs.whole", "romfs.replace", "nx2.ini" };
-    return std::any_of(std::begin(names), std::end(names), [&](const char* name) { return HasName(files, name); });
-}
-
-// the user can delete the files of the game, and the tools only notice that when they are opened again
+// the user can delete the files of the game, and the tools only notice that when they are opened again. there can be mods of the title
+// or a game of seedswap since, but the tools never start a game without its code
 bool Owners::IsGone(const Place& place) const
 {
-    std::vector<FileEntry> files;
-    return m_CanRead && (!HasFolder(place.Folder) || (R_SUCCEEDED(Files_List(m_Sd, Contents + ("/" + GetIdText(place.Folder)), &files)) && !HasGame(files)));
+    if (!m_CanRead || !HasFolder(place.Folder))
+        return m_CanRead;
+    const std::string folder = Contents + ("/" + GetIdText(place.Folder));
+    std::vector<FileEntry> files, code;
+    if (R_FAILED(Files_List(m_Sd, folder, &files)))
+        return false;
+    // seedswap's code is always in this file. nx2-flow can have one too, but not for mods of an installed game
+    if (HasName(files, "exefs.nsp") && !HasName(files, "exefs.seedswap") && place.Game.Tool.starts_with("nx2-flow") && !IsSameGame(GetGameId(place.Game.Id), place.Title))
+        return false;
+    // seedswap and mods can have other files in this folder
+    return !HasName(files, "exefs") || (R_SUCCEEDED(Files_List(m_Sd, folder + "/exefs", &code)) && !HasName(code, "main"));
 }
 
 // both tools move the files of the game back before the save is, and also what was there before. so if they are gone, it's not clear
@@ -368,8 +371,9 @@ bool Owners::IsInPlace(const Place& place) const
     std::vector<FileEntry> files;
     if (!m_CanRead || !HasFolder(place.Folder) || (place.HasKept && !HasFolder(place.Folder, ".kept")) || R_FAILED(Files_List(m_Sd, Contents + ("/" + GetIdText(place.Folder)), &files)))
         return false;
+    static constexpr const char* names[] = { "exefs", "exefs.nsp", "romfs", "romfs.bin", "romfs.layer.bin", "romfs.whole", "romfs.replace", "nx2.ini" };
     // an installed game with another save can have nothing in it
-    return files.empty() || HasGame(files);
+    return files.empty() || std::any_of(std::begin(names), std::end(names), [&](const char* name) { return HasName(files, name); });
 }
 
 Owner Owners::Find(u64 title, const AccountUid* user, int index) const
@@ -390,7 +394,7 @@ Owner Owners::Find(u64 title, const AccountUid* user, int index) const
             swapped = &place;
         else if (place.Swaps == Swap_Shared && !IsGone(place))
             shared = &place;
-        is_covered = is_covered || is_there;
+        is_covered = is_covered || (is_there && !IsGone(place));
     }
     if (const Place* place = swapped != nullptr ? swapped : shared; place != nullptr)
     {

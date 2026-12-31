@@ -1196,7 +1196,7 @@ static void TestNx2()
     SetFile(direct, title);
     RemoveFiles(Contents_ + "0100000000010000");
     const bool is_itself = IsItself() && IsItself(Rally, 3);
-    SetFile(Contents_ + "0100000000010000/mods/a", "mod");
+    SetFile(Contents_ + "0100000000010000/romfs/a", "mod");
     Check(is_itself && IsItself(), "once the game's files were deleted, nothing writes into them, also before the tool knows");
     SetLayered("moss 0100000000010000 0 0100000000010000 1 2\n");
     SetFile(direct, "0100000000010000 1 Pepper Rally\n");
@@ -1229,6 +1229,9 @@ static void TestNx2()
     Check(FindOwner().Id == first.Id && FindOwner().Slot == first.Slot && FindOwner().Tool == "nx2-flow", "nx2-flow can swap the same save");
     SetFlow(0, "0100000000010000", "sdmc:/nx2/moss/save-lfs");
     Check(IsReplaced("Moss Harbor") && IsReplaced("Moss Harbor", Rally, 1), "it doesn't say if the game uses the save of the title, or has its own on the sd card");
+    RemoveFiles(Contents_ + "0100000000010000");
+    SetFile(Contents_ + "0100000000010000/exefs.nsp", "code");
+    Check(IsReplaced("Moss Harbor"), "its code can also be in one file");
     RemoveFiles(Contents_ + "0100000000010000");
     Check(IsItself(), "that doesn't matter once its files were deleted");
     SetFlow(0, "0000000000000000", "sdmc:/nx2/moss/save-lfs");
@@ -1336,6 +1339,51 @@ static void TestOtherUsers()
     SetSave(GetFiles(4), 1);
     Play(Rally);
     Check(GetBackupFiles({ Rally, user, FindSave(Rally, user)->Backups[0].Name }) == GetFiles(4), "and is backed up again");
+}
+
+// seedswap puts a game in a title without looking for the other tools. they forget what they had there only when they are opened again
+static void TestSwapOverRecord()
+{
+    static const std::string folder = Contents_ + "0100000000010000";
+    const auto set_record = [](int kind)
+    {
+        // mods of the installed game
+        SetFlow(0, "0000000000000000", "");
+        RemoveFiles("/nx2/moss/direct.txt");
+        SetFile("/nx2/moss/info.txt", "title_id=0100000000010000\ntitle=Pepper Rally\n");
+        // or games whose files were deleted
+        if (kind == 2)
+            SetLayered("moss 0100000000010000 0 0100000000010000 0 1 1\n");
+        else if (kind == 3)
+            SetLayered("moss 0100000000010000 0 0100000000010000 0 1\n");
+        RemoveFiles(folder);
+        if (kind < 2)
+            SetFile(folder + "/romfs.host/a", "mod");
+    };
+    for (int kind = 0; kind < 4; kind++)
+    {
+        Reset();
+        Restart();
+        AddSave(Rally, 1, GetFiles(1));
+        AddSave(Rally, 2, GetFiles(2));
+        Play(Rally);
+        const BackupPlace own = GetPlace(0);
+        set_record(kind);
+        SetSwap("01000000000a0000", "name=Other\ntitle_id=01000000000a0000\n");
+        if (kind != 0)
+            SetFile(folder + "/exefs/main.npdm", "code");
+        if (kind == 1)
+            SetFile(folder + "/exefs.seedswap", "");
+        g_WantedSettings.Count = 2;
+        for (int i = 0; i < 4; i++)
+        {
+            SetSave(GetFiles(10 + i));
+            Play(Rally);
+        }
+        Check(FindOwner().Name == "Other" && IsReplaced("Other", Rally, 1) && GetBackups(Hidden).size() == 2, "a game of seedswap is known although the record of another tool is still there");
+        Check(GetBackups().size() == 1 && GetBackupFiles(own) == GetFiles(1), "and doesn't push out the backups of the title");
+    }
+    RemoveTools();
 }
 
 static size_t CountIn(const Library& library)
@@ -1773,6 +1821,7 @@ int main()
     TestSeedSwap();
     TestNx2();
     TestOtherUsers();
+    TestSwapOverRecord();
     TestEditionsOfTitle();
     TestSwapped();
     TestSwappedEditions();

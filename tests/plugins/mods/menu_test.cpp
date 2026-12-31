@@ -498,8 +498,10 @@ static void TestSearch(const Manager& m)
     Press(in_search("Search mods"), "##Search");
     Type("track");
     Reopen();
+    const float top = GetWindow("Mods")->Pos.y;
     OpenGame(id);
     Check(count_rows() == 12, "also after the menu was closed");
+    Check(GetWindow("Mods")->Pos.y == top, "the window stays where it is, also after the highest page");
 }
 
 int main()

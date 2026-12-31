@@ -396,6 +396,11 @@ static void TestSearch()
         g_Manager.Games.push_back({ 0x0100000001000000 + (i << 16), { { .Key = "a", .Backups = { { .Name = "2026-01-01 00.00.00", .Game = "Game " + std::to_string(i) } } } } });
     Frames(2);
     const float height = GetWindow(Title)->Size.y, all = GetList()->ContentSize.y;
+    Frames(4);
+    const float top = GetWindow(Title)->Pos.y;
+    Press("Settings");
+    Check(g_Page == Page_Settings && GetWindow(Title)->Pos.y == top, "the window stays where it is, also after the highest page");
+    PressButton(HidNpadButton_B);
     strcpy(g_Search.Text, "game 42");
     Frames(2);
     Check(GetWindow(Title)->Size.y == height && all > 80 * Theme::RowHeight && GetList()->ContentSize.y < 2 * Theme::RowHeight, "many can be searched, and the window stays as high");

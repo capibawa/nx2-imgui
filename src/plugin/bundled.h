@@ -15,7 +15,7 @@ inline OverlayInfo Info(const char* name, const char* title, void (*draw)())
 // high as it does. otherwise the back button would move from page to page
 inline bool BeginListWindow(const char* title, float width, float shown_rows = 0)
 {
-    static constexpr float around_list = 188; // the title, the header, the footer and the space between them
+    static constexpr float around_list = 194; // at most: the title, the header, the footer and the space between them
     const float highest = shown_rows * Theme::RowHeight + around_list;
     ImGuiWindow* window = ImGui::FindWindowByName(title);
     const bool is_lower = shown_rows > 0 && (window == nullptr || ImGui::CalcWindowNextAutoFitSize(window).y <= highest);

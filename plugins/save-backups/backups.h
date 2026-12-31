@@ -72,7 +72,8 @@ enum Outcome
     Outcome_CardFull,
     Outcome_Changed,    // the files of the backup aren't those that were backed up
     Outcome_Incomplete, // only a part of the save was replaced
-    Outcome_NotThere,   // another game is in its title now, or it is in none
+    Outcome_Replaced,   // another game is in its title now
+    Outcome_NotInPlace, // it was in another title, and is in none now
     Outcome_Unclear,    // it isn't known which game the save is from, or that has changed meanwhile
     Outcome_Failed,
 };

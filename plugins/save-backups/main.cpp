@@ -176,7 +176,8 @@ static StateText GetReportText(const Report& report, const std::string& now)
     case Outcome_CardFull:   return bad(restores ? "The SD card is full, so your save can't\nbe backed up first. Nothing changed." : "The SD card is full.");
     case Outcome_Changed:    return bad("Files of this backup were changed or\nare missing. Your save is as it was.");
     case Outcome_Incomplete: return { Theme::ErrorColor, IncompleteText };
-    case Outcome_NotThere:   return { Theme::BusyColor, "Another game is in its place now.\nSwitch to this one first." };
+    case Outcome_Replaced:   return { Theme::BusyColor, "Another game is in its place now.\nSwitch to this one first." };
+    case Outcome_NotInPlace: return { Theme::BusyColor, "This game isn't in place now.\nSwitch to it first." };
     case Outcome_Unclear:    return bad("Can't tell which game has this save.\nFinish the switch in its tool first.");
     default:                 return bad(GetLogText(restores ? "Can't restore this backup." : "Can't back up this save."));
     }

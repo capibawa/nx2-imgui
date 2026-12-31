@@ -1192,7 +1192,7 @@ static void TestSwapped()
     Check(GetBackupFiles(GetNewest(Hidden, slot)) == GetFiles(7), "but not by leaving out the title");
     g_WantedSettings = {};
 
-    Check(RunTask({ .Type = Task_Restore, .Place = own }).Result == Outcome_NotThere && g_Saves[0].Commits == 0, "a backup of the title isn't restored over it");
+    Check(RunTask({ .Type = Task_Restore, .Place = own }).Result == Outcome_Replaced && g_Saves[0].Commits == 0, "a backup of the title isn't restored over it");
     const BackupPlace newest = GetNewest(Hidden, slot);
     SetSave(GetFiles(8));
     g_Clock += 60;
@@ -1200,7 +1200,7 @@ static void TestSwapped()
     SetSave(GetFiles(1));
     RemoveTools();
     const int commits = g_Saves[0].Commits;
-    Check(RunTask({ .Type = Task_Restore, .Place = newest }).Result == Outcome_NotThere && g_Saves[0].Commits == commits, "but not into the title once it's back");
+    Check(RunTask({ .Type = Task_Restore, .Place = newest }).Result == Outcome_NotInPlace && g_Saves[0].Commits == commits, "but not into the title once it's back");
     Check(RunTask({ .Type = Task_Restore, .Place = newest, .Target = { Hidden, own.Key } }).Result == Outcome_NoSave && g_Saves[0].Commits == commits, "or the installed game, as long as that has no save");
 
     // the game is installed too
@@ -1271,7 +1271,7 @@ static void TestSwapped()
     start();
     Play(Rally);
     g_Saves.pop_back();
-    Check(MakeNow(Rally) == Outcome_NotThere, "the title has another save now");
+    Check(MakeNow(Rally) == Outcome_Replaced, "the title has another save now");
     SetFile(SwapData + "journal.ini", "");
     g_Program = Bay;
     Run();
@@ -1280,7 +1280,7 @@ static void TestSwapped()
     Run();
     Check(MakeNow(Rally) == Outcome_Unclear && MakeNow(Hidden) == Outcome_Unclear && RunTask({ .Type = Task_Restore, .Place = GetNewest(Hidden, slot) }).Result == Outcome_Unclear, "a switch isn't finished");
     RemoveTools();
-    Check(MakeNow(Hidden) == Outcome_NotThere && MakeNow(Bay) == Outcome_NoSave, "the game isn't there anymore, or never was");
+    Check(MakeNow(Hidden) == Outcome_NotInPlace && MakeNow(Bay) == Outcome_NoSave, "the game isn't there anymore, or never was");
 
     // the one before is shown, too
     start();

@@ -43,7 +43,7 @@ Be careful with games you play online. If your save suddenly goes back to an ear
 
 SeedSwap, nx2-layered and nx2-flow can start a game in the place of one you have installed. While it's there, its save is in the save of the installed game. The plugin reads the files of these tools to find out which game a save is from, so the backup is listed under the game you played. The tool has put the installed game's own save away until then, so you can't back that one up before you switch back.
 
-You can only restore a backup like that while its game is in place. If the menu says that another game is there, switch to yours first.
+You can only restore a backup like that while its game is in place. If the menu says that it isn't in place, or that another game is, switch to yours first.
 
 SeedSwap only swaps the save of the user you chose in its settings. The saves of other users stay where they are, so "Back up now" still backs those up if they have changed, and tells you to switch back first for the other one.
 

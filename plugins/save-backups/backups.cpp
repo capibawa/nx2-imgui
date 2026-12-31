@@ -538,24 +538,27 @@ static Result Replace(const Save& save, const Backup& backup, const Folder& from
 
 Outcome Backups_ExplainMissing(const Library& library, const std::vector<Save>& saves, u64 id)
 {
-    bool is_replaced = false;
+    bool is_there = false, is_replaced = false;
     for (const Save& save : saves)
     {
         if (!IsSameGame(save.Title, id))
             continue;
         if (!save.IsKnown)
             return LogUnclear(save);
-        is_replaced = true;
+        is_there = true;
+        is_replaced |= !IsSameGame(save.Id, id);
     }
     const bool was_elsewhere = std::any_of(library.begin(), library.end(), [&](const GameBackups& game)
     {
         return IsSameGame(game.Id, id) && std::any_of(game.Saves.begin(), game.Saves.end(), [](const SaveBackups& save) { return GetUserKey(save.Key) != save.Key; });
     });
-    if (!is_replaced && !was_elsewhere)
+    if (is_replaced)
+        return Outcome_Replaced;
+    if (!is_there && !was_elsewhere)
         return Outcome_NoSave;
     // it can be the game that a tool is putting somewhere right now
     const auto unclear = std::find_if(saves.begin(), saves.end(), [](const Save& save) { return !save.IsKnown; });
-    return !is_replaced && unclear != saves.end() ? LogUnclear(*unclear) : Outcome_NotThere;
+    return !is_there && unclear != saves.end() ? LogUnclear(*unclear) : Outcome_NotInPlace;
 }
 
 static Outcome ExplainMissing(FsFileSystem* sd, Library* library, const std::vector<Save>& saves, const SavePlace& target)

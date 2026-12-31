@@ -171,7 +171,7 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
     }
     // seedswap only swaps the save of one user. if the others have nothing new, that one is what matters
     if (has_any && report->Replaced != 0 && (report->Result == Outcome_Same || report->Result == Outcome_NoSave))
-        report->Result = Outcome_NotThere;
+        report->Result = Outcome_Replaced;
     if (!has_any)
         report->Result = was_closed ? Outcome_NoSave : Backups_ExplainMissing(g_Library, saves, task.Id);
     return has_any || !was_closed || !is_left_out;
@@ -211,7 +211,7 @@ static void MakeForAll(const std::vector<Save>& saves, Report* report)
 static void LogResult(const Task& task, const Report& report)
 {
     static constexpr const char* texts[] = { "done", "nothing has changed", "no save", "the game was started", "the save stays in use", "the sd card is full",
-        "the files of the backup were changed", "the save is incomplete", "the game isn't there", "it isn't clear which game has the save", "failed" };
+        "the files of the backup were changed", "the save is incomplete", "another game is in its place", "the game isn't in place", "it isn't clear which game has the save", "failed" };
     static_assert(Outcome_Failed + 1 == std::size(texts));
     const std::string name = report.Game.empty() ? GetName(report.Id) : report.Game;
     if (task.Type == Task_Closed)

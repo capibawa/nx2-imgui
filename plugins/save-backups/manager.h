@@ -33,6 +33,13 @@ struct Target
     std::string Tool;
 };
 
+// a save of a title that a tool has put aside for another game
+struct ReplacedSave
+{
+    SavePlace   Place;
+    std::string User, Game; // the user can be empty. the game is the other one
+};
+
 struct Manager
 {
     bool        IsRead, CanRead; // if it can't, some can still be there
@@ -41,6 +48,8 @@ struct Manager
     u64         Playing;    // the game. it can be in the place of that title
     std::string RunningName; // of the game
     std::vector<Target> Targets;
+    std::vector<ReplacedSave> Replaced;
+    bool        IsClear;    // it's known which game each save is from
     std::string Now;        // like the names of backups, or empty
     TaskType    Working;    // what it does now
     std::string WorkingOn;  // a game

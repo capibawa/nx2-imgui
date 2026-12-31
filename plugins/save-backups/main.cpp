@@ -218,6 +218,8 @@ static const GameBackups* FindGame(const Manager& m, u64 id)
     return game != m.Games.end() ? &*game : nullptr;
 }
 
+static bool IsPlayed(const Manager& m, u64 id) { return m.Playing != 0 && IsSameGame(m.Playing, id); }
+
 static std::string GetName(const Manager& m, u64 id)
 {
     const GameBackups* game = FindGame(m, id);
@@ -313,7 +315,7 @@ static bool HasEarlierName(const ListedGame& a, const ListedGame& b) { return st
 // the running one, then those that were played last, and the others by name. after "Back up all", the time says nothing
 static void SortGames(const Manager& m, std::vector<ListedGame>* games)
 {
-    const auto is_running = [&](const ListedGame& game) { return m.Playing != 0 && IsSameGame(game.Id, m.Playing); };
+    const auto is_running = [&](const ListedGame& game) { return IsPlayed(m, game.Id); };
     std::sort(games->begin(), games->end(), [&](const ListedGame& a, const ListedGame& b)
     {
         if (is_running(a) != is_running(b))
@@ -384,7 +386,7 @@ static void DrawGames(const Manager& m)
     else
         DrawGameList(games, &g_Search, SearchWidth, ShownRows, [&](const ListedGame& game)
         {
-            const bool is_running = m.Playing != 0 && IsSameGame(game.Id, m.Playing);
+            const bool is_running = IsPlayed(m, game.Id);
             const std::string count = game.Count == 0 ? "no backups yet" : GetCountText(game.Count) + ", last " + GetTimeText(game.Newest, m.Now, true);
             const std::string text = is_running ? "Playing, " + count : game.IsIncomplete ? "Save incomplete, " + count : count;
             if (Theme::RowLink({ .Name = game.Name.c_str(), .Text = text.c_str(), .Color = is_running ? Theme::GoodColor : game.IsIncomplete ? Theme::ErrorColor : Theme::DimColor, .HasDot = is_running, .Id = "" }))
@@ -406,6 +408,38 @@ static void DrawGames(const Manager& m)
             g_Page = Page_Settings;
         KeepPlace(g_LastPage == Page_Settings);
     });
+}
+
+// a game in the place of the save, or why else it isn't there. empty if it is, or if only trying it can tell
+static std::string GetMissingText(const Manager& m, const SavePlace& place)
+{
+    const auto is_wanted = [&](const SavePlace& other) { return IsSameGame(other.Id, place.Id) && GetUserKey(other.Key) == GetUserKey(place.Key); };
+    if (std::any_of(m.Targets.begin(), m.Targets.end(), [&](const Target& target) { return is_wanted(target.Place); }))
+        return "";
+    const auto replaced = std::find_if(m.Replaced.begin(), m.Replaced.end(), [&](const ReplacedSave& replaced) { return is_wanted(replaced.Place); });
+    if (replaced != m.Replaced.end())
+        return "In its place now: " + replaced->Game;
+    return m.IsClear && GetUserKey(place.Key) != place.Key ? "This game isn't in place now." : "";
+}
+
+// the same for all saves of a game. if only one user's save is missing, it says whose
+static std::string GetMissingText(const Manager& m, const GameBackups* game, u64 id)
+{
+    std::vector<const ReplacedSave*> replaced;
+    for (const ReplacedSave& save : m.Replaced)
+        if (IsSameGame(save.Place.Id, id))
+            replaced.push_back(&save);
+    if (!replaced.empty())
+    {
+        const auto is_other = [&](const SavePlace& place) { return IsSameGame(place.Id, id) && GetUserKey(place.Key) != replaced[0]->Place.Key; };
+        const bool has_others = std::any_of(m.Targets.begin(), m.Targets.end(), [&](const Target& target) { return is_other(target.Place); })
+            || (game != nullptr && std::any_of(game->Saves.begin(), game->Saves.end(), [&](const SaveBackups& save) { return is_other({ save.Id, save.Key }); }));
+        return "In its place now" + (replaced.size() == 1 && has_others && !replaced[0]->User.empty() ? " for " + replaced[0]->User : "") + ": " + replaced[0]->Game;
+    }
+    if (game == nullptr || std::any_of(m.Targets.begin(), m.Targets.end(), [&](const Target& target) { return IsSameGame(target.Place.Id, id); }))
+        return "";
+    const auto save = std::find_if(game->Saves.begin(), game->Saves.end(), [](const SaveBackups& save) { return GetUserKey(save.Key) != save.Key; });
+    return save != game->Saves.end() ? GetMissingText(m, { save->Id, save->Key }) : "";
 }
 
 static void DrawBackups(const Manager& m)
@@ -444,7 +478,15 @@ static void DrawBackups(const Manager& m)
                 }
                 KeepPlace(g_LastPage == Page_Backup && rows[i].Place == last_backup);
             });
-        const StateText hint = is_running ? StateText{ Theme::BusyColor, "Close the game to back it up now." } : is_incomplete ? StateText{ Theme::ErrorColor, IncompleteText } : StateText{ Theme::DimColor, rows.empty() ? "" : "Choose a backup to restore it." };
+        const std::string missing = GetMissingText(m, game, g_Game);
+        StateText hint = { Theme::DimColor, rows.empty() ? "" : "Choose a backup to restore it." };
+        // closing another game that is in its place isn't enough
+        if (is_running && (missing.empty() || IsPlayed(m, g_Game)))
+            hint = { Theme::BusyColor, "Close the game to back it up now." };
+        else if (is_incomplete)
+            hint = { Theme::ErrorColor, IncompleteText };
+        else if (!missing.empty())
+            hint = { Theme::BusyColor, missing + "\nSwitch to this game first to back it up." };
         DrawFooter(GetFooterText(m, g_Game, hint), button_width, [&]
         {
             ImGui::BeginDisabled(is_running || m.Working != Task_None);
@@ -565,6 +607,7 @@ static void DrawBackup(const Manager& m)
     const bool is_running = Manager_IsRunning(g_Backup.Id);
     const std::string name = GetName(m, g_Backup.Id), time = GetTimeText(backup.Name, m.Now);
     const std::string title = backup.Label.empty() ? time : backup.Label, text = backup.Label.empty() ? name : time + ", " + name;
+    const std::string missing = GetMissingText(m, { g_Backup.Id, g_Backup.Key });
     bool is_deleted = false;
     const bool goes_back = Theme::Page({ title.c_str(), text.c_str() }, Width, [&]
     {
@@ -583,7 +626,7 @@ static void DrawBackup(const Manager& m)
         }
         ImGui::Spacing();
         const ImVec2 size((Width - Theme::Gap) / 2, 0);
-        ImGui::BeginDisabled(is_running || m.Working != Task_None);
+        ImGui::BeginDisabled(is_running || !missing.empty() || m.Working != Task_None);
         if (Theme::MainButton("Restore", size))
         {
             g_Target = GetFirstTarget(m, GetTargets(m, g_Backup, backup.Tool));
@@ -594,7 +637,14 @@ static void DrawBackup(const Manager& m)
         DrawRestoreDialog(m, backup.Label, backup.Tool);
         ImGui::SameLine();
         is_deleted = Theme::ConfirmButton("Delete", size);
-        const StateText text = GetFooterText(m, g_Backup.Id, is_running ? StateText{ Theme::BusyColor, "Close the game to restore a backup." } : IsIncomplete(*FindGame(m, g_Backup.Id)) ? StateText{ Theme::ErrorColor, IncompleteText } : StateText{});
+        StateText hint;
+        if (is_running && (missing.empty() || IsPlayed(m, g_Backup.Id)))
+            hint = { Theme::BusyColor, "Close the game to restore a backup." };
+        else if (!missing.empty())
+            hint = { Theme::BusyColor, missing + "\nSwitch to this game first to restore this backup." };
+        else if (IsIncomplete(*FindGame(m, g_Backup.Id)))
+            hint = { Theme::ErrorColor, IncompleteText };
+        const StateText text = GetFooterText(m, g_Backup.Id, hint);
         if (!text.Text.empty())
             Theme::Footer([&] { Theme::FooterHint(text.Text.c_str(), Width, text.Color); });
     });

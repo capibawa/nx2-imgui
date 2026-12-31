@@ -564,6 +564,22 @@ static void TestReplaced()
     SetFile("/kaihen/contents/0100000000010000/romfs.bin", "files");
     g_Clock += 3600;
     Open();
+    Press(GetGameRow(Rally));
+    Check(Shows("In its place now for Mia: Moss Harbor"), "the page says which game is in its place, and for whom");
+    const BackupPlace own = GetPlace(0); // the other user has none yet
+    Press(GetBackupRow(own));
+    Press("Restore");
+    Check(GetWindow("Restore this backup?") == nullptr && Shows("In its place now: Moss Harbor"), "its backups can't be restored then, and it says why");
+    g_Program = Rally;
+    Frames(20);
+    Check(Shows("In its place now: Moss Harbor") && !Shows("Close the game"), "also while the other game runs");
+    g_Program = 0;
+    g_Settings.BacksUp = false;
+    Manager_Set(g_Settings);
+    Frames(20);
+    g_Settings.BacksUp = true;
+    Manager_Set(g_Settings);
+    Open();
     Press("Back up all");
     Check(GetFooter() == "2 saves backed up.\nAnother game is in place of one save.", "backing up all says that one was left out");
     Press("Back up all");
@@ -594,7 +610,22 @@ static void TestReplaced()
         RemoveFiles(folder);
     Press("Back up now");
     Check(GetFooter() == "Save backed up.", "once it's switched back, none is skipped");
-    Manager_Delete(GetRows(FindGame(g_Manager, 0x01000000000a0000))[0].Place);
+    static constexpr u64 hidden = 0x01000000000a0000;
+    Open();
+    Press(GetGameRow(Rally));
+    Check(!Shows("In its place now") && Shows("Choose a backup to restore it."), "and the page doesn't mention it anymore");
+    Press("Back");
+    Press(GetGameRow(hidden));
+    Check(Shows("This game isn't in place now."), "the other game isn't in place then");
+    const BackupPlace other = GetRows(FindGame(g_Manager, hidden))[0].Place;
+    Press(GetBackupRow(other));
+    Press("Restore");
+    Check(GetWindow("Restore this backup?") == nullptr && Shows("This game isn't in place now."), "so it can't be restored");
+    g_Manager.IsClear = false;
+    Press("Restore");
+    Check(GetWindow("Restore this backup?") != nullptr, "but if that isn't sure, it can be tried");
+    PressInDialog("Cancel");
+    Manager_Delete(other);
     Frames(4);
     g_Saves.pop_back();
 }

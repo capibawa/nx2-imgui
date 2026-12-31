@@ -336,12 +336,17 @@ static bool ReadTargets(std::vector<Save>* out = nullptr)
     if (R_FAILED(rc))
         Overlay_Log("can't list the saves: 0x%x", rc);
     std::vector<Target> targets;
+    std::vector<ReplacedSave> replaced;
+    bool is_clear = R_SUCCEEDED(rc);
     u64 playing = g_Playing;
     std::string name = g_Playing != 0 ? GetName(g_Playing) : "";
     for (const Save& save : saves)
     {
         if (save.IsKnown)
             targets.push_back({ { save.Id, save.Key }, save.Tool });
+        if (save.IsKnown && !IsSameGame(save.Id, save.Title))
+            replaced.push_back({ { save.Title, std::string(GetUserKey(save.Key)) }, Saves_GetUserName(save), GetName(save) });
+        is_clear = is_clear && save.IsKnown;
         if (g_Playing != 0 && IsSameGame(save.Title, g_Playing) && save.IsKnown && save.Id != save.Title)
         {
             playing = save.Id;
@@ -353,6 +358,8 @@ static bool ReadTargets(std::vector<Save>* out = nullptr)
     g_Manager.Playing = playing;
     g_Manager.RunningName = name;
     g_Manager.Targets = std::move(targets);
+    g_Manager.Replaced = std::move(replaced);
+    g_Manager.IsClear = is_clear;
     mutexUnlock(&g_Lock);
     if (out != nullptr)
         *out = std::move(saves);

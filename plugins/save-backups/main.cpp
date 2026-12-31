@@ -477,10 +477,18 @@ static int GetFirstTarget(const Manager& m, const std::vector<Target>& targets)
     return target != targets.end() ? target - targets.begin() : 0;
 }
 
-// of seedsow lullaby and smilebasic 4, and their demos. not of a game in their place, as the tool has put their own save aside then
+// not of a game in their place, as the tool has put their own save aside then
 static bool CanStartKaihen(const Target& target)
 {
-    static constexpr u64 ids[] = { 0x0100EE5021C9E000, 0x010042D022AEA000, 0x0100C9100B06A000, 0x0100B4B00F9F6000 };
+    static constexpr u64 ids[] =
+    {
+        0x0100EE5021C9E000, 0x010042D022AEA000, // seedsow lullaby, and its demo
+        0x0100C9100B06A000, 0x0100B4B00F9F6000, // smilebasic 4, and its demo
+        0x0100C3601518C000,                     // civilization vii
+        0x0100D71004694000,                     // minecraft
+        0x0100C0501396E000,                     // jinki: resurrection
+        0x0100CD801CE5E000,                     // balatro
+    };
     return target.Tool.empty() && std::any_of(std::begin(ids), std::end(ids), [&](u64 id) { return IsSameGame(id, target.Place.Id); });
 }
 

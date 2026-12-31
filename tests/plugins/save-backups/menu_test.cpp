@@ -112,7 +112,9 @@ static void TestTexts()
     Check(GetTimeText("2026-03-01 09.05.00", now) == "Today, 09:05" && GetTimeText("2026-02-28 22.41.00", now) == "Yesterday, 22:41", "today and yesterday");
     Check(GetTimeText("2026-02-27 21.15.00-2", now) == "Feb 27, 21:15" && GetTimeText("2025-12-27 21.15.00", now) == "Dec 27 2025, 21:15", "other days");
     Check(GetTimeText("2026-03-01 09.05.00", now, true) == "today at 09:05" && GetTimeText("mine", now) == "mine", "in a sentence, and other names");
-    Check(CanStartKaihen({ .Place = { 0x0100C9100B06A000 } }) && !CanStartKaihen({ .Place = { 0x0100C9100B06A000 }, .Tool = "SeedSwap" }) && !CanStartKaihen({ .Place = { Rally } }), "it warns about saves that can start kaihen");
+    for (const u64 id : { 0x0100EE5021C9E000, 0x010042D022AEA000, 0x0100C9100B06A000, 0x0100B4B00F9F6000, 0x0100C3601518C000, 0x0100D71004694000, 0x0100C0501396E000, 0x0100CD801CE5E000 })
+        Check(CanStartKaihen({ .Place = { id } }), "it warns about all games that can start kaihen");
+    Check(!CanStartKaihen({ .Place = { 0x0100C9100B06A000 }, .Tool = "SeedSwap" }) && !CanStartKaihen({ .Place = { Rally } }), "but not about others, or one that is in their place");
     Check(GetTimeText("2026-03-01 09.05.00", "") == "Mar 1 2026, 09:05", "without the clock");
     Check(GetMinutesText(25) == "25 min" && GetMinutesText(60) == "1 h" && GetMinutesText(150) == "2 h 30 min", "how long");
 }

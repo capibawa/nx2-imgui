@@ -35,7 +35,7 @@ A backup always goes back to the user it was made from. You can't use it for som
 
 Some games have two saves, one for the Switch 1 edition and one for the Switch 2 edition. Their backups are on the same page, and each one says which edition it's from. It goes back to that edition unless you choose the other one.
 
-If you start kaiHEN with a save of Seedsow Lullaby or SmileBASIC 4, be careful with backups of that game. One from before you set it up doesn't have what kaiHEN needs, so kaiHEN won't start after you restore it. The menu reminds you of this before it replaces the save.
+You may start kaiHEN with the save of a game, like Civilization VII, Minecraft, Seedsow Lullaby, SmileBASIC 4, Jinki: Resurrection or Balatro. If you do, be careful with backups of that game. One from before you set it up doesn't have what kaiHEN needs, so kaiHEN won't start after you restore it. The menu reminds you of this before it replaces the save.
 
 Be careful with games you play online. If your save suddenly goes back to an earlier point, the game may take that for cheating.
 

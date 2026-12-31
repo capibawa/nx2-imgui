@@ -18,6 +18,7 @@ static constexpr u32 Percents[] = { 10, 25, 50, 75, SpeedNormal, 150, 200, 300, 
 
 // like FrameRate
 static constexpr const char* FrameRates[] = { "Game's own", "30 fps", "40 fps", "60 fps", "120 fps" };
+static constexpr float FrameRateGap = 8, FrameRateWidths[] = { Width - 3 * 84 - 100 - 4 * FrameRateGap, 84, 84, 84, 100 };
 
 static Settings           g_Settings;
 static AutoSave<Settings> g_Save(OwnName);
@@ -104,7 +105,16 @@ static SpeedInfo GetInfo(const Speed& speed)
         return { "Waiting", OverlayDot_Busy, "Waiting for the first frame of the game." };
     if (speed.Command.IsPaused)
         return { "Paused", OverlayDot_Busy, "Paused. The music keeps playing." };
-    return { GetChangeText(speed.Command), OverlayDot_Good, "The speed stays until you close the game.\nThe frame rate is saved for each game." };
+    const char* const text = GetChangeText(speed.Command);
+    if (speed.Patch == PatchState_Failed && speed.Command.FrameRate != FrameRate_Own)
+        return { text, OverlayDot_Error, "This game's patch can't be used. See\n/logs/nx2-imgui-game-tuner.log" };
+    if (speed.Patch == PatchState_Blocked)
+        return { text, OverlayDot_Busy, "The patch isn't in the game yet, because its\ncode can't be changed. It keeps trying." };
+    if (speed.Command.Percent != SpeedNormal && speed.Command.KeepsFrameRate)
+        return { text, OverlayDot_Good, "Doesn't get slower or faster? Turn off\n\"Same frame rate at any speed\"." };
+    if (speed.Command.Percent > SpeedNormal)
+        return { text, OverlayDot_Good, "Some games can't get faster than the screen\nis: 120 fps in handheld, 60 on a TV." };
+    return { text, OverlayDot_Good, "The speed stays until you close the game.\nThe frame rate is saved for each game." };
 }
 
 static ImU32 GetHelpColor(OverlayDot dot) { return dot == OverlayDot_Error ? Theme::ErrorColor : dot == OverlayDot_Busy ? Theme::BusyColor : Theme::DimColor; }
@@ -128,7 +138,8 @@ static void DrawButtons(Speed& speed)
     static constexpr ImVec2 size((Width - 2 * Theme::Gap) / 3, 0);
     SpeedCommand& command = speed.Command;
     const SpeedCommand before = command;
-    if (Theme::MainShortcutButton(command.IsPaused ? "Resume###pause" : "Pause###pause", ImGuiKey_GamepadFaceUp, size))
+    // blue is for what is on, like the chosen frame rate
+    if (command.IsPaused ? Theme::MainShortcutButton("Resume###pause", ImGuiKey_GamepadFaceUp, size) : Theme::ShortcutButton("Pause###pause", ImGuiKey_GamepadFaceUp, size))
         command.IsPaused = !command.IsPaused;
     ImGui::SameLine();
     ImGui::BeginDisabled(!command.IsPaused);
@@ -156,36 +167,112 @@ static void DrawFooter(const Speed& speed)
         Theme::FooterHint(info.Help, Width, GetHelpColor(info.Dot));
 }
 
-static const char* GetFrameRateHint(const Speed& speed, FrameRate rate)
+// like "60 and 120 fps"
+static std::string GetPatchedRates(const char* last = " and ")
 {
-    if (speed.Patch == PatchState_Failed)
-        return "Can't use this game's patch, see the log";
-    if (speed.Patch == PatchState_Blocked)
-        return "Can't change the game's code yet";
-    if (!Overlay_GetStatus().Handheld && Needs120Hz(rate))
-        return rate == FrameRate_40 ? "40 fps only works in handheld" : "60 fps at most on a TV";
-    if (speed.Patch == PatchState_Ready && Patches_HasRate(rate))
-        return "Uses the patch for this game";
-    return rate == FrameRate_Own ? "More frames can also make a game faster" : "Wrong speed? Go back to \"Game's own\"";
+    std::string text;
+    int count = 0;
+    for (u32 rate = FrameRate_120; rate >= FrameRate_30; rate--)
+        if (Patches_HasRate((FrameRate)rate))
+            text = std::string(FrameRateValues[rate]) + (count++ == 0 ? "" : count == 2 ? last : ", ") + text;
+    return text + " fps";
 }
 
-static void DrawFrameRate(Theme::Settings& rows, const Speed& speed)
+struct PatchInfo
 {
-    int rate = g_Settings.GetFrameRate(speed.ProgramId);
-    if (rows.Choice("Frame rate", &rate, IM_COUNTOF(FrameRates), [](int i) { return FrameRates[i]; }, GetFrameRateHint(speed, (FrameRate)rate)))
-        g_Settings.SetFrameRate(speed.ProgramId, (FrameRate)rate);
+    std::string Text;
+    ImU32       Color;
+};
+
+// next to the frame rates. most people don't know that there are patches, so it's always there
+static PatchInfo GetPatchInfo(const Speed& speed)
+{
+    const FrameRate used = (FrameRate)speed.Command.FrameRate;
+    switch (speed.Patch)
+    {
+        case PatchState_None:    return { "No patch", Theme::DimColor };
+        case PatchState_Blocked: return { "Patch isn't used yet", Theme::BusyColor };
+        case PatchState_Failed:  return { "Patch failed", Theme::ErrorColor };
+        case PatchState_Ready:   break;
+        default:                 return {};
+    }
+    if (Patches_HasRate(used))
+        return { "Patch in use", Theme::GoodColor };
+    return { "Patch for " + GetPatchedRates(), used == FrameRate_Own ? Theme::DimColor : Theme::BusyColor };
 }
 
-static void DrawContents(Speed& speed)
+// why the game can't have the chosen one
+static const char* GetLimitHint(const Speed& speed, FrameRate rate)
 {
-    const Settings before = g_Settings;
+    if (!Needs120Hz(rate))
+        return "";
+    if (speed.Status.IsWithoutNvn)
+        return rate == FrameRate_40 ? "40 fps doesn't work in this game." : "This game can only get 60 fps at most.";
+    if (!Overlay_GetStatus().Handheld || speed.Status.IsOnTv)
+        return rate == FrameRate_40 ? "40 fps only works in handheld." : "60 fps at most in TV mode.";
+    return "";
+}
+
+// the plugin can't know if a game needs a patch. it only looks at the game's frames, and a slow game has fewer too
+static std::string GetPatchHint(const Speed& speed)
+{
+    static constexpr char general[] = "Some games need a patch to go above 30 or 60 fps, or to keep their normal speed.";
+    const FrameRate used = (FrameRate)speed.Command.FrameRate;
+    const std::string& file = Patches_GetFileName();
+    switch (speed.Patch)
+    {
+        case PatchState_Failed:  return std::string("Can't use this game's patch: ") + Patches_GetFailure() + ".";
+        case PatchState_Blocked: return "Can't change the game's code yet.";
+        case PatchState_Ready:
+            if (Patches_HasRate(used))
+                return "Uses the patch for this game.";
+            return used == FrameRate_Own ? "Choose " + GetPatchedRates(" or ") + " to use this game's patch." : "This game's patch is only for " + GetPatchedRates() + ".";
+        default: break;
+    }
+    if (used == FrameRate_Own)
+        return general;
+    return "No change, or the wrong speed? Then this game may need a patch" + (file.empty() ? "." : ": " + file);
+}
+
+static std::string GetFrameRateHint(const Speed& speed, FrameRate rate)
+{
+    if (!speed.CanChange())
+        return speed.State == SpeedState_NoModule && rate != FrameRate_Own ? "Restart the game to use it." : GetPatchHint({});
+    const std::string limit = GetLimitHint(speed, rate), patch = GetPatchHint(speed);
+    // with both, each has one line
+    if (limit.empty())
+        return patch;
+    return limit + (speed.Patch == PatchState_None ? "" : "\n" + patch);
+}
+
+static void DrawFrameRate(const Speed& speed)
+{
+    const FrameRate rate = g_Settings.GetFrameRate(speed.ProgramId);
+    Theme::Label("Frame rate", 0);
+    const PatchInfo patch = GetPatchInfo(speed);
+    ImGui::PushStyleColor(ImGuiCol_Text, patch.Color);
+    Theme::TextRight(patch.Text.c_str(), Width);
+    ImGui::PopStyleColor();
+    for (u32 i = 0; i < IM_COUNTOF(FrameRates); i++)
+    {
+        if (i > 0)
+            ImGui::SameLine(0, FrameRateGap);
+        const ImVec2 size(FrameRateWidths[i], 0);
+        if (i == rate ? Theme::MainButton(FrameRates[i], size) : Theme::Button(FrameRates[i], size))
+            g_Settings.SetFrameRate(speed.ProgramId, (FrameRate)i);
+    }
+    // always as high as two lines, or the rows would move when a finger is on them
+    const float y = ImGui::GetCursorPosY();
+    Theme::SmallHint(GetFrameRateHint(speed, rate).c_str(), Width);
+    ImGui::SetCursorPosY(y);
+    ImGui::Dummy(ImVec2(Width, 2 * Theme::SmallTextSize));
+}
+
+static void DrawSpeed(Speed& speed)
+{
+    ImGui::BeginDisabled(!speed.CanChange());
     {
         Theme::Settings rows(Width);
-        ImGui::BeginDisabled(speed.ProgramId == 0 || R_FAILED(Modules_GetError()));
-        if (rows.Switch("Use in this game", speed.IsOn, "Don't play online while it's on"))
-            g_HasSwitchFailed = !Speed_SetOn(!speed.IsOn);
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!speed.CanChange());
         int index = (int)(std::find(std::begin(Percents), std::end(Percents), speed.Command.Percent) - std::begin(Percents));
         if (rows.Slider("Speed", &index, 0, IM_COUNTOF(Percents) - 1, [](int i) { return GetPercentText(Percents[std::min<int>(i, IM_COUNTOF(Percents) - 1)]); }))
         {
@@ -195,20 +282,34 @@ static void DrawContents(Speed& speed)
         // or a turns it off when the menu was just opened
         if (speed.CanChange() && ImGui::IsWindowAppearing())
             ImGui::SetItemDefaultFocus();
-        ImGui::EndDisabled();
     }
-    ImGui::BeginDisabled(!speed.CanChange());
     DrawButtons(speed);
     ImGui::EndDisabled();
-    ImGui::Spacing();
     Theme::Settings rows(Width);
-    ImGui::BeginDisabled(!speed.CanChange());
-    DrawFrameRate(rows, speed);
-    ImGui::EndDisabled();
     bool keeps_frames = !g_Settings.ChangeFrames;
     if (rows.Switch("Same frame rate at any speed", &keeps_frames, "Smoother, but some games won't change speed"))
         g_Settings.ChangeFrames = !keeps_frames;
     rows.Switch("Show the speed during the game", &g_Settings.Shown);
+}
+
+static void DrawContents(Speed& speed)
+{
+    const Settings before = g_Settings;
+    const bool has_error = R_FAILED(Modules_GetError()) || Modules_HasGameSpeed();
+    {
+        Theme::Settings rows(Width);
+        ImGui::BeginDisabled(speed.ProgramId == 0 || R_FAILED(Modules_GetError()));
+        if (rows.Switch("Use in this game", speed.IsOn, "Don't play online while it's on"))
+            g_HasSwitchFailed = !Speed_SetOn(!speed.IsOn);
+        ImGui::EndDisabled();
+    }
+    DrawSpeed(speed);
+    ImGui::Separator();
+    ImGui::Spacing();
+    // it's saved, so it can already be chosen before the restart
+    ImGui::BeginDisabled(!speed.IsOn || has_error || speed.Status.HasOtherCounter || speed.HasNoFrames);
+    DrawFrameRate(speed);
+    ImGui::EndDisabled();
     g_Save.Update(g_Settings, before);
 }
 

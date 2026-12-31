@@ -154,7 +154,10 @@ int main()
         return 1;
     AddModule(Main - 0x100000, 0x1000, 0x8A, 0); // the loader
     AddModule(Main, CodeSize, 0x8B, 0x2FFD0);
+    Patches_Reset();
+    Check(Patches_GetState() == PatchState_Unknown, "it doesn't say that there is none before it looked");
     Check(Start(nullptr, FrameRate_120) == PatchState_None && g_Log.empty() && HasOwnCode(), "most games have no patch");
+    Check(Patches_GetFileName() == "8B8B8B8B8B8B8B8B.txt", "but it knows the name for one");
     for (const char* path : { "sdmc:", "sdmc:/config", "sdmc:/config/nx2-imgui-game-tuner", "sdmc:/config/nx2-imgui-game-tuner/patches" })
         mkdir(path, 0700);
 
@@ -193,8 +196,8 @@ int main()
     Code(0x2000) = 0x22222222;
     const bool is_other = Start(patch, FrameRate_120) == PatchState_Failed && g_Log.find("2000 has 22222222") != std::string::npos;
     Code(0x2000) = 0x11111111;
-    Check(is_other && HasOwnCode(), "if one place is different, nothing changes");
-    Check(Fails("[120]\n1000 = 11111111\n"), "a line needs both values");
+    Check(is_other && HasOwnCode() && strcmp(Patches_GetFailure(), "the game's code is different") == 0, "if one place is different, nothing changes");
+    Check(Fails("[120]\n1000 = 11111111\n") && strcmp(Patches_GetFailure(), "it has a mistake") == 0, "a line needs both values");
     Check(Fails("[120]\n1000 = 11111111 222222"), "with all their digits, so not if the file was cut off");
     Check(Fails("[120]\n1000 = 11111111 22222222 33333333\n"), "and not more");
     Check(Fails("1000 = 11111111 22222222\n"), "it has to be for a frame rate");
@@ -211,7 +214,7 @@ int main()
     g_Memory.erase(Main + 0x100000);
 
     AddModule(Main, CodeSize, 0, 0);
-    Check(Start(patch, FrameRate_120) == PatchState_None && HasOwnCode(), "a game without a version has none");
+    Check(Start(patch, FrameRate_120) == PatchState_None && HasOwnCode() && Patches_GetFileName().empty(), "a game without a version has none");
     AddModule(Main, CodeSize, 0x8C, 0);
     Check(Start(patch, FrameRate_120) == PatchState_None && HasOwnCode(), "nor does another version");
     Check(g_Open == 0 && g_OpenGames == 0 && !g_WasOpenTooLong, "nothing stays open, and it doesn't use the sd card while the game is");

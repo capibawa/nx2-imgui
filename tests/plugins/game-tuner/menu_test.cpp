@@ -7,6 +7,7 @@
 #include "ui.h"
 #include <string.h>
 #include <string>
+#include <vector>
 
 static u64           g_Ns = 1000000000;
 static OverlayStatus g_Status = { .Handheld = true, .Width = 1920, .Height = 1080 };
@@ -43,8 +44,11 @@ Speed& Speed_Update(u64) { g_Speed.Command.FrameRate = g_Speed.FrameRate; return
 void Speed_Send() { g_Sends++; }
 bool Speed_SetOn(bool is_on) { if (g_CanSetOn) g_Speed.IsOn = is_on; return g_CanSetOn; }
 void Speed_Stop() { g_Stops++; }
-static FrameRate g_PatchedRate;
-bool Patches_HasRate(FrameRate rate) { return rate == g_PatchedRate; }
+static std::vector<FrameRate> g_PatchedRates;
+bool Patches_HasRate(FrameRate rate) { return std::find(g_PatchedRates.begin(), g_PatchedRates.end(), rate) != g_PatchedRates.end(); }
+static std::string g_PatchName = "0123456789ABCDEF.txt";
+const std::string& Patches_GetFileName() { return g_PatchName; }
+const char* Patches_GetFailure() { return "the game's code is different"; }
 
 static int  g_HudVertices;
 static bool g_IsMenuOpen = true;
@@ -76,20 +80,26 @@ static void Press(u64 button)
 
 static float GetLeft() { return GetMenu()->Pos.x + Theme::WindowPadding; }
 static void TapSwitch() { Tap(GetLeft() + 40, GetMenu()->InnerRect.Min.y + 16 + Theme::RowHeight / 2); }
+static float GetSpeedTop() { return GetMenu()->InnerRect.Min.y + 16 + Theme::RowHeight + 8; }
 // where on the track, from 0 to 1
 static void TapSpeed(float place)
 {
     const float track = GetLeft() + Width - Theme::Settings::NumberWidth - Theme::Settings::TrackWidth;
-    Tap(track + 12 + place * (Theme::Settings::TrackWidth - 24), GetMenu()->InnerRect.Min.y + 16 + Theme::RowHeight + Theme::Settings::Height / 2);
+    Tap(track + 12 + place * (Theme::Settings::TrackWidth - 24), GetSpeedTop() + Theme::Settings::Height / 2);
 }
 
-static void ChooseNextFrameRate()
+// below the buttons
+static float GetOptionsTop() { return GetSpeedTop() + Theme::Settings::Height + 8 + Theme::ControlHeight + 8; }
+static void TapSameFrameRate() { Tap(GetLeft() + 40, GetOptionsTop() + Theme::RowHeight / 2); }
+static void TapShown() { Tap(GetLeft() + 40, GetOptionsTop() + Theme::RowHeight + Theme::Settings::Height / 2); }
+
+static void TapFrameRate(FrameRate rate)
 {
-    // above two other rows and the footer
-    Tap(GetLeft() + 40, GetMenu()->Pos.y + GetMenu()->Size.y - Theme::RowHeight - 16 - Theme::Settings::Height - Theme::RowHeight * 1.5f);
-    Press(HidNpadButton_Down); // only shows the highlight again
-    Press(HidNpadButton_Down);
-    Press(HidNpadButton_A);
+    float x = GetLeft() + FrameRateWidths[rate] / 2;
+    for (u32 i = 0; i < rate; i++)
+        x += FrameRateWidths[i] + FrameRateGap;
+    // above the hint and the footer
+    Tap(x, GetMenu()->Pos.y + GetMenu()->Size.y - Theme::RowHeight - 16 - 2 * Theme::SmallTextSize - 8 - Theme::ControlHeight / 2);
 }
 
 static void Load() { g_Speed = { .State = SpeedState_Ready, .ProgramId = 1, .IsOn = true, .Status = { .FrameCount = 1 } }; }
@@ -101,6 +111,63 @@ static bool HasColor(ImU32 color)
             if (vtx.col == color)
                 return true;
     return false;
+}
+
+static void TestPatches()
+{
+    const float height = GetMenu()->Size.y;
+    bool fits = true;
+    const auto shows = [&](FrameRate rate, const char* state, const char* hint)
+    {
+        g_Settings.SetFrameRate(1, rate);
+        Frames(3);
+        const PatchInfo info = GetPatchInfo(g_Speed);
+        ImGui::PushFont(nullptr, Theme::SmallTextSize);
+        fits &= ImGui::CalcTextSize(GetFrameRateHint(g_Speed, rate).c_str(), nullptr, false, Width).y <= 2 * Theme::SmallTextSize && GetMenu()->Size.y == height;
+        ImGui::PopFont();
+        return info.Text == state && GetFrameRateHint(g_Speed, rate) == hint && (*state == 0 || HasColor(info.Color));
+    };
+    static constexpr char general[] = "Some games need a patch to go above 30 or 60 fps, or to keep their normal speed.";
+    g_Speed.Patch = PatchState_Unknown;
+    Check(shows(FrameRate_Own, "", general), "it's always there that some games need a patch");
+    g_Speed.Patch = PatchState_None;
+    Check(shows(FrameRate_Own, "No patch", general) && shows(FrameRate_60, "No patch", "No change, or the wrong speed? Then this game may need a patch: 0123456789ABCDEF.txt"), "without one, it says which one the game may need");
+    g_Speed.Patch = PatchState_Ready;
+    g_PatchedRates = { FrameRate_120 };
+    Check(shows(FrameRate_120, "Patch in use", "Uses the patch for this game.") && shows(FrameRate_60, "Patch for 120 fps", "This game's patch is only for 120 fps."), "a patch can be for another frame rate");
+    g_PatchedRates = { FrameRate_30, FrameRate_60, FrameRate_120 };
+    Check(shows(FrameRate_Own, "Patch for 30, 60 and 120 fps", "Choose 30, 60 or 120 fps to use this game's patch."), "or more than one");
+    const bool is_good = g_Info.OnGetDot() == OverlayDot_Good;
+    g_Speed.Patch = PatchState_Blocked;
+    Check(shows(FrameRate_60, "Patch isn't used yet", "Can't change the game's code yet.") && g_Info.OnGetDot() == OverlayDot_Busy, "it says if it has to wait");
+    g_Speed.Patch = PatchState_Failed;
+    Check(shows(FrameRate_60, "Patch failed", "Can't use this game's patch: the game's code is different.") && is_good && g_Info.OnGetDot() == OverlayDot_Error, "or can't be used");
+    Check(fits, "all of that fits, and the rows don't move");
+    g_Settings.SetFrameRate(1, FrameRate_60);
+    g_Speed.Patch = PatchState_None;
+    Frames(2);
+}
+
+static void TestLimits()
+{
+    const auto hint = [](FrameRate rate) { return GetFrameRateHint(g_Speed, rate); };
+    g_Speed.Status.IsOnTv = true;
+    Check(hint(FrameRate_40) == "40 fps only works in handheld." && hint(FrameRate_120) == "60 fps at most in TV mode.", "the menu says if a frame rate doesn't work on a tv");
+    g_Speed.Status.IsOnTv = false;
+    g_Status.Handheld = false;
+    g_Speed.Patch = PatchState_Ready;
+    Check(hint(FrameRate_120) == "60 fps at most in TV mode.\nUses the patch for this game.", "and if a patch is used there");
+    g_Status.Handheld = true;
+    g_Speed.Patch = PatchState_None;
+    g_Speed.Status.IsWithoutNvn = true;
+    Check(hint(FrameRate_40) == "40 fps doesn't work in this game." && hint(FrameRate_120) == "This game can only get 60 fps at most.", "or in this game");
+    g_Speed.Status.IsWithoutNvn = false;
+    g_Speed.Command.Percent = 200;
+    const std::string faster = GetInfo(g_Speed).Help;
+    g_Speed.Command.KeepsFrameRate = true;
+    Check(faster.find("the screen") != faster.npos && strstr(GetInfo(g_Speed).Help, "Same frame rate") != nullptr, "it says why a game may not get faster");
+    g_Speed.Command.KeepsFrameRate = false;
+    g_Speed.Command.Percent = SpeedNormal;
 }
 
 int main()
@@ -127,6 +194,10 @@ int main()
     Check(g_Speed.IsOn && HasColor(Theme::ErrorColor), "it says if turning it off failed");
     g_CanSetOn = true;
     g_Info.OnOpenMenu();
+    TapFrameRate(FrameRate_60);
+    Check(g_Settings.GetFrameRate(1) == FrameRate_60 && GetFrameRateHint(g_Speed, FrameRate_60) == "Restart the game to use it." && GetPatchInfo(g_Speed).Text.empty(),
+          "the frame rate can be chosen before that, and the menu doesn't say anything about a patch yet");
+    TapFrameRate(FrameRate_Own);
 
     Load();
     Frames(3);
@@ -154,38 +225,16 @@ int main()
     Press(HidNpadButton_Y);
     Check(!g_Speed.Command.IsPaused && g_Speed.Command.Percent == SpeedNormal && g_HudVertices == 0, "y brings back the normal one");
     const int sends = g_Sends;
-    ChooseNextFrameRate();
-    const bool is_30 = g_Speed.Command.FrameRate == FrameRate_30;
-    ChooseNextFrameRate();
-    const bool is_40 = g_Speed.Command.FrameRate == FrameRate_40 && strcmp(g_Info.OnDescribe(), "40 fps") == 0;
-    g_Speed.Status.NeedsOverlay120Hz = true;
-    Frames(2);
-    Check(g_Asks120Hz && strcmp(GetFrameRateHint(g_Speed, FrameRate_40), "40 fps only works in handheld") != 0, "40 fps needs a screen with 120 hz");
-    g_Status.Handheld = false;
-    Frames(2);
-    Check(!g_Asks120Hz && strcmp(GetFrameRateHint(g_Speed, FrameRate_40), "40 fps only works in handheld") == 0, "so the menu says that it's only for handheld");
-    g_Status.Handheld = true;
-    g_Speed.Status.NeedsOverlay120Hz = false;
-    Frames(2);
-    ChooseNextFrameRate();
-    Check(is_30 && is_40 && g_Speed.Command.FrameRate == FrameRate_60 && g_Sends == sends + 3 && g_Speed.Command.Percent == SpeedNormal, "the frame rate can change without another speed");
+    TapFrameRate(FrameRate_30);
+    const bool is_30 = g_Speed.FrameRate == FrameRate_30;
+    TapFrameRate(FrameRate_120);
+    const bool is_120 = g_Speed.FrameRate == FrameRate_120 && strcmp(g_Info.OnDescribe(), "120 fps") == 0;
+    TapFrameRate(FrameRate_60);
+    Check(is_30 && is_120 && g_Speed.FrameRate == FrameRate_60 && g_Sends == sends + 3 && g_Speed.Command.Percent == SpeedNormal, "the frame rate can change without another speed");
     static constexpr char saved[] = "shown = 1\nchange_frames = 1\nframe_rate_0000000000000001 = 60\n";
     Check(g_File == saved && strcmp(g_Info.OnDescribe(), "60 fps") == 0, "it's saved for this game, and the list shows it");
-    const float height = GetMenu()->Size.y;
-    g_Speed.Patch = PatchState_Failed;
-    Frames(2);
-    const int failed = GetMenu()->DrawList->VtxBuffer.Size;
-    g_Speed.Patch = PatchState_Blocked;
-    Frames(2);
-    const int blocked = GetMenu()->DrawList->VtxBuffer.Size;
-    g_Speed.Patch = PatchState_Ready;
-    g_PatchedRate = FrameRate_60;
-    Frames(2);
-    const int used = GetMenu()->DrawList->VtxBuffer.Size;
-    g_PatchedRate = FrameRate_120;
-    Frames(2);
-    Check(failed != used && blocked != failed && blocked != used && blocked != GetMenu()->DrawList->VtxBuffer.Size && used != GetMenu()->DrawList->VtxBuffer.Size && GetMenu()->Size.y == height, "it says if a patch is used, or can't be");
-    g_Speed.Patch = PatchState_None;
+    TestPatches();
+    TestLimits();
     TapSpeed(0.25f);
     Check(strcmp(g_Info.OnDescribe(), "50%, 60 fps") == 0, "next to the speed");
     Press(HidNpadButton_Y);
@@ -222,8 +271,7 @@ int main()
     Check(g_Speed.Command.Percent == 77, "a speed that isn't on the slider stays");
     Load();
 
-    const float bottom = GetMenu()->Pos.y + GetMenu()->Size.y - Theme::RowHeight - 16;
-    Tap(GetLeft() + 40, bottom - Theme::Settings::Height / 2);
+    TapShown();
     Check(!g_HudShown && g_File == "shown = 0\nchange_frames = 1\n", "the hud can be turned off, and that is saved");
     g_Speed.Command.Percent = 50;
     Frames(2);
@@ -246,7 +294,7 @@ int main()
     g_Settings.SetFrameRate(1, FrameRate_Own);
     Frames(2);
     Check(!g_HudShown, "without another frame rate, the hud is off again");
-    Tap(GetLeft() + 40, bottom - Theme::Settings::Height - Theme::RowHeight / 2);
+    TapSameFrameRate();
     Check(g_File == "shown = 0\nchange_frames = 0\n" && g_Speed.Command.KeepsFrameRate, "the game gets the other setting too");
     Load();
     Frames(1);

@@ -16,7 +16,8 @@ struct Change
 };
 
 static std::vector<Change> g_Changes;
-static std::string         g_Path, g_Error; // that isn't in the log yet
+static std::string         g_FileName, g_Path, g_Error; // that isn't in the log yet
+static const char*         g_Failure = "";
 static u64                 g_Start, g_Size; // of the game's code and data
 static PatchState          g_State;
 static bool                g_HasLooked, g_IsChecked, g_IsBlocked;
@@ -25,10 +26,12 @@ static FrameRate           g_Applied;
 void Patches_Reset()
 {
     g_Changes.clear();
+    g_FileName.clear();
     g_Path.clear();
     g_Error.clear();
+    g_Failure = "";
     g_Start = g_Size = 0;
-    g_State = PatchState_None;
+    g_State = PatchState_Unknown;
     g_HasLooked = g_IsChecked = g_IsBlocked = false;
     g_Applied = FrameRate_Own;
 }
@@ -40,10 +43,14 @@ void Patches_FindGame(Game& game)
     g_HasLooked = true;
     const MainModule main = FindMainModule(game);
     if (main.Id.empty())
+    {
+        g_State = PatchState_None;
         return;
+    }
     g_Start = main.Start;
     g_Size = main.End - g_Start;
-    g_Path = "sdmc:/config/nx2-imgui-game-tuner/patches/" + main.Id + ".txt";
+    g_FileName = main.Id + ".txt";
+    g_Path = "sdmc:/config/nx2-imgui-game-tuner/patches/" + g_FileName;
 }
 
 // with all its digits, or it would take a file that was cut off
@@ -79,9 +86,10 @@ static std::string_view Parse(const char* text)
     });
 }
 
-static void Fail(std::string_view reason, std::string_view detail = "")
+static void Fail(const char* failure, std::string_view detail = "")
 {
-    g_Error = "can't use " + g_Path + ": " + std::string(reason) + std::string(detail);
+    g_Failure = failure;
+    g_Error = "can't use " + g_Path + ": " + failure + std::string(detail);
     g_Changes.clear();
     g_State = PatchState_Failed;
 }
@@ -92,8 +100,8 @@ static void Load()
     if (f == nullptr)
     {
         if (errno != ENOENT)
-            Fail("it can't be read");
-        g_Path.clear();
+            return Fail("it can't be read");
+        g_State = PatchState_None;
         return;
     }
     std::string text(MaxFileSize, 0);
@@ -101,20 +109,20 @@ static void Load()
     const bool ok = !ferror(f) && fgetc(f) == EOF;
     fclose(f);
     if (!ok)
-        return Fail("it can't be read, or is too large");
+        return Fail("it can't be read", ", or is too large");
     if (text.find('\0') != text.npos)
-        return Fail("it's damaged");
+        return Fail("it has a mistake", ", there's a zero in it");
     if (const std::string_view wrong = Parse(text.c_str()); !wrong.empty())
-        return Fail("wrong line: ", wrong);
+        return Fail("it has a mistake", ", wrong line: " + std::string(wrong));
     if (g_Changes.empty())
-        return Fail("it's empty");
+        return Fail("it has a mistake", ", there are no changes in it");
     g_State = PatchState_Ready;
     Overlay_Log("found %s", g_Path.c_str());
 }
 
 void Patches_UseSdCard()
 {
-    if (!g_Path.empty() && g_State == PatchState_None && Overlay_OpenSdCard())
+    if (!g_Path.empty() && g_State == PatchState_Unknown && Overlay_OpenSdCard())
         Load();
     if (!g_Error.empty())
         Overlay_Log("%s", g_Error.c_str());
@@ -168,8 +176,8 @@ static bool Apply(Game& game, FrameRate rate)
         if (!Fits(change, value))
         {
             char text[64];
-            snprintf(text, sizeof(text), "%x has %08x", change.Offset, value);
-            Fail("the game's code is different, ", text);
+            snprintf(text, sizeof(text), ", %x has %08x", change.Offset, value);
+            Fail("the game's code is different", text);
             return true;
         }
     }
@@ -187,6 +195,9 @@ bool Patches_Apply(Game& game, FrameRate rate)
     g_IsBlocked = !ok;
     return ok;
 }
+
+const std::string& Patches_GetFileName() { return g_FileName; }
+const char* Patches_GetFailure() { return g_Failure; }
 
 PatchState Patches_GetState() { return g_IsBlocked ? PatchState_Blocked : g_State; }
 

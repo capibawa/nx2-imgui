@@ -386,7 +386,7 @@ static void DrawMenu()
     const Settings before = g_Settings;
     const bool was_on = g_IsOn, is_first_page = g_Page == Page_Main;
     // in the middle, but on whole pixels even if a list makes it wider
-    ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - Theme::WindowPadding, 40));
+    ImGui::SetNextWindowPos(ImVec2(640 - Width / 2 - Theme::WindowPadding, 32)); // a long list with an error below it just fits
     ImGui::SetNextWindowSizeConstraints(ImVec2(Width + 2 * Theme::WindowPadding, 0), ImVec2(FLT_MAX, FLT_MAX));
     if (Theme::BeginWindow("FTP Server", nullptr, ImGuiWindowFlags_NoMove))
     {

@@ -374,6 +374,13 @@ int main()
     g_CanWrite = false;
     TapRow(Row_ReadOnly, 20);
     Check(g_Save.Failed && !g_Set.IsReadOnly, "if it can't be saved, it still works");
+    for (char name[] = "sdmc:/long0"; name[10] <= '9'; name[10]++)
+        mkdir(name, 0700);
+    TapRow(Row_Folder, 100);
+    Check(g_Browser.Names.size() > ShownRows && GetMenu()->Pos.y + GetMenu()->Size.y <= 720, "a long list of folders fits on the screen with the error");
+    Press(HidNpadButton_B);
+    for (char name[] = "sdmc:/long0"; name[10] <= '9'; name[10]++)
+        rmdir(name);
     g_CanWrite = true;
     TapRow(Row_ReadOnly, 20);
     Check(!g_Save.Failed && g_Set.IsReadOnly && IsSaved(), "and the next change is saved again");

@@ -35,6 +35,19 @@ A backup always goes back to the user it was made from. You can't use it for som
 
 Be careful with games you play online. If your save suddenly goes back to an earlier point, the game may take that for cheating.
 
+## Games in another title's place
+
+SeedSwap, nx2-layered and nx2-flow can start a game in the place of one you have installed. While it's there, its save is in the save of the installed game. The plugin reads the files of these tools to find out which game a save is from, so the backup is listed under the game you played.
+
+You can only restore a backup like that while its game is in place. If the menu says that another game is there, switch to yours first.
+
+If you have the same game installed too, you have two saves of it. Their backups are on the same page, and each one says which save it's from. When you restore one, choose which of the two saves it replaces.
+
+Some saves can't be backed up, or end up under the wrong game:
+
+- **Saves on the SD card:** nx2-layered and nx2-flow normally let a game save straight to the SD card. The plugin only backs up saves that are on the console. To keep these, copy the `nx2` and `nx2-flow` folders from the SD card to your PC.
+- **Other tools:** if another tool swaps the saves, the plugin doesn't notice, and the backups are listed under the installed game.
+
 ## How many backups are kept
 
 The last 20 backups of each save are kept, and older ones are deleted. You can change the number in the settings, or keep all of them.
@@ -52,13 +65,14 @@ Copy the folder `/config/nx2-imgui-save-backups/backups`, for example with the [
 ## If something doesn't work
 
 - **Save not backed up:** something went wrong after you closed the game. The SD card may be full. To find out what it is, open the menu, choose the game and press "Back up now".
+- **Can't tell which game has this save:** SeedSwap, nx2-layered or nx2-flow was interrupted while it switched games, so the save could be from either one. The plugin leaves it alone until that's sorted out. Open the tool you used and switch again, then try the backup once more.
 - **Save incomplete:** a restore was cut off, for example because the power went out, so only a part of the save was replaced. Restore a backup before you start the game. The save you had before is in the list too. If you've already played the game with the plugin turned off and your save was fine, you can ignore this. The message goes away when you start the game.
 
 For anything else, look at the log, `/logs/nx2-imgui-save-backups.log`.
 
 ## Editing a save
 
-Each game has a folder in `backups`, named after its title ID. In it, there's one for each user, and in there one for each backup, with the save in `files`.
+Each game has a folder in `backups`, named after its title ID. In it, there's one for each user, and in there one for each backup, with the save in `files`. If a game was in another title's place, the name of the user's folder has an `@` in it, followed by the name of its save. When a tool doesn't know the title ID of a game, the game's folder has a made-up one that starts with `01ff`.
 
 You can edit those files and then restore the backup. Also delete the line that starts with `hash` in its `info.ini`, because the plugin uses it to check that a backup isn't damaged, and wouldn't restore yours.
 

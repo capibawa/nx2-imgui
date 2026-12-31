@@ -19,18 +19,27 @@ struct Report
 {
     TaskType    Type; // or none yet
     Outcome     Result;
-    u64         Id;
+    u64         Id; // of the game
     std::string Game;
     std::string OldSave; // for Task_Restore, the backup with the save from before, or empty
     int         Done, Failed, Skipped; // for Task_MakeAll, in saves. those of a running game are skipped
+};
+
+// that a backup can be restored in now
+struct Target
+{
+    u64         Id;
+    std::string Key, Tool;
 };
 
 struct Manager
 {
     bool        IsRead, CanRead; // if it can't, some can still be there
     Library     Games;
-    u64         Running;    // the id of the game, or 0
-    std::string RunningName;
+    u64         Running;    // the title, or 0
+    u64         Playing;    // the game. it can be in the place of that title
+    std::string RunningName; // of the game
+    std::vector<Target> Targets;
     std::string Now;        // like the names of backups, or empty
     TaskType    Working;    // what it does now
     std::string WorkingOn;  // a game
@@ -53,7 +62,7 @@ void     Manager_Unlock();
 void     Manager_Dismiss(); // the last report
 void     Manager_Make(u64 id);
 void     Manager_MakeAll();
-void     Manager_Restore(const BackupPlace& place);
+void     Manager_Restore(const BackupPlace& place, const std::string& key); // of the save it goes in
 void     Manager_Edit(const BackupPlace& place, const std::string& label, bool is_kept);
 void     Manager_Delete(const BackupPlace& place);
 // the name that was there when it was backed up. games can be gone

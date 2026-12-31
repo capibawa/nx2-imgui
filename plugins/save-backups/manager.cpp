@@ -28,6 +28,7 @@ struct Task
     BackupPlace Place;
     std::string Label;
     bool        IsKept;
+    std::string Key; // to restore in, or empty for the save it is from
 };
 
 static Thread            g_Thread;
@@ -69,12 +70,14 @@ static std::string GetName(u64 id)
     return name;
 }
 
-static CanGoOn WhileClosed(u64 id)
+static std::string GetName(const Save& save) { return save.Name.empty() ? GetName(save.Title) : save.Name; }
+
+static CanGoOn WhileClosed(u64 title)
 {
-    return [id]
+    return [title]
     {
         const u64 running = AskForGame(AskOftenMs);
-        return !g_IsStopping && running != UnknownGame && !IsSameGame(running, id);
+        return !g_IsStopping && running != UnknownGame && !IsSameGame(running, title);
     };
 }
 
@@ -126,7 +129,7 @@ static bool WillKeep(const BackupPlace& place)
 static Outcome MakeOne(const Save& save, const std::string& name, Reason reason, u32 minutes, int count)
 {
     Backup made;
-    const Outcome outcome = Try([&] { return Backups_Make(&g_Library, save, name, reason, minutes, WhileClosed(save.Id), &made); });
+    const Outcome outcome = Try([&] { return Backups_Make(&g_Library, save, name, reason, minutes, WhileClosed(save.Title), &made); });
     if (outcome == Outcome_Done && count != 0)
         Backups_DeleteOld(&g_Library, { save.Id, save.Key, made.Name }, count, WillKeep);
     return outcome;
@@ -134,27 +137,36 @@ static Outcome MakeOne(const Save& save, const std::string& name, Reason reason,
 
 static bool HasFailed(Outcome outcome) { return outcome != Outcome_Done && outcome != Outcome_Same && outcome != Outcome_NoSave && outcome != Outcome_Stopped; }
 
-// a game can have a save for each user
-static void MakeForGame(const std::vector<Save>& saves, const Task& task, Report* report)
+// a game can have a save for each user, and more of them in other titles. what was closed is a title, and its saves can be from
+// different games. returns false if all of them are left out
+static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report* report)
 {
-    const Reason reason = task.Type == Task_Closed ? Reason_Closed : Reason_Asked;
-    const int count = GetSettings().Count;
+    const bool was_closed = task.Type == Task_Closed;
+    const Settings settings = GetSettings();
+    bool has_any = false, is_left_out = settings.IsLeftOut(task.Id);
     report->Result = Outcome_NoSave;
     for (const Save& save : saves)
     {
-        if (!IsSameGame(save.Id, task.Id))
+        if (!IsSameGame(was_closed ? save.Title : save.Id, task.Id))
             continue;
-        if (report->Game.empty())
+        if (was_closed && settings.IsLeftOut(save.Id))
         {
-            report->Game = GetName(save.Id);
-            SetWorking(task.Type, report->Game);
+            is_left_out = true;
+            continue;
         }
-        const Outcome outcome = MakeOne(save, report->Game, reason, task.Minutes, count);
+        const std::string name = GetName(save);
+        SetWorking(task.Type, name);
+        const Outcome outcome = MakeOne(save, name, was_closed ? Reason_Closed : Reason_Asked, task.Minutes, settings.Count);
         // what failed is more important than what didn't
         const auto get_rank = [](Outcome outcome) { return HasFailed(outcome) ? 4 : outcome == Outcome_Stopped ? 3 : outcome == Outcome_Done ? 2 : outcome == Outcome_Same ? 1 : 0; };
-        if (get_rank(outcome) > get_rank(report->Result))
-            report->Result = outcome;
+        if (has_any && get_rank(outcome) <= get_rank(report->Result))
+            continue;
+        report->Result = outcome;
+        report->Id = save.Id;
+        report->Game = name;
+        has_any = true;
     }
+    return has_any || !was_closed || !is_left_out;
 }
 
 static void MakeForAll(const std::vector<Save>& saves, Report* report)
@@ -165,12 +177,12 @@ static void MakeForAll(const std::vector<Save>& saves, Report* report)
     for (size_t i = 0; i < wanted.size() && !g_IsStopping; i++)
     {
         const Save& save = wanted[i];
-        if (IsSameGame(AskForGame(AskMs), save.Id))
+        if (IsSameGame(AskForGame(AskMs), save.Title))
         {
             report->Skipped++;
             continue;
         }
-        const std::string name = GetName(save.Id);
+        const std::string name = GetName(save);
         SetWorking(Task_MakeAll, name, i + 1, wanted.size());
         const Outcome outcome = MakeOne(save, name, Reason_Asked, 0, settings.Count);
         report->Done += outcome == Outcome_Done;
@@ -189,9 +201,9 @@ static void MakeForAll(const std::vector<Save>& saves, Report* report)
 static void LogResult(const Task& task, const Report& report)
 {
     static constexpr const char* texts[] = { "done", "nothing has changed", "no save", "the game was started", "the save stays in use", "the sd card is full",
-        "the files of the backup were changed", "the save is incomplete", "failed" };
+        "the files of the backup were changed", "the save is incomplete", "the game isn't there", "it isn't clear which game has the save", "failed" };
     static_assert(Outcome_Failed + 1 == std::size(texts));
-    const std::string name = GetName(report.Id);
+    const std::string name = report.Game.empty() ? GetName(report.Id) : report.Game;
     if (task.Type == Task_Closed)
         Overlay_Log("%s was closed after %u min, backing up: %s", name.c_str(), task.Minutes, texts[report.Result]);
     else
@@ -199,6 +211,14 @@ static void LogResult(const Task& task, const Report& report)
             report.OldSave.empty() ? "" : ", the save from before is in ", report.OldSave.c_str());
 }
 
+// the console doesn't know all of the games that can have backups
+static std::string GetName(const BackupPlace& place)
+{
+    const Backup* backup = Backups_Find(g_Library, place);
+    return backup != nullptr && !backup->Game.empty() ? backup->Game : GetName(place.Id);
+}
+
+// without a type if there was nothing to do
 static Report Run(const Task& task)
 {
     Report report = { .Type = task.Type, .Result = Outcome_Done, .Id = task.Id != 0 ? task.Id : task.Place.Id };
@@ -216,15 +236,15 @@ static Report Run(const Task& task)
         }
         else if (task.Type == Task_MakeAll)
             MakeForAll(saves, &report);
-        else
-            MakeForGame(saves, task, &report);
+        else if (!MakeForGame(saves, task, &report))
+            return {};
         if (task.Type == Task_Closed)
             LogResult(task, report);
         break;
     case Task_Restore:
-        report.Game = GetName(task.Place.Id);
+        report.Game = GetName(task.Place);
         SetWorking(task.Type, report.Game);
-        report.Result = Try([&] { return Backups_Restore(&g_Library, task.Place, report.Game, WhileClosed(task.Place.Id), &report.OldSave); });
+        report.Result = Try([&] { return Backups_Restore(&g_Library, task.Place, task.Key.empty() ? task.Place.Key : task.Key, report.Game, WhileClosed, &report.OldSave); });
         LogResult(task, report);
         break;
     case Task_Edit:   report.Result = Backups_Edit(&g_Library, task.Place, task.Label, task.IsKept) ? Outcome_Done : Outcome_Failed; break;
@@ -253,6 +273,11 @@ static void Finish(const Report& report, bool was_asked)
 {
     mutexLock(&g_Lock);
     g_Manager.Working = Task_None;
+    if (report.Type == Task_None)
+    {
+        mutexUnlock(&g_Lock);
+        return;
+    }
     const bool restores = report.Type == Task_Restore, is_change = report.Type == Task_Edit || report.Type == Task_Delete;
     // changes that show themselves
     if (!is_change || report.Result != Outcome_Done)
@@ -286,19 +311,45 @@ static void ShowIncomplete()
             }
 }
 
+// which games have a save now, and which one is played
+static std::vector<Save> ReadTargets()
+{
+    std::vector<Save> saves;
+    if (const Result rc = Saves_List(&saves); R_FAILED(rc))
+        Overlay_Log("can't list the saves: 0x%x", rc);
+    std::vector<Target> targets;
+    u64 playing = g_Playing;
+    std::string name = g_Playing != 0 ? GetName(g_Playing) : "";
+    for (const Save& save : saves)
+    {
+        if (save.IsKnown)
+            targets.push_back({ save.Id, save.Key, save.Tool });
+        if (g_Playing != 0 && IsSameGame(save.Title, g_Playing) && save.IsKnown && save.Id != save.Title)
+        {
+            playing = save.Id;
+            name = GetName(save);
+        }
+    }
+    mutexLock(&g_Lock);
+    g_Manager.Running = g_Playing;
+    g_Manager.Playing = playing;
+    g_Manager.RunningName = name;
+    g_Manager.Targets = std::move(targets);
+    mutexUnlock(&g_Lock);
+    return saves;
+}
+
 static void FindClosedGames()
 {
     AskForGame(AskMs);
     for (const Seen& seen : std::exchange(g_Seen, {}))
     {
         const u64 closed = std::exchange(g_Playing, seen.Id), since = std::exchange(g_PlayingSince, seen.At);
-        const bool was_incomplete = seen.Id != 0 && Backups_Played(&g_Library, seen.Id);
-        const std::string name = seen.Id != 0 ? GetName(seen.Id) : "";
+        const std::vector<Save> saves = ReadTargets();
+        const bool was_incomplete = seen.Id != 0 && Backups_Played(&g_Library, seen.Id, saves);
         mutexLock(&g_Lock);
-        g_Manager.Running = seen.Id;
-        g_Manager.RunningName = name;
         g_NeedsRead |= was_incomplete;
-        if (closed != 0 && g_WantedSettings.BacksUp && !g_WantedSettings.IsLeftOut(closed))
+        if (closed != 0 && g_WantedSettings.BacksUp)
             g_Tasks.push_back({ .Type = Task_Closed, .Id = closed, .Minutes = (u32)((seen.At - since) / 60000) });
         mutexUnlock(&g_Lock);
     }
@@ -308,6 +359,7 @@ static void Read()
 {
     const bool can_read = Backups_Read(&g_Library, [] { return !g_IsStopping; });
     const std::string now = Backups_GetTime();
+    ReadTargets(); // a game can have been put in another title since
     mutexLock(&g_Lock);
     if (g_Tasks.empty())
         g_Manager.Games = g_Library;
@@ -417,7 +469,7 @@ static void Add(Task task)
 void Manager_Dismiss() { g_Manager.Last = {}; }
 void Manager_Make(u64 id) { Add({ .Type = Task_Make, .Id = id }); }
 void Manager_MakeAll() { Add({ .Type = Task_MakeAll }); }
-void Manager_Restore(const BackupPlace& place) { Add({ .Type = Task_Restore, .Place = place }); }
+void Manager_Restore(const BackupPlace& place, const std::string& key) { Add({ .Type = Task_Restore, .Place = place, .Key = key }); }
 
 // calls change with the list that has it
 template<typename F> static void Change(const BackupPlace& place, F&& change)
@@ -461,4 +513,4 @@ std::string Manager_GetName(const GameBackups& game)
     return newest != nullptr ? newest->Game : "";
 }
 
-bool Manager_IsRunning(u64 id) { return IsSameGame(g_Manager.Running, id); }
+bool Manager_IsRunning(u64 id) { return IsSameGame(g_Manager.Running, id) || IsSameGame(g_Manager.Playing, id); }

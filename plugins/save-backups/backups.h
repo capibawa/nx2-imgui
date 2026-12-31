@@ -1,5 +1,6 @@
 // the backups on the sd card. each one is a folder, /config/nx2-imgui-save-backups/backups/<game>/<save>/<date and time>, with the
-// files of the save in files/ and what is known about it in info.ini. a folder that isn't complete, or is about to be deleted, ends
+// files of the save in files/ and what is known about it in info.ini. <game> is the one that the save is from, also if it was in the
+// save of another title. a folder that isn't complete, or is about to be deleted, ends
 // with .tmp. while a save is replaced, restoring.txt is next to its backups. it stays if the power goes out, as only a part of the
 // save can be there then
 #pragma once
@@ -18,6 +19,7 @@ struct Backup
     std::string Name; // of its folder, the local time
     std::string Label; // from the user, or empty
     std::string Game, User;
+    std::string Tool; // that had the game in another title, or empty
     Reason      Made;
     u32         Minutes; // how long the game was played before it, or 0
     Contents    What;
@@ -29,7 +31,7 @@ struct Backup
 struct SaveBackups
 {
     std::string         Key;
-    std::vector<Backup> Backups; // the newest one first
+    std::vector<Backup> Backups; // the newest one first. only empty if it's incomplete, and another save of the game has some
     bool                IsIncomplete; // only a part of the save was replaced
 };
 
@@ -59,6 +61,8 @@ enum Outcome
     Outcome_CardFull,
     Outcome_Changed,    // the files of the backup aren't those that were backed up
     Outcome_Incomplete, // only a part of the save was replaced
+    Outcome_NotThere,   // another game is in its title now, or it is in none
+    Outcome_Unclear,    // it isn't known which game the save is from, or that has changed meanwhile
     Outcome_Failed,
 };
 
@@ -71,13 +75,14 @@ const Backup* Backups_Find(const Library& library, const BackupPlace& place);
 Outcome       Backups_Make(Library* library, const Save& save, const std::string& game, Reason reason, u32 minutes, const CanGoOn& can_go_on, Backup* out);
 // all but max_count of the save, and those that are kept or that is_wanted returns true for
 void          Backups_DeleteOld(Library* library, const BackupPlace& newest, int max_count, const std::function<bool(const BackupPlace&)>& is_wanted);
-// backs up the save that is there first. out_old is the name of the backup with it, or empty if it was empty or incomplete
-Outcome       Backups_Restore(Library* library, const BackupPlace& place, const std::string& game, const CanGoOn& can_go_on, std::string* out_old);
+// into the save of the same game and user with that key. backs up what is there first. out_old is the name of the backup with it, or
+// empty if it was empty or incomplete. get_can_go_on is asked with the title that has the save
+Outcome       Backups_Restore(Library* library, const BackupPlace& place, const std::string& key, const std::string& game, const std::function<CanGoOn(u64)>& get_can_go_on, std::string* out_old);
 bool          Backups_Edit(Library* library, const BackupPlace& place, const std::string& label, bool is_kept);
 bool          Backups_Delete(Library* library, const BackupPlace& place);
 
 // a game that ran has its own idea of an incomplete save, so it isn't one anymore. returns if there was one
-bool          Backups_Played(Library* library, u64 id);
+bool          Backups_Played(Library* library, u64 title, const std::vector<Save>& saves);
 
 // "2026-12-30 19.05.12", or empty if the clock can't be read
 std::string   Backups_GetTime();

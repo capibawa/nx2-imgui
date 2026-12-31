@@ -400,6 +400,60 @@ static void TestMessages()
     Check(!g_IsOpen && !g_Config.empty(), "closing the menu saves the settings");
 }
 
+// rally is installed, and nx2-layered has it in the place of bay too
+static void TestSwapped()
+{
+    SetFile("/nx2/.layered", "rally 0100000000030000 0 0100000000030000 1 2\n");
+    SetFile("/nx2/rally/direct.txt", "0100000000010000 1 Pepper Rally\n");
+    SetFile("/kaihen/contents/0100000000030000/exefs/main", "code");
+    g_Saves[2].Now = g_Saves[2].Committed = { { "/save", "swapped" } };
+    SetSave("installed");
+    g_Clock += 3600;
+    Open();
+    Press(GetGameRow(Rally));
+    Press("Back up now");
+    const std::vector<Row> rows = GetRows(FindGame(g_Manager, Rally));
+    const auto swapped = std::find_if(rows.begin(), rows.end(), [](const Row& row) { return !row.What->Tool.empty(); });
+    Check(swapped != rows.end() && swapped->What->Tool == "nx2-layered, slot 2" && FindGame(g_Manager, Rally)->Saves.size() == 2, "both saves of a game are on its page");
+    const BackupPlace place = swapped->Place;
+    const std::vector<Target> targets = GetTargets(g_Manager, place, "");
+    Check(targets.size() == 2 && targets[0].Key == place.Key && targets[1].Tool.empty(), "a backup can go into both, and first into the one that it's from");
+
+    Press(GetBackupRow(place));
+    Press("Restore");
+    Check(GetFooter().empty() && GetWindow("Restore this backup?") != nullptr && g_Target == 0, "it asks which one");
+    PressInDialog("Cancel");
+    Check(*g_Saves[0].Committed["/save"] == "installed", "and does nothing yet");
+    Press("Restore");
+    g_Target = 1;
+    Frames(2);
+    PressInDialog("Restore");
+    Check(*g_Saves[0].Committed["/save"] == "swapped" && *g_Saves[2].Committed["/save"] == "swapped", "the chosen one is replaced");
+    g_Saves[2].Now = g_Saves[2].Committed = { { "/save", "changed" } };
+    Press(GetBackupRow(place));
+    Press("Restore");
+    Check(g_Target == 0, "the next time, it's the first one again");
+    PressInDialog("Restore");
+    Check(*g_Saves[2].Committed["/save"] == "swapped", "so the save goes back to where it's from");
+
+    g_Program = Bay;
+    Frames(20);
+    Open();
+    const std::vector<ListedGame> games = GetGames(g_Manager);
+    Check(g_Manager.Playing == Rally && std::count_if(games.begin(), games.end(), [](const ListedGame& game) { return game.Id == Rally; }) == 1, "the list says which game is really played");
+    g_Program = 0;
+    Frames(20);
+    RemoveFiles("/nx2");
+    RemoveFiles("/kaihen");
+    Open();
+    Press(GetGameRow(Rally));
+    Press(GetBackupRow(place));
+    Check(GetTargets(g_Manager, place, "").size() == 1 && GetTargets(g_Manager, place, "")[0].Tool.empty(), "without the tool, only the installed one is left");
+    Press("Restore");
+    PressInDialog("Cancel");
+    g_Saves[2].Now = g_Saves[2].Committed = { { "/save", "b" } };
+}
+
 int main()
 {
     g_Sd.Now["/config"] = std::nullopt;
@@ -419,6 +473,7 @@ int main()
     TestSettings();
     TestIncomplete();
     TestMessages();
+    TestSwapped();
     TestWidths();
     TestSearch();
     TestWrongSettings();

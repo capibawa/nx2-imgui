@@ -377,6 +377,15 @@ u64 armTicksToNs(u64 tick) { return tick; }
 void svcSleepThread(s64 ns) { g_Ns += ns; }
 u64 FindRunningGame(u64*) { return g_UnknownTimes > 0 && g_UnknownTimes-- > 0 ? ~0ul : g_Program == ~0ul ? ~0ul : g_Program & ~0xFFFul; }
 std::string GetGameName(u64 id) { return (id & 0xF0000) == 0x10000 ? "Pepper Rally" : (id & 0xF0000) == 0x20000 ? "Tales of\nUmberfall" : "Lantern Bay"; }
+// with the folders that it's in
+[[maybe_unused]] static void SetFile(const std::string& path, const std::string& text)
+{
+    for (size_t slash = path.find('/', 1); slash != std::string::npos; slash = path.find('/', slash + 1))
+        g_Sd.Now[path.substr(0, slash)] = std::nullopt;
+    g_Sd.Now[path] = text;
+}
+[[maybe_unused]] static void RemoveFiles(const std::string& folder) { std::erase_if(g_Sd.Now, [&](const auto& entry) { return entry.first == folder || IsBelow(entry.first, folder); }); }
+
 Result threadCreate(Thread*, ThreadFunc, void*, void*, size_t, int, int) { return 0; }
 Result threadStart(Thread*) { return 0; }
 Result threadClose(Thread*) { return 0; }

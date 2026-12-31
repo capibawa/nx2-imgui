@@ -1,5 +1,6 @@
 #include "saves.h"
 #include "nx2-imgui/overlay.h"
+#include "owners.h"
 #include <memory>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +22,24 @@ void OpenSave::Close()
     m_IsOpen = false;
 }
 
+static Owners ReadOwners() { return Owners(fsdevGetDeviceFileSystem("sdmc")); }
+
+static Owner FindOwner(const Owners& owners, u64 title, const FsSaveDataAttribute& attribute)
+{
+    return attribute.save_data_type == FsSaveDataType_Account ? owners.Find(title, attribute.uid, attribute.save_data_index) : Owner();
+}
+
+static void SetOwner(const Owner& owner, Save* save)
+{
+    save->IsKnown = owner.IsKnown;
+    save->Id = owner.Id != 0 ? owner.Id : save->Title;
+    save->Key = GetUserKey(save->Key);
+    if (!owner.Slot.empty())
+        save->Key += "@" + owner.Slot;
+    save->Name = owner.Name;
+    save->Tool = owner.Tool;
+}
+
 static std::string GetKey(const FsSaveDataInfo& info)
 {
     char text[48];
@@ -35,6 +54,9 @@ Result Saves_List(std::vector<Save>* out)
 {
     static constexpr s64 max_read = 16;
     out->clear();
+    if (!Overlay_OpenSdCard())
+        return FsNotFound; // it says whose saves they are
+    const Owners owners = ReadOwners();
     FsSaveDataInfoReader reader;
     Result rc = fsOpenSaveDataInfoReader(&reader, Space);
     if (R_FAILED(rc))
@@ -49,18 +71,26 @@ Result Saves_List(std::vector<Save>* out)
             const FsSaveDataInfo& info = infos[i];
             if ((info.save_data_type != FsSaveDataType_Account && info.save_data_type != FsSaveDataType_Device) || info.save_data_rank != FsSaveDataRank_Primary)
                 continue;
-            Save save = { .Id = info.application_id, .Key = GetKey(info), .SaveId = info.save_data_id, .Attribute = {} };
+            Save save = { .Key = GetKey(info), .Title = info.application_id, .SaveId = info.save_data_id, .Attribute = {} };
             save.Attribute.application_id = info.application_id;
             save.Attribute.uid = info.uid;
             save.Attribute.save_data_type = info.save_data_type;
             save.Attribute.save_data_rank = info.save_data_rank;
             save.Attribute.save_data_index = info.save_data_index;
+            SetOwner(FindOwner(owners, save.Title, save.Attribute), &save);
             out->push_back(save);
         }
     }
     while (R_SUCCEEDED(rc) && count > 0);
     fsSaveDataInfoReaderClose(&reader);
     return rc;
+}
+
+bool Saves_IsStillFrom(const Save& save)
+{
+    Save now = save;
+    SetOwner(FindOwner(ReadOwners(), save.Title, save.Attribute), &now);
+    return now.IsKnown && now.Id == save.Id && now.Key == save.Key;
 }
 
 Result Saves_GetSpace(const Save& save, SaveSpace* out)

@@ -25,9 +25,6 @@ static bool ParseId(std::string_view text, u64* out)
     return text.size() == 16 && parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
 }
 
-// saves have the id of the first edition
-static u64 GetSaveId(u64 id) { return (GetGameId(id) & ~EditionBits) | (0x01ul << 56); }
-
 // for a game without a known id. no title has these
 static u64 MakeId(const std::string& text)
 {
@@ -107,7 +104,7 @@ void Owners::ReadGame(const std::string& home, const std::string& slot, const ch
         out->Game.Name = *title != 0 ? title : name;
     else if (u64 named = 0; ParseId(name, &named))
         id = named;
-    out->Game.Id = id != 0 ? GetSaveId(id) : MakeId(folder);
+    out->Game.Id = id != 0 ? GetGameId(id) : MakeId(folder);
     // what is in its own place has its own save, if none was swapped yet
     if (out->Swaps == Swap_Unknown && id != 0 && IsSameGame(GetGameId(id), out->Title))
         out->Swaps = Swap_No;
@@ -292,7 +289,7 @@ Owner Owners::FindSeedSwap(u64 title, const AccountUid& user, bool is_covered) c
     if (id != 0 && (id == program || ((id & EditionBits) == Switch2 && GetGameId(id) == program)))
         return itself;
     std::string name = FindValue(text, "name").value_or("");
-    return { .Id = id != 0 ? GetSaveId(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
+    return { .Id = id != 0 ? GetGameId(id) : MakeId("seedswap/" + *active), .Slot = "seedswap-" + *active, .Name = name.empty() ? *active : name, .Tool = "SeedSwap" };
 }
 
 Owner Owners::Find(u64 title, const AccountUid& user, int index) const

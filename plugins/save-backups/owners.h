@@ -7,7 +7,7 @@
 struct Owner
 {
     bool        IsKnown = true; // or a tool has started something and not finished it, or its files can't be read
-    u64         Id = 0;         // of the game, or 0 if it's the title itself
+    u64         Id = 0;         // of the game, in any edition, or 0 if it's the title itself
     std::string Slot;           // which save of the game it is. for a folder, and empty for the title itself
     std::string Name, Tool;     // for the menu. the name can be empty
 

@@ -933,7 +933,7 @@ static void TestSeedSwap()
     SetSwap("kept-2", "name=\n");
     Check(kept.IsKnown && kept.Name == "kept-1" && kept.Id != 0 && FindOwner().Id != kept.Id && !IsSameGame(kept.Id, Rally), "games without a title id aren't the same");
     SetSwap("04000000000a0000", "");
-    Check(FindOwner().Id == Hidden, "a switch 2 edition is the same game");
+    Check(IsSameGame(FindOwner().Id, Hidden), "a switch 2 edition is the same game");
     SetSwap("0100000000010000", "title_id=0100000000010000\n");
     Check(IsItself(), "a game in its own title isn't swapped");
 
@@ -1186,6 +1186,36 @@ static void TestSwapped()
     Check(get_tools() == tools, "the files of the tools don't change");
 }
 
+// saves can have the id of either edition
+static void TestSwappedEditions()
+{
+    static constexpr u64 new_hidden = 0x04000000000A0000;
+    const auto count = [](u64 id) { return std::count_if(g_Library.begin(), g_Library.end(), [&](const GameBackups& game) { return IsSameGame(game.Id, id); }); };
+    for (const u64 installed : { Hidden, new_hidden })
+        for (const char* swapped : { "01000000000a0000", "04000000000a0000" })
+            for (const bool is_first : { false, true })
+            {
+                Reset();
+                Restart();
+                if (is_first)
+                    AddSave(installed, 1, GetFiles(1));
+                AddSave(Rally, 1, GetFiles(2));
+                if (!is_first)
+                    AddSave(installed, 1, GetFiles(1));
+                SetSwap(swapped, "");
+                MakeNow(Hidden);
+                Check(count(Hidden) == 1 && g_Library[0].Id == installed && g_Library[0].Saves.size() == 2, "both editions of a game have one list");
+                const Report report = RunTask({ .Type = Task_Restore, .Place = GetNewest(installed, swapped), .Key = std::string(GetUserKey(GetNewest(installed, swapped).Key)) });
+                Check(report.Result == Outcome_Done && g_Saves[is_first ? 0 : 1].Committed == GetFiles(2), "and its saves can replace each other");
+            }
+    Reset();
+    Restart();
+    AddSave(Rally, 1, GetFiles(2));
+    SetSwap("04000000000a0000", "");
+    Play(Rally);
+    Check(g_Library.size() == 1 && g_Library[0].Id == new_hidden, "without an installed one, it has the id that the tool says");
+}
+
 // a backup of the installed game goes into its empty save in another title, and that is cut off
 static void TestSwappedInterruptions()
 {
@@ -1268,6 +1298,7 @@ int main()
     TestSeedSwap();
     TestNx2();
     TestSwapped();
+    TestSwappedEditions();
     TestSwappedInterruptions();
     return CheckResult();
 }

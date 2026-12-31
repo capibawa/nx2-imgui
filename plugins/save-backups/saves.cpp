@@ -83,6 +83,12 @@ Result Saves_List(std::vector<Save>* out)
     }
     while (R_SUCCEEDED(rc) && count > 0);
     fsSaveDataInfoReaderClose(&reader);
+    // a tool can say another edition than the one that has the save of the installed game. they have one list of backups
+    for (Save& save : *out)
+        if (save.IsKnown && save.Id != save.Title)
+            for (const Save& other : *out)
+                if (IsSameGame(other.Title, save.Id))
+                    save.Id = other.Title;
     return rc;
 }
 
@@ -90,7 +96,7 @@ bool Saves_IsStillFrom(const Save& save)
 {
     Save now = save;
     SetOwner(FindOwner(ReadOwners(), save.Title, save.Attribute), &now);
-    return now.IsKnown && now.Id == save.Id && now.Key == save.Key;
+    return now.IsKnown && IsSameGame(now.Id, save.Id) && now.Key == save.Key;
 }
 
 Result Saves_GetSpace(const Save& save, SaveSpace* out)

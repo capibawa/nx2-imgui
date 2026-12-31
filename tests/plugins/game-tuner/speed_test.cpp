@@ -807,6 +807,13 @@ static void TestPlugin()
     Speed_Stop();
     Check(g_Logs == 1, "the log says if that failed");
     g_CanWrite = true;
+    Set(50);
+    g_CanWrite = false;
+    Set(SpeedNormal);
+    g_OnSleep = [] { g_CanWrite = true; };
+    Speed_Stop();
+    g_OnSleep = nullptr;
+    Check(g_Link.Command.Percent == SpeedNormal, "it also waits for a change that the game didn't get yet");
 
     StartGame();
     Show(1);

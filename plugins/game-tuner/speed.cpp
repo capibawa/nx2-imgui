@@ -120,7 +120,8 @@ bool Speed_SetOn(bool is_on)
 
 void Speed_Stop()
 {
-    if (g_Speed.Command.Percent == SpeedNormal && !g_Speed.Command.IsPaused && g_Speed.Command.FrameRate == FrameRate_Own)
+    const bool is_normal = g_Speed.Command.Percent == SpeedNormal && !g_Speed.Command.IsPaused && g_Speed.Command.FrameRate == FrameRate_Own;
+    if (is_normal && !g_NeedsSend && !g_NeedsPatch)
         return;
     SetNormal();
     // nobody else can wake up a paused game, and all plugins stop at once when kaihen restarts. it only lets a few open the game

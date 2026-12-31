@@ -118,6 +118,11 @@ static void AddCaller(const MemoryInfo& main, const Function& function)
         snprintf(g_Error, sizeof(g_Error), "Only other modules call it, like the SDK");
         return;
     }
+    if ((main.perm & Perm_R) == 0)
+    {
+        snprintf(g_Error, sizeof(g_Error), "The game can't read its own code");
+        return;
+    }
     u32* start = FindStart(main, function.CallerInGame);
     if (start == nullptr)
         snprintf(g_Error, sizeof(g_Error), "Can't find the start of the function that calls it");

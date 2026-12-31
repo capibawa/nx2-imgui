@@ -137,7 +137,8 @@ static void DrawFooter()
         Theme::FooterHint(error.c_str(), width, Theme::ErrorColor);
     else
         Theme::FooterHint(status.Help, width, status.Color);
-    if (Theme::Button("Reset", ImVec2(button_width, 0)))
+    // it's next to the last setting, and there is no way back
+    if (Theme::ConfirmButton("Reset", ImVec2(button_width, 0)))
         g_Settings = Settings();
 }
 

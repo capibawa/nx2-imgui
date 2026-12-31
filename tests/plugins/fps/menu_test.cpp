@@ -213,6 +213,8 @@ int main()
     Tap(GetMenu()->Pos.x + GetMenu()->Size.x - 16 - Theme::Settings::NumberWidth - 20, GetRowY(Row_Background));
     Check(g_Settings.Background > 80, "the background can be changed");
     TapReset();
+    Check(g_Settings != Settings(), "resetting asks first");
+    TapReset();
     Check(g_Settings == Settings() && IsSaved(), "reset brings back the defaults");
 
     // from reset at the bottom. the first one only shows the highlight again

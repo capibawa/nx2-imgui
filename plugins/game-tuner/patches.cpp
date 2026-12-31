@@ -59,6 +59,9 @@ static bool ParseHex(std::string_view text, u32* out)
     return !text.empty() && parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
 }
 
+// with all its digits, or it would take a file that was cut off
+static bool ParseCode(std::string_view text, u32* out) { return text.size() == 8 && ParseHex(text, out); }
+
 // like [120], and then 1a2b3c = 7100111f 7100211f. returns the first line that is wrong, or an empty one
 static std::string_view Parse(const char* text)
 {
@@ -78,7 +81,7 @@ static std::string_view Parse(const char* text)
         const size_t space = std::min(value.find(' '), value.size());
         Change change = { (FrameRate)rate, 0, 0, 0 };
         if (rate == FrameRate_Own || rate > FrameRate_Uncapped || !ParseHex(name, &change.Offset) || change.Offset % 4 != 0 || change.Offset >= g_Size ||
-            !ParseHex(value.substr(0, space), &change.Own) || !ParseHex(Config::Trim(value.substr(space)), &change.Wanted))
+            !ParseCode(value.substr(0, space), &change.Own) || !ParseCode(Config::Trim(value.substr(space)), &change.Wanted))
             return false;
         // the game only has one own value there
         for (const Change& other : g_Changes)
@@ -112,6 +115,8 @@ static void Load()
     fclose(f);
     if (!ok)
         return Fail("it can't be read, or is too large");
+    if (text.find('\0') != text.npos)
+        return Fail("it's damaged");
     if (const std::string_view wrong = Parse(text.c_str()); !wrong.empty())
         return Fail("wrong line: ", wrong);
     if (g_Changes.empty())
@@ -188,11 +193,10 @@ bool Patches_Apply(Game& game, FrameRate rate)
             return true;
         }
     }
-    g_IsChecked = true;
-    if (!WriteAll(game, rate))
-        return false;
+    // if only a part of it works, no frame rate counts as applied
+    g_IsChecked = WriteAll(game, rate);
     g_Applied = rate;
-    return true;
+    return g_IsChecked;
 }
 
 PatchState Patches_GetState() { return g_State; }

@@ -60,11 +60,13 @@ Result kaihenReadApplicationMemory(Service*, Handle, u64 address, void* out, siz
     return 0;
 }
 static bool             g_CanWrite = true;
+static int              g_WritesLeft = -1; // until they fail
 static std::vector<u64> g_Written;
 Result kaihenWriteApplicationMemory(Service*, Handle, u64 address, const void* data, size_t size)
 {
-    if (!g_CanWrite)
+    if (!g_CanWrite || g_WritesLeft == 0)
         return 1;
+    g_WritesLeft -= g_WritesLeft > 0;
     g_Written.push_back(address);
     auto& [start, region] = *std::prev(g_Memory.upper_bound(address));
     memcpy(region.Data.data() + (address - start), data, size);
@@ -95,6 +97,15 @@ static void AddModule(u64 address, size_t size, u8 id, size_t note_at)
         memset(&data.Data[note_at + sizeof(header)], id, 20);
     }
     g_Memory[address + size] = std::move(data);
+}
+
+// changed code can be a region of its own
+static void SplitCode(u64 address, size_t at)
+{
+    FakeRegion& code = g_Memory[address];
+    FakeRegion rest = { code.Type, code.Perm, std::vector<u8>(code.Data.begin() + at, code.Data.end()) };
+    code.Data.resize(at);
+    g_Memory[address + at] = std::move(rest);
 }
 
 static u32& Code(u32 offset) { return *(u32*)&g_Memory[Main].Data[offset]; }
@@ -170,11 +181,17 @@ int main()
     g_CanWrite = true;
     Check(Update(FrameRate_120) && Code(0x3000) == 0xABCDEF01 && Update(FrameRate_Own), "and tries again");
 
+    g_WritesLeft = 1;
+    const bool is_cut_off = !Update(FrameRate_120) && Code(0x1000) == 0x12012012 && Code(0x2000) == 0x11111111;
+    g_WritesLeft = -1;
+    Check(is_cut_off && Update(FrameRate_Own) && HasOwnCode(), "if only a part of it worked, that is taken back too");
+
     Code(0x2000) = 0x22222222;
     const bool is_other = Start(patch, FrameRate_120) == PatchState_Failed && g_Log.find("2000 has 22222222") != std::string::npos;
     Code(0x2000) = 0x11111111;
     Check(is_other && HasOwnCode(), "if one place is different, nothing changes");
     Check(Fails("[120]\n1000 = 11111111\n"), "a line needs both values");
+    Check(Fails("[120]\n1000 = 11111111 222222"), "with all their digits, so not if the file was cut off");
     Check(Fails("[120]\n1000 = 11111111 22222222 33333333\n"), "and not more");
     Check(Fails("1000 = 11111111 22222222\n"), "it has to be for a frame rate");
     Check(Fails("[90]\n1000 = 11111111 22222222\n"), "that the plugin has");
@@ -184,6 +201,10 @@ int main()
     Check(Fails("[120]\n7f000000 = 11111111 22222222\n"), "and inside of the game");
     Check(Fails("# nothing\n"), "an empty file is a mistake");
     Check(Fails(std::string(0x10001, '#').c_str()), "and so is a very large one");
+
+    SplitCode(Main, 0x100000);
+    Check(Start(patch, FrameRate_120) == PatchState_Ready && Code(0x3000) == 0xABCDEF01, "the game's code can have more than one region");
+    g_Memory.erase(Main + 0x100000);
 
     AddModule(Main, CodeSize, 0, 0);
     Check(Start(patch, FrameRate_120) == PatchState_None && HasOwnCode(), "a game without a version has none");

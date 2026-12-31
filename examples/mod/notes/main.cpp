@@ -34,7 +34,12 @@ static bool LoadNotes()
     for (const char* line = strtok(text, "\r\n"); line != nullptr; line = strtok(nullptr, "\r\n"))
     {
         Note note;
-        snprintf(note.Text, sizeof(note.Text), "%s", line);
+        // the rest of it would be gone after the next change
+        if (snprintf(note.Text, sizeof(note.Text), "%s", line) >= (int)sizeof(note.Text))
+        {
+            Overlay_Log("a note in %s is too long: %s", g_Path, note.Text);
+            return false;
+        }
         g_Notes.push_back(note);
     }
     return true;

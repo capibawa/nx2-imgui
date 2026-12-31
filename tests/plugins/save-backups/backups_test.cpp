@@ -1253,9 +1253,12 @@ static void TestSwapped()
     const Report all = RunTask({ .Type = Task_MakeAll });
     Check(all.Skipped == 2 && all.Done == 0 && !g_HasMisusedSave, "backing up all leaves out what is in the title that runs");
     Check(std::none_of(g_Manager.Targets.begin(), g_Manager.Targets.end(), [](const Target& target) { return target.Place.Id == Rally && target.Place.Key == GetNewest(Rally, "").Key; }), "the save of the title can't be replaced meanwhile");
+    Manager_Dismiss();
+    SetSave(GetFiles(12));
+    g_Clock += 60;
     g_Program = 0;
     Run();
-    Check(g_Manager.Last.Id == Hidden, "the message is about the game");
+    Check(g_Manager.Last.Id == Hidden && g_Manager.Last.Result == Outcome_Done, "the message is about the game");
 
     // the game itself runs, from its own title
     start();

@@ -324,6 +324,43 @@ static void TestIncomplete()
     Check(!is_incomplete(), "until the game was played");
 }
 
+// a game is closed while the menu is open, and backed up without being asked
+static void TestClosed()
+{
+    const auto run = [](u64 id) { g_Program = id; Frames(20); };
+    run(0);
+    Open();
+    Press("Back up all");
+    run(Rally);
+    Manager_Dismiss();
+    run(0);
+    Check(GetFooter().empty(), "if nothing has changed, there's no message about it");
+    run(Rally);
+    Press("Back up all");
+    Check(GetFooter() == "Nothing new to back up.\nClose your game to back it up too.", "a running game is left out");
+    run(0);
+    Check(GetFooter() == "Nothing new to back up.", "once it's closed, that isn't said anymore, and the answer stays");
+    run(Rally);
+    Press("Back up all");
+    SetSave("closed");
+    g_Clock += 3600;
+    run(0);
+    Check(GetFooter() == "1 save backed up.", "or it's counted too");
+    run(Rally);
+    Press(GetGameRow(Umberfall));
+    Press("Back up now");
+    run(0);
+    Check(GetFooter() == "There's a backup of this save already.", "the answer for one game stays too");
+    run(Rally);
+    SetSave("full");
+    g_Clock += 3600;
+    g_Manager.Last = { .Type = Task_Make, .Result = Outcome_Same, .Id = Umberfall, .Game = "Umberfall" };
+    Finish({ .Type = Task_Closed, .Result = Outcome_CardFull, .Id = Rally, .Game = "Pepper Rally" }, false);
+    Check(g_Manager.Last.Result == Outcome_CardFull, "but not if backing up the closed one failed");
+    Manager_Dismiss();
+    run(0);
+}
+
 // the space in the list of games, where all of them can be shown
 static void TestWidths()
 {
@@ -664,6 +701,7 @@ int main()
     TestMessages();
     TestSwapped();
     TestReplaced();
+    TestClosed();
     TestWidths();
     TestSearch();
     TestWrongSettings();

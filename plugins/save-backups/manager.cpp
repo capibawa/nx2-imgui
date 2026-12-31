@@ -160,6 +160,7 @@ static bool MakeForGame(const std::vector<Save>& saves, const Task& task, Report
         const std::string name = GetName(save);
         SetWorking(task.Type, name);
         const Outcome outcome = MakeOne(save, name, was_closed ? Reason_Closed : Reason_Asked, task.Minutes, settings.Count);
+        report->Done += outcome == Outcome_Done;
         // what failed is more important than what didn't
         const auto get_rank = [](Outcome outcome) { return HasFailed(outcome) ? 4 : outcome == Outcome_Stopped ? 3 : outcome == Outcome_Done ? 2 : outcome == Outcome_Same ? 1 : 0; };
         if (has_any && get_rank(outcome) <= get_rank(report->Result))
@@ -294,6 +295,23 @@ static void ShowReports()
     mutexUnlock(&g_Lock);
 }
 
+// a game that was closed and backed up without being asked, while the menu can still show what the user asked for. needs the lock
+static void SetLastClosed(const Report& report)
+{
+    Report& last = g_Manager.Last;
+    if (last.Type == Task_MakeAll && report.Result != Outcome_Stopped)
+    {
+        // it isn't left out anymore
+        last.Skipped = 0;
+        last.Done += report.Done;
+    }
+    const bool is_same_game = IsSameGame(last.Id, report.Id);
+    if (report.Result == Outcome_Done && (last.Type == Task_None || last.Type == Task_Closed || is_same_game))
+        last = report;
+    else if (last.Type == Task_Closed && is_same_game)
+        last = {};
+}
+
 static void Finish(const Report& report, bool was_asked)
 {
     mutexLock(&g_Lock);
@@ -307,8 +325,10 @@ static void Finish(const Report& report, bool was_asked)
         return;
     }
     const bool restores = report.Type == Task_Restore, is_change = report.Type == Task_Edit || report.Type == Task_Delete;
+    if (report.Type == Task_Closed && !HasFailed(report.Result))
+        SetLastClosed(report);
     // changes that show themselves
-    if (!is_change || report.Result != Outcome_Done)
+    else if (!is_change || report.Result != Outcome_Done)
         g_Manager.Last = report;
     // the menu shows it, or the user has closed it since
     const bool is_news = !is_change && (!was_asked || !g_IsOpen);

@@ -22,7 +22,7 @@ struct Report
     u64         Id; // of the game
     std::string Game;
     std::string OldSave; // for Task_Restore, the backup with the save from before, or empty
-    int         Done, Failed, Skipped; // for Task_MakeAll, in saves. those of a running game are skipped
+    int         Done, Failed, Skipped; // in saves. those of a running game are skipped. the last two are only for Task_MakeAll
     int         Replaced; // the saves with another game in their place, for Task_Make and Task_MakeAll
 };
 

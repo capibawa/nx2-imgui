@@ -25,6 +25,7 @@ static CheatLink g_Link;
 static u64 g_Ns, g_Keys;
 static int g_CodeWrites;
 static Result g_CodeError;
+static u32 g_CodePerm = Perm_Rx;
 static bool g_HasBuildId = true;
 static int g_FailedWrites;
 static u64 g_Updates;
@@ -64,7 +65,7 @@ Result svcQueryMemory(MemoryInfo* out, u32*, u64 address)
 {
     const MemoryInfo regions[] =
     {
-        { (u64)g_Main, CodeSize, MemType_CodeStatic, 0, Perm_Rx },
+        { (u64)g_Main, CodeSize, MemType_CodeStatic, 0, g_CodePerm },
         { (u64)g_Main + CodeSize, sizeof(g_Main) - CodeSize, MemType_CodeMutable, 0, Perm_Rw },
         { (u64)g_Heap, sizeof(g_Heap), MemType_Heap, 0, Perm_Rw },
     };
@@ -594,6 +595,12 @@ static void TestCode()
     Turn("a", false);
     Check(get_error() == 0, "but not without any codes");
     g_CodeError = 0;
+    g_CodePerm = Perm_X;
+    Turn("a", true);
+    Check(get_error() != 0 && Code<u32>(0x100) == 0x77777777, "also if the game can't read its own code");
+    Turn("a", false);
+    Check(get_error() == 0, "until the cheat is off");
+    g_CodePerm = Perm_Rx;
 
     // with other instructions between them, so that it can't be written at once
     std::string code;

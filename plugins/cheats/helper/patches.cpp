@@ -18,6 +18,7 @@ static struct
 {
     Service Ro;
     Result  Error;
+    Result  WriteError; // of a cheat
     bool    IsFull;
     u32     Count;
     Patch   List[MaxCount];
@@ -37,8 +38,11 @@ static Patch* Find(u64 address)
     return nullptr;
 }
 
+void Patches_Fail(Result error) { g_Patches.WriteError = error; }
+
 void Patches_Restore(bool (*is_on)(u32 cheat))
 {
+    g_Patches.WriteError = 0;
     // the others that wrote it may still jump to it, but those that wait for a button don't write it again now.
     // so all start from the beginning, without their jumps
     const bool all = std::any_of(g_Patches.List, g_Patches.List + g_Patches.Count, [=](const Patch& patch)
@@ -188,5 +192,5 @@ Result Patches_Apply()
             g_Patches.List[count++] = patch;
     g_Patches.Count = count;
     g_Patches.IsFull = false;
-    return is_full ? MAKERESULT(Module_Libnx, LibnxError_OutOfMemory) : 0;
+    return is_full ? MAKERESULT(Module_Libnx, LibnxError_OutOfMemory) : g_Patches.WriteError;
 }

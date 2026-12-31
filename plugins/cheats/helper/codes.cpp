@@ -41,9 +41,14 @@ static u64 Read(u64 address, u32 size, u64 value = 0)
 
 static void Write(u64 address, u64 value, u32 size)
 {
-    MemoryInfo info;
+    MemoryInfo info = {};
     if (!FindMemory(address, size, &info))
+    {
+        // some switch 2 games can't read their own code
+        if ((info.perm & Perm_Rx) == Perm_X)
+            Patches_Fail(MAKERESULT(Module_Libnx, LibnxError_NotFound));
         return;
+    }
     if ((info.perm & Perm_W) == 0)
     {
         if (info.type == MemType_CodeStatic)

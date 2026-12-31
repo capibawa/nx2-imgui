@@ -493,12 +493,13 @@ static void TestSwapped()
 
     Press(GetBackupRow(place));
     Press("Restore");
-    Check(GetFooter().empty() && GetWindow("Restore this backup?") != nullptr && g_Target == 0 && Shows("Save to replace") && !Shows("Do you start kaiHEN"), "it asks which one");
+    Check(GetFooter().empty() && GetWindow("Restore this backup?") != nullptr && g_Target == 0 && Shows("Save to replace") && !Shows("This replaces another") && !Shows("Do you start kaiHEN"), "it asks which one");
     PressInDialog("Cancel");
     Check(*g_Saves[0].Committed["/save"] == "installed", "and does nothing yet");
     Press("Restore");
     g_Target = 1;
     Frames(2);
+    Check(Shows("This replaces another save of the game: Installed game."), "it says if that isn't the one that the backup is from");
     PressInDialog("Restore");
     Check(*g_Saves[0].Committed["/save"] == "swapped" && *g_Saves[2].Committed["/save"] == "swapped", "the chosen one is replaced");
     g_Saves[2].Now = g_Saves[2].Committed = { { "/save", "changed" } };
@@ -520,9 +521,23 @@ static void TestSwapped()
     const BackupPlace other = installed->Place;
     Press(GetBackupRow(other));
     Press("Restore");
-    Check(g_Target == 1 && Shows("nx2-layered, slot 2 (incomplete)"), "and that one is replaced, unless another one is chosen");
+    Check(g_Target == 1 && Shows("This replaces another save of the game: nx2-layered, slot 2 (incomplete)."), "and that one is replaced, unless another one is chosen");
     PressInDialog("Restore");
     Check(!Shows("Save incomplete"), "then it's fine again");
+    bool fits = true;
+    for (const char* text : { "nx2-layered, slot 2 (incomplete)", "Switch 2 edition (incomplete)", "nx2-flow, slot 2 (incomplete)", "SeedSwap (incomplete)" })
+        fits = fits && ImGui::CalcTextSize("Save to replace").x + Theme::Gap + ImGui::CalcTextSize(text).x + Theme::Detail::ArrowWidth <= DialogWidth;
+    Check(fits, "the dialog is wide enough for the name of each save");
+
+    // its save is in another slot now
+    SetFile("/nx2/.layered", "rally 0100000000030000 0 0100000000030000 1 3\n");
+    Open();
+    Press(GetGameRow(Rally));
+    Press(GetBackupRow(place));
+    Press("Restore");
+    Check(GetTargets(g_Manager, place, "").size() == 2 && Shows("Save to replace") && Shows("This replaces another save of the game: "), "it also says that if there are more, but not the one that the backup is from");
+    PressInDialog("Cancel");
+    SetFile("/nx2/.layered", "rally 0100000000030000 0 0100000000030000 1 2\n");
 
     g_Program = Bay;
     Frames(20);

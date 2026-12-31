@@ -21,6 +21,7 @@ static constexpr char  SeeLog[] = "/logs/nx2-imgui-save-backups.log";
 static constexpr float Width = 640, ShownRows = 6.5f; // half of one shows that there are more
 static constexpr float SearchWidth = 320;
 static constexpr float LabelWidth = 400;
+static constexpr float DialogWidth = 580; // for the longest name of a save
 static constexpr int   MaxLabelSize = 48; // in bytes
 static constexpr int   Counts[] = { 5, 10, 20, 50, 0 };
 
@@ -544,7 +545,7 @@ static bool CanStartKaihen(const Target& target)
 
 static void DrawRestoreDialog(const Manager& m, const std::string& label, const std::string& tool)
 {
-    static constexpr float width = 420;
+    static constexpr float width = DialogWidth;
     if (!Theme::BeginDialog("Restore this backup?"))
         return;
     const std::vector<Target> targets = GetTargets(m, g_Backup, tool);
@@ -562,9 +563,9 @@ static void DrawRestoreDialog(const Manager& m, const std::string& label, const 
         Theme::Settings rows(width);
         rows.Choice("Save to replace", &g_Target, targets.size(), get_name);
     }
-    else if (targets[0].Place != SavePlace{ g_Backup.Id, g_Backup.Key })
+    if (targets[g_Target].Place != SavePlace{ g_Backup.Id, g_Backup.Key })
     {
-        Theme::TextWrapped(Theme::BusyColor, width, "This replaces another save of the game: %s.", get_name(0).c_str());
+        Theme::TextWrapped(Theme::BusyColor, width, "This replaces another save of the game: %s.", get_name(g_Target).c_str());
         ImGui::Spacing();
     }
     if (CanStartKaihen(targets[g_Target]))

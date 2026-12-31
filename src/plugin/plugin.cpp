@@ -294,11 +294,10 @@ static Result Run(const OverlayInfo& info)
         info.OnStop();
         Control_Stop();
     }
-    if (R_SUCCEEDED(rc))
-        Overlay_Log("stopped");
+    Overlay_Log("stopped");
     Log_Exit();
     pluginRuntimeExit();
-    return rc;
+    return 0;
 }
 
 // kaihen starts plugins with a stack of 8 KB, which isn't enough for imgui

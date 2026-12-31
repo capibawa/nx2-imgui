@@ -2222,10 +2222,10 @@ static void TestStop()
         asked_at = g_Host.Ns;
         SendControl(Hen_RequestExit);
     };
-    (void)run(Stop);
+    const Result rc = run(Stop);
     g_OnSleep = nullptr;
     g_Host.HostStartsAt = 0;
-    Check(g_Stops == 1 && g_Host.Ns - asked_at < 500000000, "without the overlay it stops soon too");
+    Check(R_SUCCEEDED(rc) && g_Stops == 1 && g_Host.Ns - asked_at < 500000000, "without the overlay it stops soon too");
 
     g_Hen.ThreadError = 0x55;
     Check(run(Stop) == 0x55 && g_Stops == 0, "it doesn't start if it couldn't answer hen");
